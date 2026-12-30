@@ -1,0 +1,51 @@
+# Security
+
+Crewroom starts coding agents on your computer, with your own logins. This page says what each agent can read, write and run, and with which options it is started. The options are in [`adapters.py`](src/crewroom/adapters.py), and the tests check that they are set on every turn, also when a session is resumed.
+
+## Report a problem
+
+Please report in private: [open a security advisory](https://github.com/OWNER/crewroom/security/advisories/new). Say which version you use, what you did and what could happen. Please do not open a public issue before there is a fix. Only the latest version gets fixes.
+
+These count above all: a read-only agent that writes, runs a command or reads outside its folder in a way that this page does not name; a message from Slack or the web page that gets write access without a grant; a token or a prompt that others can read; a page or a program without a token that reaches the daemon.
+
+## A read-only agent (the default)
+
+| | Can read | Can write | Can run | What enforces it |
+|---|---|---|---|---|
+| Claude Code | The working folder | Nothing | Nothing | Its tools are removed |
+| Codex | **Every file that you can read** | Nothing | Commands without write access and network | The operating system's sandbox |
+| Antigravity | The working folder. It cannot list or search | Nothing | Nothing | Its permission rules, and an agent with one tool |
+| GitHub Copilot (experimental) | The working folder | Nothing | Nothing | Its tools are removed, and deny rules. **From its documentation only: never tried with the real CLI** |
+
+The options that matter:
+
+- **Claude Code**: `--tools Read,Glob,Grep --permission-mode dontAsk --allowedTools mcp__room --strict-mcp-config --setting-sources ""`. `Read` is left out of `--allowedTools` on purpose, because that would let it read any path.
+- **Codex**: `--sandbox read-only --ignore-user-config --ignore-rules --web-search disabled -c approval_policy="never"`, with apps, plugins and sub-agents disabled.
+- **Antigravity**: `--mode accept-edits --agent crewroom-reader`, and `--settings` with the rules `deny: write_file(*), command(*), execute_url(*)` and `allow: read_file(FOLDER)`. The deny rules win over the mode. The default mode is not used, because it reads files anywhere. It runs with its own settings folder. It is not started in a project that brings its own hooks, MCP servers, plugins or agents, because it would run them without asking.
+- **GitHub Copilot**: `--available-tools=view,grep,rg,glob,room-...`, `--deny-tool=shell,write,memory,url`, `--allow-tool=room`, `--disallow-temp-dir`, `--disable-builtin-mcps`. It runs with its own settings folder, in which no project is trusted. It is not started in a project that brings its own language servers.
+
+With `web` an agent can also read web pages: `WebFetch,WebSearch` for Claude Code, `--web-search live` for Codex, `web_fetch` and `--allow-all-urls` for GitHub Copilot, and nothing for a read-only Antigravity. **The address of a page can carry out what the agent has read.** It is off by default, and never on for work from Slack or the web page.
+
+## An agent that may write
+
+At most one in a team, only when it was asked for, and always in a folder that was named.
+
+| | Can write and run | Options |
+|---|---|---|
+| Claude Code | **Anything that you can**: it has a shell without a sandbox | `--permission-mode bypassPermissions --tools Bash,Read,Edit,Write,Glob,Grep,NotebookEdit` |
+| Codex | In the working folder and the temporary folders; no network from its shell | `--sandbox workspace-write` |
+| Antigravity | **Anything that you can** | `--mode accept-edits`, rule `allow: command(*)` |
+| GitHub Copilot (experimental) | **Anything that you can** | `--allow-tool=shell,write,room` |
+
+For work from Slack or the web page only Codex may write, and only during a grant that was made on the computer: `crewroom grant --project NAME --write`. The others could run that command themselves.
+
+## The rest of the program
+
+- The daemon listens on 127.0.0.1 only. Every request about your rooms needs a token. The tokens are in `~/.crewroom`, readable by you alone. **Every program that runs as you can read them.**
+- An agent gets a token that works only during its turn and only for its seat. It is in the environment, or for Antigravity in a file that only you can read and that is removed after the turn. It is never in the arguments, and neither is the prompt.
+- Agents do not see your own MCP servers, and cannot start teams. Only a lead can, within its limits.
+- The cookie of the web page is valid for 30 days. Cookies do not know ports, so your browser also sends it to other servers on 127.0.0.1.
+- Slack: the computer connects out, and only the one linked person can give work. What the agents answer is stored by Slack.
+- Rooms are kept in a database that is not encrypted, until you run `crewroom prune` or `delete`. Known forms of secrets are removed first; other secrets are not recognised.
+- Text in a file or on a web page can mislead an agent. Answers of agents are marked as untrusted, but a person has to judge them.
+- What an agent reads goes to its vendor, under the terms of your own account.

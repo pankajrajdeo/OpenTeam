@@ -1,0 +1,36 @@
+name: An agent CLI changed its options
+description: A turn fails at once, or an agent can do more or less than before, after an update of its CLI.
+labels: [adapter]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If a read-only agent could write, run a command or read outside its folder, do not write it here. Report it in private, as SECURITY.md says.
+        Remove names, home folders, tokens and session ids from what you paste.
+  - type: input
+    id: cli
+    attributes:
+      label: Which CLI, and its version
+      placeholder: codex 0.181.0 (the output of `codex --version`)
+    validations: {required: true}
+  - type: input
+    id: worked
+    attributes:
+      label: The last version that worked, if you know it
+  - type: textarea
+    id: error
+    attributes:
+      label: What the room or `crewroom doctor` says
+      render: text
+    validations: {required: true}
+  - type: textarea
+    id: alone
+    attributes:
+      label: What the CLI says about the change
+      description: A line of its release notes, or the part of its `--help` that differs. This saves the most time.
+  - type: input
+    id: system
+    attributes:
+      label: System and Crewroom version
+      placeholder: macOS 26, crewroom 0.1.0
+    validations: {required: true}
