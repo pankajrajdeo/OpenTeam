@@ -9,7 +9,7 @@
 .b.main.bad { border-color: var(--bad); background: var(--bad); color: var(--ground); }
 .b.low { min-height: var(--small); padding: 0 10px; }
 .b.low::after { content: ""; position: absolute; inset: -4px 0; }           /* a small button has a larger place to hit */
-.b.only { width: var(--control); padding: 0; } .b.only.low { width: var(--small); }
+.b.only { flex: none; width: var(--control); padding: 0; } .b.only.low { width: var(--small); }
 .b:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--chosen); }
 .b:disabled { border-color: var(--line); background: var(--side); color: var(--quiet); cursor: default; transform: none; }
 .b.plain:disabled { border-color: transparent; background: none; }
@@ -29,7 +29,7 @@
 .f > :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { width: 100%; }
 .f > small { color: var(--quiet); font-size: var(--t13); line-height: 1.45; }
 .error { color: var(--bad); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; }
-.error.with-sign { display: flex; gap: 6px; } .error.with-sign svg { margin-top: 1px; }
+
 .with-i { position: relative; display: block; }
 .with-i > svg { position: absolute; left: 10px; top: 50%; translate: 0 -50%; color: var(--quiet); pointer-events: none; }
 .with-i > input { width: 100%; padding-left: 38px; }

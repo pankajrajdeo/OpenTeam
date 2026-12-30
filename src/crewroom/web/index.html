@@ -43,7 +43,7 @@
   <button type="button" id="gate-retry" class="b">Try again</button>
 </div>
 <div id="app" class="app">
-  <nav id="side" class="side" aria-label="Conversations">
+  <div id="side" role="navigation" class="side" aria-label="Conversations">
     <div class="brand">
       <a href="#new"><img class="logo" src="/assets/icon.svg" alt="" width="24" height="24">Crewroom</a>
       <a class="b low" href="#new"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg>New</a>
@@ -51,6 +51,7 @@
     </div>
     <div class="find"><span class="with-i"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#search"/></svg><input id="find" type="search" aria-label="Search all conversations" placeholder="Search" autocomplete="off"><kbd id="find-key"></kbd></span></div>
     <div id="list" class="list">
+      <h1 id="list-title" class="sr" hidden>Conversations</h1>
       <div id="shelf-head" class="shelf-head" hidden><a id="shelf-back" class="b plain only low" href="#" aria-label="All conversations" title="All conversations"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></a><h2>Archived</h2></div>
       <div id="list-note"><div class="bones" role="status"><span class="sr">Loading conversations</span><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
       <section id="yours" aria-labelledby="yours-title" hidden><h2 id="yours-title">Waits for you <span id="yours-count" class="count"></span></h2><ul></ul></section>
@@ -61,8 +62,8 @@
     </div>
     <div id="list-said" class="list-said" role="status"></div>
     <div id="choosing" class="choosing" role="group" aria-label="The chosen conversations" hidden></div>
-    <footer id="foot"><a id="settings-link" href="#settings=crew"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#settings"/></svg><span id="crew-word">Settings</span><span id="crew-faces" class="faces"></span></a></footer>
-  </nav>
+    <div id="foot"><a id="settings-link" href="#settings=crew"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#settings"/></svg><span id="crew-word">Settings</span><span id="crew-faces" class="faces"></span></a></div>
+  </div>
 
   <main id="main" class="work">
     <header class="top">

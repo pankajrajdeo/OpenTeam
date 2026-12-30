@@ -42,11 +42,11 @@ def test_an_old_list_of_projects_still_loads_and_keeps_what_is_added(stage, home
     home.mkdir(exist_ok=True)
     (home / "projects.json").write_text(json.dumps({"shop": str(repo)}))
     assert config.load()["projects"] == {"shop": str(repo)}
-    stage.core.checks.save("shop", "make deps", [{"name": "Tests", "command": "make test"}])
+    stage.core.checks.save("shop", "make deps", [{"name": "Tests", "command": "make test"}], after_join=True)
     from crewroom.projects import folders as projects
     projects.save("store", str(repo), was="shop")              # a new name keeps the rest
     assert config.load()["projects"] == {"store": str(repo)}
-    assert config.project("store") == {"folder": str(repo), "setup": "make deps", "checks": [{"name": "Tests", "command": "make test"}]}
+    assert config.project("store") == {"folder": str(repo), "setup": "make deps", "checks": [{"name": "Tests", "command": "make test"}], "after_join": True}
 
 
 def test_config_toml_may_hold_them_and_then_wins(stage, home, repo):

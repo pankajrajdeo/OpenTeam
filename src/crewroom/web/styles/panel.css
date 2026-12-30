@@ -8,7 +8,7 @@
 .fill { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .panel-view { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s24); padding: var(--s16) var(--s16) calc(var(--s24) + env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
 .panel-view h3 { margin-bottom: var(--s4); }
-.seat { width: 100%; padding: var(--s8); margin: 0 calc(-1 * var(--s8)); width: calc(100% + 16px); border: 0; border-radius: var(--r-in); background: none; text-align: start; cursor: pointer; outline-offset: -2px; }
+.seat { padding: var(--s8); margin: 0 calc(-1 * var(--s8)); width: calc(100% + 16px); border: 0; border-radius: var(--r-in); background: none; text-align: start; cursor: pointer; outline-offset: -2px; }
 .seat > .face { align-self: start; margin-top: 2px; } .seat > svg { color: var(--quiet); }
 .command { display: flex; align-items: center; justify-content: space-between; gap: var(--s8); padding: var(--s4) var(--s4) var(--s4) var(--s12); border-radius: var(--r); background: var(--side); overflow-wrap: anywhere; }
 .command code { white-space: pre-wrap; }

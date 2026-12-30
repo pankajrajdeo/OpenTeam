@@ -38,15 +38,18 @@ export async function editChecks(project, done = () => {}) {
       } }, 'Put it in'), h('button', { type: 'button', class: 'b plain', onclick: (e) => { gone(e); api(`/api/projects/${encodeURIComponent(project)}/checks`, { forget: p.id }).then(hooks.reload).catch(() => {}); } }, 'Forget it')));
   })] : []));
   drawWaiting(found.proposals);
+  const alone = h('input', { type: 'checkbox', checked: found.after_join, 'aria-describedby': 'checks-alone' });
   dialog(`Setup and checks of ${project}`, form(async () => {
     const checks = [...list.children].map((el) => { const [name, command] = [...el.querySelectorAll('input')].map((i) => i.value.trim()); return { name, command }; }).filter((c) => c.name || c.command);
-    await api(`/api/projects/${encodeURIComponent(project)}/checks`, { setup: setup.value, checks });
+    await api(`/api/projects/${encodeURIComponent(project)}/checks`, { setup: setup.value, checks, after_join: alone.checked });
     close();
     await hooks.reload();
     done();
   }, waiting,
   h('label', { class: 'f' }, 'Setup', setup, h('span', { class: 'quiet small' }, 'What a new separate copy needs first, such as its packages.')),
-  h('fieldset', { class: 'check-set' }, h('legend', {}, 'Checks'), h('p', { class: 'quiet small' }, 'Members run these before they hand in changes. You can run them beside the changed files.'), list, more),
+  h('fieldset', { class: 'check-set' }, h('legend', {}, 'Checks'), h('p', { class: 'quiet small' }, 'Members run these before they hand in changes. You can run them beside the changed files.'), list, more,
+    h('label', { class: 'check' }, alone, 'Run these checks by themselves when the crew joins its work'),
+    h('p', { class: 'quiet small', id: 'checks-alone' }, 'They run code that a member may just have written, with your rights and without asking you. Work that breaks a check goes back to its member. The setup runs once before them.')),
   h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Save'))));
 }
 

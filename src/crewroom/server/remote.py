@@ -422,6 +422,8 @@ class Door:
             if row["type"] == "room":
                 if data.get("news"):
                     notify(self.core, "pull", row["room"])
+                elif data.get("waits"):
+                    notify(self.core, "waiting", row["room"])
                 continue
             run = self.core.db.one("SELECT * FROM runs WHERE id=?", row["run"])
             if row["type"] == "approval" and data.get("state") == "pending":
@@ -430,7 +432,8 @@ class Door:
                 continue                       # a team's question stands in the lead's room too, and only that one counts
             elif data.get("state") == "needs_input" and data.get("question"):
                 notify(self.core, "waiting", row["room"])
-            elif data.get("state") in ("done", "partial", "failed", "timeout", "lost") and (run["ended"] or 0) - run["started"] > LONG_S:
+            elif data.get("state") in ("done", "partial", "failed", "timeout", "lost") and (run["ended"] or 0) - run["started"] > LONG_S \
+                    and not self.core.routines.quiet(run["id"]):
                 notify(self.core, "ended", row["room"])
 
     def stop(self) -> None:

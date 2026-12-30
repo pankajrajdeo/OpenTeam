@@ -1,6 +1,6 @@
 // The head of the view: where one is, "Stop" while something runs, and the menu of an open conversation.
 import { $, h } from '../parts/element.js';
-import { label, list } from '../parts/words.js';
+import { label, list, straight } from '../parts/words.js';
 import { dialogOpen } from '../parts/dialog.js';
 import { app } from '../app/state.js';
 import { hooks } from '../app/hooks.js';
@@ -13,7 +13,7 @@ import { isOpen, talkOf, talks, waitsForYou } from './talks.js';
 
 /* ---------- where one is ---------- */
 
-const nameOf = () => ({ settings: 'Settings', project: app.project, talk: leadRoom()?.room.name || talks().find(isOpen)?.name || 'Conversation' }[app.view] ?? 'New conversation');
+const nameOf = () => ({ settings: 'Settings', project: app.project, talk: straight(leadRoom()?.room.name) || talks().find(isOpen)?.name || 'Conversation' }[app.view] ?? 'New conversation');
 
 // The work that runs here by itself; what a team does for it ends with it.
 const running = () => rooms().filter((r) => { const run = active(r); return run && !(run.parent_run && rooms().some((x) => active(x)?.id === run.parent_run)); });

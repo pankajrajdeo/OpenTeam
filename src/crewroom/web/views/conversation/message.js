@@ -101,13 +101,17 @@ export function entry(m, { same, last, open, turn, held }) {
 
 const reasonOf = (run) => (run.error ?? '').replace(/^[a-z][\w-]*(?=: )/, label).trim();
 
+// Shared work goes on by itself when there is room again: that is no failure.
+const full = (run) => !!run.parent_run && /(^|: )quota: /.test(run.error ?? '');
+
 export function endWords(run) {
+  if (full(run)) return 'Stopped, because the limit is used up';
   if (run.state === 'cancelled' || run.state === 'done') return `${run.state === 'done' ? 'Done' : 'Stopped'}${run.started ? ` after ${lasted(run.started, run.ended)}` : ''}`;
   return WORDS[run.state] ?? run.state;
 }
 
 export function endRow(run) {
-  const bad = !['done', 'cancelled'].includes(run.state);
+  const bad = !full(run) && !['done', 'cancelled'].includes(run.state);
   const again = bad && run.asked && !run.parent_run ? () => { write(run.asked); } : null;
   return h('li', { class: `line${bad ? ' failed' : ''}` }, h('p', {}, bad ? state('failed', endWords(run)) : h('span', {}, endWords(run)),
     run.edits ? linkButton(`See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '',
