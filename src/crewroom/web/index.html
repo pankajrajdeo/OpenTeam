@@ -7,6 +7,7 @@
 <title>Crewroom</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="usage.css">
 <script src="theme.js"></script>
 <script type="module" src="app.js"></script>
 </head>
@@ -41,6 +42,8 @@
     <header class="head">
       <a class="button quiet icon back" href="#" aria-label="Back to conversations"><svg aria-hidden="true"><use href="icons.svg#back"/></svg></a>
       <div class="title"><h1 id="title" tabindex="-1">New conversation</h1><p id="meta" class="meta"></p></div>
+      <div id="usage" class="usage" hidden></div>
+      <div id="usage-pop" class="usage-pop" popover role="dialog" aria-label="Usage limits"></div>
       <button type="button" id="details" class="quiet details" aria-expanded="false" aria-controls="panel" hidden><span id="room-faces" class="faces"></span><span class="wide">Details</span></button>
       <button type="button" id="more" class="quiet icon" popovertarget="menu" aria-label="More actions" hidden><svg aria-hidden="true"><use href="icons.svg#more"/></svg></button>
       <div id="menu" class="menu" popover>

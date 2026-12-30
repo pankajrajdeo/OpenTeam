@@ -2,6 +2,7 @@
 import { h } from './text.js';
 import { $, api, app, cancel, close, dialog, face, form, hooks, label, named, ready } from './ui.js';
 import { addSection } from './settings.js';
+import { accountField } from './usage.js';
 
 function editMember(member) {
   const tools = Object.keys(app.me.harnesses);
@@ -11,6 +12,19 @@ function editMember(member) {
   const effort = h('select', { name: 'effort' });
   const field = h('label', { class: 'field' }, 'Effort', effort);
   let models = [];
+  // A company cloud has its own model ids: the pinned ones are offered and any other id or ARN can be typed.
+  const typed = h('input', { name: 'model', list: 'pinned-models', autocomplete: 'off', spellcheck: 'false', value: member?.model ?? '', disabled: true });
+  const pinned = h('datalist', { id: 'pinned-models' });
+  const typedField = h('label', { class: 'field', hidden: true }, 'Model id (empty for the usual one)', typed, pinned);
+  const modelField = h('label', { class: 'field' }, 'Model', model);
+  const account = h('div', {});
+  const pick = (login) => {
+    const cloud = ['bedrock', 'vertex'].includes(login?.kind);
+    model.disabled = modelField.hidden = cloud;
+    typed.disabled = typedField.hidden = !cloud;
+    pinned.replaceChildren(...Object.entries(login?.models ?? {}).map(([family, id]) => h('option', { value: id }, family)));
+  };
+  const accounts = () => account.replaceChildren(accountField(harness.value, harness.value === member?.harness ? member.account : null, pick));
   const efforts = () => {
     const levels = models.find((m) => m.id === model.value)?.efforts ?? [];
     effort.replaceChildren(h('option', { value: '' }, 'The usual'), ...levels.map((e) => h('option', { value: e }, e)));
@@ -31,7 +45,7 @@ function editMember(member) {
     model.value = keep;
     efforts();
   };
-  harness.addEventListener('change', fill);
+  harness.addEventListener('change', () => { pick(null); accounts(); fill(); });
   model.addEventListener('change', efforts);
   dialog(member ? `Change ${label(member.name)}` : 'Add a member', form(async (data) => {
     const body = Object.fromEntries([...data].map(([k, v]) => [k, String(v).trim() || null]));
@@ -39,9 +53,10 @@ function editMember(member) {
     close();
     await hooks.reload();
   }, h('label', { class: 'field' }, 'Name', h('input', { name: 'name', value: member?.name ?? '', required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'Letters, digits, - and _, beginning with a letter', autocomplete: 'off', placeholder: 'ada' })),
-  h('label', { class: 'field' }, 'Works with', harness), h('label', { class: 'field' }, 'Model', model), field,
+  h('label', { class: 'field' }, 'Works with', harness), account, modelField, typedField, field,
   h('label', { class: 'field' }, 'What they are good at (optional)', h('textarea', { name: 'role', maxlength: 1000, placeholder: 'Reviews code for mistakes that tests do not catch' }, member?.role ?? '')),
   h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, member ? 'Save member' : 'Add member'))));
+  accounts();
   fill();
 }
 
