@@ -193,6 +193,12 @@ def follow(path: str, last: int | None = None):
         time.sleep(2)
 
 
+def watch_(args):
+    from . import watch
+
+    return watch.run(get, printable, args.room, args.once)
+
+
 def tail(args):
     path = f"/api/events?after=0&room={args.room}" if args.room else "/api/events"
     if args.room:
@@ -357,6 +363,9 @@ def parser() -> argparse.ArgumentParser:
     add("status", status, "the daemon and recent rooms").add_argument("--limit", type=int, default=15)
     add("doctor", doctor, "check the installation and say how to fix it")
     add("open", open_page, "open the web page, signed in").add_argument("--no-browser", action="store_true")
+    sub = add("watch", watch_, "see a conversation at work: each member, its sub-agents and what they do now")
+    sub.add_argument("room", nargs="?", help="a room id from `crewroom status`; without one, the latest that is at work")
+    sub.add_argument("--once", action="store_true", help="print it once and end")
     add("tail", tail, "follow a room, or everything new").add_argument("room", nargs="?")
     sub = add("export", export, "print a room as Markdown")
     sub.add_argument("room")
