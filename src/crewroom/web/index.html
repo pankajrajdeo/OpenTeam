@@ -16,6 +16,8 @@
 <link rel="stylesheet" href="usage.css">
 <link rel="stylesheet" href="phone.css">
 <link rel="stylesheet" href="channels.css">
+<link rel="stylesheet" href="routines.css">
+<link rel="stylesheet" href="search.css">
 <script src="theme.js"></script>
 <script type="module" src="app.js"></script>
 </head>
@@ -38,6 +40,7 @@
       <p id="list-note" class="note">Loading conversations…</p>
       <section id="needs" class="needs" aria-labelledby="needs-title" hidden><h2 id="needs-title">Needs you</h2><ul></ul></section>
       <section id="others" aria-labelledby="others-title"><h2 id="others-title" class="sr">Conversations</h2><ul></ul></section>
+      <section id="found" class="found" aria-labelledby="found-title" hidden><h2 id="found-title">In the conversations</h2><p class="error note" hidden></p><ul></ul></section>
       <button type="button" id="older" class="quiet" hidden>Show older conversations</button>
     </div>
     <div class="side-foot">
@@ -71,6 +74,7 @@
     <div id="dock" class="dock">
       <div class="column">
         <button type="button" id="jump" class="jump" hidden><svg aria-hidden="true"><use href="icons.svg#down"/></svg>Jump to latest</button>
+        <ul id="checks" class="checks" aria-label="Waiting to check again" hidden></ul>
         <ul id="working" class="working"></ul>
         <form id="composer" class="composer">
           <section id="approval" class="ask-you" aria-labelledby="approval-title" hidden></section>

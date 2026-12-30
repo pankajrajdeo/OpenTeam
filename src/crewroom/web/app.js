@@ -12,6 +12,8 @@ import './projects.js';
 import './usage.js';
 import './phone.js';
 import './channels.js';
+import { drawChecks } from './routines.js';
+import { drawFound, hits, jumpTo } from './search.js';
 
 const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'step', 'approval', 'text'];
 const touch = matchMedia('(pointer: coarse)');
@@ -78,15 +80,18 @@ function drawList() {
   const others = shown.filter((t) => !needsYou(t));
   const ideas = !find && app.me?.proposals ? [h('li', {}, h('a', { href: '#settings=memory' }, h('span', { class: 'name' }, app.me.proposals === 1 ? 'Something to remember' : `${app.me.proposals} things to remember`), h('span', { class: 'sub' }, h('span', {}, 'Proposed by the crew'))))] : [];
   const focus = document.activeElement?.closest('#list a')?.getAttribute('href');
+  const stuck = app.me?.routines_stuck;
+  if (!find && stuck) ideas.push(h('li', {}, h('a', { href: '#settings=routines' }, h('span', { class: 'name' }, stuck === 1 ? 'A routine paused itself' : `${stuck} routines paused themselves`), h('span', { class: 'sub' }, h('span', {}, 'It failed 3 times in a row')))));
   $('needs').hidden = !needs.length && !ideas.length;
   $('needs').querySelector('ul').replaceChildren(...needs.map(row), ...ideas);
   $('others').querySelector('ul').replaceChildren(...others.map(row));
   if (focus) $('list').querySelector(`a[href="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
-  const note = app.roomsError || (app.rooms === null ? 'Loading conversations…' : !all.length ? 'Your conversations appear here.' : !shown.length ? `Nothing found for “${app.find}”.` : '');
+  const note = app.roomsError || (app.rooms === null ? 'Loading conversations…' : !all.length ? 'Your conversations appear here.' : !shown.length && !hits() ? `Nothing found for “${app.find}”.` : '');
   $('list-note').textContent = note;
   $('list-note').hidden = !note;
   $('list-note').className = app.roomsError ? 'error note' : 'note';
-  $('find').hidden = all.length < 8 && !app.find;
+  $('find').hidden = !all.length && !app.find;
+  drawFound();
   $('older').hidden = (app.rooms?.length ?? 0) < app.limit || app.limit >= 500;
   title();
 }
@@ -237,6 +242,8 @@ function draw() {
   drawSettings();
   drawStatus();
   drawLog();
+  jumpTo();
+  drawChecks();
   drawWorking();
   drawPanel();
   drawBox();
@@ -308,7 +315,7 @@ function connect() {
       if (what === 'ask') { draw(); loadList(); return; }
       if (event.type !== 'approval' && !rooms().some((r) => r.room.id === news.room)) return;
     }
-    if (event.type === 'run') loadState();
+    if (event.type === 'run' || (event.type === 'room' && event.data.includes('"routine"'))) loadState();
     refresh(120);
   };
   for (const type of EVENTS) source.addEventListener(type, changed);
@@ -367,6 +374,7 @@ function route(first) {
   const hash = new URLSearchParams(location.hash.slice(1));
   const id = hash.get('room');
   const view = id ? 'talk' : hash.has('settings') || hash.has('crew') ? 'settings' : hash.has('new') ? 'new' : 'list';
+  app.jump = Number(hash.get('at')) || null;
   const moved = id !== app.id || view !== app.view;
   const page = hash.get('settings') || 'crew';
   const turned = view === 'settings' && page !== app.page;
@@ -374,7 +382,7 @@ function route(first) {
   document.body.dataset.view = app.view = view;
   if (turned && !moved) draw();
   $('crew-link').toggleAttribute('aria-current', view === 'settings');
-  if (!moved && first !== true) return;
+  if (!moved && first !== true) return app.jump && draw();
   dropDictation();
   app.panel = null;
   if (id !== app.id || first === true) {

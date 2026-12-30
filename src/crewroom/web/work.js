@@ -362,7 +362,7 @@ export function memberPanel(roomId, name) {
       const sign = `${t.state}${steps.length}`;
       if (title.dataset.sign !== sign) {
         title.dataset.sign = sign;
-        title.replaceChildren(live ? 'Now' : t.started ? when(t.started) : 'Waiting', h('span', { class: 'note' }, live ? h('time', { 'data-since': t.started }, lasted(t.started)) : steps.length ? summary(steps, t) : { queued: 'starts soon', done: 'answered without steps' }[t.state] ?? t.state));
+        title.replaceChildren(live ? 'Now' : t.started ? when(t.started) : 'Waiting', h('span', { class: 'note' }, live ? h('time', { 'data-since': t.started }, lasted(t.started)) : steps.length ? summary(steps, t) : { queued: 'starts soon', done: 'answered without steps', interrupted: 'stopped to hear you' }[t.state] ?? t.state));
       }
       stepList(list, own(steps), room);
       const answer = live ? room.live?.[t.id]?.text ?? '' : room.messages.findLast((m) => m.turn === t.id && m.kind === 'answer')?.text ?? '';

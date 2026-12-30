@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -29,13 +30,15 @@ class Failed(Exception):
 
 # ---- the running daemon --------------------------------------------------------------------------------------
 
-def request(path: str, headers: dict | None = None, timeout: float = 30):
+def request(path: str, headers: dict | None = None, timeout: float = 30, body: dict | None = None):
     try:
         token = os.environ.get("CREWROOM_TOKEN") or (config.home() / "token").read_text().strip()
     except FileNotFoundError:
         raise Failed("there is no token yet: start the daemon (`crewroom install` or `crewroom serve`)") from None
-    ask = urllib.request.Request(config.url() + path,
-                                 headers={"Authorization": f"Bearer {token}", **(headers or {})})
+    data = None if body is None else json.dumps(body).encode()
+    ask = urllib.request.Request(config.url() + path, data,
+                                 headers={"Authorization": f"Bearer {token}", **({"Content-Type": "application/json"} if data else {}),
+                                          **(headers or {})})
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
         return opener.open(ask, timeout=timeout)
@@ -118,6 +121,25 @@ def status(args):
     for room in rooms:
         print(printable(f"{room['id']}  {room.get('state') or '-':<11} {clock(room.get('updated_at'))}  "
                         f"{room.get('name', '')}  [{', '.join(room.get('seats') or [])}]"))
+
+
+def routine(args):
+    if args.action == "list":
+        found = get("/api/routines")["routines"]
+        if not found:
+            print("No routines yet. Make one on the page under Settings > Routines.")
+        for one in found:
+            state = "paused" if one["paused"] else f"next {clock(one['next'])}" if one["next"] else "done"
+            last = one["history"][0]["state"] if one["history"] else "never ran"
+            print(printable(f"{one['id']:>3}  {one['name']:<28} {state:<22} last: {last}"))
+        return 0
+    if not args.name:
+        raise Failed(f"name the routine: crewroom routine {args.action} NAME")
+    what = "resume" if args.action == "pause" and args.off else args.action
+    with request(f"/api/routines/{urllib.parse.quote(args.name, safe='')}/{what}", body={}) as reply:
+        done = json.load(reply)
+    print(printable(f"Started in room {done['room']}." if what == "run" else "Paused." if what == "pause" else "Running again on its times."))
+    return 0
 
 
 def open_page(args):
@@ -320,6 +342,10 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument("room")
     sub.add_argument("--door", choices=config.CHATS, help="which one; default: the one that is on")
     sub.add_argument("--off", action="store_true")
+    sub = add("routine", routine, "tasks that run by themselves")
+    sub.add_argument("action", choices=["list", "run", "pause"])
+    sub.add_argument("name", nargs="?")
+    sub.add_argument("--off", action="store_true", help="with pause: let it run again")
     add("remote", remote_, "use the page from a phone, over Tailscale").add_argument("action", choices=["on", "off", "status"])
     add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
     add("delete", delete, "delete rooms").add_argument("room", nargs="+")

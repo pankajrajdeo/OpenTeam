@@ -4,6 +4,7 @@ import { $, api, app, cancel, clock, close, dialog, face, form, hooks, icon, lab
 import { approvals, leadRoom, mentioned, people, projectRoom, questions, rooms, seatOf } from './talk.js';
 import { addProject, allowChanges, branches, branchesNow, endChanges } from './projects.js';
 import { engine } from './fields.js';
+import { drawTell, interrupting, told } from './interrupt.js';
 import { approvalCard, changesPanel } from './work.js';
 import { fileContext, thumb, upload } from './viewer.js';
 
@@ -230,7 +231,7 @@ export function drawBox() {
   $('chips').hidden = $('clip').hidden = !!app.dictating;
   $('send').textContent = busy ? 'Uploading…' : question ? 'Send answer' : 'Send';
   $('send').disabled = !!app.sending || !!app.dictating || busy || !(text.trim() || files().some((f) => f.row)) || !app.online || (inTalk && !app.talk);
-  $('hint').textContent = hint(goes);
+  $('hint').textContent = drawTell(question, to ?? []) ?? hint(goes);
 }
 
 export function typed() {
@@ -301,7 +302,8 @@ export async function send(option) {
   const { project, access } = setting();
   const fresh = id ? {} : { project: project?.name, access: project ? access : undefined, place: project && choice.copy ? { branch: choice.branch ?? undefined } : undefined, lead: !to?.length || to[0] === 'crew' ? choice.lead ?? undefined : undefined };
   // The same message sent again keeps its number, so it cannot start twice.
-  const sign = JSON.stringify([id, fresh, text, ids, question?.seq]);
+  const now = !question && interrupting() ? true : undefined;
+  const sign = JSON.stringify([id, fresh, text, ids, question?.seq, now]);
   if (app.sent?.sign !== sign) app.sent = { sign, request_id: crypto.randomUUID(), ref: `web:${crypto.randomUUID()}` };
   const { request_id, ref } = app.sent;
   app.sending = { text, files: sent.map((f) => f.row) };
@@ -313,8 +315,9 @@ export async function send(option) {
   try {
     done = question
       ? await api(`/api/rooms/${encodeURIComponent(question.room.room.id)}/say`, { text, files: ids, to: seatOf(question.room, question.sender) ? [question.sender] : undefined, request_id })
-      : await api('/api/thread', { origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, request_id, ...fresh });
+      : await api('/api/thread', { origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, request_id, now, ...fresh });
     app.sent = null;
+    told();
   } catch (error) {
     app.sending = null;
     if (sent.length) waiting.set(id ?? '', [...sent, ...waiting.get(id ?? '') ?? []]);

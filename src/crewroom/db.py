@@ -100,6 +100,20 @@ CREATE TABLE devices (
   seen REAL NOT NULL, push TEXT);
 ALTER TABLE seats ADD COLUMN sub TEXT;
 ALTER TABLE members ADD COLUMN sub TEXT;
+""", """
+ALTER TABLE turns ADD COLUMN told TEXT;
+CREATE TABLE routines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT NOT NULL, target TEXT, project TEXT, access TEXT NOT NULL,
+  place TEXT NOT NULL, same INTEGER NOT NULL, schedule TEXT NOT NULL, next REAL, retry REAL, paused TEXT, failures INTEGER NOT NULL DEFAULT 0,
+  note TEXT, room TEXT, created REAL NOT NULL);
+CREATE TABLE routine_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, routine INTEGER NOT NULL, due REAL NOT NULL, at REAL NOT NULL, state TEXT NOT NULL,
+  room TEXT, run INTEGER, error TEXT);
+CREATE INDEX routine_runs_of ON routine_runs(routine, id);
+CREATE TABLE checks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, seat TEXT NOT NULL, note TEXT NOT NULL, at REAL NOT NULL, retry REAL,
+  door TEXT NOT NULL, write INTEGER NOT NULL, ask INTEGER NOT NULL, state TEXT NOT NULL, created REAL NOT NULL);
+CREATE INDEX checks_state ON checks(state);
 """]
 
 

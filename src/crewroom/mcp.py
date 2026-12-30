@@ -125,6 +125,10 @@ SHARE = _tool("share_file", "Show the person a picture or a file from the workin
 REMEMBER = _tool("remember", "Propose one lasting fact about this project for later conversations, such as a decision, a convention or a "
                  "command that works. The person decides whether it is kept. Not for what the files say anyway.", ["text"], IN_ROOM,
                  text=_s("One sentence that can be understood alone."))
+CHECK_BACK = _tool(
+    "check_back", "Look at this again later: once, after the given time, this conversation goes on with your note. For something that "
+    "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them.",
+    ["in_minutes", "note"], IN_ROOM, in_minutes=_n("From 5 to 1440."), note=_s("What to check, understandable on its own."))
 SUMMARY = _s("At most three sentences that can be read on a phone.")
 SUBMIT = _tool(
     "submit_result", "Hand in your complete answer. Call it once, at the end of your turn; an answer that is not handed in is lost.",
@@ -144,8 +148,8 @@ COORDINATOR = [LIST_MODELS, START_TEAM, CONTINUE_TEAM, TEAM_STATUS, TEAM_RESULT,
 TOOLS = {
     "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR],
     # A lead never waits, and names projects instead of folders.
-    "lead": [_without(t, "wait_seconds", "cwd", "share") for t in COORDINATOR] + [ASK_USER, SHARE, REMEMBER, LEAD_SUBMIT],
-    "seat": [MESSAGE, READ_ROOM, ASK_USER, SHARE, REMEMBER, SUBMIT],
+    "lead": [_without(t, "wait_seconds", "cwd", "share") for t in COORDINATOR] + [ASK_USER, SHARE, REMEMBER, CHECK_BACK, LEAD_SUBMIT],
+    "seat": [MESSAGE, READ_ROOM, ASK_USER, SHARE, REMEMBER, CHECK_BACK, SUBMIT],
 }
 
 
@@ -224,6 +228,8 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         return core.files.share(p, **args)
     elif name == "remember":
         return core.memory.propose(p, **args)
+    elif name == "check_back":
+        return core.routines.check_back(p, **args)
     else:
         return getattr(core, name)(p, **args)  # the seat tools carry the names of the core operations
     if wait and done.get("room"):
