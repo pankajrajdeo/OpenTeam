@@ -17,7 +17,7 @@
 .pic.in-text img, img.in-doc { display: block; max-width: 100%; height: auto; }
 .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 100%; }
 .card { display: flex; align-items: center; gap: 4px; padding-right: 6px; border: 1px solid var(--line); border-radius: var(--r-out); background: var(--raised); text-align: start; }
-.card .open { flex: 1; min-width: 0; justify-content: flex-start; gap: 12px; padding: 8px 10px; border: 0; border-radius: var(--r); background: none; text-align: start; white-space: normal; }
+.card .open { display: flex; flex: 1; align-items: center; min-width: 0; gap: 12px; padding: 8px 10px; border: 0; border-radius: var(--r); background: none; text-align: start; cursor: pointer; }
 .mark { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--r); background: color-mix(in oklab, var(--tone, var(--quiet)) 15%, var(--raised)); color: var(--tone, var(--quiet)); font: 600 var(--t12)/1 var(--mono); }
 .m-pdf { --tone: var(--bad); } .m-xlsx, .m-xlsm, .m-csv, .m-tsv { --tone: var(--good); } .m-docx, .m-md { --tone: var(--accent); } .m-pptx { --tone: var(--m3-text); }
 .what { display: grid; min-width: 0; }
@@ -31,7 +31,7 @@
 .thumb.failed .state { color: var(--bad); }
 
 /* ---------- the tab "Files": the list, and the open file beside it ---------- */
-.files-view { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-content: stretch; }
+.files-view { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-content: stretch; overflow-wrap: normal; }
 .files-view > * { min-width: 0; min-height: 0; } .files-view:not(.alone) { grid-template-columns: 232px minmax(0, 1fr); }
 .file-index { padding: var(--s12) var(--s8) var(--s24); overflow-y: auto; overscroll-behavior: contain; } .files-view:not(.alone) > .file-index { border-right: 1px solid var(--line); }
 .file-index > .with-i { margin-bottom: var(--s8); } .file-index > p { padding: 0 var(--s8); }
@@ -45,7 +45,7 @@
 .viewer.whole { position: fixed; inset: 0; z-index: var(--z-panel); padding-top: env(safe-area-inset-top); }
 .viewer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s8); min-height: 52px; padding: 6px var(--s8) 6px var(--s16); border-bottom: 1px solid var(--line); } .viewer-bar > .panel-back { margin-left: calc(-1 * var(--s8)); }
 .viewer-name { flex: 1 1 120px; min-width: 0; line-height: 1.35; } .viewer-bar :is(.group, .extra) { display: flex; align-items: center; gap: 2px; } .extra:empty { display: none; }
-.viewer-bar .seg label { min-height: calc(var(--small) - 4px); } .viewer-bar .level { min-width: 5ch; color: var(--quiet); font-size: var(--t13); text-align: center; }
+.viewer-bar .seg label { min-height: calc(var(--small) - 4px); } .viewer-bar .level { min-width: 56px; }
 .viewer-bar input[type="number"], .jump-line input { width: 84px; min-height: var(--small); } .jump-line { display: flex; justify-content: flex-end; padding: 6px var(--s12); }
 .viewer-note { padding: var(--s8) var(--s16); border-bottom: 1px solid var(--line); font-size: var(--t13); } .viewer > .loose > .note { border-radius: 0; }
 .viewer-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; outline-offset: -2px; }

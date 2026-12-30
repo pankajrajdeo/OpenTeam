@@ -8,7 +8,7 @@ import { state } from '../../parts/state.js';
 import { count } from '../../parts/words.js';
 import { api } from '../../app/server.js';
 import { pictureOf } from './file-names.js';
-import { openFile } from './files.js';
+import { idOf, openFile } from './files.js';
 import { findingCards, isOpen, meant, standing } from './findings.js';
 import { picking } from './remarks.js';
 
@@ -58,9 +58,10 @@ export function fileView(file, i, all, view) {
   const found = () => view.findings.filter((x) => x.path === f.name && isOpen(x)).length;
   const flag = h('span', { class: 'flag' });
   const drawFlag = () => flag.replaceChildren(...(found() ? [state('failed', count(found(), 'finding'))] : []));
+  const at = { room: view.roomId, path: file.name };
   const fill = () => {
     lines = linesOf(f, f.patch, view);
-    body.replaceChildren(lines.el, f.gone ? '' : h('p', { class: 'pad-in' }, linkButton('Open the file', () => openFile({ room: view.roomId, path: f.name }))));
+    body.replaceChildren(lines.el, f.gone ? '' : h('p', { class: 'pad-in' }, linkButton('Open the file', () => openFile(at), { 'data-open': idOf(at) })));
   };
   const show = (on) => {
     body.hidden = !on;

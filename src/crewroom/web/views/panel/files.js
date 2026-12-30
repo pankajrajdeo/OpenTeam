@@ -20,7 +20,7 @@ import { SHOW } from './kinds.js';
 const MANY = 12;             // from here on the list can be searched
 let whole = false;           // the full window stays while one goes from file to file
 
-const idOf = (t) => (t.id ? panelId('stored', t.id) : panelId('file', t.room, t.path, t.line));
+export const idOf = (t) => (t.id ? panelId('stored', t.id) : panelId('file', t.room, t.path, t.line));
 const same = (a, b) => (a && b ? (a.id || b.id ? String(a.id) === String(b.id) : a.path === b.path && homeOf(a.room)?.room.cwd === homeOf(b.room)?.room.cwd) : a === b);
 const nameOf = (t) => (t.path ? t.path.split('/').pop() : t.name ? shownName(t) : 'File');
 
@@ -118,6 +118,7 @@ function showFile(target, siblings, back) {
 /* ---------- the list, with the open file beside it ---------- */
 
 let target = null;             // the file that is open
+let from = false;              // it was opened from another tab, and "back" leads there
 let find = '';
 const narrow = () => $('panel').clientWidth < 620;
 
@@ -130,6 +131,7 @@ function build(box) {
   box.classList.add('files-view', 'flush');
   box.append(list, place);
   let open;
+  let led = from;
 
   function draw() {
     const files = allFiles();
@@ -149,9 +151,10 @@ function build(box) {
         icon(GROUP_ICONS[f.group]), h('span', { class: 'what' }, h('b', { class: 'cut', dir: 'auto', title: f.target.path ?? f.name }, f.name), h('small', { class: 'cut' }, about(f)))) });
     }
     keyed(all, items);
-    if (!same(open, now) || open?.line !== now?.line) {
+    if (!same(open, now) || open?.line !== now?.line || led !== from) {
       open = now;
-      const back = narrow() && files.length ? iconButton('back', 'All files', () => hooks.panelBack(), { class: 'low panel-back' }) : null;
+      led = from;
+      const back = from || (narrow() && files.length) ? iconButton('back', from ? 'Back' : 'All files', () => hooks.panelBack(), { class: 'low panel-back' }) : null;
       place.replaceChildren(now ? showFile(now, now.files ? now.files.map((f) => ({ target: { ...f, files: now.files } })) : files, back) : '');
     } else place.firstElementChild?.look?.();
     if (!files.length && !now) place.replaceChildren(empty('No files yet', 'Documents, tables, pictures and pages show up here when you add them or the crew makes them.'));
@@ -163,7 +166,9 @@ function build(box) {
 
 let redraw = null;
 function show(next, focus) {
-  const inner = !!next && narrow() && app.panel?.tab === 'files';
+  const elsewhere = !!app.panel && app.panel.tab !== 'files';
+  const inner = !!next && (elsewhere || narrow());
+  from = !!next && (elsewhere || (from && narrow()));
   target = next;
   hooks.showPanel({ id: next ? idOf(next) : 'files', title: next ? nameOf(next) : 'Files', tab: 'files', body: 'files', inner, focus, up: () => show(null), draw: (box) => { redraw = build(box); redraw(); }, update: () => redraw() });
 }

@@ -11,7 +11,8 @@ import './thread.js';
 const work = () => workRoom()?.room.id;
 hooks.panelTabs = [
   // Counted while the panel is open, so that a closed one asks nothing.
-  { id: 'changes', words: 'Changes', offered: () => !!work() || app.panel?.tab === 'changes', count: () => { if (app.panel && work()) lookAgain(work()); return changed(work()).found?.files.length; }, open: () => changesPanel(work()) },
+  { id: 'changes', words: 'Changes', offered: () => !!work() || app.panel?.tab === 'changes', count: () => { if (app.panel && work()) lookAgain(work()); return changed(work()).found?.files.length; }, open: () => changesPanel(work()),
+    some: () => rooms().some((r) => r.steps?.some((s) => s.kind === 'edit' && s.state === 'done')) },
   { id: 'files', words: 'Files', count: () => allFiles().length, open: filesPanel },
   { id: 'crew', words: 'Crew', count: () => new Set(rooms().flatMap((r) => r.seats.map((s) => s.name))).size, open: crewPanel },
 ];

@@ -29,6 +29,8 @@ import { lookAtTodo, todo } from './todo.js';
 const reading = new Map();      // conversation and piece of work: { on, step, wanted }, for reading in order
 let made = 0;
 
+// Only the list of files scrolls, never the page around it.
+const toTop = (el) => { const box = el.closest('.fill'); box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top; };
 const sum = (files, what) => files.reduce((n, f) => n + (f[what] ?? 0), 0);
 
 // Everything, or one task or piece of work that changed files, the newest first.
@@ -39,7 +41,7 @@ function scope(roomId, run) {
   if (!works.length || (works.length === 1 && !run)) return '';
   const words = ({ r, x }) => {
     const task = todo().tasks.find((t) => t.child_run === x.id);
-    const said = task?.title ?? r.messages.find((m) => m.run === x.id && m.kind === 'ask')?.text.replace(/^@\S+\s+/, '').split('\n')[0];
+    const said = task?.title ?? r.messages.find((m) => m.run === x.id && m.kind === 'ask')?.text.replace(/^@\S+\s+/, '').split('\n')[0].replace(/[`*#]/g, '').trim();
     const who = task?.by ?? changer(x.id);
     return `${label(who)}: ${said ? said.slice(0, 70) : x.started ? when(x.started).textContent : ''}`;
   };
@@ -143,7 +145,7 @@ function build(box, roomId, run) {
   function go(name) {
     const file = files.get(name);
     file.fold(false);
-    file.el.scrollIntoView({ block: 'start' });
+    toTop(file.el);
     file.el.querySelector('.name').focus({ preventScroll: true });
   }
 
@@ -198,12 +200,12 @@ function build(box, roomId, run) {
     // Remarks on files that this view does not show are sent too, so say where they are.
     const lost = waiting.filter((r) => !found.files.some((f) => f.name === r.path));
     const sign = JSON.stringify([waiting.map((r) => r.id), view.to(), seats(), said, copy, found.undo, bring?.el.textContent, at, pullOf()?.number, open, found.files.map((f) => f.seen)]);
-    foot.hidden = !waiting.length && !copy && !found.undo;
+    foot.hidden = !waiting.length && !copy && !(found.undo && found.files.length);
     if (foot.dataset.sign === sign) return;
     foot.dataset.sign = sign;
     keyed(foot, [...lost.map((r) => ({ key: r.id, sign: '', make: () => h('p', { class: 'quiet small also' }, `Also ${r.path}, ${spoken(r)}: ${r.words} `, linkButton('Remove', () => { dropRemark(roomId, r.id); view.remarks(); })) })),
       { key: 'said', sign: said, make: () => h('p', { class: 'small quiet said-of', id: 'bring-why', role: 'status' }, said) },
-      { key: 'acts', sign, make: () => h('div', { class: 'acts' }, waiting.length ? sending(waiting) : '', found.undo ? button('Take back…', undo, { disabled: at }) : '', copy ? more(at) : '', bring?.el ?? '') }]);
+      { key: 'acts', sign, make: () => h('div', { class: 'acts' }, waiting.length ? sending(waiting) : '', found.undo && found.files.length ? button('Take back…', undo, { disabled: at }) : '', copy ? more(at) : '', bring?.el ?? '') }]);
   }
 
   function drawAll() {
@@ -265,6 +267,6 @@ document.addEventListener('keydown', (e) => {
   const at = files.findIndex((f) => f.contains(document.activeElement));
   if (e.key === 'v') { files[at]?.querySelector('input').click(); files[at]?.querySelector('.name').focus(); return; }
   const next = files[at < 0 ? 0 : Math.max(0, Math.min(files.length - 1, at + (e.key === 'j' ? 1 : -1)))];
-  next?.scrollIntoView({ block: 'start' });
+  if (next) toTop(next);
   next?.querySelector('.name').focus({ preventScroll: true });
 });

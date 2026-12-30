@@ -67,7 +67,7 @@ export function findingCards(found, view, extra = () => '') {
   return [...places.values()].map((group) => {
     const names = [...new Set(group.map((f) => f.seat))];
     return h('div', { class: 'said', role: 'group', 'aria-label': `Finding: ${group[0].title}` }, face(names[0], 'tiny'),
-      h('div', {}, h('p', {}, h('b', {}, list(names.map(label))), h('span', { class: 'quiet' }, ' found this while checking')), extra(group[0]), group.map((f) => one(f, view))));
+      h('div', {}, h('p', {}, h('b', {}, list(names.map(label))), h('span', { class: 'quiet' }, ' found this while checking')), group.map((f) => one(f, view)), extra(group[0])));
   });
 }
 

@@ -24,7 +24,7 @@ function threadPanel(roomId, turnId, key) {
       const line = [];
       for (let s = step; s; s = all.find((x) => x.key === s.parent)) line.unshift(s);
       path.replaceChildren(linkButton(label(step.seat), () => memberPanel(roomId, step.seat)),
-        ...line.flatMap((s) => [icon('right'), s === step ? h('span', {}, s.title) : linkButton(s.title, () => threadPanel(roomId, turnId, s.key))]));
+        ...line.slice(0, -1).flatMap((s) => [icon('right'), linkButton(s.title, () => threadPanel(roomId, turnId, s.key))]));
     }
     const running = step.state === 'running';
     about.replaceChildren([running ? 'Works now' : ENDED[step.state] ?? 'Done', engineOf(step), step.tokens && `${compact.format(step.tokens)} tokens`].filter(Boolean).join(', '), running ? h('span', {}, ', ', ticking(step.started)) : step.ended ? `, ${lasted(step.started, step.ended)}` : '');

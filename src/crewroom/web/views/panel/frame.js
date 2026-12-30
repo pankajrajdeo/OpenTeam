@@ -15,6 +15,7 @@ import { here, leavePanel, panelOf, toPanel } from '../../app/address.js';
 
 let before = null;       // what had the focus when the panel opened
 let drawn = null;        // the panel that is in it now
+let trail = [];          // the panels that lead to this one, for a "back" without a step of the browser
 let following = false;   // the address opens it, not a press
 
 const offered = () => hooks.panelTabs.filter((t) => t.offered?.() ?? true);
@@ -48,7 +49,7 @@ export function drawPanel() {
   if (drawn === panel || (drawn?.body && drawn.body === panel.body)) { drawn = panel; panel.update?.(box); return; }
   drawn = panel;
   const fresh = h('div', { class: 'panel-view' });
-  $('panel-body').replaceChildren(...(panel.under ? [h('div', { class: 'panel-head' }, iconButton('back', 'Back', back, { class: 'low panel-back' }), h('h2', { class: 'cut', dir: 'auto' }, panel.title))] : []), fresh);
+  $('panel-body').replaceChildren(...(panel.under ? [h('div', { class: 'panel-head' }, iconButton('back', 'Back', back, { class: 'low panel-back' }), h('h2', { class: 'cut', dir: 'auto' }, panel.title))] : [h('h2', { class: 'sr' }, panel.title)]), fresh);
   $('panel-body').scrollTop = 0;
   panel.draw(fresh);
 }
@@ -61,7 +62,8 @@ export function drawPanelLive() {
 
 function show(panel) {
   const was = app.panel;
-  if (!was) before = document.activeElement;
+  if (!was) before = document.activeElement === document.body ? null : document.activeElement;
+  if (!following && panel.id !== was?.id) { if (was && (panel.under || panel.inner)) trail.push(was.id); else trail = []; }
   const inside = $('panel').contains(document.activeElement);
   app.panel = panel;
   if (panel.id !== was?.id) toPanel(panel.id, !!was && !panel.under && !panel.inner);
@@ -78,7 +80,16 @@ function show(panel) {
 
 function back() {
   if (history.state?.deep > 1) { history.back(); return; }
+  const from = trail.pop();
+  if (from) { open(from); return; }
   if (app.panel.up) app.panel.up(); else offered().find((t) => t.id === app.panel.tab)?.open();
+}
+
+// Opens what an address names. The focus goes to what led away from it.
+function open(id) {
+  following = true;
+  try { const [kind, ...parts] = panelOf(id); hooks.panels[kind]?.(...parts); } catch { /* a damaged address */ }
+  following = false;
 }
 
 // The address decides: it names a panel that is not open, or none while one is.
@@ -86,14 +97,14 @@ export function followPanel() {
   const { panel: id } = here();
   if (!id) { if (app.panel) shut(); return; }
   if (app.panel?.id === id || !app.talk) return;
-  following = true;
-  try { const [kind, ...parts] = panelOf(id); hooks.panels[kind]?.(...parts); } catch { /* a damaged address */ }
-  following = false;
+  if (trail.at(-1) === id) trail.pop();
+  open(id);
   if (app.panel?.id !== id) leavePanel();          // nothing opens for it
 }
 
 function shut() {
   app.panel = null;
+  trail = [];
   drawPanel();
   const to = before?.isConnected && before.getClientRects().length ? before : app.view === 'talk' ? $('text') : $('title');
   before = null;
@@ -114,7 +125,7 @@ $('panel-wider').addEventListener('click', () => { store.set('panel-wide', store
 $('panel-open').addEventListener('click', () => {
   if (app.panel) { closePanel(); return; }
   const all = offered();
-  (all.find((t) => t.id === store.get('panel-tab')) ?? all.find((t) => t.count?.()) ?? all[0])?.open();
+  (all.find((t) => t.id === store.get('panel-tab')) ?? all.find((t) => (t.some ?? t.count)()) ?? all[0])?.open();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || !$('panel').contains(document.activeElement) || document.querySelector('dialog[open], :popover-open')) return;

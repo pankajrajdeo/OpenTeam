@@ -12,7 +12,7 @@ function picture({ body, extra, where, name }) {
   body.classList.add('stage-body');
   const img = h('img', { class: 'fit', src: where.raw, alt: name, draggable: 'false' });
   const stage = h('div', { class: 'stage', tabindex: '0', role: 'group', 'aria-label': `${name}. Plus and minus zoom, 0 fits it.` }, img);
-  const level = h('span', { class: 'level num', 'aria-live': 'polite' }, 'Fit');
+  const level = plainButton('Fit', () => show(zoom ? 0 : 1), { class: 'low level num' });
   let zoom = 0;         // 0 means: fitted
   const show = (next, x = stage.clientWidth / 2, y = stage.clientHeight / 2) => {
     const before = img.getBoundingClientRect();
@@ -23,6 +23,8 @@ function picture({ body, extra, where, name }) {
     img.classList.toggle('fit', !zoom);
     if (zoom) img.width = Math.round(img.naturalWidth * zoom); else img.removeAttribute('width');
     level.textContent = zoom ? `${Math.round(zoom * 100)}%` : 'Fit';
+    level.title = zoom ? 'Fit it into the window' : 'Show it in its real size';
+    level.setAttribute('aria-label', `Size: ${level.textContent}. ${level.title}`);
     if (zoom) {
       const after = img.getBoundingClientRect();
       stage.scrollLeft += after.left + rx * after.width - (box.left + x);
@@ -32,8 +34,7 @@ function picture({ body, extra, where, name }) {
   const now = () => zoom || img.clientWidth / (img.naturalWidth || 1);
   extra.append(h('span', { class: 'group' },
     plainButton('−', () => show(now() / 1.25), { class: 'only low', 'aria-label': 'Zoom out', title: 'Zoom out' }), level,
-    plainButton('+', () => show(now() * 1.25), { class: 'only low', 'aria-label': 'Zoom in', title: 'Zoom in' }),
-    plainButton('Fit', () => show(0), { class: 'low' }), plainButton('100%', () => show(1), { class: 'low', 'aria-label': 'Real size' })));
+    plainButton('+', () => show(now() * 1.25), { class: 'only low', 'aria-label': 'Zoom in', title: 'Zoom in' })));
   stage.addEventListener('wheel', (e) => {
     e.preventDefault();
     const box = stage.getBoundingClientRect();
@@ -54,6 +55,7 @@ function picture({ body, extra, where, name }) {
   for (const type of ['pointerup', 'pointercancel']) stage.addEventListener(type, () => { from = null; stage.classList.remove('dragging'); });
   img.addEventListener('error', () => body.replaceChildren(h('p', { class: 'viewer-state error' }, 'The picture could not be loaded. Open it again.')));
   body.append(stage);
+  show(0);
 }
 
 function pdf({ body, where, name, tell }) {
