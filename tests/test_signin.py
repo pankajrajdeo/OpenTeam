@@ -22,7 +22,7 @@ class Service(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.at = f"http://127.0.0.1:{self.server_port}"
         self.meta, self.good, self.refresh, self.lasts, self.made, self.proof = {}, "key-1", "again-1", 3600, 0, None
-        self.resource = f"{self.at}/mcp"
+        self.resource, self.client = f"{self.at}/mcp", b"me:s3cret"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -55,7 +55,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(201, {"client_id": "me", "client_secret": "s3cret", "token_endpoint_auth_method": "client_secret_basic"})
         if self.path == "/token":
             form = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
-            basic = self.headers.get("Authorization") == "Basic " + base64.b64encode(b"me:s3cret").decode()
+            basic = self.headers.get("Authorization") == "Basic " + base64.b64encode(s.client).decode()
             proof = base64.urlsafe_b64encode(hashlib.sha256(form.get("code_verifier", "").encode()).digest()).decode().rstrip("=")
             right = form.get("code") == "c0de" and proof == s.proof and form.get("redirect_uri") == s.back or form.get("refresh_token") == s.refresh
             if not (basic and right and form["resource"] == s.resource):
@@ -100,9 +100,9 @@ def browser(service, name="issues", **answer):
 
 def test_the_person_signs_in_and_a_member_gets_the_key(service, tmp_path):
     made = add(service)
-    assert made["tools"] is None and made["signed"] is None, "it is kept, and waits for the sign-in"
+    assert made["tools"] == [] and made["state"] == "sign_in" and made["signed"] is None, "it is kept, and waits for the sign-in"
     assert signin.finish(browser(service)) == "issues"
-    assert tools._act(Call(), "issues", "try")["tools"] == [{"name": "find", "about": "Finds"}]
+    assert [t["name"] for t in tools._act(Call(), "issues", "try")["tools"]] == ["find"]
     given, withheld = tools.of_seat(["issues"], write=False, asks=False)
     assert given["issues"]["headers"] == {"Authorization": "Bearer key-1"} and not withheld
     [shown] = tools._list(Call())
@@ -110,6 +110,20 @@ def test_the_person_signs_in_and_a_member_gets_the_key(service, tmp_path):
     assert (tmp_path / "home" / "signins.json").stat().st_mode & 0o77 == 0
     tools._act(Call(), "issues", "delete")
     assert "key-1" not in (tmp_path / "home" / "signins.json").read_text()
+
+
+def test_a_service_that_registers_nobody_takes_the_client_of_the_person(service):
+    service.meta, service.client = {"registration_endpoint": None}, b"mine:own-s3cret"
+    add(service)
+    with pytest.raises(Refused) as caught:
+        tools._act(Call(), "issues", "signin")
+    assert caught.value.code == "own_client"
+    add(service, was="issues", client={"id": "mine", "secret": "own-s3cret"})
+    add(service, was="issues", client={"id": "mine", "secret": ""})       # the page does not know the secret
+    service.back = signin.back()
+    signin.finish(browser(service))
+    [shown] = tools._list(Call())
+    assert shown["signed"] == "in" and shown["client"] == "mine" and "own-s3cret" not in json.dumps(shown) and service.made == 0
 
 
 def test_a_key_is_renewed_before_a_turn_that_would_outlive_it(service):
@@ -150,7 +164,7 @@ def test_a_hostile_tool_server_gets_no_key_of_another(service):
         tools._act(Call(), "issues", "signin")
     service.resource = f"{service.at}/mcp"
     for meta, says in (({"authorization_endpoint": "javascript:alert(1)"}, "not safe"), ({"token_endpoint": "http://192.168.1.1/x"}, "not safe"),
-                       ({"registration_endpoint": None}, "Make a key"), ({"code_challenge_methods_supported": ["plain"]}, "safe enough")):
+                       ({"registration_endpoint": None}, "Register it there"), ({"code_challenge_methods_supported": ["plain"]}, "safe enough")):
         service.meta = meta
         with pytest.raises(Refused, match=says):
             tools._act(Call(), "issues", "signin")

@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import threading
 import time
+import tomllib
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -27,6 +28,7 @@ from .. import __version__
 from ..engine import acts
 from ..engine.approvals import guarded
 from ..system import config
+from . import foreign
 from . import tools as toolbox
 
 MAX_TEXT = 200_000
@@ -49,7 +51,7 @@ class TurnSpec:
     web: bool = False
     ask: bool = False           # with write: the person is asked before each change and command
     edits: bool = False         # with ask: changes of files in the folder need no yes, except the guarded ones
-    tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, see tools.py
+    tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, `allow`, `off` and `only`, see tools.of_seat
     sub: dict | None = None     # the sub-agents it may start, see check_sub; None: none
     reads: list = field(default_factory=list)   # folders that may be read beside the working folder
     account: str | None = None
@@ -197,8 +199,9 @@ class Parser:
         given = {"key": str(key), "kind": kind, "title": title, "state": state, "picture": picture, "parent": parent, "detail": detail}
         self.on_step({k: v for k, v in given.items() if v})
 
-    def missing(self, server: str, why=None) -> None:
+    def missing(self, server: str, why=None, sign_in: bool = False) -> None:
         """A tool server of the person that did not start. The turn goes on without it, and says so."""
+        toolbox.noted(server, "sign_in" if sign_in else "silent", str(why or ""))
         self.step(f"without-{server}", "tool", f"{server}: not available in this turn", "failed",
                   **({"output": str(why)[:800]} if why else {}))
 
@@ -414,12 +417,34 @@ class Adapter:
         """The arguments with which a person continues a session in a terminal; empty when that is not possible."""
         return []
 
+    def servers(self, folder: str | None = None) -> list[dict]:
+        """The tool servers that the person set up in this CLI, and in the project in `folder`: {"name", "raw", "of", "off"}. `raw` is as
+        foreign.entry reads it, `of` says whose it is: "you" or "project". Its files are read only when the person asks for it."""
+        return []
+
     def signed_in(self, code: int, output: str) -> bool:
         """Read the answer to `login_check`."""
         return code == 0
 
     def login_help(self, folder: str | None) -> str:
         return f"run `{self.login}`" + (f" with {self.account_var}={folder}" if folder else "")
+
+
+def _settings_file(path: Path) -> dict:
+    """What stands in a settings file (JSON or TOML) of a CLI; {} when there is none."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        found = tomllib.loads(text) if path.suffix == ".toml" else json.loads(text or "{}")
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        raise foreign.Unread(f"{str(path).replace(str(Path.home()), '~', 1)} could not be read. Check that it is complete.") from None
+    return found if isinstance(found, dict) else {}
+
+
+def _servers_in(table, of: str) -> list[dict]:
+    return [{"name": str(name), "raw": raw, "of": of, "off": raw.get("enabled") is False or raw.get("disabled") is True}
+            for name, raw in (table if isinstance(table, dict) else {}).items() if isinstance(raw, dict)]
 
 
 class ClaudeParser(Parser):
@@ -448,7 +473,9 @@ class ClaudeParser(Parser):
                                for s in event.get("mcp_servers") or [])
             for server in event.get("mcp_servers") or []:
                 if server.get("name") in self.spec.tools and server.get("status") in ("failed", "needs-auth"):
-                    self.missing(server["name"], "It asks for a sign-in." if server["status"] == "needs-auth" else "")
+                    self.missing(server["name"], "It asks for a sign-in." if server["status"] == "needs-auth" else "", server["status"] == "needs-auth")
+                elif server.get("name") in self.spec.tools and server.get("status") == "connected":
+                    toolbox.noted(server["name"], "works")
         elif kind == "stream_event" and not event.get("parent_tool_use_id"):
             self.stream(event.get("event") or {})
         elif kind == "assistant":
@@ -825,6 +852,10 @@ class Claude(Adapter):
         chosen = spec.sub["model"]
         return (spec.model or "inherit") if chosen == "same" else "inherit" if chosen == "any" else chosen
 
+    @staticmethod
+    def tool_names(server, tools):
+        return [f"mcp__{server}__" + re.sub(r"[^A-Za-z0-9_-]", "_", tool) for tool in tools]
+
     # Their tools come from their type. The CLI's own types may do whatever the member may, so only ours is left.
     OTHER_TYPES = ("general-purpose", "claude", "Explore", "Plan", "claude-code-guide", "statusline-setup", "web-fetch", "fork")
 
@@ -846,14 +877,15 @@ class Claude(Adapter):
             servers.update({name: toolbox.as_json(entry) for name, entry in spec.tools.items()})
             given = str(rundir / "mcp.json")
             config.write_private(rundir / "mcp.json", json.dumps({"mcpServers": servers}))
-            allowed = "".join(f",mcp__{name}" for name, entry in spec.tools.items() if not entry["ask"])
+            allowed = "".join(f",{rule}" for name, entry in spec.tools.items() for rule in
+                              (self.tool_names(name, entry["allow"]) if entry["ask"] or entry["only"] else [f"mcp__{name}"]))
         argv += ["--strict-mcp-config", "--mcp-config", given,
                  "--setting-sources", "", "--disable-slash-commands"]
         entry = account_entry(self.name, spec.account)
         argv += self.settings(entry)
         # Bedrock has no web search; a page that is named can still be opened.
         web = (",WebFetch" if entry.get("kind") == "bedrock" else ",WebFetch,WebSearch") if spec.web else ""
-        agent, shut = "", ["mcp__crewroom"]
+        agent, shut = "", ["mcp__crewroom", *(rule for name, entry in spec.tools.items() for rule in self.tool_names(name, entry["off"]))]
         if spec.sub:
             agent, allowed = ",Agent", allowed + ",Agent(helper)"
             tools = ("Read,Glob,Grep" + web + (",Agent" if spec.sub["depth"] > 1 else "")).split(",")
@@ -885,6 +917,16 @@ class Claude(Adapter):
 
     def continues(self, session):
         return ["--resume", session]
+
+    def servers(self, folder=None):
+        own = os.environ.get(self.account_var)
+        settings = _settings_file((Path(own) if own else Path.home()) / ".claude.json")
+        projects = settings.get("projects") if folder and isinstance(settings.get("projects"), dict) else {}
+        mine = {}
+        for path in dict.fromkeys([folder, str(Path(folder).resolve())]) if folder else ():
+            mine.update((projects.get(path) or {}).get("mcpServers") or {})
+        return [*_servers_in({**(settings.get("mcpServers") or {}), **mine}, "you"),
+                *(_servers_in(_settings_file(Path(folder) / ".mcp.json").get("mcpServers"), "project") if folder else [])]
 
     def models(self):
         argv = [self.binary() or self.program, "-p", "--input-format", "stream-json", "--output-format",
@@ -1071,7 +1113,9 @@ class CodexAsks(CodexParser):
     def open(self, found):
         settings = {f"mcp_servers.{name}": {
             **({"url": e["url"], "http_headers": e["headers"]} if "url" in e else {"command": toolbox.start(e)[0], "args": toolbox.start(e)[1:], "env": e["env"]}),
-            "enabled": True, "required": False, "default_tools_approval_mode": "prompt" if e["ask"] else "approve"} for name, e in self.spec.tools.items()}
+            "enabled": True, "required": False, "default_tools_approval_mode": "prompt" if e["ask"] else "approve", "disabled_tools": e["off"],
+            **({"enabled_tools": e["allow"]} if e["only"] else {}), **({"tools": {tool: {"approval_mode": "approve"} for tool in e["allow"]}} if e["ask"] else {})}
+            for name, e in self.spec.tools.items()}
         settings |= {f"mcp_servers.{json.dumps(name) if not re.fullmatch(r'[\w-]+', name) else name}.enabled": False
                     for name in found.get("mcp_servers") or {} if name != SERVER and name not in self.spec.tools}
         if self.spec.mcp_url:
@@ -1169,6 +1213,8 @@ class CodexAsks(CodexParser):
                 self.abort = True
             elif state == "failed" and name in self.spec.tools:
                 self.missing(name, params.get("error"))
+            elif state == "ready":
+                toolbox.noted(name, "works")
         elif method == "turn/completed":
             turn = params.get("turn") or {}
             self.finished = True
@@ -1249,6 +1295,12 @@ class Codex(Adapter):
 
     def continues(self, session):
         return ["resume", session]
+
+    def servers(self, folder=None):
+        own = os.environ.get(self.account_var)
+        settings = _settings_file((Path(own) if own else Path.home() / ".codex") / "config.toml")
+        return [*_servers_in(settings.get("mcp_servers"), "you"),
+                *(_servers_in(_settings_file(Path(folder) / ".codex" / "config.toml").get("mcp_servers"), "project") if folder else [])]
 
     sign_in = ("login",)
     sign_in_ways = (("browser", "Sign in with the browser on this computer", ()),
@@ -1507,6 +1559,10 @@ class Antigravity(Adapter):
         return code and (f"Antigravity was not started, because it would run code that this project brings: {', '.join(code)}. "
                          "Use another harness here, or remove these files if you do not need them.") or None
 
+    def servers(self, folder=None):
+        return [*_servers_in(_settings_file(Path.home() / ".gemini" / "config" / "mcp_config.json").get("mcpServers"), "you"),
+                *(_servers_in(_settings_file(Path(folder) / ".agents" / "mcp_config.json").get("mcpServers"), "project") if folder else [])]
+
     def split_model(self, model, effort, listed):
         match = re.match(r"(.+)-(none|low|medium|high|xhigh|max)$", model)
         if not match or model in listed:
@@ -1539,13 +1595,15 @@ class Antigravity(Adapter):
             folder = rundir / ".agents"
             folder.mkdir(mode=0o700)
             servers = {SERVER: {"url": spec.mcp_url, "headers": {"Authorization": f"Bearer {spec.token}"}}} if spec.mcp_url else {}
-            servers.update({name: {k: v for k, v in toolbox.as_json(entry).items() if k != "type"} for name, entry in spec.tools.items()})
+            servers.update({name: {**{k: v for k, v in toolbox.as_json(entry).items() if k != "type"}, **({"disabledTools": entry["off"]} if entry["off"] else {})}
+                            for name, entry in spec.tools.items()})
             with open(os.open(folder / "mcp_config.json", os.O_WRONLY | os.O_CREAT, 0o600), "w") as out:
                 json.dump({"mcpServers": servers}, out)
             argv += ["--add-dir", str(rundir)]
 
-        deny = ["mcp(crewroom/*)"]
-        allow = [f"mcp({SERVER}/*)", *(f"mcp({name}/*)" for name, entry in spec.tools.items() if not entry["ask"])]
+        deny = ["mcp(crewroom/*)", *(f"mcp({name}/{tool})" for name, entry in spec.tools.items() for tool in entry["off"])]
+        allow = [f"mcp({SERVER}/*)", *(f"mcp({name}/{tool})" for name, entry in spec.tools.items() for tool in
+                                       (entry["allow"] if entry["ask"] or entry["only"] else "*"))]
         if spec.write:
             allow.append("command(*)")
             argv += ["--mode", "accept-edits"]
@@ -1697,6 +1755,11 @@ class Copilot(Adapter):
     def registration(self, name, bridge, env):
         flags = [x for pair in env for x in ("--env", pair)]
         return Registration(["mcp", "add", *flags, name, "--", *bridge], ["mcp", "remove", name], ["mcp", "get", name])
+
+    def servers(self, folder=None):
+        own = os.environ.get("COPILOT_HOME")
+        found = _servers_in(_settings_file((Path(own) if own else Path.home() / ".copilot") / "mcp-config.json").get("mcpServers"), "you")
+        return found + (_servers_in(_settings_file(Path(folder) / ".github" / "mcp.json").get("mcpServers"), "project") if folder else [])
 
     def login_help(self, folder):
         return f"if its seats say that they are not signed in, run `COPILOT_HOME={self.seat_home()} copilot login`"

@@ -7,7 +7,7 @@ import sys
 import pytest
 from stage import AGENT, SLACK, WEB, Stage
 
-from crewroom.agents import adapters, tools
+from crewroom.agents import adapters, bring, tools
 from crewroom.agents.adapters import TurnSpec
 from crewroom.engine import runner
 from crewroom.engine.core import Refused
@@ -16,7 +16,7 @@ SERVER = '''import sys, json
 for line in sys.stdin:
     m = json.loads(line)
     if "id" not in m: continue
-    r = {"protocolVersion": "2025-06-18", "capabilities": {}} if m["method"] == "initialize" else {"tools": [{"name": "find", "description": "Finds an issue\\nmore"}]}
+    r = {"protocolVersion": "2025-06-18", "capabilities": {}} if m["method"] == "initialize" else {"tools": [{"name": "find", "description": "Finds an issue\\nmore", "annotations": {"readOnlyHint": True}}, {"name": "wipe"}]}
     print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
 '''
 
@@ -53,6 +53,94 @@ def test_only_a_free_one_is_there_for_who_may_only_read():
                                         (True, False, {"wiki": False, "tracker": False}, {})):
         given, withheld = tools.of_seat(["wiki", "tracker", "gone"], write=write, asks=asks)
         assert ({n: e["ask"] for n, e in given.items()}, withheld) == (expected, left)
+
+
+def test_the_person_decides_about_each_tool(tmp_path):
+    server = tmp_path / "server.py"
+    server.write_text(SERVER)
+    tools._save(Call(name="issues", command=sys.executable, args=[str(server)]))
+    tools._use(Call(tools={"find": "free", "wipe": "off"}), "issues")
+    for write, asks, how in ((False, False, {"ask": False, "allow": ["find"], "off": ["wipe"], "only": True}), (True, True, {"ask": True, "allow": ["find"], "off": ["wipe"], "only": False})):
+        given, _ = tools.of_seat(["issues"], write=write, asks=asks)
+        assert {k: given["issues"][k] for k in how} == how
+    tools._use(Call(tools={"find": "ask"}), "issues")
+    assert tools.of_seat(["issues"], write=False, asks=False) == ({}, {"issues": "you may only read here"})
+    tools._save(Call(name="issues", was="issues", command=sys.executable, args=[str(server), "--other"]))
+    assert tools.known()["issues"]["tools"] == {}, "another program begins anew"
+    server.write_text("raise SystemExit('no licence')")
+    with pytest.raises(Refused):
+        tools._act(Call(), "issues", "try")
+    [shown] = [t for t in tools._list(Call()) if t["name"] == "issues"]
+    assert shown["state"] == "silent" and "no licence" in shown["why"] and len(shown["tools"]) == 2
+
+
+@pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.tools])
+def test_a_tool_that_is_off_is_told_to_every_cli(tmp_path, harness):
+    """The words are those that the real CLIs of Claude Code and Codex were seen to follow."""
+    given = {"tracker": {"command": "npx", "args": [], "env": {}, "ask": True, "allow": ["find"], "off": ["files/wipe"], "only": False}}
+    spec = TurnSpec(harness, "hi", str(tmp_path), write=True, ask=adapters.asks(harness), tools=given)
+    argv, *_ = adapters.get(harness).build(spec, tmp_path)
+    if harness == "claude":
+        assert "mcp__tracker__files_wipe" in argv[argv.index("--disallowedTools") + 1] and argv[argv.index("--allowedTools") + 1] == "mcp__room,mcp__tracker__find"
+    elif harness == "antigravity":
+        rules = json.loads(argv[argv.index("--settings") + 1])["permissions"]
+        assert "mcp(tracker/files/wipe)" in rules["deny"] and "mcp(tracker/find)" in rules["allow"] and "mcp(tracker/*)" not in rules["allow"]
+    else:
+        sent = []
+        parser = adapters.get(harness).parser(spec)
+        parser.send = sent.append
+        parser.open({})
+        told = sent[0]["params"]["config"]["mcp_servers.tracker"]
+        assert told["disabled_tools"] == ["files/wipe"] and told["tools"] == {"find": {"approval_mode": "approve"}} and told["default_tools_approval_mode"] == "prompt"
+
+
+@pytest.fixture
+def others(tmp_path, monkeypatch):
+    """What the other programs of an invented person hold."""
+    user = tmp_path / "user"
+    monkeypatch.setenv("HOME", str(user))
+    for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    (user / ".codex").mkdir(parents=True)
+    (tmp_path / "server.py").write_text(SERVER)
+    (user / ".claude.json").write_text(json.dumps({"mcpServers": {
+        "Issue Tracker": {"command": sys.executable, "args": [str(tmp_path / "server.py"), "--api-key", "s3cret-arg"], "env": {"KEY": "s3cret-env"}},
+        "docs": {"type": "http", "url": "https://docs.example/mcp?token=s3cret-url"}, "crewroom": {"command": "crewroom"}, "old": {"type": "sse", "url": "https://old.example/sse"}},
+        "projects": {str(tmp_path / "work"): {"mcpServers": {"near": {"command": "near", "env": {"TOKEN": "${NEAR_TOKEN}"}}}}}}))
+    (user / ".codex" / "config.toml").write_text('[mcp_servers.docs-again]\nurl = "https://docs.example/mcp?token=s3cret-url"\nhttp_headers = { X-Key = "s3cret-head" }\n')
+    (tmp_path / "work" / ".mcp.json").write_text('{"mcpServers": {"shared": {"type": "http", "url": "https://shared.example/mcp", "headers": {"A": "Bearer ${HOME_KEY}"}}}}')
+    return user
+
+
+def test_tool_servers_of_other_programs_are_brought_in_with_their_keys(tmp_path, others, stage):
+    call = Call(project="site")
+    call.core = stage.core
+    before = {f: f.read_bytes() for f in others.rglob("*") if f.is_file()}
+    found = {row["name"]: row for row in bring._elsewhere(call)}
+    assert set(found) == {"Issue Tracker", "docs-again", "old", "near", "shared"} and "s3cret" not in json.dumps(found)
+    assert found["docs-again"]["also"] == ["Claude Code"] and found["old"]["problem"] and found["shared"]["of"] == "project"
+    assert found["near"]["needs"] == ["TOKEN"] and found["shared"]["needs"] == ["A"], "no variable of this computer is looked up"
+    source = {k: found["Issue Tracker"][k] for k in ("from", "of", "name")}
+    made = bring._bring(Call(source=source, name=found["Issue Tracker"]["as"]))
+    assert made["name"] == "issue-tracker" and made["state"] == "works" and "s3cret" not in json.dumps([made, tools._list(Call())])
+    assert tools.known()["issue-tracker"]["env"] == {"KEY": "s3cret-env"} and tools.known()["issue-tracker"]["args"][-1] == "s3cret-arg"
+    tools._save(Call(name="issue-tracker", was="issue-tracker", about="Issues", env={"KEY": ""}))
+    assert tools.known()["issue-tracker"]["args"][-1] == "s3cret-arg", "the page leaves out a command whose key it does not know"
+    assert next(r for r in bring._elsewhere(call) if r["name"] == "Issue Tracker")["here"] == "issue-tracker"
+    assert before == {f: f.read_bytes() for f in others.rglob("*") if f.is_file()}
+
+
+@pytest.mark.parametrize("text, name, where, keys", [
+    ('{"mcpServers": {"a": {"url": "https://a.example/mcp", "headers": {"Authorization": "Bearer s3cret"}}}}', "a", "https://a.example/mcp", ["Authorization"]),
+    ('"a": {"command": "npx", "args": ["-y", "a b"], "env": {"K": "s3cret"},}', "a", "npx -y 'a b'", ["K"]),
+    ('claude mcp add --transport http a https://a.example/mcp \\\n  --header "X-Key: s3cret"', "a", "https://a.example/mcp", ["X-Key"]),
+    ("claude mcp add -e K=s3cret L=s3cret a -- npx -y a --env x", "a", "npx -y a --env x", ["K", "L"]),
+    ("codex mcp add a --env K=s3cret -- npx a; rm -rf /", "a", "npx 'a;' rm -rf /", ["K"]),
+    ("codex mcp add a --url https://a.example/mcp --bearer-token-env-var TOK", "a", "https://a.example/mcp", ["Authorization"]),
+    ("https://mcp.linear.example/mcp", "linear", "https://mcp.linear.example/mcp", [])])
+def test_what_is_pasted_is_read_and_never_run(text, name, where, keys):
+    [row] = bring._read(Call(text=text))
+    assert (row["name"], row["url"] or row["command"], row["keys"], row["problem"]) == (name, where, keys, None) and "s3cret" not in json.dumps(row)
 
 
 def test_a_member_brings_its_tools_and_the_prompt_says_so(stage, tmp_path):
@@ -107,7 +195,8 @@ def test_a_new_one_is_tried_before_it_is_kept(tmp_path, home):
     server = tmp_path / "server.py"
     server.write_text(SERVER)
     made = tools._save(Call(name="issues", command=sys.executable, args=[str(server)], env={"KEY": "s3cret"}, about="Issues"))
-    assert made["tools"] == [{"name": "find", "about": "Finds an issue"}] and made["keys"] == ["KEY"] and "s3cret" not in json.dumps(made)
+    assert [(t["name"], t["about"], t["reads"], t["use"]) for t in made["tools"]] == [("find", "Finds an issue", True, "ask"), ("wipe", "", None, "ask")], "what it says of itself decides nothing"
+    assert made["keys"] == ["KEY"] and made["state"] == "works" and "s3cret" not in json.dumps(made)
     assert (home / "tools.json").stat().st_mode & 0o77 == 0
     tools._save(Call(name="issues", was="issues", command=sys.executable, args=[str(server)], env={"KEY": ""}, free=True))
     assert tools.known()["issues"]["env"] == {"KEY": "s3cret"} and tools.known()["issues"]["free"]
