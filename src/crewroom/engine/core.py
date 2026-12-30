@@ -24,6 +24,7 @@ from ..crew.memory import TIDY, Memory, rules, rules_told
 from ..crew.recall import Recall
 from ..crew.routines import Routines
 from ..crew.saved_teams import SavedTeams
+from ..crew.giving import Giving
 from ..crew.skills import Skills
 from ..crew.tasks import Tasks
 from ..projects import folders as projects
@@ -238,7 +239,7 @@ class Core:
         self.holding: dict[int, str] = {}               # running turn -> the folder in which it may change files
         self.closing = False                            # ends every wait at shutdown
         self.files, self.steps, self.approvals = Files(self), Steps(self), Approvals(self)
-        self.skills, self.memory, self.recall = Skills(self), Memory(self), Recall(self)
+        self.skills, self.giving, self.memory, self.recall = Skills(self), Giving(self), Memory(self), Recall(self)
         self.accounts = Accounts(self)
         self.routines, self.search = Routines(self), Search(self)
         self.teams, self.tasks = SavedTeams(self), Tasks(self)
