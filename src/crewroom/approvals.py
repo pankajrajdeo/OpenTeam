@@ -6,11 +6,12 @@ ended, or for another action, has no effect.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
 
-from .redact import redact
+from .redact import marked, redact
 from .routes import route
 from .steps import _clean
 
@@ -22,6 +23,7 @@ NOBODY = "The person did not answer in time, so this was not done. Finish withou
 class Approvals:
     def __init__(self, core):
         self.core, self.db = core, core.db
+        self.originals: dict[int, dict] = {}      # what waits now and was cut or had a secret removed, as it would be done; never stored
 
     # ---- asked by an agent's CLI
 
@@ -31,7 +33,11 @@ class Approvals:
 
         `wide`: the person may allow the like of it for the rest of this task: for an edit every edit inside the folder,
         for anything else only the very same action. `edit`: a command may be changed by the person."""
-        same = json.dumps([kind, title, detail.get("command") or detail.get("input")], sort_keys=True)
+        same = hashlib.sha256(json.dumps([kind, title, detail.get("command") or detail.get("input")], sort_keys=True).encode()).hexdigest()
+        title, detail = title.strip(), {**detail, "step": key}
+        short, clean = redact(title)[:2_000], _clean(detail)
+        # The title of a command is the command again, or words about it.
+        hidden = json.dumps(clean) != json.dumps(detail) or (kind != "command" and short != title)
         with self.db.changed:
             turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
             if not turn or turn["state"] != "running":
@@ -42,9 +48,11 @@ class Approvals:
                     return {"allow": True, "message": "", "edited": None}
             with self.db.tx():
                 ident = self.db.insert("approvals", room=turn["room"], run=turn["run"], turn=turn_id, seat=turn["seat"], key=same,
-                                       kind=kind if kind in KINDS else "tool", title=redact(title.strip())[:2_000],
-                                       detail=json.dumps(_clean({**detail, "step": key}), ensure_ascii=False),
-                                       scopes=json.dumps(["once", *(["run"] if wide else []), *(["edit"] if edit else [])]), state="pending", at=time.time())
+                                       kind=kind if kind in KINDS else "tool", title=short,
+                                       detail=json.dumps({**clean, **({"hidden": True} if hidden else {})}, ensure_ascii=False),
+                                       scopes=json.dumps(["once", *(["run"] if wide else []), *(["edit"] if edit and not hidden else [])]), state="pending", at=time.time())
+                if hidden:
+                    self.originals[ident] = {"title": title, **detail}
                 self._tell(ident)
             began = time.time()
             end = time.monotonic() + WAIT_S
@@ -60,6 +68,7 @@ class Approvals:
                         self._tell(ident)
                     continue
                 self.db.changed.wait(5)
+            self.originals.pop(ident, None)
             self.db.run("UPDATE runs SET deadline=deadline+? WHERE id=?", time.time() - began, turn["run"])
             if not row or row["state"] != "allowed":
                 why = NOBODY if row and row["state"] == "expired" else "The person said no to this."
@@ -100,6 +109,8 @@ class Approvals:
                 raise Refused("too_late", words.get(row["state"], "The turn that asked has ended, so there is nothing to decide."), 409)
             scopes, detail = json.loads(row["scopes"]), json.loads(row["detail"])
             scope = scope or "once"
+            if allow and detail.get("hidden") and (p.device or p.scope != "web"):
+                raise Refused("only_here", "A part of this was cut or removed as a secret. It can be allowed only on the computer that Crewroom runs on, where all of it is shown.", 403)
             if p.device and (scope != "once" or (allow and edited not in (None, detail.get("command")))):
                 raise Refused("only_here", "From a phone, an action can only be allowed once, as it is, or refused.", 403)
             if scope not in ("once", "run") or scope not in scopes or (scope == "run" and p.scope in CHATS):
@@ -143,6 +154,16 @@ def guarded(cwd: str, path: str) -> bool:
 @route("GET", "/api/approvals", "owner", "web")
 def _list(call):
     return call.core.approvals.pending()
+
+
+@route("GET", r"/api/approvals/(\d+)/original", "web", here=True)
+def _original(call, ident):
+    """All of an action of which the card shows only a part: each text in pieces, [text, is it a secret]."""
+    from .core import Refused
+    found = call.core.approvals.originals.get(int(ident))
+    if not found:
+        raise Refused("not_found", "This action does not wait any more.", 404)
+    return {name: marked(text) for name, text in found.items() if isinstance(text, str)}
 
 
 @route("POST", r"/api/approvals/(\d+)", "web", "slack", "teams", "telegram")

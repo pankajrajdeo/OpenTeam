@@ -168,6 +168,8 @@ CREATE INDEX findings_room ON findings(room);
 CREATE TABLE orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, tree TEXT NOT NULL, parts TEXT NOT NULL,
   seq INTEGER NOT NULL, seat TEXT NOT NULL, steps TEXT, at REAL NOT NULL);
+""", """
+UPDATE approvals SET key=NULL;
 """]
 
 
