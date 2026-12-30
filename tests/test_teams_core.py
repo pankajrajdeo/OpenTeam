@@ -46,7 +46,10 @@ def daemon(request, tmp_path, monkeypatch):
 
 
 def wait_for(bot, check):
-    until(lambda: bot.step(0.02) or check(), 30)
+    try:
+        until(lambda: bot.step(0.02) or check(), 30)
+    except AssertionError:
+        raise AssertionError(f"it did not happen in time; the chat holds {bot.connection.app.teams.from_bot()}") from None
 
 
 def test_conversation_with_the_real_core(daemon, monkeypatch):
