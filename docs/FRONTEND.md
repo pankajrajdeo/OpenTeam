@@ -94,7 +94,7 @@ People and agents work together on a project. The page shows who works on what, 
 
 ## 10. Code
 
-- `web/` holds: `app/` (start, state, address, server), `views/` (what fills a place on the page), `parts/` (things used by several views), `styles/` (tokens, base, parts, views), `assets/`. A part knows nothing of the server or of a view: it gets its data and calls back. A view is built from parts. There is one button, one field, one dialog, one menu, one row.
+- `web/` holds `app/` (start, state, address, server), `views/` (what fills a place on the page), `parts/` (things used by several views), `styles/` (tokens, base, parts, views), `voice/` and `assets/`. A part knows nothing of the server or of a view: it gets its data and calls back. A view is built from parts. There is one button, one field, one dialog, one menu, one row.
 - No pile of true/false switches on a part: two modes are two builders that share pieces.
 - One owner for each piece of state; what can be computed is not stored. Requests that do not need each other start together; an old answer never overwrites a newer one; a pending state is cleared in `finally`.
 - Text from people, agents and files goes in as text. The strict content policy stays: no inline script or style, nothing from another address.

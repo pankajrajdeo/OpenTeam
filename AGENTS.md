@@ -1,26 +1,46 @@
 # Working on Crewroom
 
-Crewroom runs installed coding CLIs as seats of a saved room. Read [docs/DESIGN.md](docs/DESIGN.md) for what it does and why, and [docs/INTERNALS.md](docs/INTERNALS.md) for the interfaces between modules. Update INTERNALS.md in the same commit when an interface changes.
+Crewroom is a team environment in which people and agents work together on a project. The agents are the coding CLIs that are installed on the computer, with the person's own logins. It is one local daemon (Python, standard library only) and one page (plain HTML, CSS and JavaScript, no build step).
+
+Read before you change something:
+
+| For | Read |
+|---|---|
+| What it does and why | [docs/DESIGN.md](docs/DESIGN.md) |
+| The interfaces between modules, all routes and tables | [docs/INTERNALS.md](docs/INTERNALS.md). Update it in the same commit when an interface changes |
+| The page | [docs/FRONTEND.md](docs/FRONTEND.md). It is binding: words, look, movement, access, and the checks before a change is finished |
+| A new coding CLI | [docs/ADAPTERS.md](docs/ADAPTERS.md) |
+| What an agent may read, write and run | [SECURITY.md](SECURITY.md) |
+
+`CLAUDE.md` is a link to this file.
 
 ## Layout
 
-| Path | What it holds |
+The back end is `src/crewroom/`, one package for each concern. `engine/core.py` makes one object for each concern of `crew/`, `projects/` and `agents/` (`core.tasks`, `core.pulls`, …) and hands itself to it; they reach each other through the core. `channels/` never touches the core: it speaks HTTP.
+
+| Package | What it holds |
 |---|---|
-| `src/crewroom/core.py` | Every operation and every policy decision; the only writer of the database |
-| `saved_teams.py` | Saved teams and their ways of working, called by the core (`teams.py` is Microsoft Teams) |
-| `scheduler.py`, `runner.py` | Threads for turns; one CLI process from start to end |
-| `adapters.py` | One class per CLI: everything the rest knows about it. [docs/ADAPTERS.md](docs/ADAPTERS.md) says how to add one |
-| `prompts.py`, `instructions/` | What seats, leads and clients are told |
-| `server.py`, `mcp.py`, `bridge.py` | HTTP, the MCP tools, and `crewroom stdio` |
-| `web/` | The page: plain HTML, CSS and JavaScript, no build step |
-| `voice.py` | Fetches the pinned speech model for dictation |
-| `slack.py`, `teams.py`, `telegram.py` | A separate process each, and clients of the local HTTP API |
-| `door.py` | What these share |
-| `install.py`, `__main__.py` | launchd, registration, `doctor`, the command line |
-| `db.py`, `config.py`, `redact.py` | Schema and transactions, settings, secret patterns |
-| `tests/fakes/` | Scriptable stand-ins for the CLIs. The directives are listed in `fake.py` |
-| `tests/test_conformance.py` | The contract of an adapter, run for every one of them |
-| `tests/stage.py` | A core and scheduler with in-process turns |
+| `server/` | The ways in: `http.py` (page, `/api`, `/mcp`), `mcp.py` (the tools), `bridge.py` (`crewroom stdio`), `remote.py` (phones), `voice.py` |
+| `channels/` | `slack.py`, `teams.py`, `telegram.py`: a separate process each, clients of the local HTTP API. `door.py` is what they share, `settings.py` the page's part |
+| `engine/` | `core.py` (every operation and every policy decision, the only writer of the database), `scheduler.py` (threads for turns), `runner.py` (one CLI process from start to end), `prompts.py` with `instructions/`, `db.py`, `approvals.py`, `steps.py` |
+| `crew/` | How members and people work together: `tasks.py` (shared work), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `memory.py`, `recall.py`, `skills.py`, `desk.py` (channel agents) |
+| `projects/` | `folders.py` (git, separate copies, changes), `checks.py`, `pulls.py`, `pullwatch.py`, `links.py`, `github.py`, `files.py`, `preview.py`, `search.py` |
+| `agents/` | `adapters.py` (one class for each CLI: everything the rest knows about it), `accounts.py`, `tools.py` and `signin.py` (tool servers) |
+| `system/` | `config.py`, `routes.py`, `redact.py`, `install.py`, `watch.py` |
+
+The front end is `src/crewroom/web/`:
+
+| Folder | What it holds |
+|---|---|
+| `app/` | The start, the state, the address, and what is asked of the server |
+| `views/` | What fills a place on the page: `conversation/`, `panel/`, `project/`, `settings/` |
+| `parts/` | What several views use. A part gets its data and calls back; it knows neither the server nor a view |
+| `styles/` | One file for each view or part, and the tokens |
+| `voice/`, `assets/` | Dictation; icons, fonts and vendored libraries |
+
+Tests are in `tests/`: `stage.py` is a core and scheduler with in-process turns, `fakes/` holds stand-ins for the CLIs (their directives are listed in `fake.py`), and `test_conformance.py` is the contract that runs for every adapter.
+
+**Where new things go.** A new operation: a module in the package of its concern, with a class that gets the core, and its routes in the same file with `@route`; add it to the import line in `server/http.py`. A new view: a file in `views/` and one in `styles/`. No file above 800 lines: split it by concern first. Nothing named `utils`, `helpers` or `common`.
 
 ## Commands
 
@@ -42,7 +62,7 @@ In a second terminal with the same variables, `.venv/bin/crewroom open` shows th
 
 ## What must stay true
 
-- Front doors (MCP, web, Slack, Teams, command line) call `core.py` and decide nothing themselves.
+- Front doors (MCP, web, Slack, Teams, command line) call `engine/core.py` and decide nothing themselves.
 - Everything one operation changes is one transaction. Slow work, such as git and model lists, happens before it.
 - A turn that may write is never run again automatically. A read-only turn has two attempts at most.
 - A seat's `last_seq_seen` moves only when its answer is saved.
@@ -50,15 +70,15 @@ In a second terminal with the same variables, `.venv/bin/crewroom open` shows th
 - Limits and lost sessions are said in the room, never passed over in silence. No error leads to a different model.
 - Prompts go to a CLI on stdin, and tokens never appear in argv.
 - Write access from the web page, Slack or Teams needs a grant made on the machine.
-- Text from agents is data: text nodes on the page (`text.js`), escaped in Slack and Teams, control characters removed in the terminal.
-- Python 3.11, standard library only. `slack_sdk` is imported only in `slack.py`, and `microsoft_teams` only in `teams.py`.
-- No module but `adapters.py` knows the name of a harness. It asks what the harness can do.
-- The flags in `adapters.py` come from the live behaviour of the CLIs, except those marked experimental. Check a change against the real CLI, not only the fake, and then update `tested`.
-- What SECURITY.md says about the options is what `adapters.py` does.
+- Text from agents is data: text nodes on the page (`parts/text.js`), escaped in Slack and Teams, control characters removed in the terminal.
+- Python 3.11, standard library only. `slack_sdk` is imported only in `channels/slack.py`, and `microsoft_teams` only in `channels/teams.py`.
+- No module but `agents/adapters.py` knows the name of a harness. It asks what the harness can do.
+- The flags in `agents/adapters.py` come from the live behaviour of the CLIs, except those marked experimental. Check a change against the real CLI, not only the fake, and then update `tested`.
+- What SECURITY.md says about the options is what `agents/adapters.py` does.
 
 ## Testing
 
-- Add a test for a behaviour that a user would notice, at the level where it is decided, usually `tests/test_core.py`.
+- Few tests, each worth its time. Add one for a behaviour that a user would notice or a rule that must not break, at the one place where it is decided. Do not test the same thing on two levels, and do not test wording, constants or what the language guarantees. When a new test covers an old one, delete the old one.
 - Wait with `until(...)` or a condition, not with a fixed sleep.
 - Check a change to an adapter or a prompt with the real CLIs, on a daemon with its own `CREWROOM_HOME` and port and with the cheapest models.
 

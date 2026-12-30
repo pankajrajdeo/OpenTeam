@@ -15,7 +15,7 @@ Slack, Teams --(socket mode, outbound only)------------------+      |
                                                                  SQLite
 ```
 
-- **One core, several front doors.** Every front door is a thin adapter over `core.py`, called as `core.start_team(principal, spec)`. A front door never writes to the database, never starts a process and never decides policy.
+- **One core, several front doors.** Every front door is a thin adapter over `engine/core.py`, called as `core.start_team(principal, spec)`. A front door never writes to the database, never starts a process and never decides policy.
 - **Principals.** Every caller is a token with a scope: `owner`, `lead`, `seat`, `web`, or a chat app: `slack` or `teams`. The core resolves what that scope may do (write, projects, budget) and records the origin and the resolved policy on every room and run.
 - **One daemon**, kept alive by launchd, on 127.0.0.1:8790. It runs as its own copy of the Python interpreter (`crewroomd`), so that macOS asks for folder permission for Crewroom alone. State is in `~/.crewroom` (override with `CREWROOM_HOME`).
 - **A stdio bridge** (`crewroom stdio`) is what MCP clients install. It outlives daemon restarts: it retries with backoff, and attaches a request id to every call that changes something so a retry cannot run it twice.
@@ -129,7 +129,7 @@ One static page served by the daemon, with no build step. Live updates are serve
 - **One conversation, not a list of rooms.** The page merges the lead's room, the teams it started and the members asked by name, in the order things were said. A question that stands in two rooms is shown once, and the answer goes to the room that asked.
 - **A name decides who gets a message**, by the rules of section 10. The line under the box says to whom it will go, before it is sent.
 - **An open question is answered, not stopped.** Stop names the run it was drawn for, and the core refuses it when that run has ended, so a late click cannot stop the next piece of work.
-- **Text from agents** is turned into page elements by `text.js`: text nodes only, no HTML and no pictures, links only to http and https with their host shown.
+- **Text from agents** is turned into page elements by `parts/text.js`: text nodes only, no HTML and no pictures, links only to http and https with their host shown.
 - **Dictation runs in the page**, in a worker. The daemon only fetches the engine and the model, at fixed versions with known SHA-256 sums, after the person asked for it. The content security policy adds `'wasm-unsafe-eval'` for the engine, which does not let text run as script. The model does not know names, so the page puts right the names of members and projects that it hears.
 - **Named members** are templates for a seat: harness, model, effort, role and account. They are kept in the database, because the page edits them. A name never carries write access or web access; those stay with the door and the grant. A room keeps the seats it was made with when a member is changed later.
 
@@ -153,11 +153,11 @@ It listens on 127.0.0.1 only; `crewroom open` signs the browser in with a one-ti
 - **Stated limit:** agents can read project files, and replies are stored in Slack, where the members of a channel and workspace administrators can read them.
 - Later: images and files as evidence, one Slack app per member for real autocomplete.
 
-Telegram is a third such door (`telegram.py`, long polling, standard library only). It has no threads, so a reply or a conversation younger than four hours decides where a message goes. See [TELEGRAM.md](TELEGRAM.md).
+Telegram is a third such door (`channels/telegram.py`, long polling, standard library only). It has no threads, so a reply or a conversation younger than four hours decides where a message goes. See [TELEGRAM.md](TELEGRAM.md).
 
 ## 11. Microsoft Teams, a preview
 
-Teams is a second chat door with the rules of section 10: one linked person, read-only without a grant, no web, a secret filter, a daily budget, names as plain words, and a kill switch. The core knows only "a chat app" and the name of it. What the two doors share is in `door.py`; each keeps its own text format, connection and deliveries.
+Teams is a second chat door with the rules of section 10: one linked person, read-only without a grant, no web, a secret filter, a daily budget, names as plain words, and a kill switch. The core knows only "a chat app" and the name of it. What the two doors share is in `channels/door.py`; each keeps its own text format, connection and deliveries.
 
 - **Why socket mode.** The other ways into Teams need a public address or a relay, or act as the user through Microsoft Graph. Socket mode needs neither, and a bot can do nothing in Teams but talk in chats it was added to. The price: Microsoft calls it a preview for development and testing, and delivers nothing later. This is said in setup, `status`, `help` and the guide.
 - **Linking** as in Slack, by a one-time code. The tenant id, the user's object id and the kind of chat are checked on every message, and only the one-to-one chat counts.
