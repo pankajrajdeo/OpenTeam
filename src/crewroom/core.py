@@ -293,7 +293,8 @@ class Core:
         if p.scope == "seat":
             return room["id"] == p.room
         if self._door(p) == "slack":
-            return room["origin"] == "slack" or bool(room["shared"])
+            own = p.scope == "lead" and p.room in (room["id"], room["parent_room"])
+            return own or room["origin"] == "slack" or bool(room["shared"])
         return True
 
     def _room(self, p: Principal, room_id) -> dict:
