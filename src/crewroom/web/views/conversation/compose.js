@@ -11,8 +11,9 @@ import { running, stop } from '../head.js';
 import { remember, toRemember } from '../settings/memory.js';
 import { thumb, upload } from '../panel/viewer.js';
 import { drawLink, linked, readAgain } from './links.js';
-import { ACCESS, leadWords, pickMember, pickWay, pickWhen, put, together, toggle } from './composer/choosers.js';
+import { leadWords, pickMember, pickWay, pickWhen, put, together, toggle } from './composer/choosers.js';
 import { goes, sentence } from './composer/goes.js';
+import { drawGround } from './composer/ground.js';
 import { shutList } from './composer/lists.js';
 import { drawTiles } from './composer/tiles.js';
 
@@ -157,29 +158,13 @@ function drawLine(says) {
   const key = says ? [says.words, says.kind].join('|') : '';
   if ((old.dataset.key ?? '') === key) { fit(old, says); return; }
   const menu = { way: pickWay, when: pickWhen }[says?.kind];
-  const line = menu ? h('button', { type: 'button', id: 'line', class: 'line', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => menu(line) }, h('span', {}, says.words), icon('chevron', 's'))
-    : h('p', { id: 'line', class: `line ${says?.kind ?? ''}`, hidden: !says }, says?.kind === 'warn' ? icon('warn', 's') : '', h('span', {}, says?.words));
+  const line = menu ? h('button', { type: 'button', id: 'line', class: 'says', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => menu(line) }, h('span', {}, says.words), icon('chevron', 's'))
+    : h('p', { id: 'line', class: `says ${says?.kind ?? ''}`, hidden: !says }, says?.kind === 'warn' ? icon('warn', 's') : '', h('span', {}, says?.words));
   line.dataset.key = key;
   const had = document.activeElement === old;
   old.replaceWith(line);
   fit(line, says);
   if (had) (menu ? line : $('text')).focus();
-}
-
-function drawGround() {
-  const { room, project, access, web } = setting();
-  const name = app.id ? room?.project : project?.name;
-  const copy = name && (app.id ? room?.copy : choice.copy || linked()?.copy) ? ', separate copy' : '';
-  const put = (id, about, words, more = '') => {
-    const el = $(id);
-    if (el.dataset.words === words + more) return;
-    el.dataset.words = words + more;
-    el.replaceChildren(h('span', { class: 'cut' }, words), more);
-    el.setAttribute('aria-label', `${about}: ${words}${more}`);
-  };
-  $('ground').hidden = !app.me || !!app.dictating || (app.id && !app.talk);
-  put('place', 'Where the crew works', name || 'No project', copy);
-  put('access', 'What the crew may do', name ? ACCESS[access] : 'Only talks', web ? ', reads the web' : '');
 }
 
 // The names in the text in the colour of their member. A name is Latin even in Arabic text, so it does not decide the direction.
@@ -204,8 +189,8 @@ function shape() {
   const text = $('text');
   if (!CSS.supports('field-sizing', 'content')) { text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px`; }
   const box = $('write');
-  if (wide && text.value.length < wide && !text.value.includes('\n')) { wide = 0; box.classList.remove('two'); }
-  if (!wide && text.value && box.clientWidth < 560 && text.clientHeight > 60) { wide = text.value.length; box.classList.add('two'); }
+  if (wide && text.value.length < wide && !text.value.includes('\n')) { wide = 0; box.classList.remove('tall'); }
+  if (!wide && text.value && box.clientWidth < 560 && text.clientHeight > 60) { wide = text.value.length; box.classList.add('tall'); }
 }
 
 let can = false;         // whether the arrow sends now
@@ -272,7 +257,7 @@ export function typed() {
 export function openDraft() {
   $('text').value = drafts.get(app.id);
   wide = 0;
-  $('write').classList.remove('two');
+  $('write').classList.remove('tall');
   shutList();
   drawFiles();
   fail('');

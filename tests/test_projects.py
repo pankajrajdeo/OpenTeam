@@ -130,7 +130,7 @@ def test_a_system_folder_cannot_be_added(site):
 def test_a_separate_copy_leaves_the_project_alone_and_the_whole_conversation_works_there(site, repo, home):
     git(repo, "branch", "other")
     listed = ask(site, "GET", "/api/projects/site/branches")
-    assert listed["current"] == "main" and sorted(listed["branches"]) == ["main", "other"] and listed["changed"] == 0
+    assert listed["current"] == "main" == listed["usual"] and sorted(listed["branches"]) == ["main", "other"] and listed["changed"] == 0
     site.core.grant("site", "web")
     folders = []
 

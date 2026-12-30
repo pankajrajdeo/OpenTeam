@@ -46,7 +46,7 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
 .top .name { flex: 1; min-width: 0; line-height: 1.35; }
 .top h1 { font-size: var(--t16); line-height: 1.35; }
 #about { color: var(--quiet); font-size: var(--t13); } #about:empty { display: none; }
-#about a { position: relative; color: inherit; } #about a::after { content: ""; position: absolute; inset: -4px -6px -10px; }
+#about a { position: relative; color: inherit; } #about .i { margin-inline-end: 6px; vertical-align: -3px; } #about a::after { content: ""; position: absolute; inset: -4px -6px -10px; }
 @media (pointer: coarse) { .list h2 a { min-width: 44px; min-height: 44px; } #about a::after { inset: -12px -8px -16px; } }
 .top .back { display: none; }
 .work:has(> .scroll.scrolled:not([hidden])) > .top { box-shadow: 0 1px 0 var(--line); position: relative; }

@@ -95,21 +95,21 @@
         <div id="asks" class="asks" hidden></div>
         <form id="composer" class="composer" aria-label="Write to the crew">
           <div id="crew-row" class="crew-row"><div id="tiles" class="tiles" role="toolbar" aria-label="Who gets the message" hidden></div><div id="line" hidden></div></div>
-          <div class="box">
+          <div class="compose-box">
             <section id="link" class="link-card" aria-label="From GitHub" hidden></section>
             <ul id="attached" class="attached" aria-label="Files that go with the message" hidden></ul>
             <p id="error" class="error" role="alert" hidden></p>
             <div id="write" class="write">
               <button type="button" id="plus" class="slot" aria-label="Add files and more" title="Add files and more" aria-haspopup="menu" aria-expanded="false" disabled><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg></button>
               <button type="button" id="voice-cancel" class="slot" aria-label="Discard what you said" title="Discard (Escape)" hidden><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#close"/></svg></button>
-              <div class="field"><div id="mirror" class="mirror" aria-hidden="true"></div><label id="text-label" class="sr" for="text">Message</label>
+              <div class="compose-text"><div id="mirror" class="mirror" aria-hidden="true"></div><label id="text-label" class="sr" for="text">Message</label>
                 <textarea id="text" rows="1" dir="auto" autocomplete="off" aria-autocomplete="list" aria-describedby="line" placeholder="Write a message"></textarea></div>
               <button type="button" id="mic" class="slot" aria-label="Dictate" title="Dictate" disabled><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#mic"/></svg></button>
-              <span id="meter" class="meter" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i></span>
+              <span id="meter" class="loud" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i></span>
               <button type="submit" id="send" class="slot send" aria-label="Send" aria-disabled="true"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#up"/></svg></button>
             </div>
           </div>
-          <div id="ground" class="ground" hidden><button type="button" id="place" aria-haspopup="menu" aria-expanded="false"></button><button type="button" id="access" aria-haspopup="menu" aria-expanded="false"></button></div>
+          <div id="ground" class="ground" hidden><button type="button" id="place" aria-haspopup="menu" aria-expanded="false"></button><button type="button" id="branch" aria-haspopup="menu" aria-expanded="false" hidden></button><button type="button" id="access" aria-haspopup="menu" aria-expanded="false"></button></div>
           <ul id="mentions" class="mentions" role="listbox" aria-label="Members and more" hidden></ul>
           <input type="file" id="file" multiple hidden>
         </form>

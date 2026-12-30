@@ -1,5 +1,5 @@
 // The head of the view: where one is, and the menu of an open conversation. Also what runs here, and how it is stopped.
-import { $, h } from '../parts/element.js';
+import { $, h, icon } from '../parts/element.js';
 import { straight } from '../parts/words.js';
 import { dialogOpen } from '../parts/dialog.js';
 import { app } from '../app/state.js';
@@ -30,7 +30,7 @@ export function drawHead() {
   if (field && !field.isConnected) $('title').after(field);
   const project = talk ? projectRoom()?.room.project : null;
   const from = lead && { ...CHAT, cli: 'a terminal' }[lead.room.origin];
-  const about = [project ? h('a', { href: `#project=${encodeURIComponent(project)}` }, project) : talk ? 'No project' : '', from ? `, from ${from}` : '', talk && leadRoom().room.archived ? ', archived' : ''].filter(Boolean);
+  const about = [project ? h('a', { href: `#project=${encodeURIComponent(project)}` }, icon('folder', 's'), project) : talk ? 'No project' : '', from ? `, from ${from}` : '', talk && leadRoom().room.archived ? ', archived' : ''].filter(Boolean);
   if ($('about').textContent !== about.map((x) => x.textContent ?? x).join('')) $('about').replaceChildren(...about);
   $('panel-open').hidden = $('more').hidden = !talk;
   const waiting = talks().filter(waitsForYou).length;

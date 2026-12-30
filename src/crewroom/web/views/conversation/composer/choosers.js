@@ -16,7 +16,7 @@ import { leadRoom, mentioned, people, working } from '../talk.js';
 import { stop } from '../../head.js';
 import { WAYS, figure, inOrder } from './ways.js';
 
-export const ACCESS = { read: 'Only reads', ask: 'Asks first', write: 'Changes files' };
+export const ACCESS = { read: ['Only reads', 'eye'], ask: ['Asks first', 'asks'], write: ['Changes files', 'edit'] };
 const members = () => people().filter((p) => p.name !== 'crew' && !p.team && !p.seat);
 
 /* ---------- names in the text ---------- */
@@ -103,30 +103,40 @@ function pickLead(button) {
 export function pickPlace(button) {
   if (!app.id) {
     const project = projectNow();
-    return pick(button, 'Where the crew works', project ? branches(project, true).then((found) => fresh(project, found), (error) => [{ heading: error.message }]) : fresh(''));
+    return pick(button, 'Where the crew works', project ? branches(project, true).then((found) => [...projects(project), ...places(project, found, button)], (error) => [{ heading: error.message }]) : projects(''));
   }
   const { room } = setting();
   pick(button, 'Where the crew works', [
     { heading: !room?.project ? 'Without a project, the crew reads no files' : room.copy ? `A separate copy of ${room.project}, made from ${room.base}` : `The folder of ${room.project} itself` },
-    room?.project ? { title: 'See what changed in the files', icon: 'edit', act: () => changesPanel(room.id) } : null,
-    ...(room?.copy && !room.copy_gone ? [{ title: 'Save on the branch', about: `Commits everything in the copy on ${room.branch}`, icon: 'done', act: () => copyWork(room, 'save') },
+    room?.project ? { title: 'See what changed in the files', icon: 'panel', act: () => changesPanel(room.id) } : null,
+    ...(room?.copy && !room.copy_gone ? [{ title: 'Save on the branch', about: `Commits everything in the copy on ${room.branch}`, icon: 'branch', act: () => copyWork(room, 'save') },
       { title: 'Remove the copy', about: 'The branch and what is saved on it stay', icon: 'close', act: () => copyWork(room, 'remove') }] : []),
     { title: 'New conversation in another project', about: 'A conversation stays in its project', icon: 'plus', act: () => { location.hash = 'new'; } },
   ]);
 }
 
-function fresh(project, found) {
-  const now = found?.current ?? 'the current state';
-  const others = (found?.branches ?? []).filter((b) => b !== found.current);
+// The item of the branch: the same places, without the projects.
+export function pickBranch(button) {
+  if (app.id) return pickPlace(button);
+  const project = projectNow();
+  pick(button, `Where in ${project}`, branches(project, true).then((found) => places(project, found, button), (error) => [{ heading: error.message }]));
+}
+
+const projects = (project) => [
+  { heading: 'Project' },
+  ...(app.me?.projects ?? []).map((p) => ({ title: p.name, icon: 'folder', about: p.blocked ? 'macOS does not let Crewroom read it' : p.folder, checked: p.name === project, act: () => choose({ project: p.name }) })),
+  { title: 'No project', icon: 'folder', about: 'The crew answers but reads no files', checked: !project, act: () => choose({ project: '' }) },
+  app.me?.device ? null : { title: 'Add a project…', icon: 'plus', act: () => addProject((name) => choose({ project: name })) },
+];
+
+function places(project, found, button) {
+  const now = found.current ?? 'the current state';
+  const others = found.branches.filter((b) => b !== found.current);
   return [
-    { heading: 'Project' },
-    ...(app.me?.projects ?? []).map((p) => ({ title: p.name, about: p.blocked ? 'macOS does not let Crewroom read it' : p.folder, checked: p.name === project, act: () => choose({ project: p.name }) })),
-    { title: 'No project', about: 'The crew answers but reads no files', checked: !project, act: () => choose({ project: '' }) },
-    app.me?.device ? null : { title: 'Add a project…', icon: 'plus', act: () => addProject((name) => choose({ project: name })) },
-    ...(!project ? [] : [{ heading: `Where in ${project}` },
-      { title: 'The folder itself', about: found.git ? `On ${now}.${found.changed ? ` ${count(found.changed, 'file is', 'files are')} changed and not committed.` : ''}` : 'It is not a git repository, so there are no separate copies.', checked: !choice.copy, act: () => choose({ copy: false, branch: null }) },
-      found.git ? { title: 'A separate copy', about: `A new branch from ${now}. Your folder stays as it is.`, checked: choice.copy && !choice.branch, act: () => choose({ copy: true, branch: null }) } : null,
-      others.length ? { title: 'A separate copy of another branch…', about: choice.branch, checked: choice.branch ? true : undefined, act: () => pick($('place'), 'A separate copy of', [{ heading: 'A separate copy of' }, ...others.slice(0, 40).map((b) => ({ title: b, checked: choice.copy && choice.branch === b, act: () => choose({ copy: true, branch: b }) }))]) } : null]),
+    { heading: `Where in ${project}` },
+    { title: 'The folder itself', icon: 'folder', about: found.git ? `On ${now}.${found.changed ? ` ${count(found.changed, 'file is', 'files are')} changed and not committed.` : ''}` : 'It is not a git repository, so there are no separate copies.', checked: !choice.copy, act: () => choose({ copy: false, branch: null }) },
+    found.git ? { title: 'A separate copy', icon: 'sheets', about: `A new branch from ${now}. Your folder stays as it is.`, checked: choice.copy && !choice.branch, act: () => choose({ copy: true, branch: null }) } : null,
+    others.length ? { title: 'A separate copy of another branch…', icon: 'sheets', about: choice.branch, checked: choice.branch ? true : undefined, act: () => pick(button, 'A separate copy of', [{ heading: 'A separate copy of' }, ...others.slice(0, 40).map((b) => ({ title: b, icon: 'branch', checked: choice.copy && choice.branch === b, act: () => choose({ copy: true, branch: b }) }))]) } : null,
   ];
 }
 
@@ -162,8 +172,8 @@ export function pickAccess(button) {
   const asks = app.me?.asks ?? [];
   pick(button, 'What the crew may do', [
     { heading: 'What the crew may do' },
-    { title: 'Only read', about: 'Reads the project and changes nothing.', icon: 'lock', checked: access === 'read', act: () => setAccess('read') },
-    { title: 'Ask first', about: asks.length ? `${list(asks.map(label))} ${asks.length > 1 ? 'wait' : 'waits'} for your yes before each change and command. Others only read.` : 'No program on this computer can wait for a yes.', icon: 'hand', off: !asks.length, checked: access === 'ask', act: () => setAccess('ask') },
+    { title: 'Only read', about: 'Reads the project and changes nothing.', icon: 'eye', checked: access === 'read', act: () => setAccess('read') },
+    { title: 'Ask first', about: asks.length ? `${list(asks.map(label))} ${asks.length > 1 ? 'wait' : 'waits'} for your yes before each change and command. Others only read.` : 'No program on this computer can wait for a yes.', icon: 'asks', off: !asks.length, checked: access === 'ask', act: () => setAccess('ask') },
     project.write ? { title: `Change files without asking${project.until ? `, until ${clock.format(project.until * 1000)}` : ''}`, about: 'Codex works without asking, in its sandbox. Claude changes files of the project without asking, and asks before commands.', icon: 'edit', checked: access === 'write', act: () => setAccess('write') }
       : app.me?.device ? null : { title: 'Change files without asking…', about: 'For some hours. Claude still asks before it runs a command.', icon: 'edit', act: () => allowChanges(project.name, () => setAccess('write')) },
     project.write && project.until && !app.me?.device ? { title: 'End that permission now', icon: 'close', act: () => endChanges(project.name) } : null,
@@ -193,7 +203,7 @@ export function pickMore() {
     working().length && app.id ? { title: 'When they get it…', about: mine().now ? 'Now' : 'After this step', icon: 'after', act: () => pickWhen(plus) } : null,
     web(),
     shown ? null : { title: 'Where the crew works…', about: setting().project?.name ?? 'No project', icon: 'folder', act: () => pickPlace(plus) },
-    shown ? null : { title: 'What the crew may do…', about: ACCESS[setting().access], icon: 'hand', act: () => pickAccess(plus) },
+    shown ? null : { title: 'What the crew may do…', about: ACCESS[setting().access][0], icon: ACCESS[setting().access][1], act: () => pickAccess(plus) },
     stops.length ? { title: stops.length > 1 ? 'Stop all work here' : 'Stop the work', icon: 'stop', act: () => stops.forEach((s) => stop(s.room, s.run)) } : null,
   ]);
 }

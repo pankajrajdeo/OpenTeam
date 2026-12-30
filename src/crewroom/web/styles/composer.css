@@ -21,36 +21,38 @@
 .tile:focus-visible { outline-offset: -2px; } .tile:active { filter: brightness(.95); }
 
 /* What happens when it is sent, if that is not the usual. */
-.line { display: flex; align-items: center; gap: var(--s4); min-width: 0; min-height: var(--stand); padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--quiet); font-size: var(--t13); line-height: 1.35; text-align: start; overflow-wrap: anywhere; }
-button.line { position: relative; color: var(--text); cursor: pointer; } button.line::after { content: ""; position: absolute; inset: -7px 0; }
-.line svg { flex: none; color: var(--quiet); } .line.warn { color: var(--text); } .line.warn svg { color: var(--bad); }
-.tiles[hidden] + .line { margin-left: calc(-1 * var(--s8)); }
+.says { display: flex; align-items: center; gap: var(--s4); min-width: 0; min-height: var(--stand); padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--quiet); font-size: var(--t13); line-height: 1.35; text-align: start; overflow-wrap: anywhere; }
+button.says { position: relative; color: var(--text); cursor: pointer; } button.says::after { content: ""; position: absolute; inset: -7px 0; }
+.says svg { flex: none; color: var(--quiet); } .says.warn { color: var(--text); } .says.warn svg { color: var(--bad); }
+.tiles[hidden] + .says { margin-left: calc(-1 * var(--s8)); }
 
 /* The box: one row while the text is one line. */
-.box { position: relative; border: 1px solid var(--edge); border-radius: var(--r-out); background: var(--raised); }
-.box:has(textarea:focus) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.box > .error { padding: var(--s8) var(--s16) 0; }
+.compose-box { position: relative; border: 1px solid var(--edge); border-radius: var(--r-out); background: var(--raised); }
+.compose-box:has(textarea:focus) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.compose-box > .error { padding: var(--s8) var(--s16) 0; }
 .write { display: grid; grid-template: "plus text mic send" auto / auto minmax(0, 1fr) auto auto; align-items: end; gap: 0 var(--s4); padding: 6px; }
-#plus, #voice-cancel { grid-area: plus; } .field { grid-area: text; } #mic, #meter { grid-area: mic; } #send { grid-area: send; }
-.write.two { grid-template: "text text text text" auto "plus . mic send" auto / auto minmax(0, 1fr) auto auto; } .two > .field { margin: 0 var(--s4); }
-.field { position: relative; min-width: 0; }
-.field textarea, .mirror { display: block; width: 100%; padding: calc((var(--slot) - 24px) / 2) var(--s4); border: 0; background: none; font-size: var(--t16); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.field textarea { position: relative; min-height: var(--slot); max-height: min(264px, 34dvh); overflow-y: auto; overscroll-behavior: contain; outline: 0; resize: none; field-sizing: content; scrollbar-width: thin; }
-.field textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#plus, #voice-cancel { grid-area: plus; } .compose-text { grid-area: text; } #mic, #meter { grid-area: mic; } #send { grid-area: send; }
+.write.tall { grid-template: "text text text text" auto "plus . mic send" auto / auto minmax(0, 1fr) auto auto; } .tall > .compose-text { margin: 0 var(--s4); }
+.compose-text { position: relative; min-width: 0; }
+.compose-text textarea, .mirror { display: block; width: 100%; padding: calc((var(--slot) - 24px) / 2) var(--s4); border: 0; background: none; font-size: var(--t16); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compose-text textarea { position: relative; min-height: var(--slot); max-height: min(264px, 34dvh); overflow-y: auto; overscroll-behavior: contain; outline: 0; resize: none; field-sizing: content; scrollbar-width: thin; }
+.compose-text textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mirror { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; }
 .mirror mark { margin: 0 -1px; padding: 1px; border-radius: 4px; background: var(--chosen); color: transparent; font-weight: inherit; } .mirror .m1 { background: var(--m1); } .mirror .m2 { background: var(--m2); } .mirror .m3 { background: var(--m3); } .mirror .m4 { background: var(--m4); }
 .slot { display: grid; place-items: center; width: var(--slot); height: var(--slot); padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--quiet); cursor: pointer; touch-action: manipulation; transition: transform var(--press) var(--ease); }
 .slot:active { transform: scale(.96); } .slot[aria-expanded="true"] { background: var(--chosen); } .slot:disabled { opacity: .5; cursor: default; }
 .send { background: var(--hover); } .send.on { background: var(--accent); color: var(--on-accent); }
 .send.stop { color: var(--text); } .send[aria-disabled="true"] { cursor: default; transform: none; }
-.meter { display: flex; align-items: center; justify-content: center; gap: 3px; width: var(--slot); height: var(--slot); }
-.meter i { width: 3px; height: 20px; border-radius: 2px; background: var(--accent); transform: scaleY(.15); transition: transform var(--press) linear; }
+.loud { display: flex; align-items: center; justify-content: center; gap: 3px; width: var(--slot); height: var(--slot); }
+.loud i { width: 3px; height: 20px; border-radius: 2px; background: var(--accent); transform: scaleY(.15); transition: transform var(--press) linear; }
 .attached { display: flex; flex-wrap: wrap; gap: var(--s8); max-height: max(116px, 28dvh); padding: var(--s8) var(--s8) 0; overflow-y: auto; }
 
 /* Below it: where, and how far. */
 .ground { display: flex; gap: var(--s4); padding: 2px var(--s4) 0; }
-.ground button { position: relative; display: flex; min-width: 0; min-height: 28px; align-items: center; padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--quiet); font-size: var(--t13); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
-.ground button::after { content: ""; position: absolute; inset: -2px 0 -6px; } #access { flex: none; max-width: 60%; } .ground button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
+.ground button { position: relative; display: flex; min-width: 0; min-height: 28px; align-items: center; padding: 0 var(--s4) 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--quiet); font-size: var(--t13); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.ground button::after { content: ""; position: absolute; inset: -2px 0 -6px; } .ground button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
+.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .on-web { margin-inline-start: 10px; } .ground button > svg { opacity: .75; } #place { flex: none; max-width: 40%; } #access { flex: none; }
+@media (max-width: 480px) { .ground { gap: 0; } .ground .on-web .cut { display: none; } }
 
 /* The lists after @ and /, over the box. */
 .mentions { position: absolute; inset: auto auto calc(100% + 6px) 0; z-index: var(--z-float); width: min(420px, 100%); max-height: min(340px, 40dvh); padding: var(--s4); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-out); background: var(--raised); box-shadow: var(--float), 0 0 0 1px light-dark(transparent, var(--line)); }
@@ -65,15 +67,15 @@ button.line { position: relative; color: var(--text); cursor: pointer; } button.
 .work:has(.lead-in.new) > .scroll { flex: 0 1 auto; } .work:has(.lead-in.new) > .dock { margin-bottom: 12vh; }
 
 @media (hover: hover) and (pointer: fine) {
-  .slot:enabled:not(.send):hover, .ground button:hover, button.line:hover { background: var(--hover); } .ground button:hover { color: var(--text); }
+  .slot:enabled:not(.send):hover, .ground button:hover, button.says:hover { background: var(--hover); } .ground button:hover { color: var(--text); }
   .tile:hover:not([aria-expanded="true"])::before { display: block; }
   .tile:hover:not([aria-pressed="true"]) { transform: translateY(calc(var(--stand) - var(--sit) - 3px)); }
   .send.on:hover { background: color-mix(in oklab, var(--accent) 88%, var(--text)); } .send.stop:hover { background: var(--chosen); }
 }
-/* A card that waits for the person needs the room. Plus has the two words then. */
+/* A card that waits for the person needs the room. Plus has what is below the box then. */
 @media (max-width: 700px), (max-height: 640px) { .dock:has(.yours-card) :is(.crew-row, .ground, .link-card, .attached) { display: none; } }
-@media (max-height: 480px) { .field textarea { max-height: 84px; } .ground { display: none; } .work:has(.lead-in.new) > .dock { margin-bottom: 0; } }
+@media (max-height: 480px) { .compose-text textarea { max-height: 84px; } .ground { display: none; } .work:has(.lead-in.new) > .dock { margin-bottom: 0; } }
 @media (pointer: coarse) { .ground button { min-height: 36px; } .ground button::after { inset: -2px 0 -6px; } .tile::after { inset: -14px -2px 0; } }
-body.keyboard .field textarea { max-height: calc(var(--seen) * .3); } body.keyboard .ground { display: none; }
-@media (prefers-reduced-motion: reduce) { .tile, .slot, .meter i { transition: none; } .slot:active { transform: none; } }
-@media (forced-colors: active) { .box, .tile { border: 1px solid; } .tile[aria-pressed="true"], .mentions li[aria-selected="true"] { outline: 2px solid Highlight; } .mirror { display: none; } }
+body.keyboard .compose-text textarea { max-height: calc(var(--seen) * .3); } body.keyboard .ground { display: none; }
+@media (prefers-reduced-motion: reduce) { .tile, .slot, .loud i { transition: none; } .slot:active { transform: none; } }
+@media (forced-colors: active) { .compose-box, .tile { border: 1px solid; } .tile[aria-pressed="true"], .mentions li[aria-selected="true"] { outline: 2px solid Highlight; } .mirror { display: none; } }
