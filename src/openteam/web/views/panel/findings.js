@@ -4,6 +4,7 @@ import { button, busy, plainButton } from '../../parts/button.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form } from '../../parts/field.js';
 import { face } from '../../parts/face.js';
+import { coded } from '../../parts/text.js';
 import { count, label, list, visible } from '../../parts/words.js';
 import { api } from '../../app/server.js';
 import { below, changer, find, keptRemark, remarksOf, tell } from './remarks.js';
@@ -49,7 +50,7 @@ function one(f, view) {
     }, { class: 'low' }));
   const who = changer();
   return h('div', { class: 'one' }, head,
-    f.why ? h('p', { class: 'words', dir: 'auto' }, f.why) : '', f.fix ? h('p', { class: 'words', dir: 'auto' }, h('span', { class: 'quiet' }, 'Smallest repair: '), f.fix) : '',
+    f.why ? h('p', { class: 'words', dir: 'auto' }, coded(f.why)) : '', f.fix ? h('p', { class: 'words', dir: 'auto' }, h('span', { class: 'quiet' }, 'Smallest repair: '), coded(f.fix)) : '',
     f.state === 'still' ? h('p', {}, h('span', { class: 'st failed' }, icon('warn', 's'), 'Still there after the repair'), f.note ? ` ${f.note}` : '') : '',
     h('div', { class: 'acts' },
       button(`Ask ${label(who)} to repair it`, (e) => send(e.currentTarget, `Repair what ${label(f.seat)} found${f.path ? ` at \`${where(f)}\`` : ''}. Check it first; these are its words:\n\n${quoted(f)}`, who), { class: 'low' }),
