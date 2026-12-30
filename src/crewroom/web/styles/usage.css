@@ -108,4 +108,3 @@ dialog .keyrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 
 @media (max-width: 520px) { dialog .keyrow { grid-template-columns: minmax(0, 1fr) auto; } dialog .keyrow input:first-child { grid-column: 1 / -1; } }
 #chip-web { order: 5; } #chip-lead { order: 6; }
 dialog form > div:has(> :empty:only-child) { display: none; }
-.services { display: flex; flex-wrap: wrap; gap: 6px; }

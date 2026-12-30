@@ -9,6 +9,7 @@ from pathlib import Path
 from ...engine import acts
 from ...system import config
 from .. import tools as toolbox
+from ..foreign import servers_in, settings_file
 from .base import (SERVER, Adapter, Invalid, Parser, Registration, _add, _capture, _delta, _status, _window, brought, classify,
                    clean_env)
 
@@ -147,6 +148,10 @@ class Antigravity(Adapter):
         return code and (f"Antigravity was not started, because it would run code that this project brings: {', '.join(code)}. "
                          "Use another harness here, or remove these files if you do not need them.") or None
 
+    def servers(self, folder=None):
+        return [*servers_in(settings_file(Path.home() / ".gemini" / "config" / "mcp_config.json").get("mcpServers"), "you"),
+                *(servers_in(settings_file(Path(folder) / ".agents" / "mcp_config.json").get("mcpServers"), "project") if folder else [])]
+
     def split_model(self, model, effort, listed):
         match = re.match(r"(.+)-(none|low|medium|high|xhigh|max)$", model)
         if not match or model in listed:
@@ -179,13 +184,15 @@ class Antigravity(Adapter):
             folder = rundir / ".agents"
             folder.mkdir(mode=0o700)
             servers = {SERVER: {"url": spec.mcp_url, "headers": {"Authorization": f"Bearer {spec.token}"}}} if spec.mcp_url else {}
-            servers.update({name: {k: v for k, v in toolbox.as_json(entry).items() if k != "type"} for name, entry in spec.tools.items()})
+            servers.update({name: {**{k: v for k, v in toolbox.as_json(entry).items() if k != "type"}, **({"disabledTools": entry["off"]} if entry["off"] else {})}
+                            for name, entry in spec.tools.items()})
             with open(os.open(folder / "mcp_config.json", os.O_WRONLY | os.O_CREAT, 0o600), "w") as out:
                 json.dump({"mcpServers": servers}, out)
             argv += ["--add-dir", str(rundir)]
 
-        deny = ["mcp(crewroom/*)"]
-        allow = [f"mcp({SERVER}/*)", *(f"mcp({name}/*)" for name, entry in spec.tools.items() if not entry["ask"])]
+        deny = ["mcp(crewroom/*)", *(f"mcp({name}/{tool})" for name, entry in spec.tools.items() for tool in entry["off"])]
+        allow = [f"mcp({SERVER}/*)", *(f"mcp({name}/{tool})" for name, entry in spec.tools.items() for tool in
+                                       (entry["allow"] if entry["ask"] or entry["only"] else "*"))]
         if spec.write:
             allow.append("command(*)")
             argv += ["--mode", "accept-edits"]

@@ -1,0 +1,86 @@
+// Adding a tool server or changing one. It is tried before it is kept.
+import { api, cancel, close, dialog, field, form, h, linkButton, plainButton, state, submit, wrong } from '../kit.js';
+import { changed, known, show } from './data.js';
+import { clientFields, signIn } from './signin.js';
+
+// tool: the one that is changed. from: what the form begins with, { name, url | command, about, keys, key, veiled, source }; with
+// `source` the server takes what is left empty from where it was found.
+export function edit(tool, from = {}) {
+  const now = tool ?? from;
+  const near = h('input', { type: 'radio', name: 'where', value: 'command' });
+  const far = h('input', { type: 'radio', name: 'where', value: 'url' });
+  (now.command ? near : far).checked = true;
+  const name = h('input', { name: 'name', value: now.name ?? '', disabled: Boolean(tool), required: true, maxlength: 24, pattern: '[a-z][a-z0-9_\\-]*', title: 'Small letters, digits, - and _, beginning with a letter', placeholder: 'tracker', autocomplete: 'off', spellcheck: 'false' });
+  const about = h('input', { name: 'about', value: now.about ?? '', maxlength: 200, placeholder: 'Our issues and releases', autocomplete: 'off' });
+  const url = h('input', { name: 'url', type: 'url', value: now.url ?? '', placeholder: 'https://tracker.example.com/mcp', autocomplete: 'off', spellcheck: 'false' });
+  const command = h('input', { name: 'command', value: now.command ?? '', placeholder: 'npx -y @example/tracker-mcp', autocomplete: 'off', spellcheck: 'false' });
+  const places = [field('Address', url), field('Command that starts it', command, 'It runs on this computer with your rights. Add only what you trust.')];
+
+  // An address or a command with a key in it is shown without the key, and stays as it is until another one is written.
+  let kept = Boolean(now.veiled);
+  if (kept) {
+    const [input, place] = now.command ? [command, places[1]] : [url, places[0]];
+    input.type = 'text';
+    input.disabled = true;
+    place.append(h('small', {}, 'It holds a key, which is not shown. '), linkButton('Write another one', (e) => {
+      kept = false;
+      input.type = now.command ? 'text' : 'url';
+      input.disabled = false;
+      input.value = '';
+      e.currentTarget.previousSibling.remove();
+      e.currentTarget.remove();
+      input.focus();
+    }));
+  }
+
+  const keys = h('div', { class: 'stacked' });
+  const hint = h('small', { class: 'quiet small' });
+  const key = (called = '', saved = false) => {
+    const el = h('div', { class: 'keyrow' }, h('input', { 'aria-label': 'Name of the key', value: called, placeholder: near.checked ? 'TRACKER_TOKEN' : 'Authorization', autocomplete: 'off', spellcheck: 'false' }),
+      h('input', { type: 'password', 'aria-label': `Value of ${called || 'the key'}`, placeholder: saved ? (from.source ? 'Taken from there' : 'Saved') : near.checked ? 'Value' : 'Bearer …', autocomplete: 'new-password' }),
+      plainButton('Remove', () => { el.remove(); more.focus(); }, { 'aria-label': `Remove ${called || 'this key'}` }));
+    keys.append(el);
+    return el;
+  };
+  const more = plainButton('Add a key', () => key().querySelector('input').focus());
+  for (const one of now.keys ?? []) key(one, !(from.needs ?? []).includes(one));
+  if (from.key) key('Authorization');
+
+  const client = clientFields(now);
+  const own = h('details', {}, h('summary', {}, 'Sign in with a client of my own'), h('div', { class: 'stacked' }, client.box));
+  own.open = Boolean(now.client);
+  const draw = () => {
+    [places[0].hidden, places[1].hidden, own.hidden] = [near.checked, far.checked, near.checked];
+    url.required = far.checked && !kept;
+    command.required = near.checked && !kept;
+    hint.textContent = near.checked ? 'The command gets them as environment variables.' : from.key ?? 'Leave this empty to sign in in the browser. Else a key is sent as a header: for most services with the name Authorization and the value Bearer, a space and your key.';
+    if ((now.keys ?? []).length) hint.textContent += ' What is saved already stays if you leave its field empty.';
+  };
+  for (const el of [far, near]) el.addEventListener('change', draw);
+  draw();
+
+  const wait = h('div', { role: 'status' });
+  const el = form(async () => {
+    const values = {};
+    for (const line of keys.children) {
+      const [called, value] = [...line.querySelectorAll('input')].map((i) => i.value.trim());
+      if (called) values[called] = value; else if (value) throw new Error('One of the keys has a value and no name.');
+    }
+    const place = near.checked ? { ...(kept ? {} : { line: command.value.trim() }), env: values } : { ...(kept ? {} : { url: url.value.trim() }), headers: values, client: client.value() };
+    if (!tool && known(name.value.trim())) throw wrong('name', `There is a tool server ${name.value.trim()} already. Choose another name.`);
+    wait.replaceChildren(state('doing', near.checked ? 'Starting it. The first time can take a minute.' : 'Asking what it can do'));
+    let saved;
+    try {
+      saved = await api(from.source ? '/api/tools/bring' : '/api/tools', { name: tool?.name ?? name.value.trim(), was: tool?.name, about: about.value.trim(), free: Boolean(tool?.free), source: from.source, ...place });
+    } finally { wait.replaceChildren(); }
+    await changed();
+    if (!el.isConnected || !el.closest('dialog').open) return;       // the person has closed it meanwhile
+    close();
+    show(saved.name);
+    if (saved.state === 'sign_in') signIn(saved);
+  }, field('Name', name, tool ? '' : 'Members see the tools under this name.'), field('What it is for (optional)', about),
+  h('fieldset', { class: 'where' }, h('legend', {}, 'Where it is'), h('label', { class: 'check' }, far, 'At an address'), h('label', { class: 'check' }, near, 'A program on this computer'), places),
+  h('fieldset', { class: 'where' }, h('legend', {}, 'Keys'), hint, keys, more), own, wait,
+  h('div', { class: 'acts' }, cancel(), submit('Try and save')));
+  dialog(tool ? `Change ${tool.name}` : from.title ? `Connect ${from.title}` : 'Add a tool server', el);
+}

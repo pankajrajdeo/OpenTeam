@@ -30,7 +30,11 @@ _lock = threading.Lock()      # a token may be renewed once only
 
 
 class Trouble(Exception):
-    """Told to the person as it is."""
+    """Told to the person as it is. With `own_client`, the person can go on after making a client at the service."""
+
+    def __init__(self, message: str, own_client: bool = False):
+        super().__init__(message)
+        self.own_client = own_client
 
 
 # ---- what is kept ------------------------------------------------------------------------------------
@@ -141,15 +145,22 @@ def _discover(url: str) -> dict:
 
 def _register(how: dict, back: str, scope: str) -> dict:
     if not how.get("registration_endpoint"):
-        raise Trouble("This service does not let Crewroom sign in by itself. Make a key there, and add it under Keys.")
+        raise Trouble("This service wants to know Crewroom before you can sign in. Register it there once, and enter what you get.", own_client=True)
     offered = how.get("token_endpoint_auth_methods_supported") or ["client_secret_basic"]
     method = next((m for m in ("none", "client_secret_post", "client_secret_basic") if m in offered), "none")
     status, _, made = _ask(how["registration_endpoint"], body={
         "client_name": "Crewroom", "redirect_uris": [back], "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
         "token_endpoint_auth_method": method, "application_type": "native", **({"scope": scope} if scope else {})})
     if status not in (200, 201) or not made.get("client_id"):
-        raise Trouble("This service did not accept Crewroom" + _why(made) + ". Make a key there, and add it under Keys.")
+        raise Trouble("This service did not accept Crewroom" + _why(made) + ". Register it there yourself, and enter what you get.", own_client=True)
     return {"client_id": made["client_id"], "client_secret": made.get("client_secret"), "method": made.get("token_endpoint_auth_method") or method}
+
+
+def _given(client: dict, how: dict) -> dict:
+    """The client that the person made at the service."""
+    offered = how.get("token_endpoint_auth_methods_supported") or ["client_secret_basic"]
+    method = "none" if not client.get("secret") else "client_secret_basic" if "client_secret_basic" in offered else "client_secret_post"
+    return {"client_id": client["id"], "client_secret": client.get("secret"), "method": method, "own": True}
 
 
 def _why(answer: dict) -> str:
@@ -184,9 +195,9 @@ def begin(name: str, entry: dict) -> dict:
     """The address at which the person signs in, and whose page that is. It is opened by their browser, never by an agent."""
     found, back = _discover(entry["url"]), config.url() + BACK
     old = _record(name, entry) or {}
-    known = old.get("issuer") == found["issuer"] and old.get("back") == back and old.get("client")
+    known = not (old.get("client") or {}).get("own") and old.get("issuer") == found["issuer"] and old.get("back") == back and old.get("client")
     record = {"url": entry["url"], "issuer": found["issuer"], "resource": found["resource"], "back": back, "token_at": _safe(found["how"]["token_endpoint"]),
-              "client": known or _register(found["how"], back, found["scope"])}
+              "client": _given(entry["client"], found["how"]) if entry.get("client") else known or _register(found["how"], back, found["scope"])}
     proof, key = secrets.token_urlsafe(48), secrets.token_urlsafe(32)
     with _lock:
         for one in [k for k, v in _open.items() if v["until"] < time.time() or v["name"] == name]:
@@ -198,6 +209,11 @@ def begin(name: str, entry: dict) -> dict:
              **({"scope": found["scope"]} if found["scope"] else {})}
     page = _safe(found["how"]["authorization_endpoint"])
     return {"open": page + ("&" if "?" in page else "?") + urllib.parse.urlencode(query), "at": urllib.parse.urlsplit(page).netloc}
+
+
+def back() -> str:
+    """The return address that a service must know."""
+    return config.url() + BACK
 
 
 def finish(query: dict) -> str:
