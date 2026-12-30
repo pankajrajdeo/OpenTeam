@@ -274,6 +274,7 @@ class DB:
                 return
             self._db.execute("BEGIN IMMEDIATE")
             self._depth = 1
+            before = self._db.total_changes
             try:
                 yield self
                 self._db.execute("COMMIT")
@@ -282,6 +283,8 @@ class DB:
                 raise
             finally:
                 self._depth = 0
+            if self._db.total_changes == before:    # only looked: whoever waits would wake, look in turn, and never rest
+                return
             self.commits += 1
             self.changed.notify_all()
 
