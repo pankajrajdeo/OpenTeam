@@ -16,7 +16,7 @@
 .file-head .name { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 0 0 0 var(--s16); border: 0; background: none; text-align: start; outline-offset: -2px; }
 .file-head button.name { cursor: pointer; } .file-head .chev { color: var(--quiet); transition: transform var(--quick) var(--ease); } .name[aria-expanded="true"] > .chev { transform: rotate(90deg); }
 .file-head .flag { display: inline-flex; font-size: var(--t13); } .file-head .flag:empty { display: none; }
-.file-body { padding-bottom: var(--s4); } .file-body .in-doc { max-height: 420px; margin: 0 var(--s16) var(--s12); border-radius: var(--r-in); object-fit: contain; }
+.file-body { padding-bottom: var(--s4); } .file-body .in-doc { max-height: 420px; max-width: calc(100% - 2 * var(--s16)); margin: 0 var(--s16) var(--s12); border-radius: var(--r-in); object-fit: contain; }
 .file-body > .note { margin: 0 var(--s16) var(--s8); }
 .file-body > div > .loose:not(:empty) { padding: 0 var(--s16) var(--s12); }
 .seen-box { display: flex; flex: none; align-items: center; gap: var(--s8); min-height: 44px; color: var(--quiet); font-size: var(--t13); cursor: pointer; }
