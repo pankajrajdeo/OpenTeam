@@ -21,6 +21,7 @@ from ..engine import interrupt
 from ..projects import folders as projects
 from ..projects.links import REVIEW, strange
 from ..system import config
+from .routines import _time as clock
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -29,6 +30,9 @@ log = logging.getLogger("crewroom")
 MOST = 12               # tasks in one plan
 TOTAL = 40              # tasks in one conversation
 REPAIRS = 2             # how often work that does not fit goes back to its member
+WAITS = 3               # how often work goes on by itself after a limit, without a word of the person
+AGAIN_S = 30 * 60       # until then, when nobody says when a limit ends
+ROOM_AGAIN = "The limit has room again; go on with the shared work."
 TRIES = 3               # how often a lead may have the same task done again; then a person has to look at it
 NOTES = 3               # messages a member may send in one turn to those who work on other tasks
 SETTLED = ("done", "failed", "stopped", "dropped")
@@ -137,14 +141,28 @@ class Tasks:
         return [n for n in json.loads(task["after"]) if n not in done]
 
     def _ready(self, tasks: list[dict]) -> list[dict]:
-        return [t for t in tasks if t["state"] == "open" and t["kind"] == "member" and not self._open_before(t, tasks)]
+        return [t for t in tasks if t["state"] == "open" and t["kind"] == "member" and not self._waits(t) and not self._open_before(t, tasks)]
+
+    @staticmethod
+    def _waits(task: dict) -> bool:
+        """Does it wait for a limit of a subscription?"""
+        return task["state"] == "open" and (task["not_before"] or 0) > time.time()
+
+    def _word(self, task: dict, tasks: list[dict]) -> str:
+        """How far a task is, in words for the lead and the person."""
+        before = self._open_before(task, tasks) if task["state"] == "open" else []
+        if before:
+            return f"waits for {', '.join(map(str, before))}"
+        if self._waits(task):
+            return f"waits for the limit until {clock(task['not_before'])}"
+        return "waits for them" if task["kind"] == "person" and task["state"] == "open" else WORDS[task["state"]]
 
     def shown(self, task: dict, tasks: list[dict]) -> dict:
         seat = self.db.value("SELECT name FROM seats WHERE room=? ORDER BY position LIMIT 1", task["child_room"]) if task["child_room"] else None
         before = self._open_before(task, tasks) if task["state"] == "open" else []
         return {**{k: task[k] for k in ("id", "project", "room", "number", "title", "text", "done_when", "kind", "who", "state", "result", "error", "child_room", "child_run",
                                         "created", "started", "ended")},
-                "by": seat, "from": task["by_who"], "after": json.loads(task["after"]), "waits_for": before, "files": json.loads(task["files"] or "[]"),
+                "word": self._word(task, tasks), "by": seat, "from": task["by_who"], "after": json.loads(task["after"]), "waits_for": before, "files": json.loads(task["files"] or "[]"),
                 "yours": task["kind"] == "person" and task["state"] == "open" and not before, "write": bool(task["write"])}
 
     def list(self, p, project=None, room=None) -> dict:
@@ -178,9 +196,7 @@ class Tasks:
         """The list as text, for a prompt."""
         tasks, out = self.of(room), []
         for t in tasks:
-            before = self._open_before(t, tasks) if t["state"] == "open" else []
-            state = f"waits for {', '.join(map(str, before))}" if before else "waits for them" if t["kind"] == "person" and t["state"] == "open" else WORDS[t["state"]]
-            out.append(f"{t['number']}. [{state}] {t['title']} ({self._for(t)})")
+            out.append(f"{t['number']}. [{self._word(t, tasks)}] {t['title']} ({self._for(t)})")
         return "\n".join(out)
 
     @staticmethod
@@ -381,7 +397,7 @@ class Tasks:
             values = {}
             if who:
                 kind, name, seat = self._for_whom(who, room or {"crew": None, "project": task["project"]})
-                values = {"kind": kind, "who": name, "seat": json.dumps(seat) if seat and room else None}
+                values = {"kind": kind, "who": name, "seat": json.dumps(seat) if seat and room else None, "not_before": None}
                 if name != task["who"] and do == "again" and task["child_room"]:
                     values["child_room"] = values["child_run"] = None
             if do == "change":
@@ -393,7 +409,8 @@ class Tasks:
                     raise refuse("limit_tries", f"Task {task['number']} was done again {TRIES} times and did not come through.", 429,
                                  next="Cut it differently with `plan_tasks` and leave this one out, or tell the person what stands in the way.")
                 tries = task["tries"] + 1 if p.scope == "lead" or not room else 0       # a person looked at it, so the count begins anew
-                values |= {"state": "open", "ended": None, "error": None, "result": None, "told": 1, "tries": tries, "repairs": 0}
+                values |= {"state": "open", "ended": None, "error": None, "result": None, "told": 1, "tries": tries, "repairs": 0, "not_before": None,
+                           "waits": task["waits"] if p.scope == "lead" else 0}
                 if text:
                     values["text"] = "\n\n".join(filter(None, [task["text"], redact(str(text))]))[:20_000]
         else:
@@ -436,7 +453,7 @@ class Tasks:
     def holds(self, run: dict) -> bool:
         """The run of a lead does not end while its tasks are under way, or while it has not heard how they ended."""
         tasks = self.of(run["room"])
-        return bool(tasks) and (any(t["state"] in ("doing", "joining", "planned") or (not t["told"] and t["state"] in SETTLED) for t in tasks) or bool(self._ready(tasks)))
+        return bool(tasks) and (any(t["state"] in ("doing", "joining", "planned") or self._waits(t) or (not t["told"] and t["state"] in SETTLED) for t in tasks) or bool(self._ready(tasks)))
 
     def ended(self, run: dict, state: str) -> bool:
         """A run ended. Was it the work on a task? Then the lead is not woken by it: `tick` says when."""
@@ -450,7 +467,12 @@ class Tasks:
                 self.db.update("tasks", last["id"], child_run=run["id"])
                 task = self.db.one("SELECT * FROM tasks WHERE id=?", last["id"])
             else:
+                self._lead_ended(run)
                 return False
+        seat = self.core.accounts.stopped_by_limit(run["id"]) if task["room"] and task["waits"] < WAITS else None
+        if seat:
+            self._pause(task, seat, waits=task["waits"] + 1)
+            return True
         room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
         answers = [m for _, m in self.core._final(run).values() if m]
         result = "\n\n".join(m["text"] for m in answers)
@@ -460,6 +482,40 @@ class Tasks:
                        error=None if state == "done" else self.db.value("SELECT error FROM runs WHERE id=?", run["id"]))
         self._changed(task["room"])
         return bool(task["room"])
+
+    def _pause(self, task: dict, seat: dict, **more) -> None:
+        """A limit is used up: the task waits until it has room again. That is no failure, so the lead is not woken."""
+        core, known = self.core, self.core.accounts.full_until(seat["harness"], seat["account"])
+        at, run = known or time.time() + AGAIN_S, core._active(task["room"])
+        told = any(t["id"] != task["id"] and t["seat"] and self._waits(t) and self._login(json.loads(t["seat"])) == self._login(seat) for t in self.of(task["room"]))
+        self.db.update("tasks", task["id"], state="open", not_before=at, told=1, ended=None, error=None, **more)
+        if run:
+            self.db.update("runs", run["id"], deadline=max(run["deadline"], at + config.load()["limits"]["minutes"] * 60))
+            if not told:
+                self._say_paused(run, seat, known, at)
+        self._changed(task["room"])
+
+    def _say_paused(self, run: dict, seat: dict, known: float | None, at: float) -> None:
+        name = self.core.accounts.called(seat["harness"], seat["account"])
+        text = f"Paused: the limit of {name} is used up until {clock(at)}. The work goes on by itself then." if known else \
+            f"Paused: the limit of {name} is used up, and it does not say until when. The work is tried again at {clock(at)}."
+        self.core._message(run["room"], run["id"], "crewroom", "notice", text)
+        self.core._deliver(run["room"], run["id"], "notice", text)
+
+    def _lead_ended(self, run: dict) -> None:
+        """The run of a lead is over. Did a limit end it in the middle of the shared work? Then it goes on when there is room again."""
+        core, seat = self.core, self.core.accounts.stopped_by_limit(run["id"])
+        if not seat or not any(t["kind"] == "member" and t["state"] not in SETTLED or (t["ended"] or 0) >= run["started"] for t in self.of(run["room"])):
+            return
+        waited = self.db.value("SELECT count(*) FROM checks WHERE room=? AND note=? AND created>coalesce((SELECT max(at) FROM messages WHERE room=? AND sender='human'),0)",
+                               run["room"], ROOM_AGAIN, run["room"])
+        if waited >= WAITS:
+            return
+        known = core.accounts.full_until(seat["harness"], seat["account"])
+        at, policy = known or time.time() + AGAIN_S, run["policy"]
+        self.db.insert("checks", room=run["room"], seat="lead", note=ROOM_AGAIN, at=at, door=policy["door"], write=int(policy["write"]), ask=int(bool(policy.get("ask"))),
+                       state="open", created=time.time())
+        self._say_paused(run, seat, known, at)
 
     def forget(self, room: str) -> None:
         self.db.run("DELETE FROM tasks WHERE room=?", room)
@@ -500,7 +556,7 @@ class Tasks:
             self._begin(room, run, task)
         tasks = self.of(room_id)
         news = [t for t in tasks if not t["told"] and t["state"] in SETTLED]
-        moving = any(t["state"] in ("doing", "joining") for t in tasks) or bool(self._ready(tasks))
+        moving = any(t["state"] in ("doing", "joining") or self._waits(t) for t in tasks) or bool(self._ready(tasks))
         if news and not busy and (not moving or any(t["state"] in ("failed", "stopped") for t in news)):
             self._wake(run, news)
 
@@ -546,6 +602,11 @@ class Tasks:
         busy = self.db.all("SELECT seat FROM tasks WHERE state='doing' AND room IS NOT NULL AND seat IS NOT NULL")
         if sum(self._login(json.loads(t["seat"])) == login for t in busy) >= config.load()["limits"]["tasks_at_once"]:
             return                           # the limit that counts is that of the subscription, whichever conversations use it
+        if core.accounts.full_until(seat["harness"], seat.get("account"), whole=True):
+            with self.db.tx():
+                if self.db.value("SELECT state FROM tasks WHERE id=?", task["id"]) == "open":
+                    self._pause(task, {"harness": seat["harness"], "account": seat.get("account")})
+            return                           # nothing is started into a limit that is known to be full
         if apart:
             if core.writing(room["cwd"]):
                 return
@@ -570,7 +631,7 @@ class Tasks:
                                            access=room["access"], branch=where["branch"], base=where["base"], web=room["web"])
                 names = [s["name"] for s in core._seats(child)]
                 begun = core._begin(child, "lead", self._told(room, task), names, "parallel", rules, before, parent_run=run["id"])
-                self.db.update("tasks", task["id"], state="doing", child_room=child, child_run=begun, started=time.time(), ended=None)
+                self.db.update("tasks", task["id"], state="doing", child_room=child, child_run=begun, started=time.time(), ended=None, not_before=None)
                 self._changed(room["id"])
         except Refused as error:
             if error.code in ("limit_active", "limit_hour"):
@@ -597,6 +658,8 @@ class Tasks:
         goal = self.db.value("SELECT ask FROM runs WHERE room=? ORDER BY id LIMIT 1", room["id"]) or ""
         before = [t for t in tasks if t["number"] in json.loads(task["after"]) and t["state"] == "done" and t["result"]]
         parts = [f"Your task is number {task['number']}: {task['title']}", task["text"]]
+        if task["waits"] and task["child_run"]:
+            parts.append("You were at work on this when the limit of your subscription was used up. Look first at what is there already, and go on from it.")
         if task["done_when"]:
             parts.append(f"## Done when\n{task['done_when']}\n\nHand in the proof: the command you ran and its last lines, or the file and lines to look at. If you cannot "
                          "reach this, say exactly what is missing and stop. Do not replace it with something easier.")
@@ -753,6 +816,8 @@ def marked(folder: str) -> list[str]:
 
 def update(folder: str, branch: str) -> None:
     """Before a member's next task: the work of the others comes into its copy. What does not fit is settled when its work is joined."""
+    if marked(folder):                       # a half-settled merge would be saved with its marks, and later be taken for finished work
+        projects.git(folder, "merge", "--abort")
     commit(folder, "Work in between")
     if projects.git(folder, "merge", "--no-edit", branch, timeout=120).returncode:
         projects.git(folder, "merge", "--abort")

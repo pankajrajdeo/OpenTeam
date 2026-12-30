@@ -1,6 +1,7 @@
 """Shared work: a lead splits a goal, members work at the same time, and the results come together."""
 import json
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -148,8 +149,49 @@ def test_the_lead_cannot_try_for_ever(stage, repo, home):
     stage.finish(room, 20)
     assert ended == ["limit_tries"] and stage.seats().count("Ada") == 1 + 3
     stage.core.tasks.act(WEB, listed(stage, room)[1]["id"], "again")       # the person looked at it: the count begins anew
+    assert stage.core.tasks.of(room)[0]["tries"] == 0
+
+
+def used_up(stage, harness, seconds):
+    """The login of this program is at its limit from now on, for this long."""
+    stage.core._set(f"limits:{harness}:", {"hit": {"at": time.time(), "until": time.time() + seconds, "window": "5 hours"}})
+    return TurnResult("quota", error="usage limit reached")
+
+
+def test_a_used_up_limit_is_a_pause_and_no_failure(stage, repo, home):
+    ran = []
+
+    def work(number, spec, tools):
+        ran.append(number)
+        if ran == [1]:
+            write(spec, "half.py", "half\n")
+            return used_up(stage, "codex", 2)
+        if number == 1:
+            assert Path(spec.cwd, "half.py").exists() and "go on from it" in spec.prompt
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Ada", "write": False}, {"title": "Three", "for": "Ada", "write": False}], work)
+    until(lambda: any(t["word"].startswith("waits for the limit until ") for t in listed(stage, room).values()))
+    until(lambda: all(stage.core.tasks._waits(t) for t in stage.core.tasks.of(room)))        # the others are not started into it
+    assert ran == [1] and stage.seats().count("lead") == 1
     stage.finish(room, 20)
-    assert stage.seats().count("Ada") == 2 * (1 + 3)
+    assert sorted(ran) == [1, 1, 2, 3] and {t["state"] for t in listed(stage, room).values()} == {"done"} and stage.seats().count("lead") == 2
+    assert len([m for m in stage.messages(room, "notice") if m["text"].startswith("Paused: the limit of Codex is used up until")]) == 1
+
+
+def test_the_fourth_limit_is_a_failure_and_the_lead_goes_on_after_its_own(stage, repo, home):
+    def work(number, spec, tools):
+        stage.core.db.run("UPDATE tasks SET waits=? WHERE number=1", tasks.WAITS)
+        return used_up(stage, "codex", 60)
+
+    def then(spec, tools):
+        if len([s for s in stage.seats() if s == "lead"]) == 2:
+            assert listed(stage, tools.p.room)[1]["state"] == "failed"
+            return used_up(stage, "claude", 60)
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}], work, then)
+    assert stage.finish(room, 20)["state"] == "failed"
+    [check] = stage.core.routines.checks([room])
+    assert 50 < check["at"] - time.time() <= 60
+    stage.core.db.update("checks", check["id"], at=time.time())
+    until(lambda: stage.core.room(WEB, room)["runs"][-1]["state"] == "done")
 
 
 def test_one_login_works_on_a_few_tasks_at_a_time(stage, repo, home):
