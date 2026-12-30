@@ -19,7 +19,7 @@ port = 8791
 
 ## What a phone may do
 
-Write, also from the address of an issue or a pull request, answer questions, stop work, attach files, allow one action once or refuse it, and ask for a repair of a pull request. Nothing is sent to GitHub from a phone.
+Write, rename, pin and archive conversations, write from the address of an issue or a pull request, answer questions, stop work, attach files, allow one action once or refuse it, and ask for a repair of a pull request. Nothing is sent to GitHub from a phone.
 
 It cannot allow something for a whole task or change a command before allowing it, let the crew change files (it can only lower that to read only), connect chat apps, sign in or out, add projects, change the crew, manage phones, or delete conversations. Every change that is not on the list above is refused, also one that a later version adds. A conversation that the computer already set to change files stays so for messages from the phone.
 

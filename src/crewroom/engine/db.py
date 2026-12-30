@@ -198,6 +198,9 @@ ALTER TABLE checks ADD COLUMN about TEXT;
 """, """
 UPDATE approvals SET key=NULL;
 """, """
+ALTER TABLE rooms ADD COLUMN archived REAL;
+ALTER TABLE rooms ADD COLUMN pinned REAL;
+""", """
 ALTER TABLE tasks ADD COLUMN done_when TEXT;
 ALTER TABLE tasks ADD COLUMN checked INTEGER;
 ALTER TABLE tasks ADD COLUMN onto TEXT;
