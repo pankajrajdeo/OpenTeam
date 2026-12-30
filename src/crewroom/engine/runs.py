@@ -24,13 +24,16 @@ class Runs:
         """A new run in an existing room. The caller holds the transaction. With `flow` a saved team decides who comes when;
         with `waits` nobody works yet, because a team is started for this run in the same transaction."""
         limits, now = config.load()["limits"], time.time()
-        if self.db.value(f"SELECT count(*) FROM runs WHERE state IN {LIVE}") >= limits["active_runs"]:
+        # Shared work that waits for a login's limit may wait for days, and takes nobody's place meanwhile.
+        if self.db.value(f"SELECT count(*) FROM runs r WHERE state IN {LIVE} AND NOT (EXISTS (SELECT 1 FROM tasks WHERE room=r.room AND state='open' AND "
+                         "not_before>?) AND NOT EXISTS (SELECT 1 FROM turns WHERE run=r.id AND state IN ('queued','running')))", now) >= limits["active_runs"]:
             raise Refused("limit_active", f"{limits['active_runs']} runs are active already.", 429,
                           next="Wait for one to finish or cancel one.")
         if self.db.value("SELECT count(*) FROM runs WHERE started>?", now - 3600) >= limits["runs_per_hour"]:
             raise Refused("limit_hour", f"{limits['runs_per_hour']} runs were started within the last hour.", 429)
         if parent_run:
             policy = self.core._under(policy, self.core._run(parent_run)["policy"])
+        policy = self.core.routines.marked(policy)      # refused when too many started by themselves today
         door = policy["door"]
         if door in CHATS and parent_run is None:
             most = config.load()[door]["runs_per_day"]
@@ -158,7 +161,7 @@ class Runs:
                              tree_after=json.dumps(now_tree) if now_tree is not None else None)
         ended = "Stopped." if state == "cancelled" else None  # someone asked for that: not a failure
         said = short if room["lead"] else ""  # the members of a team have spoken for themselves
-        if room["lead"] or state != "done" or error:
+        if (room["lead"] or state != "done" or error) and not self.core.routines.quiet(run["id"]):
             self.core._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
                                "\n\n".join(filter(None, [ended, said, error])) or f"The run ended: {state}.")
         task = self.core.tasks.ended(run, state)

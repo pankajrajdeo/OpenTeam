@@ -179,6 +179,22 @@ class Accounts:
                 self.core._set(self._key(harness, login), record)
         self.want([(harness, login)], force=result.status == "quota")
 
+    def full_until(self, harness: str, account: str | None, whole: bool = False) -> float | None:
+        """When a limit that is known to be used up has room again. With `whole`, only a limit that holds for every model:
+        the name of a narrower one has a comma ("Week, Opus")."""
+        hit = self.record(harness, self.resolve(harness, account)).get("hit") or {}
+        return hit["until"] if (hit.get("until") or 0) > time.time() and not (whole and ", " in (hit.get("window") or "")) else None
+
+    def stopped_by_limit(self, run_id: int) -> dict | None:
+        """The seat whose used-up limit ended this run, if that is why it failed."""
+        return self.db.one("SELECT s.harness, s.account FROM turns t JOIN seats s ON s.room=t.room AND s.name=t.seat JOIN runs r ON r.id=t.run "
+                           "WHERE t.run=? AND r.state='failed' AND t.state='failed' AND t.error LIKE 'quota:%' ORDER BY t.id DESC LIMIT 1", run_id)
+
+    def called(self, harness: str, account: str | None) -> str:
+        """A login in words for the person."""
+        adapter, login = self.adapter(harness), self.resolve(harness, account)
+        return (adapter.label if adapter else harness.title()) + (f" ({login})" if login else "")
+
     def want(self, keys, force: bool = False) -> None:
         """Read these limits in the background, one after the other."""
         with self.lock:

@@ -9,7 +9,7 @@
 .b.main.bad { border-color: var(--bad); background: var(--bad); color: var(--ground); }
 .b.low { min-height: var(--small); padding: 0 10px; }
 .b.low::after { content: ""; position: absolute; inset: -4px 0; }           /* a small button has a larger place to hit */
-.b.only { width: var(--control); padding: 0; } .b.only.low { width: var(--small); }
+.b.only { flex: none; width: var(--control); padding: 0; } .b.only.low { width: var(--small); }
 .b:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--chosen); }
 .b:disabled { border-color: var(--line); background: var(--side); color: var(--quiet); cursor: default; transform: none; }
 .b.plain:disabled { border-color: transparent; background: none; }

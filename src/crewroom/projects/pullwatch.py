@@ -13,6 +13,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from ..crew.routines import person_spoke
 from ..engine import prompts
 from ..system.redact import redact
 from ..system.routes import route
@@ -156,7 +157,7 @@ class PullWatch:
 
     def _in_a_row(self, row: dict) -> int:
         family = self.core.family(row["room"])
-        said = self.db.value(f"SELECT max(at) FROM messages WHERE sender='human' AND room IN ({','.join('?' * len(family))})", *family) or 0
+        said = person_spoke(self.core, family)
         done = self._wakes(row, "state='done'")
         asked = max([c["created"] for c in done if json.loads(c["about"]).get("person")], default=0)
         return sum(c["created"] > max(said, asked) and not json.loads(c["about"]).get("person") for c in done)

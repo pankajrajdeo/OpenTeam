@@ -14,6 +14,15 @@
 .waiting-checks p { color: var(--quiet); font-size: var(--t14); overflow-wrap: anywhere; }
 .waiting-checks strong { font-size: var(--t14); }
 .waiting-checks a { font-size: var(--t14); }
+.routine-choices { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.routine-choices[hidden], .routine-choices .more[hidden] { display: none; }
+.routine-choices legend { margin-bottom: 4px; padding: 0; font-size: var(--t14); font-weight: 500; }
+.routine-choices label:not(.f) { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--t14); }
+.routine-choices input[type="radio"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.routine-choices small { display: block; margin-left: 24px; color: var(--quiet); font-size: var(--t13); }
+.routine-choices .more { display: grid; gap: 8px; margin: 8px 0 4px 24px; }
+.routine .decision { display: grid; justify-items: start; gap: 8px; margin: 8px 0; font-size: var(--t14); }
+.routine .said { overflow-wrap: anywhere; white-space: pre-wrap; }
 .routine-pair { display: flex; flex-wrap: wrap; gap: 12px; }
 .routine-pair[hidden] { display: none; }
 .routine-pair > .f { flex: 1 1 150px; min-width: 0; }
@@ -27,6 +36,8 @@
 #tell { flex: none; }
 #tell[hidden] { display: none; }
 @media (pointer: coarse) {
+  .routine-choices label:not(.f) { min-height: 44px; }
+  .routine .decision > a { display: inline-flex; align-items: center; min-height: 44px; }
   .history summary { min-height: 44px; line-height: 44px; }
   .history li a, .waiting-checks a { display: inline-flex; align-items: center; min-height: 44px; }
   .checks button, #tell { min-height: 44px; }

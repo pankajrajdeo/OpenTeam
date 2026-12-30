@@ -7,9 +7,11 @@ import pytest
 from stage import SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
+from crewroom.agents.adapters import TurnResult
+from crewroom.crew import goals
 from crewroom.engine import interrupt
 from crewroom.system import routes
-from crewroom.system.callers import OWNER, Refused
+from crewroom.system.callers import OWNER, Principal, Refused
 
 
 def at(*when):
@@ -154,16 +156,97 @@ def test_no_second_run_while_the_last_one_goes(stage):
 
 def test_three_failures_pause_a_routine_and_say_so(stage):
     from crewroom.agents.adapters import TurnResult
-    clock = Clock(stage, at(2026, 3, 2, 8, 0))
-    stage.act = lambda seat, spec, tools: TurnResult("auth", error="sign in again")
+    clock = Clock(stage, at(2026, 3, 1, 8, 0))
+    stage.act = lambda seat, spec, tools: TurnResult("quota", error="used up")
     stage.start()
     ident = add(stage)
+    found = run_due(stage, clock, at(2026, 3, 1, 9, 0))
+    assert found["history"][0]["state"] == "limit" and not stage.core.db.value("SELECT failures FROM routines")    # that says nothing about the routine
+    stage.act = lambda seat, spec, tools: TurnResult("auth", error="sign in again")
     for day in (2, 3, 4):
         found = run_due(stage, clock, at(2026, 3, day, 9, 0))
     assert found["paused"] == "failures" and stage.core.state(WEB)["routines_stuck"] == 1
-    assert len(run_due(stage, clock, at(2026, 3, 5, 9, 0))["history"]) == 3
+    assert len(run_due(stage, clock, at(2026, 3, 5, 9, 0))["history"]) == 4
     stage.core.routines.pause(WEB, ident, False)
     assert one(stage)["paused"] is None and one(stage)["next"] == at(2026, 3, 6, 9, 0)
+
+
+def test_a_used_up_limit_is_no_failure_of_the_routine(stage):
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.act = lambda *_: TurnResult("quota", error="usage limit reached")
+    stage.start()
+    add(stage)
+    for day in (2, 3, 4):
+        found = run_due(stage, clock, at(2026, 3, day, 9, 0))
+    assert found["paused"] is None and [r["state"] for r in found["history"]] == ["limit"] * 3
+
+
+def test_a_routine_that_looks_first_wakes_only_for_a_change(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.start()
+    (repo / "docs").mkdir()
+    (repo / "docs" / "one.md").write_text("one")
+    add(stage, project="site", when={"every": "minutes", "minutes": 5}, look={"kind": "files", "paths": ["docs"]})
+    for minute in (5, 10):
+        found = run_due(stage, clock, at(2026, 3, 2, 8, minute))
+    assert [(r["state"], r["looks"]) for r in found["history"]] == [("nothing", 2)] and not stage.turns
+    assert not stage.core.db.value("SELECT count(*) FROM rooms")
+    (repo / "docs" / "new.md").write_text("two")
+    assert run_due(stage, clock, at(2026, 3, 2, 8, 15))["history"][0]["state"] == "done"
+    [prompt] = stage.prompts("lead")
+    mark = prompt.split("<<<")[-1].split()[0]
+    assert "new: docs/new.md" in prompt.split(f"<<<{mark}")[1].split(f"{mark}>>>")[0]
+
+
+def test_a_look_that_cannot_be_made_fails_and_is_set_only_on_the_computer(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    look = {"kind": "command", "run": "no-such-command-here"}
+    phone = Principal("web", device=1)
+    refused("only_here", stage.core.routines.save, phone, name="x", text="y", project="site", look=look, when={"every": "hours", "hours": 1})
+    add(stage, project="site", look=look)
+    found = run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    assert found["history"][0]["state"] == "failed" and not stage.turns
+
+
+def goal(stage, repo, home, act, most=10):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.act = act
+    stage.start()
+    add(stage, text="Make the report.", project="site", access="ask", until={"done_when": "The report has all figures.", "most": most})
+    return clock
+
+
+def hands_in(*marks):
+    said = iter(marks)
+
+    def act(seat, spec, tools):
+        tools.core.submit_result(tools.p, answer="I looked.", goal=next(said))
+        return "handed in"
+    return act
+
+
+def test_a_goal_that_changes_nothing_or_ran_often_enough_stops(stage, repo, home):
+    clock = goal(stage, repo, home, hands_in(*["going"] * 4), most=4)
+    for day in (2, 3, 4):
+        found = run_due(stage, clock, at(2026, 3, day, 9, 0))
+    assert found["paused"] == "circles" and found["until"]["runs"] == 3
+    goals.decide(stage.core.routines, WEB, found["id"], "keep")
+    assert run_due(stage, clock, at(2026, 3, 5, 9, 0))["paused"] == "most"
+    assert run_due(stage, clock, at(2026, 3, 6, 9, 0))["until"]["runs"] == 4 and len(stage.turns) == 4
+
+
+def test_only_the_person_ends_a_goal_and_what_is_missing_goes_into_the_next_run(stage, repo, home):
+    clock = goal(stage, repo, home, hands_in("reached", "going"))
+    found = run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    assert found["paused"] == "reached" and found["next"]
+    refused("decide", stage.core.routines.pause, OWNER, found["id"], False)
+    refused("not_allowed", goals.decide, stage.core.routines, OWNER, found["id"], "yes")
+    goals.decide(stage.core.routines, WEB, found["id"], "no", "The totals are missing.")
+    stage.finish(found["history"][0]["room"])
+    assert "The totals are missing." in stage.prompts("lead")[1]
 
 
 def test_once_runs_one_time(stage):
@@ -181,6 +264,45 @@ def test_only_the_person_makes_routines(stage):
 
 
 # ---- check-backs ------------------------------------------------------------------------------------
+
+def test_a_conversation_wakes_itself_only_six_times_without_the_person(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    refusals = []
+
+    def act(seat, spec, tools):
+        try:
+            tools.core.routines.check_back(tools.p, in_minutes=5, note="the job")
+        except Refused as error:
+            refusals.append(error.code)
+        return "Not there yet."
+    stage.act = act
+    stage.start()
+    room = stage.core.start_task(WEB, text="Start the job.", project="site")["room"]
+
+    def go_on():
+        stage.finish(room)
+        while stage.core.routines.checks():
+            clock.now += 301
+            stage.core.routines.tick()
+            stage.finish(room)
+    go_on()
+    assert len(stage.turns) == 7 and refusals == ["limit_chain"]
+    stage.core.say(WEB, room, text="Go on looking.")
+    go_on()
+    assert len(stage.turns) == 14
+
+
+def test_the_run_over_the_days_ceiling_waits_and_is_not_lost(stage, home):
+    (home / "config.toml").write_text("[limits]\nauto_per_day = 1\n")
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.start()
+    add(stage, same=True)
+    assert run_due(stage, clock, at(2026, 3, 2, 9, 0))["history"][0]["state"] == "done"
+    found = run_due(stage, clock, at(2026, 3, 3, 9, 0))
+    assert len(found["history"]) == 1 and len(stage.turns) == 1 and found["next"] == at(2026, 3, 3, 9, 0)
+    stage.core.db.run("UPDATE runs SET started=started-90000")       # a day later there is room again
+    assert len(run_due(stage, clock, at(2026, 3, 3, 9, 6))["history"]) == 2
 
 def test_a_member_checks_back_once(stage, repo, home):
     configure(home, repo)

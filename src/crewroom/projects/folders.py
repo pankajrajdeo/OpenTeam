@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from functools import cache
 from pathlib import Path
 
 from ..system import config
@@ -32,11 +33,24 @@ QUIET = [x for setting in ("core.hooksPath=/dev/null", "core.fsmonitor=false", "
                            "gpg.program=false", "gc.auto=0", "maintenance.auto=false", "submodule.recurse=false", "diff.ignoreSubmodules=dirty") for x in ("-c", setting)]
 
 
+@cache
+def _program() -> str:
+    """On a Mac /usr/bin/git only looks for the real one, each time, and that takes longer than most of what is asked of it."""
+    if sys.platform == "darwin" and shutil.which("git") == "/usr/bin/git":
+        try:
+            real = subprocess.run(["xcrun", "--find", "git"], capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            real = ""
+        if os.access(real, os.X_OK):
+            return real
+    return "git"
+
+
 def _without_programs(cwd: str, writes: bool) -> dict | None:
     """The environment in which git uses the programs of the user's own configuration and none of the repository's. A filter
     that is left out makes a command that `writes` fail: without it, git would save or bring back the wrong content."""
     try:
-        listed = subprocess.run(["git", "-C", cwd, "config", "--show-scope", "-z", "--get-regexp", NAMES_A_PROGRAM], capture_output=True, text=True,
+        listed = subprocess.run([_program(), "-C", cwd, "config", "--show-scope", "-z", "--get-regexp", NAMES_A_PROGRAM], capture_output=True, text=True,
                                 errors="surrogateescape", timeout=15, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -80,7 +94,7 @@ def git(cwd: str, *args, timeout: float = 30, env=None) -> subprocess.CompletedP
             return subprocess.CompletedProcess(args, 1, "", "The configuration of this repository could not be read.")
         env = {**(env or os.environ), **safe}
     try:
-        return subprocess.run(["git", "--no-optional-locks", "--no-pager", *QUIET, "-C", cwd, *args], capture_output=True, text=True, errors="replace",
+        return subprocess.run([_program(), "--no-optional-locks", "--no-pager", *QUIET, "-C", cwd, *args], capture_output=True, text=True, errors="replace",
                               timeout=timeout, stdin=subprocess.DEVNULL, env=env)
     except (OSError, subprocess.SubprocessError) as error:
         return subprocess.CompletedProcess(args, 1, "", str(error))

@@ -28,6 +28,6 @@ body.on-phone :is(.here-only, #settings-nav li:has(> a[href="#settings=phone"]))
 @media (max-width: 700px) {
   .set { grid-template-columns: minmax(0, 1fr); padding: var(--s8) var(--s16) calc(var(--s48) + env(safe-area-inset-bottom)); }
   #settings-nav { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .member:has(.acts > .b + .b) { grid-template-columns: auto minmax(0, 1fr); } .member:has(.acts > .b + .b) .acts { grid-column: 2; margin-left: calc(-1 * var(--s12)); }
+  .member:has(.acts > .b + .b) { grid-template-columns: auto minmax(0, 1fr); } .member.plain:has(.acts > .b + .b) { grid-template-columns: minmax(0, 1fr); } .member:has(.acts > .b + .b) .acts { grid-column: -2 / -1; margin-left: calc(-1 * var(--s12)); }
   .pairing { justify-content: center; }
 }

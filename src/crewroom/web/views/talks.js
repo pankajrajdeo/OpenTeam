@@ -20,7 +20,7 @@ export function talks(rooms = app.rooms ?? []) {
     const running = group.filter((r) => r.state === 'running');
     const teams = running.filter((r) => !r.lead);
     return { id: main.id, main, ids: group.map((r) => r.id), name: straight(main.name || main.ask || 'Untitled'), project: group.find((r) => r.project)?.project ?? '', origin: main.origin,
-      pull: group.find((r) => r.pull)?.pull, state: now, busy: [...new Set((teams.length ? teams : running).flatMap((r) => r.seats))], asks: group.reduce((n, r) => n + (r.approvals ?? 0), 0), at: latest.updated_at,
+      pull: group.find((r) => r.pull)?.pull, state: now, busy: [...new Set((teams.length ? teams : running).flatMap((r) => r.seats))], asks: group.reduce((n, r) => n + (r.approvals ?? 0), 0), yours: main.tasks?.yours ?? 0, at: latest.updated_at,
       archived: main.archived, pinned: main.pinned };
   }).sort((a, b) => !a.pinned - !b.pinned || b.at - a.at);
 }
@@ -30,7 +30,7 @@ const known = () => [...talks(), ...talks(app.archived ?? [])];
 export const talkOf = (id) => known().find((t) => t.ids.includes(id))
   ?? (app.talk && id === app.id ? talks(app.talk.rooms.map((r) => ({ ...r.room, seats: r.seats.map((s) => s.name ?? s), approvals: 0 })))[0] : undefined);
 
-export const waitsForYou = (t) => t.state === 'needs_input' || t.asks > 0;
+export const waitsForYou = (t) => t.state === 'needs_input' || t.asks > 0 || t.yours > 0;
 export const isOpen = (t) => t.ids.includes(app.id);
 
 /* What was not seen yet: a conversation that changed after it was last open here. The first visit counts everything as seen. */

@@ -133,6 +133,15 @@ const live = {
 
 /* ---------- moving about ---------- */
 
+// On a phone the list is a page of its own, and then it is the main part with the heading.
+const small = matchMedia('(max-width: 700px)');
+function landmarks() {
+  const alone = small.matches && app.view === 'list';
+  $('list-title').hidden = !alone;
+  $('side').setAttribute('role', alone ? 'main' : 'navigation');
+}
+small.addEventListener('change', landmarks);
+
 function route(first = false) {
   const to = here();
   const from = { ...app };
@@ -140,6 +149,7 @@ function route(first = false) {
   if (moved) { dropDictation(); $('mentions').hidden = true; }
   Object.assign(app, { view: to.view, id: to.id, page: to.page, project: to.project, jump: to.jump, shelf: to.shelf });
   document.body.dataset.view = to.view;
+  landmarks();
   if (first) app.find = $('find').value = to.find; else keepFind(app.find);
   const other = first || to.id !== from.id;
   if (!first && from.view === 'list' && to.view !== 'list') cameFromList();

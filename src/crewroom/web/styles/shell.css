@@ -47,6 +47,7 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
 .top h1 { font-size: var(--t16); line-height: 1.35; }
 #about { color: var(--quiet); font-size: var(--t13); } #about:empty { display: none; }
 #about a { position: relative; color: inherit; } #about a::after { content: ""; position: absolute; inset: -4px -6px -10px; }
+@media (pointer: coarse) { .list h2 a { min-width: 44px; min-height: 44px; } #about a::after { inset: -12px -8px -16px; } }
 .top .back { display: none; }
 .work:has(> .scroll.scrolled:not([hidden])) > .top { box-shadow: 0 1px 0 var(--line); position: relative; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
@@ -63,11 +64,11 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
   body[data-view="list"] .work, body:not([data-view="list"]) .side { display: none; }
   .work > .top { padding: calc(var(--s4) + env(safe-area-inset-top)) calc(var(--s8) + env(safe-area-inset-right)) var(--s4) calc(var(--s16) + env(safe-area-inset-left)); }
   .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); }
+  #stop { width: var(--small); padding: 0; } #stop-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }     /* the name of the conversation needs the room */
   .col, .notices:not(:empty) { padding-left: calc(var(--s16) + env(safe-area-inset-left)); padding-right: calc(var(--s16) + env(safe-area-inset-right)); }
 }
 @media (pointer: coarse) { .talk, .side > footer a { min-height: 44px; } .item > .b { top: 0; right: 0; opacity: 1; color: var(--quiet); } .item > a:has(+ .b) { padding-right: 44px; } }
 /* The page as tall as what can be seen, while a phone shows its keyboard. */
 body.keyboard .app { height: var(--seen); }
-/* Too low for a list or a conversation between its bars: then the page itself scrolls. */
 @media (max-height: 480px) { .work > .top { min-height: 44px; padding-top: calc(2px + env(safe-area-inset-top)); padding-bottom: 2px; } }
 @media (forced-colors: active) { .talk[aria-current], .side > footer a[aria-current] { outline: 2px solid Highlight; } }
