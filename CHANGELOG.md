@@ -7,6 +7,7 @@ What changes for somebody who updates. Versions before 1.0 may change anything, 
 The first public version.
 
 - Teams of Claude Code, Codex and Antigravity in a saved room, in parallel or with one checking round. Rooms can be continued days later.
+- Slack, Teams and Telegram are connected on the page. In them: live progress with the plan and the last steps, choices and (if you switch it on) approvals as buttons, files both ways.
 - Reached from any MCP client, from a local web page, and from Slack or Telegram (Microsoft Teams as a preview).
 - Agents are read-only unless one is given write access. Work from Slack and the web page needs a grant made on the computer, and only an agent with an operating system sandbox may write for it.
 - GitHub Copilot CLI is there as an **experiment**: it was written from its documentation and never tried with the real program.

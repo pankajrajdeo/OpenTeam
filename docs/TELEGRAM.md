@@ -4,6 +4,8 @@ You write to your own bot in Telegram, on a phone or a computer. The bot runs on
 
 ## Set it up
 
+On the computer you can do all of this on the page: Settings, **Chat apps**, Telegram. Or in a terminal:
+
 1. In Telegram, open a chat with **@BotFather** (it has a blue check mark), send `/newbot`, and choose a name and a username that ends in `bot`. BotFather shows a **token**. Treat it like a password.
 2. On your computer, run `crewroom telegram setup` and paste the token. It stays hidden while you paste. Crewroom checks it, saves it for your user only, and shows a link and a code.
 3. Run `crewroom telegram on`.
@@ -24,9 +26,25 @@ From now on it listens only to you, in your private chat with it. Messages from 
 | `/stop`, `/status` | As a reply: that conversation. Otherwise: whatever is running. |
 | `/rooms`, `/projects`, `/help` | Recent rooms, the projects you can name, this list. |
 
-The bot's messages quote the message that began their conversation. Eyes on your message mean that it was received. It reads text only, and does not run forwarded messages.
+The bot's messages quote the message that began their conversation. Eyes on your message mean that it was received. It does not run forwarded messages.
+
+**Files.** Send a photo or a document, with a caption saying what to do; the crew reads it (Telegram hands a bot files up to 20 MB). Pictures and files that members show are sent to the chat (up to 50 MB).
 
 To carry on with a room that you started on the computer, run `crewroom share ROOM --door telegram` there. A room can be in one chat app at a time.
+
+## What you see while they work
+
+One message shows who is working, the plan as a checklist (☐ to do, ☑ done) and the last three steps in plain words, with a count of the earlier ones. It is changed in place, at most every 3 seconds. At the end it becomes one line such as "12 steps · 2 files changed · 1 min 20 s". The answer comes as a new message, so your phone notifies you.
+
+When a member asks you something and offers choices, they are buttons. You can also reply in your own words.
+
+## Saying yes from here
+
+On the computer, open the page, Settings, **Chat apps**, and turn on **Decide from here** for Telegram. It is off until you do. With it on, the crew may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.
+
+A command that is too long to show whole (more than 2,500 characters or 40 lines), or that holds something that looks like a password, has no **Allow once** button: open the page to read all of it. Characters that hide or reorder text are written out, for example ⟨U+202E⟩.
+
+With it off, you are only told that something waits, with the page's address.
 
 ## If the computer sleeps
 
@@ -42,7 +60,7 @@ Telegram keeps what you send for 24 hours. Messages sent while your computer is 
 
 ## What it may do
 
-Agents only read. To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door telegram --expires 8h`. Nothing sent in Telegram can do that. Only `@codex` can then make changes, because it works in a sandbox. `[telegram] runs_per_day` in the config limits the runs per day.
+Agents only read, unless you turned on **Decide from here** (above). To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door telegram --expires 8h`. Nothing sent in Telegram can do that. Only `@codex` can then make changes, because it works in a sandbox. `[telegram] runs_per_day` in the config limits the runs per day.
 
 ## If something is wrong
 

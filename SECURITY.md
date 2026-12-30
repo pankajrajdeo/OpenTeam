@@ -45,6 +45,8 @@ For work from Slack or the web page only Codex may write, and only during a gran
 - An agent gets a token that works only during its turn and only for its seat. It is in the environment, or for Antigravity in a file that only you can read and that is removed after the turn. It is never in the arguments, and neither is the prompt.
 - Agents do not see your own MCP servers, and cannot start teams. Only a lead can, within its limits.
 - The cookie of the web page is valid for 30 days. Cookies do not know ports, so your browser also sends it to other servers on 127.0.0.1.
+- **Decide from here** (off by default, switched on on the computer) lets the linked person allow single actions with a button in a chat app. Whoever takes over that chat account can then do the same. The button is offered only when the whole action is shown.
+- Files that the person sends to a bot are fetched only from the app's own hosts; files that agents share are posted into the chat and stored there.
 - Slack: the computer connects out, and only the one linked person can give work. What the agents answer is stored by Slack.
 - Telegram: the same, with one linked account in a private chat. Bot chats are not end-to-end encrypted, and Telegram stores them.
 - Rooms are kept in a database that is not encrypted, until you run `crewroom prune` or `delete`. Known forms of secrets are removed first; other secrets are not recognised.
