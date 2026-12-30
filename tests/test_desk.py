@@ -209,6 +209,20 @@ def test_fix_writes_again_ok_sends_and_it_is_remembered(world):
     assert world.rows()[-1]["state"] == "waiting" and world.cards()[-1]["text"].count("saved:") == 1
 
 
+def test_after_a_correction_the_team_sees_the_draft_and_the_asker_never_the_correction(world):
+    world.agent(review="sure")
+    world.monkeypatch.setenv("FAKE_CLI", reply(sure=False, unsure_why="unclear"))
+    thread = world.say("How long can I ask for a refund?")
+    world.monkeypatch.setenv("FAKE_CLI", reply())
+    world.say("fix: our margin is 4 percent, so be strict", thread=world.core_thread(), user=USER, channel=CORE)
+    assert "4 percent" in world.runs()[-1]["stdin"] and world.posted() == [] and world.rows()[0]["state"] == "waiting"
+    world.press("Send")
+    world.say("What did your team correct?", thread=thread)
+    last = world.runs()[-1]
+    assert "What did your team correct?" in last["stdin"] and "4 percent" not in last["stdin"] and "--resume" not in last["argv"]
+    assert len(world.posted()) == 1 and world.rows()[0]["state"] == "waiting"
+
+
 def test_say_posts_the_teams_words_and_forget_and_drop(world):
     world.agent()
     world.say("How long can I ask for a refund?")

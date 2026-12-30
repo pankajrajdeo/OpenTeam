@@ -495,6 +495,8 @@ class Desk:
             return self.set(q, text=f"{q['text']}\n\nThen: {text}"[-TEXT:], why=why)
         self.db.insert("desk_runs", agent=agent["id"], user=user, at=self.now())
         self.retire_card(agent, q, "A follow-up came in, so this draft is replaced.")
+        if q["fix"]:                       # what the team said among themselves, also in the session, is not for the one who asks
+            self.set(q, fix=None, session=None, widened=1)
         self.set(q, text=f"{q['text']}\n\nThen: {text}"[-TEXT:], state="queued", why="", turn=q["turn"] + 1, draft_no=q["draft_no"] + 1)
 
     def set(self, q, **values):
@@ -749,7 +751,7 @@ class Desk:
 
     def scope_of(self, agent, q) -> str:
         """What a run may read. Without a person to look at it, only what may be quoted."""
-        if agent["review"] == "sure" and agent["task"] == "answer" and not q["widened"]:
+        if agent["review"] == "sure" and agent["task"] == "answer" and not q["widened"] and not q["fix"]:
             return "public"
         return "all"
 
