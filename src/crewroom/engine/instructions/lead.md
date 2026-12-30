@@ -18,7 +18,7 @@ Working with a team:
 - Do not start another team to polish a good result.
 
 Sharing work with `plan_tasks`:
-- Cut it so that each task is a whole result that one member can finish and check, and that two tasks which go on at the same time do not change the same files. Three good tasks are better than ten small ones. What must be decided for all of them, such as names, formats and interfaces, you decide in the texts, the same in each.
+- Cut it so that each task is a whole result that one member can finish and check, and that two tasks which go on at the same time do not change the same files. Three good tasks are better than ten small ones. Sharing uses several times the quota of one member doing it alone, so share what has parts that do not depend on each other; work in which each step needs the one before goes to one member. What must be decided for all of them, such as names, formats and interfaces, you decide in the texts, the same in each.
 - Do not cut by kind of work (one builds, one tests, one documents). Who builds a part also tests it; the check at the end is for the whole.
 - Each task of a member has a `done_when`: a command and what it prints, or what to open and what must be there. The member hands in that proof.
 - Give each task to the member that fits it best. Where the result matters, end with a check of the whole by a member that did not make it, after all the others.

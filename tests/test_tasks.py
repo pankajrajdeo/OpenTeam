@@ -136,6 +136,36 @@ def test_a_failed_task_wakes_the_lead_which_gives_it_to_another(stage, repo, hom
     assert done[1]["state"] == "done" and done[1]["who"] == "Grace" and done[1]["files"] == ["whole.py"] and done[2]["state"] == "done"
 
 
+def test_the_lead_cannot_try_for_ever(stage, repo, home):
+    ended = []
+
+    def then(spec, tools):
+        try:
+            tools.core.tasks.change(tools.p, number=1, do="again")
+        except Refused as error:
+            ended.append(error.code)
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}], lambda *_: TurnResult("failed", error="it does not start"), then, limits={"runs_per_hour": 100})
+    stage.finish(room, 20)
+    assert ended == ["limit_tries"] and stage.seats().count("Ada") == 1 + 3
+    stage.core.tasks.act(WEB, listed(stage, room)[1]["id"], "again")       # the person looked at it: the count begins anew
+    stage.finish(room, 20)
+    assert stage.seats().count("Ada") == 2 * (1 + 3)
+
+
+def test_one_login_works_on_a_few_tasks_at_a_time(stage, repo, home):
+    go, at_work = threading.Event(), []
+
+    def work(number, spec, tools):
+        at_work.append(number)
+        go.wait(8)
+    room = crew(stage, repo, home, [{"title": f"Part {n}", "for": "claude" if n == 4 else "codex", "write": False} for n in (1, 2, 3, 4)], work, limits={"tasks_at_once": 2})
+    until(lambda: {1, 2, 4} <= set(at_work))
+    assert listed(stage, room)[3]["state"] == "open"
+    go.set()
+    stage.finish(room, 20)
+    assert listed(stage, room)[3]["state"] == "done"
+
+
 def test_a_task_for_a_person_waits_without_keeping_the_crew_busy(stage, repo, home):
     room = crew(stage, repo, home, [{"title": "Try it on a phone", "for": "person"}, {"title": "Write it down", "for": "Lin", "after": [1]}],
                 lambda number, spec, tools: "written" if "It works, but the text is small." in spec.prompt else "?")

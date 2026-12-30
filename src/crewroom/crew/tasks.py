@@ -28,8 +28,8 @@ log = logging.getLogger("crewroom")
 
 MOST = 12               # tasks in one plan
 TOTAL = 40              # tasks in one conversation
-AT_ONCE = 6             # tasks of one conversation that are worked on at the same time
 REPAIRS = 2             # how often work that does not fit goes back to its member
+TRIES = 3               # how often a lead may have the same task done again; then a person has to look at it
 NOTES = 3               # messages a member may send in one turn to those who work on other tasks
 SETTLED = ("done", "failed", "stopped", "dropped")
 WORDS = {"planned": "waits for the person's yes", "open": "not begun", "doing": "at work", "joining": "being joined", "done": "done",
@@ -389,7 +389,11 @@ class Tasks:
                     raise refuse("busy", "It has begun already.", 409)
                 values |= {k: v for k, v in {"title": title and redact(str(title)).split("\n")[0][:120], "text": redact(str(text)) if text is not None else None}.items() if v}
             else:
-                values |= {"state": "open", "ended": None, "error": None, "result": None, "told": 1, "tries": task["tries"] + 1, "repairs": 0}
+                if p.scope == "lead" and task["tries"] >= TRIES:
+                    raise refuse("limit_tries", f"Task {task['number']} was done again {TRIES} times and did not come through.", 429,
+                                 next="Cut it differently with `plan_tasks` and leave this one out, or tell the person what stands in the way.")
+                tries = task["tries"] + 1 if p.scope == "lead" or not room else 0       # a person looked at it, so the count begins anew
+                values |= {"state": "open", "ended": None, "error": None, "result": None, "told": 1, "tries": tries, "repairs": 0}
                 if text:
                     values["text"] = "\n\n".join(filter(None, [task["text"], redact(str(text))]))[:20_000]
         else:
@@ -493,8 +497,6 @@ class Tasks:
                 return                       # the lead moves to the copy, so its turn must have ended
             room = self._apart(room, run)
         for task in ready:
-            if sum(t["state"] == "doing" for t in self.of(room_id)) >= AT_ONCE:
-                break
             self._begin(room, run, task)
         tasks = self.of(room_id)
         news = [t for t in tasks if not t["told"] and t["state"] in SETTLED]
@@ -540,6 +542,10 @@ class Tasks:
         seat = json.loads(task["seat"])
         if self.db.one("SELECT 1 FROM tasks WHERE room=? AND who=? AND state='doing'", room["id"], task["who"]) and core._member(task["who"]):
             return                           # a named member does one thing at a time; a coding agent may be there several times
+        login = self._login(seat)
+        busy = self.db.all("SELECT seat FROM tasks WHERE state='doing' AND room IS NOT NULL AND seat IS NOT NULL")
+        if sum(self._login(json.loads(t["seat"])) == login for t in busy) >= config.load()["limits"]["tasks_at_once"]:
+            return                           # the limit that counts is that of the subscription, whichever conversations use it
         if apart:
             if core.writing(room["cwd"]):
                 return
@@ -573,6 +579,9 @@ class Tasks:
             with self.db.tx():
                 self.db.update("tasks", task["id"], state="failed", error=error.message, ended=time.time(), told=0)
                 self._changed(room["id"])
+
+    def _login(self, seat: dict) -> tuple[str, str | None]:
+        return seat["harness"], self.core.accounts.resolve(seat["harness"], seat.get("account"))
 
     def _called(self, room: dict, name: str) -> str:
         taken = {r["name"].lower() for r in self.db.all("SELECT s.name FROM seats s JOIN rooms r ON r.id=s.room WHERE r.parent_room=?", room["id"])}
