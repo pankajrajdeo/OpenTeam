@@ -33,7 +33,7 @@
 .with-i { position: relative; display: block; }
 .with-i > svg { position: absolute; left: 10px; top: 50%; translate: 0 -50%; color: var(--quiet); pointer-events: none; }
 .with-i > input { width: 100%; padding-left: 38px; }
-.with-i > kbd { position: absolute; right: 10px; top: 50%; translate: 0 -50%; pointer-events: none; }
+.with-i > kbd { position: absolute; right: 10px; top: 50%; translate: 0 -50%; pointer-events: none; } .with-i > input:not(:placeholder-shown) ~ kbd { display: none; }
 kbd { color: var(--quiet); font: 500 var(--t12)/1 var(--sans); }
 @media (pointer: coarse) { kbd { display: none; } }
 
@@ -65,6 +65,7 @@ kbd { color: var(--quiet); font: 500 var(--t12)/1 var(--sans); }
 .menu > button > span:not(.face) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .menu > button > svg { color: var(--quiet); } .menu > button.bad { color: var(--bad); } .menu > button.bad > svg { color: inherit; }
 .menu > button:disabled { color: var(--quiet); cursor: default; }
+.menu kbd { color: var(--quiet); font: inherit; font-size: var(--t12); }
 .menu small { display: block; color: var(--quiet); font-size: var(--t13); line-height: 1.4; }
 .menu > hr { height: 1px; margin: var(--s4) var(--s8); border: 0; background: var(--line); }
 .menu > h3 { padding: var(--s8) var(--s8) var(--s4); font-size: var(--t13); font-weight: 500; color: var(--quiet); }

@@ -29,7 +29,7 @@
 .composer textarea { display: block; width: 100%; min-height: 48px; max-height: 40dvh; padding: var(--s12) var(--s16) var(--s4); border: 0; outline: 0; background: none; font-size: var(--t16); line-height: 1.5; resize: none; field-sizing: content; }
 .composer > .error { padding: var(--s4) var(--s16); }
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); padding: var(--s4) var(--s8) var(--s8); }
-.tools .b { border-radius: var(--r-in); }
+.tools .b { border-radius: var(--r-in); } .tools:has(> #mic[hidden]) > #send { margin-left: auto; }
 .chips { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0 2px; min-width: 0; }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--small); max-width: 240px; padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--text); font-weight: 400; cursor: pointer; }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

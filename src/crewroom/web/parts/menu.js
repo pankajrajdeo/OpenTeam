@@ -1,4 +1,4 @@
-// A list of choices at a button: { title, about, icon, face, checked, off, bad, act }, { heading } or { line: true }. The arrow keys move in it.
+// A list of choices at a button: { title, about, icon, face, keys, checked, off, bad, act }, { heading } or { line: true }. The arrow keys move in it.
 import { h, icon } from './element.js';
 
 function entry(i, shut) {
@@ -7,20 +7,21 @@ function entry(i, shut) {
   const one = i.checked === undefined;
   return h('button', { type: 'button', role: one ? 'menuitem' : 'menuitemradio', 'aria-checked': one ? null : String(!!i.checked), class: i.bad ? 'bad' : null,
     disabled: !!i.off, onclick: () => { shut(); i.act?.(); } },
-  i.icon ? icon(i.icon) : i.face ?? '', h('span', {}, i.title, i.about ? h('small', {}, i.about) : ''), i.checked ? icon('done', 's') : '');
+  i.icon ? icon(i.icon) : i.face ?? '', h('span', {}, i.title, i.about ? h('small', {}, i.about) : ''), i.keys ? h('kbd', {}, i.keys) : '', i.checked ? icon('done', 's') : '');
 }
 
+// `spot` is where the pointer is, when a right click opens it: { x, y }.
 // `items` may be a promise: the menu opens at once and says that it loads, so it never appears later under somebody's hands.
-export async function pick(anchor, name, items) {
+export async function pick(anchor, name, items, spot) {
   const open = document.querySelector('.menu.at-button');
   open?.hidePopover();
-  if (open?.anchor === anchor) return;
+  if (open?.anchor === anchor && !spot) return;
   const box = h('div', { class: 'menu at-button', popover: 'auto', role: 'menu', 'aria-label': name });
   box.anchor = anchor;
   const shut = () => box.hidePopover();
   const fill = (all) => box.replaceChildren(...all.filter(Boolean).map((i) => entry(i, shut)));
   const place = () => {
-    const at = anchor.getBoundingClientRect();
+    const at = spot ? { left: spot.x, right: spot.x, top: spot.y, bottom: spot.y } : anchor.getBoundingClientRect();
     const { offsetWidth: w, offsetHeight: tall } = box;
     const above = at.top > tall + 12 || at.top > innerHeight - at.bottom;
     const right = at.left + w > innerWidth - 8;

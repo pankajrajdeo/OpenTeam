@@ -258,9 +258,11 @@ export function drawBox() {
   const busy = files().some((f) => !f.row && !f.failed);
   const reading = linked()?.reading;
   drawLink();
-  $('chips').hidden = $('clip').hidden = !!app.dictating;
+  // Until the state is here one can write, and choose nothing yet.
+  $('chips').hidden = $('clip').hidden = !!app.dictating || !app.me;
+  $('mic').hidden = !app.me;
   $('send').textContent = busy ? 'Uploading…' : reading ? 'Reading…' : question ? 'Send answer' : 'Send';
-  $('send').disabled = app.sending.has(app.id ?? '') || !!app.dictating || busy || reading || !(text.trim() || files().some((f) => f.row)) || !app.online || (inTalk && !app.talk);
+  $('send').disabled = !app.me || app.sending.has(app.id ?? '') || !!app.dictating || busy || reading || !(text.trim() || files().some((f) => f.row)) || !app.online || (inTalk && !app.talk);
   $('hint').textContent = drawTell(question, to ?? []) ?? hint(goes, to?.length === 1 ? people().find((p) => p.name.toLowerCase() === to[0])?.team : undefined);
 }
 

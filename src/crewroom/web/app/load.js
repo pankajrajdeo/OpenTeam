@@ -18,7 +18,13 @@ function newest(ask, take) {
 }
 
 export const readState = newest(() => api('/api/state'), (me, error) => { app.me = me ?? app.me; app.stateError = error; });
-export const readRooms = newest(() => api(`/api/rooms?limit=${app.limit}`), (rooms, error) => { app.rooms = rooms ?? app.rooms; app.roomsError = error; });
+export const readRooms = newest(() => api(`/api/rooms?limit=${app.limit}`), (rooms, error) => {
+  app.rooms = rooms ?? app.rooms;
+  app.roomsError = error;
+  // A message brings an archived conversation back without a word about it.
+  if (rooms && app.archived) app.archived = app.archived.filter((x) => !rooms.some((r) => r.id === x.id));
+});
+export const readArchived = newest(() => api('/api/rooms?archived=1&limit=500'), (rooms, error) => { app.archived = rooms ?? app.archived; app.archivedError = error; });
 
 const talk = newest(async () => {
   const { id } = app;

@@ -28,13 +28,13 @@
 .login h4 { font-size: var(--t14); overflow-wrap: anywhere; }
 .login .who { font-size: var(--t14); color: var(--quiet); overflow-wrap: anywhere; }
 .badge { flex: none; padding: 2px 8px; border-radius: var(--r-full); background: var(--hover); font-size: var(--t12); font-weight: 500; }
-.login .path, .found .path { display: block; font-family: var(--mono); font-size: var(--t12); overflow-wrap: anywhere; }
+.login .path, .section .found .path { display: block; font-family: var(--mono); font-size: var(--t12); overflow-wrap: anywhere; }
 .section .agent .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .out:not(:empty) { margin-top: 8px; font-size: var(--t14); }
-.found { margin-top: 16px; }
-.found h4 { font-size: var(--t14); }
-.found li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.found li > span { min-width: 0; }
+.section .found { margin-top: 16px; }
+.section .found h4 { font-size: var(--t14); }
+.section .found li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.section .found li > span { min-width: 0; }
 .by-hand { margin-top: 10px; font-size: var(--t14); }
 .by-hand pre { margin: 8px 0; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--side); }
 .by-hand .warn { color: var(--text); }

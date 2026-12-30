@@ -19,8 +19,9 @@ function fresh() {
     h('h2', {}, 'What should we work on?'),
     h('p', {}, 'Write to the crew, and it decides who does what. Pick someone to ask them directly.'),
     app.stateError && !app.me ? failed(app.stateError, () => hooks.reload()) : '',
+    !app.me && !app.stateError ? bones('Loading the crew', 4) : '',
     app.me && !ready().length ? badNote(`No program that works for you is ready. ${sick.map(([n, s]) => `${label(n)}: ${s.reason ?? 'not found'}`).join('. ')}`) : '',
-    h('div', { class: 'people' }, people().map((p) => h('button', { type: 'button', onclick: () => mention(p.name) }, face(p.name), h('span', {}, h('b', {}, label(p.name)), h('small', {}, p.about))))),
+    h('div', { class: 'people' }, (app.me ? people() : []).map((p) => h('button', { type: 'button', onclick: () => mention(p.name) }, face(p.name), h('span', {}, h('b', {}, label(p.name)), h('small', {}, p.about))))),
     a ? h('div', { class: 'starts' }, h('h3', {}, 'For example'),
       quiet('Find what to repair first', `Look through ${project || 'the project'} and tell me what you would repair first, and why. Check each other’s claims.`),
       b ? quiet(`Ask ${label(a)} and ${label(b)} the same question`, `@${a} @${b} Each of you, explain how this project fits together. Then I compare.`) : '',
@@ -32,7 +33,7 @@ let sign = '';
 export function drawStart() {
   const box = $('status');
   const lost = app.id && app.talkError && !app.talk;
-  const now = JSON.stringify([app.id ?? '', !!app.talk, app.talkError?.message, app.sending.has(''), !app.id && [people(), app.stateError?.message, setting().project?.name]]);
+  const now = JSON.stringify([app.id ?? '', !!app.talk, app.talkError?.message, app.sending.has(''), !app.id && [people(), !!app.me, app.stateError?.message, setting().project?.name]]);
   if (now === sign) return;
   sign = now;
   if (lost) {

@@ -8,8 +8,8 @@
 
 /* the list */
 .side { display: flex; flex-direction: column; min-height: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--side); }
-.brand { display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 var(--s12) 0 var(--s16); }
-.brand > a:first-child { display: flex; align-items: center; gap: 10px; min-height: var(--control); color: inherit; font-size: var(--t16); font-weight: 600; text-decoration: none; }
+.brand { display: flex; align-items: center; gap: var(--s4); min-height: 56px; padding: 0 var(--s12) 0 var(--s16); }
+.brand > a:first-child { display: flex; margin-right: auto; align-items: center; gap: 10px; min-height: var(--control); color: inherit; font-size: var(--t16); font-weight: 600; text-decoration: none; }
 .find { padding: 0 var(--s12) var(--s8); }
 .list { flex: 1; min-height: 0; padding: var(--s4) var(--s8) var(--s16); overflow-y: auto; overscroll-behavior: contain; }
 .list h2 { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--s8); font-size: var(--t13); }
@@ -19,7 +19,14 @@
 .list .more { color: var(--quiet); font-weight: 400; }
 .talk { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s8); min-height: 36px; padding: 7px var(--s8); border-radius: var(--r-in); color: inherit; line-height: 1.4; text-decoration: none; outline-offset: -2px; }
 .talk .new { font-weight: 600; }
-.talk > time { color: var(--quiet); font-size: var(--t12); }
+.talk > .end { display: flex; align-items: center; gap: var(--s4); color: var(--quiet); font-size: var(--t12); }
+.item { position: relative; } .item > .b { position: absolute; top: 2px; right: 2px; opacity: 0; } .item > .b[aria-expanded="true"], .item > .b:focus-visible { opacity: 1; background: var(--chosen); }
+label.talk { grid-template-columns: 18px minmax(0, 1fr); gap: var(--s12); cursor: pointer; }
+.naming { padding: 2px var(--s4); } .naming input { width: 100%; } .naming .error { padding: var(--s4); } .top .naming { max-width: 460px; padding: 0; } .top .naming input { font-size: var(--t16); font-weight: 600; }
+.shelf-head { display: flex; align-items: center; gap: var(--s4); } .shelf-head h2 { font-size: var(--t14); padding: 0; }
+.list-said:not(:empty) { padding: 0 var(--s8); } .passing { padding: var(--s8) var(--s8) var(--s8) var(--s12); }
+.choosing { display: grid; gap: var(--s4); padding: var(--s8) var(--s8) var(--s12); border-top: 1px solid var(--line); } .choosing p { flex: 1; padding-left: var(--s8); font-weight: 500; }
+.goes { display: grid; gap: 2px; margin-bottom: var(--s12); padding: var(--s8) var(--s12); border-radius: var(--r); background: var(--side); }
 .talk .under { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s8); min-width: 0; margin-top: 1px; overflow: hidden; font-size: var(--t13); white-space: nowrap; }
 .talk .st { font-weight: 400; } .talk .st.yours { font-weight: 500; }
 .talk[aria-current] { background: var(--chosen); }
@@ -27,9 +34,9 @@
 .side > footer a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 var(--s8); border-radius: var(--r-in); color: inherit; font-weight: 500; text-decoration: none; outline-offset: -2px; }
 .side > footer .faces { margin-left: auto; }
 .side > footer a[aria-current] { background: var(--chosen); }
-/* hits inside the conversations, and the message that a hit leads to */
-.found .talk { min-height: 0; }
-.found .line-found { grid-column: 1 / -1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--quiet); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; }
+/* what the search found, and the message that a hit leads to */
+.found > p { padding: var(--s4) var(--s8); } .found > p:empty { display: none; } .found .talk { padding-block: var(--s8); }
+.found .line-found { grid-column: 1 / -1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 2px; color: var(--quiet); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; } .line-found .tag { margin-right: 6px; }
 mark { border-radius: 2px; background: none; color: var(--text); font-weight: 600; }
 .log > li.found-message { outline: 2px solid var(--accent); outline-offset: var(--s8); border-radius: var(--r-in); }
 
@@ -41,11 +48,12 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
 #about { color: var(--quiet); font-size: var(--t13); } #about:empty { display: none; }
 #about a { position: relative; color: inherit; } #about a::after { content: ""; position: absolute; inset: -4px -6px -10px; }
 .top .back { display: none; }
+.work:has(> .scroll.scrolled:not([hidden])) > .top { box-shadow: 0 1px 0 var(--line); position: relative; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
 .col { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24); }
 .notices:not(:empty) { display: grid; gap: var(--s8); width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24) var(--s8); }
 
-@media (hover: hover) and (pointer: fine) { .talk:hover, .side > footer a:hover { background: var(--hover); } :is(.talk, .side > footer a)[aria-current]:hover { background: var(--chosen); } .list h2 a:hover, .brand > a:first-child:hover { text-decoration: underline; text-underline-offset: 3px; } }
+@media (hover: hover) and (pointer: fine) { .item:hover > .b { opacity: 1; } .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > .b + *, .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > a:has(+ .b) > .end { visibility: hidden; } .talk:hover, .item:hover > a.talk, .side > footer a:hover { background: var(--hover); } :is(.talk, .side > footer a)[aria-current]:hover { background: var(--chosen); } .list h2 a:hover, .brand > a:first-child:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* Not enough room for three: the list steps aside, and then the work does. */
 @media (max-width: 1240px) { .app.open { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); } .app.open .side, #panel-wider { display: none; } .app.open .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); } }
@@ -57,7 +65,7 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
   .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); }
   .col, .notices:not(:empty) { padding-left: calc(var(--s16) + env(safe-area-inset-left)); padding-right: calc(var(--s16) + env(safe-area-inset-right)); }
 }
-@media (pointer: coarse) { .talk, .side > footer a { min-height: 44px; } }
+@media (pointer: coarse) { .talk, .side > footer a { min-height: 44px; } .item > .b { top: 0; right: 0; opacity: 1; color: var(--quiet); } .item > a:has(+ .b) { padding-right: 44px; } }
 /* The page as tall as what can be seen, while a phone shows its keyboard. */
 body.keyboard .app { height: var(--seen); }
 /* Too low for a list or a conversation between its bars: then the page itself scrolls. */

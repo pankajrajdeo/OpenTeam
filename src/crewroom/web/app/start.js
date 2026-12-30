@@ -9,7 +9,7 @@ import { api } from './server.js';
 import { app, named } from './state.js';
 import { hooks } from './hooks.js';
 import { backToList, cameFromList, here, keepFind, takeOut } from './address.js';
-import { readRooms, readState, readTalk } from './load.js';
+import { readArchived, readRooms, readState, readTalk } from './load.js';
 import { connect, hush, listen } from './live.js';
 import { drawFoot, drawList } from '../views/list.js';
 import { drawHead } from '../views/head.js';
@@ -78,7 +78,7 @@ let again = false;
 function refresh(delay = 0) {
   if (due) { again = true; return; }
   due = setTimeout(async () => {
-    await Promise.all([readRooms(), readTalk()]);
+    await Promise.all([readRooms(), readTalk(), app.shelf ? readArchived() : null]);
     due = null;
     draw();
     if (again) { again = false; refresh(200); }
@@ -116,6 +116,7 @@ const live = {
       if (what === 'ask') { draw(); readRooms().then(drawList); return; }
       if (type !== 'approval' && !rooms().some((r) => r.room.id === data?.room)) return;
     }
+    if (type === 'room' && data?.data?.state === 'shelved') readArchived().then(drawList);
     if (type === 'run' || (type === 'room' && JSON.stringify(data).includes('"routine"'))) loadState();
     refresh(120);
   },
@@ -137,7 +138,7 @@ function route(first = false) {
   const from = { ...app };
   const moved = ['id', 'view', 'page', 'project'].some((x) => to[x] !== from[x]);
   if (moved) { dropDictation(); $('mentions').hidden = true; }
-  Object.assign(app, { view: to.view, id: to.id, page: to.page, project: to.project, jump: to.jump });
+  Object.assign(app, { view: to.view, id: to.id, page: to.page, project: to.project, jump: to.jump, shelf: to.shelf });
   document.body.dataset.view = to.view;
   if (first) app.find = $('find').value = to.find; else keepFind(app.find);
   const other = first || to.id !== from.id;
@@ -157,6 +158,8 @@ function route(first = false) {
     if (to.id) readTalk().then(draw);
   }
   draw();
+  if (to.shelf && !from.shelf) readArchived().then(drawList);
+  if (!moved && to.shelf !== from.shelf) ($('list').querySelector('a.talk') ?? $('find')).focus({ preventScroll: true });
   if (first || !moved) return;
   // After a change of view the focus is on its heading; with a keyboard at hand it is where one writes.
   if (to.view === 'list' && touch.matches) $('list').querySelector('a')?.focus({ preventScroll: true });
@@ -186,7 +189,7 @@ async function start() {
   }
   $('find-key').textContent = /Mac|iP/.test(navigator.platform) ? '⌘\u202fK' : 'Ctrl K';
   route(true);
-  await Promise.all([loadState(), readRooms()]);
+  await Promise.all([loadState(), readRooms(), readArchived()]);
   draw();
   if ($('gate').hidden) listen(live);
 }

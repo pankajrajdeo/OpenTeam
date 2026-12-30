@@ -1,19 +1,15 @@
-// The head of the view: where one is, "Stop" while something runs, and what can be done with an open conversation.
+// The head of the view: where one is, "Stop" while something runs, and the menu of an open conversation.
 import { $, h } from '../parts/element.js';
 import { label, list } from '../parts/words.js';
-import { cancel, close, dialog } from '../parts/dialog.js';
-import { form } from '../parts/field.js';
-import { submit, submitForGood } from '../parts/button.js';
-import { pick } from '../parts/menu.js';
-import { drafts } from '../app/store.js';
+import { dialogOpen } from '../parts/dialog.js';
 import { app } from '../app/state.js';
 import { hooks } from '../app/hooks.js';
 import { api } from '../app/server.js';
 import { CHAT, active, leadRoom, projectRoom, rooms } from './conversation/talk.js';
 import { fail } from './conversation/compose.js';
 import { sectionName } from './settings/settings.js';
-import { announce } from './notices.js';
-import { isOpen, talks, waitsForYou } from './talks.js';
+import { nameField, rename, talkMenu } from './talk-actions.js';
+import { isOpen, talkOf, talks, waitsForYou } from './talks.js';
 
 /* ---------- where one is ---------- */
 
@@ -27,9 +23,14 @@ export function drawHead() {
   const talk = app.view === 'talk' && app.talk;
   const lead = talk && leadRoom();
   if ($('title').textContent !== name) $('title').textContent = $('title').title = name;
+  const field = talk ? nameField(app.id, 'head') : null;
+  $('title').hidden = !!field;
+  const old = document.querySelector('.top .naming');
+  if (old !== field) old?.remove();
+  if (field && !field.isConnected) $('title').after(field);
   const project = talk ? projectRoom()?.room.project : null;
   const from = lead && { ...CHAT, cli: 'a terminal' }[lead.room.origin];
-  const about = [project ? h('a', { href: `#project=${encodeURIComponent(project)}` }, project) : talk ? 'No project' : '', from ? `, from ${from}` : ''].filter(Boolean);
+  const about = [project ? h('a', { href: `#project=${encodeURIComponent(project)}` }, project) : talk ? 'No project' : '', from ? `, from ${from}` : '', talk && leadRoom().room.archived ? ', archived' : ''].filter(Boolean);
   if ($('about').textContent !== about.map((x) => x.textContent ?? x).join('')) $('about').replaceChildren(...about);
   const work = talk ? running() : [];
   $('stop').hidden = !work.length;
@@ -54,58 +55,13 @@ export async function stop(room, run) {
   hooks.refresh();
 }
 
-/* ---------- what can be done with a conversation ---------- */
-
-function rename() {
-  const main = leadRoom().room;
-  const input = h('input', { name: 'name', value: main.name, maxlength: 80, required: true, autocomplete: 'off', dir: 'auto' });
-  dialog('Rename conversation', form(async (data) => {
-    await api(`/api/conversations/${encodeURIComponent(main.id)}/rename`, { name: data.get('name') });
-    close();
-    hooks.refresh();
-  }, h('label', { class: 'f' }, 'Name', input), h('div', { class: 'acts' }, cancel(), submit('Save name'))));
-  input.select();
-}
-
-function remove() {
-  const { id } = app;
-  const busy = rooms().some(active);
-  dialog('Delete this conversation?', form(async () => {
-    await api(`/api/conversations/${encodeURIComponent(id)}/delete`, {});
-    drafts.set(id, '');
-    close();
-    location.hash = matchMedia('(max-width: 700px)').matches ? '' : 'new';
-    hooks.refresh();
-  }, h('p', {}, `“${$('title').textContent}” and everything said in it are removed from this computer. This cannot be undone.${busy ? ' The work in it is stopped.' : ''}`),
-  h('div', { class: 'acts' }, cancel(), submitForGood('Delete conversation'))));
-}
-
-// The same conversation goes on in the chat app too: its last result is sent there, to the person's own chat.
-async function share(room, where) {
-  const on = !room.in_chat;
-  try { await api(`/api/rooms/${encodeURIComponent(room.id)}/share`, { on }); announce(on ? `It is in ${where} now.` : `It is no longer shown in ${where}.`); } catch (error) { fail(error.message); }
-  hooks.refresh();
-}
-
-async function copyLink() {
-  try { await navigator.clipboard.writeText(`${location.origin}/#room=${encodeURIComponent(app.id)}`); } catch { return fail('The link could not be copied. Copy it from the address bar.'); }
-  const word = $('head-said');
-  word.textContent = 'Link copied';
-  setTimeout(() => { word.textContent = ''; }, 1800);
-}
-
-function more() {
-  const { room } = leadRoom();
-  const chat = room.in_chat ?? app.me?.chats?.[0];
-  const shares = chat && !app.me.device && !(room.in_chat && !room.shared);
-  pick($('more'), 'More for this conversation', [
-    { title: 'Rename…', icon: 'edit', act: rename },
-    shares ? { title: room.in_chat ? `Stop showing it in ${CHAT[chat]}` : `Continue in ${CHAT[chat]}`, icon: 'say', act: () => share(room, CHAT[chat]) } : null,
-    { title: 'Copy link', icon: 'copy', act: copyLink },
-    { line: true },
-    { title: 'Delete…', icon: 'trash', bad: true, act: remove },
-  ]);
-}
-
 $('stop').addEventListener('click', () => { for (const r of running()) stop(r.room.id, active(r).id); });
-$('more').addEventListener('click', more);
+$('more').addEventListener('click', () => { const t = talkOf(app.id); if (t) talkMenu($('more'), t, 'head'); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'F2' || e.defaultPrevented || app.view !== 'talk' || !app.talk || dialogOpen()) return;
+  e.preventDefault();
+  rename(talkOf(app.id), 'head');
+});
+
+// A line under the head as soon as something has gone below it.
+for (const el of document.querySelectorAll('.work > .scroll')) el.addEventListener('scroll', () => el.classList.toggle('scrolled', el.scrollTop > 2), { passive: true });
