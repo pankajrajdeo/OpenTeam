@@ -47,7 +47,7 @@ function line(c, shared) {
 
 let parts = null;
 function build() {
-  const all = board(open);
+  const all = board(open, 'h2');
   const words = h('span', { class: 'sum' });
   const fold = h('button', { type: 'button', class: 'fold', 'aria-controls': 'crewboard', onclick: () => { chosen.set(app.id, parts.box.hidden); drawBand(); } }, icon('chevron', 's'), words);
   const add = button([icon('plus', 's'), 'Add a task'], () => { const { tasks } = todo(); addTask({ room: tasks[0].room, project: tasks[0].project, tasks, done: again }); }, { class: 'plain low' });

@@ -15,7 +15,7 @@ a.r { margin: 0 calc(-1 * var(--s8)); padding-inline: var(--s8); border-radius: 
 
 .going { display: flex; align-items: center; gap: 0 var(--s12); min-height: 52px; padding: var(--s8) 0; } .going > .what { flex: 1; min-width: 0; line-height: 1.4; } .going time { color: var(--quiet); font-size: var(--t13); }
 .going .name { position: relative; color: inherit; font-weight: 500; overflow-wrap: anywhere; text-decoration: none; } .going .name::after { content: ""; position: absolute; inset: -8px -8px; }
-.going .stands { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s12); margin-top: 2px; color: var(--quiet); font-size: var(--t13); overflow-wrap: anywhere; } .going .stands > span { min-width: 0; } .going .stands a { position: relative; color: inherit; }
+.going .stands { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s12); margin-top: 2px; color: var(--quiet); font-size: var(--t13); overflow-wrap: anywhere; } .going .stands > span { min-width: 0; } .going .stands a { position: relative; min-height: 24px; color: inherit; }
 .with-icon { display: inline-flex; align-items: center; gap: 4px; }
 #at-work-body { max-width: 760px; } #at-work-body > section + section { margin-top: var(--s32); }
 .going-link { display: flex; align-items: center; gap: var(--s8); min-height: 36px; margin-bottom: var(--s8); padding: 0 var(--s8); border-radius: var(--r-in); color: inherit; font-weight: 500; text-decoration: none; outline-offset: -2px; } .going-link .ring { color: var(--accent); } .going-link[aria-current] { background: var(--chosen); } .going-link .count { margin-left: auto; }
@@ -32,5 +32,5 @@ dialog > .seg { margin-top: var(--s16); }
   .part-head > p { order: 1; flex-basis: 100%; }
   .project-top { flex-wrap: wrap; gap: 0; } .project-top > .b { order: -1; margin: var(--s8) 0; }
 }
-@media (pointer: coarse) { .going-link, .folders button { min-height: 44px; } }
+@media (pointer: coarse) { .going-link, .folders button { min-height: 44px; } .going .name::after { inset: -13px -8px; } .going .stands a::after { content: ""; position: absolute; inset: -10px -8px; } }
 @media (hover: hover) and (pointer: fine) { a.r:hover, .folders button:hover, .going-link:hover { background: var(--hover); } .going .name:hover { text-decoration: underline; text-underline-offset: 3px; } }

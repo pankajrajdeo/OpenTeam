@@ -20,7 +20,7 @@ export async function load(project) { const found = await api(`/api/memory?proje
 function card(p, after, project) {
   const early = unread();
   const decide = (keep) => (e) => { if (early(e)) return; busy(e.currentTarget, async () => { try { await api(`/api/memory/${p.id}`, { keep }); } catch (error) { sayBad(error.message); } await after(); }); };
-  return h('section', { class: 'yours-card' }, h('header', {}, icon('hand'), h('h3', {}, p.rewrite ? 'A shorter text for all of this is proposed' : 'Shall this be remembered?')),
+  return h('section', { class: 'yours-card' }, h('header', {}, icon('hand'), h('h2', {}, p.rewrite ? 'A shorter text for all of this is proposed' : 'Shall this be remembered?')),
     h('div', { class: 'inner' }, p.rewrite ? '' : h('p', { dir: 'auto' }, visible(p.text)), p.replaces ? h('p', { class: 'quiet small', dir: 'auto' }, 'Instead of: ', h('s', {}, plain(p.replaces))) : '',
       h('p', { class: 'quiet small', dir: 'auto' }, [`Proposed by ${p.by === 'your own agent' ? p.by : label(p.by)}`, p.why ? `: ${p.why}` : ''].join(''), p.room ? [' ', h('a', { href: hrefOf(p.room) }, 'See the conversation')] : '')),
     h('div', { class: 'acts' }, button('Do not keep it', decide(false)), p.rewrite ? button('Compare the two', () => openMemory(project)) : button('Remember it', decide(true), { class: 'main' })));

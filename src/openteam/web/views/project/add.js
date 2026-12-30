@@ -7,6 +7,8 @@ import { field, form, wrong } from '../../parts/field.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 
+// What the page fills in itself does not count as typed, so Escape closes without a question.
+const put = (input, text) => { input.defaultValue = text; input.value = text; };
 const last = (path) => path.replace(/\/+$/, '').split('/').pop() ?? '';
 const fit = (name) => name.replace(/\.git$/, '').replace(/[^\w.-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 48);
 
@@ -23,7 +25,7 @@ function browser(input, picked) {
     }
     if (mine !== asked) return;
     const held = box.contains(document.activeElement);
-    const go = (path) => { input.value = path; picked(found.folders.find((f) => f.path === path)); show(path); };
+    const go = (path) => { put(input, path); picked(found.folders.find((f) => f.path === path)); show(path); };
     const about = (f) => (f.project ? 'Is a project here already' : f.branch != null ? ['Uses git', f.branch ? `, branch ${f.branch}` : ''] : '');
     const line = (glyph, name, words, path) => h('li', {}, h('button', { type: 'button', onclick: () => go(path) }, icon(glyph), h('span', {}, h('span', { dir: 'auto' }, name), words ? h('small', {}, words) : ''), icon('right', 's')));
     box.replaceChildren(h('ul', { 'aria-label': `Folders in ${found.name || found.path}` }, found.up ? h('li', {}, h('button', { type: 'button', onclick: () => go(found.up) }, icon('back'), h('span', {}, last(found.up) || '/'))) : '',
@@ -33,7 +35,7 @@ function browser(input, picked) {
   }
   let later = 0;
   input.addEventListener('input', () => { clearTimeout(later); later = setTimeout(() => show(input.value.trim()), 350); });
-  return { box, show, home: async () => { input.value = (await api('/api/folders').catch(() => ({}))).home ?? ''; } };
+  return { box, show, home: async () => put(input, (await api('/api/folders').catch(() => ({}))).home ?? '') };
 }
 
 export function addProject(done = () => {}) {
@@ -44,14 +46,14 @@ export function addProject(done = () => {}) {
   const spot = h('div', { class: 'add-body' });
   const said = h('p', { class: 'quiet small', role: 'status' });
   let own = false;                       // the person wrote the name, so nothing guesses it any more
-  const guess = (from) => { if (!own) name.value = fit(last(from)); };
+  const guess = (from) => { if (!own) put(name, fit(last(from))); };
   name.addEventListener('input', () => { own = !!name.value; });
   address.addEventListener('input', () => guess(address.value.trim().replace(/[?#].*$/, '')));
   path.addEventListener('input', () => { if (kind === 'have') guess(path.value); });
   const list = browser(path, () => { if (kind === 'have') guess(path.value); });
   const choose = button('Choose…', async () => {
     choose.disabled = true;
-    try { const found = await api('/api/choose-folder', {}); if (found.folder) { path.value = found.folder; if (kind === 'have') guess(path.value); list.show(path.value); } } catch { path.focus(); }
+    try { const found = await api('/api/choose-folder', {}); if (found.folder) { put(path, found.folder); if (kind === 'have') guess(path.value); list.show(path.value); } } catch { path.focus(); }
     choose.disabled = false;
   });
   const where = (words) => [h('div', { class: 'folder-line' }, field(words, path), choose), list.box];

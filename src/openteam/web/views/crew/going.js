@@ -25,7 +25,7 @@ function says(r) {
 
 export function goingRow(r, { where = false, stop = null } = {}) {
   const far = r.tasks?.all ? h('span', {}, `${r.tasks.done} of ${count(r.tasks.all, 'task')} done`) : '';
-  const project = where ? h('span', { class: 'with-icon' }, r.project ? [icon('folder', 's'), h('a', { href: projectHref(r.project) }, r.project)] : 'No project') : '';
+  const project = where ? r.project ? h('a', { class: 'with-icon', href: projectHref(r.project) }, icon('folder', 's'), r.project) : h('span', {}, 'No project') : '';
   return h('li', { class: 'going' }, icon('say'),
     h('div', { class: 'what' }, h('a', { class: 'name', href: hrefOf(r.room), dir: 'auto' }, r.name), h('div', { class: 'stands' }, project, says(r), far)),
     r.since && r.busy?.length ? ticking(r.since) : '',

@@ -35,7 +35,7 @@ export function standing(task, all, now = () => ({})) {
   }
 }
 
-export function board(open) {
+export function board(open, heading = 'h3') {
   const rows = h('ul', { class: 'board-rows' });
   const el = h('div', { class: 'board' }, h('p', { class: 'board-head', 'aria-hidden': 'true' }, h('span', {}), h('span', {}, 'Done'), h('span', {}, 'Now'), h('span', {}, 'Next')), rows);
   const whole = new Set();
@@ -49,7 +49,7 @@ export function board(open) {
   };
   function row(name, person) {
     const cells = { done: h('ul', { class: 'done' }), now: h('ul', { class: 'now' }), next: h('ul', { class: 'next' }) };
-    const li = h('li', {}, h('h3', {}, face(name, '', person), h('span', { dir: 'auto' }, label(name))), Object.values(cells));
+    const li = h('li', {}, h(heading, {}, face(name, '', person), h('span', { dir: 'auto' }, label(name))), Object.values(cells));
     li.update = (mine, all, now) => {
       const items = { done: [], now: [], next: [] };
       for (const task of mine) {
