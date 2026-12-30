@@ -202,7 +202,7 @@ class Backs:
         rooms, out = {r["id"]: r for r in later["stay"]}, []
         for m in moves:
             move, room = m["move"] if what != "files" else "told", rooms[m["room"]]
-            out.append({"name": m["seat"], "room": m["room"], "in": None if room["lead"] else room["name"], "harness": m["harness"],
+            out.append({"name": m["seat"], "room": m["room"], "in": None if room["lead"] or len(rooms) == 1 else room["name"], "harness": m["harness"],
                         "cli": self.core.accounts.called(m["harness"], None), "model": m["model"], "move": move, "words": SAYS[move], **({"why": m["why"]} if move == "fresh" else {})})
         return out
 
@@ -220,7 +220,7 @@ class Backs:
             if ident > 0 and any(Path(folder).resolve().is_relative_to(Path(top).resolve()) for top in tops):
                 t = self.db.one("SELECT t.seat, t.room, r.name FROM turns t JOIN rooms r ON r.id=t.room WHERE t.id=?", ident)
                 if t and t["room"] not in later["ids"]:
-                    return f"Files cannot go back now: {name_of(t['seat'])} is changing this folder in \"{t['name']}\"."
+                    return f"Files cannot go back now: {name_of(t['seat'])} is changing this folder in “{t['name']}”."
         return None
 
     def _rest(self, point: dict, later: dict) -> dict:
@@ -258,7 +258,8 @@ class Backs:
         if seen is not None and seen != plan["seen"] and not stop:
             raise refuse("changed_meanwhile", "Something changed since this was shown. Nothing was changed by this click.", next="Look again.")
         kept = {"words": plan["words"], "count": plan["count"], "who": who, "folders": [], "stays": [f["name"] for f in plan["stays"]],
-                "files": list(dict.fromkeys(f["name"] for f in plan["files"]))}
+                "files": list(dict.fromkeys(f["name"] for f in plan["files"])),
+                "point": {"sender": point["said"]["sender"], "at": point["at"]}}
         lead = next((r["id"] for r in plan["later"]["stay"] if r["lead"]), room_id)
         with ExitStack() as holds:
             for top in tops:
@@ -272,7 +273,7 @@ class Backs:
                     if self._busy(self._later(point)):
                         raise refuse("busy", "The crew began to work again. Nothing was changed.", next="Try again.")
                     self._mark(ident, kept, plan, trees)
-                    out = core._once(p, request_id, lambda: {"back": ident, "words": plan["words"], "files": len(kept["files"]), "stays": kept["stays"], "count": kept["count"]})
+                    out = core._once(p, request_id, lambda: {"back": ident, "seq": kept["seqs"][0], "words": plan["words"], "files": len(kept["files"]), "stays": kept["stays"], "count": kept["count"]})
             except BaseException:
                 self._put_back(ident)
                 raise
@@ -415,7 +416,9 @@ class Backs:
         try:
             everyone = {s["name"] for s in self.core._seats(room_id)}
             to = [r for r in old["recipients"] if r in everyone]
-            return {"said": self.core.say(p, room_id, text=say["text"].rstrip() + (below[0] if below else ""), files=say.get("files", files), to=to or None, request_id=f"{request_id}-say" if request_id else None)}
+            run = self.db.one("SELECT mode, flow FROM main.runs WHERE base_seq=?", old["seq"])           # worked on in the same way again
+            return {"said": self.core.say(p, room_id, text=say["text"].rstrip() + (below[0] if below else ""), files=say.get("files", files), to=to or None,
+                                          mode=run["mode"] if run and not run["flow"] else None, request_id=f"{request_id}-say" if request_id else None)}
         except Refused as error:
             return {"refused": error.message, "next": error.next}
 
@@ -509,7 +512,7 @@ class Backs:
         out = []
         for row in self.db.all("SELECT b.* FROM backs b JOIN main.messages m ON m.seq=b.seq WHERE m.room=? AND b.state IN ('done','undone') ORDER BY b.id", room_id):
             data = json.loads(row["data"])
-            out.append({**{k: row[k] for k in ("id", "seq", "kind", "state", "at")}, "after": row["after_seq"], **{k: data[k] for k in ("seqs", "words", "count", "files", "stays", "who")}, "can_undo": self._open(row)})
+            out.append({**{k: row[k] for k in ("id", "seq", "kind", "state", "at")}, "after": row["after_seq"], **{k: data[k] for k in ("seqs", "words", "point", "count", "files", "stays", "who")}, "can_undo": self._open(row)})
         return out
 
     def told(self, room_id: str) -> dict:
