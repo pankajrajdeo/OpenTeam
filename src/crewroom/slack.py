@@ -333,7 +333,7 @@ class Bot:
             if len(rooms) > 1:
                 return self.say(f"{len(rooms)} rooms are running. Reply `stop` in the thread of the one to stop.", thread)
             api("POST", f"/api/rooms/{rooms[0]}/cancel", request_id=f"slack:{channel}:{ts}")
-            return self.say("Stopping.", thread)
+            return                          # the daemon queues a post about the end of the run
 
         if room:
             api("POST", f"/api/rooms/{room}/say", text=text, request_id=f"slack:{channel}:{ts}")
@@ -382,8 +382,11 @@ class Bot:
                 "cancelled": "Stopped."}.get(state, f"Did not finish ({state}).")
         if named:
             head = f"*{(data['room'].get('name') or 'Room')[:80]}*\n{head}"
-        lines = [head]
-        for team in [data, *(api("GET", f"/api/rooms/{c['id']}") for c in teams)]:
+        lines, shown = [head], [data]
+        for team in teams:
+            with contextlib.suppress(Refused):       # not visible from here
+                shown.append(api("GET", f"/api/rooms/{team['id']}"))
+        for team in shown:
             last = team["runs"][-1]["id"] if team["runs"] else None
             turns = {t["seat"]: t["state"] for t in team["turns"] if t["run"] == last}
             for seat in team["seats"]:

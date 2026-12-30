@@ -38,7 +38,7 @@ my-app = "/path/to/my-app"
 
 - Agents only read. To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door slack --expires 8h`. Nothing sent in Slack can do that.
 - `[slack] runs_per_day` in the config limits the runs per day.
-- A reply that seems to contain a password or key is not posted. This check finds common kinds of secret, not all of them.
+- Passwords and keys are removed from replies, and a post that still seems to contain one is held back. This finds common kinds of secret, not all of them.
 - Replies are stored in Slack, where workspace administrators may be able to read them. They can quote your project files.
 - `crewroom slack off` disconnects at once. Messages sent while it is off are never run.
 

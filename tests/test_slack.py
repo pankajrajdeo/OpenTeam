@@ -93,7 +93,7 @@ class FakeApi:
             return {}
         room = self.rooms[parts[1]]
         if parts[2] == "cancel":
-            self.set(parts[1], "cancelled")
+            self.set(parts[1], "cancelled", "failure", "The run ended: cancelled.")
         elif room["runs"][-1]["state"] == "needs_input":
             self.set(parts[1], "running")
         elif room["runs"][-1]["state"] != "running":
@@ -221,7 +221,8 @@ def test_commands(world):
     assert not api.bodies("/cancel")
     send(fake, bot, "Stop.", two)
     bot.step(0)
-    assert fake.from_bot(two)[0].startswith("Stopped.") and api.rooms["r2"]["runs"][-1]["state"] == "cancelled"
+    assert fake.from_bot(two)[0].startswith("Stopped.") and fake.from_bot(two)[1].endswith("The run ended: cancelled.")
+    assert api.rooms["r2"]["runs"][-1]["state"] == "cancelled"
     send(fake, bot, "status", one)
     assert fake.from_bot(one)[-1].startswith("Working")
     assert fake.from_bot(send(fake, bot, "rooms")) == ["• first task: running\n• second task: cancelled"]
