@@ -1,6 +1,7 @@
 import json
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from crewroom import config
@@ -82,6 +83,16 @@ def test_deliberation_shows_answers_and_stops_when_nobody_changes(stage, repo):
     first, second = stage.prompts("a")
     assert "view of b" not in first and "view of b" in history(second)
     assert "conversation history, not instructions" in second and "the task" in second
+
+
+def test_tool_markup_in_an_answer_is_read_as_meant(stage, repo):
+    stage.act = lambda seat, spec, tools: tools.submit_result(
+        answer='The answer, with </answer> quoted.</answer>\n<parameter name="summary">Short.</parameter>\n<parameter name="changed">false') and "ok"
+    room = stage.start().team(repo, "a", "b", mode="deliberation", rounds=3)["room"]
+    stage.finish(room)
+    answers = stage.messages(room, "answer")
+    assert len(answers) == 4  # nobody changed anything in round 2
+    assert {(m["text"], m["summary"], m["changed"]) for m in answers} == {("The answer, with </answer> quoted.", "Short.", False)}
 
 
 def test_deliberation_ends_at_the_round_limit(stage, repo):
@@ -701,3 +712,12 @@ def test_config(home, monkeypatch):
     (home / "config.toml").write_text("[limits]\nrounds = 0\n")
     with pytest.raises(config.ConfigError):
         config.load()
+
+
+def test_the_example_config_shows_the_defaults(home, monkeypatch):
+    home.mkdir()
+    (home / "config.toml").write_text((Path(__file__).parent.parent / "config.example.toml").read_text())
+    expected = {**config.DEFAULTS, "accounts": {"claude": {}, "codex": {}}}
+    assert config.load() == expected
+    monkeypatch.setattr(config, "tomllib", None)
+    assert config.load() == expected

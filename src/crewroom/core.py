@@ -148,6 +148,16 @@ def _text(value, name: str) -> str:
     return value.strip()
 
 
+def _unwrap(answer: str, summary, changed) -> tuple:
+    """Small models sometimes write the rest of the tool call into `answer`: </answer><parameter name="changed">false."""
+    found = re.search(r'</answer>\s*((?:<parameter name="\w+">.*)?)\Z', answer, re.S)
+    if not found:
+        return answer, summary, changed
+    rest = dict(re.findall(r'<parameter name="(\w+)">(.*?)\s*(?=</|<parameter |\Z)', found[1], re.S))
+    return (answer[:found.start()].rstrip() or answer, summary or rest.get("summary"),
+            {"true": True, "false": False}.get(rest.get("changed")) if changed is None else changed)
+
+
 class Core:
     def __init__(self, db: DB, adapters=None):
         self.db = db
@@ -1038,7 +1048,7 @@ class Core:
 
     def submit_result(self, p: Principal, *, answer=None, summary=None, changed=None) -> dict:
         self._allow(p, "seat", "lead")
-        answer = _text(answer, "answer")
+        answer, summary, changed = _unwrap(_text(answer, "answer"), summary, changed)
         if changed is not None and not isinstance(changed, bool):
             raise Refused("invalid", "`changed` must be true or false.", allowed=[True, False])
         with self.db.tx():

@@ -298,7 +298,7 @@ def main(argv=None) -> None:
     args = parser().parse_args(argv)
     try:
         code = args.run(args)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         code = 130
     except Exception as error:
         # our own errors carry a message for the person; anything else is a bug and keeps its traceback

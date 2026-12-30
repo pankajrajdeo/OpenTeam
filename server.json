@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.OWNER/crewroom",
+  "title": "Crewroom",
+  "description": "A shared, saved room where Claude Code, Codex and Antigravity work on one task as a team.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/OWNER/crewroom",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "crewroom",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "stdio" }],
+      "environmentVariables": [
+        { "name": "CREWROOM_HOME", "description": "Folder for rooms, settings and logs. Default: ~/.crewroom" },
+        { "name": "CREWROOM_PORT", "description": "Port of the local daemon. Default: 8790" }
+      ]
+    }
+  ]
+}

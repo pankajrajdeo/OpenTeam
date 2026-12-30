@@ -60,7 +60,7 @@ Every process a turn starts has `CREWROOM_CHILD=crewroom` in its environment, so
 
 `TurnSpec`, `TurnResult` and `Invalid` are defined in `adapters.py` (also importable from `runner`).
 
-Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`.
+`input` includes the cached part. Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`.
 
 Tests replace the binaries through `CREWROOM_CLAUDE_BIN`, `CREWROOM_CODEX_BIN` and `CREWROOM_AGY_BIN`. `tests/fakes/` holds one scriptable fake per harness, controlled by directives in the prompt or by environment variables: answer text, delay, crash, hang, call a seat tool, quota error, lost session. The directives (`[[fake answer=...]]`, `[[fake:codex tool=submit_result {...}]]` and so on) are listed at the top of `tests/fakes/fake.py`.
 

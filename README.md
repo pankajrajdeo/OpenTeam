@@ -1,0 +1,164 @@
+# Crewroom
+
+<!-- mcp-name: io.github.OWNER/crewroom -->
+
+Crewroom puts the coding agents installed on your computer into one room: Claude Code, Codex and Antigravity. They work on the same task, message each other, and return their answers under their own names, with their disagreements kept. A room is saved, so you can continue it with the same team days later.
+
+You reach a room from any of those agents (as an MCP server), from a local web page, or from Slack on your phone.
+
+Crewroom contains no model and needs no API key. It starts the command-line tools you already have, signed in as you are, and every turn counts against those plans. [A shortened real session](examples/deliberation.md) shows what comes out.
+
+```
+Claude Code, Codex, Antigravity --- MCP ---+
+Web page on 127.0.0.1 ---------------------+--> crewroom daemon --> claude / codex / agy
+Slack (outgoing connection only) ----------+          |
+                                                   SQLite
+```
+
+## Install
+
+You need macOS, Python 3.10 or later, and at least one of `claude`, `codex` and `agy`, signed in. Two different ones make a better team than two copies of one.
+
+The package is not on PyPI yet. Install it from a clone:
+
+```sh
+git clone https://github.com/OWNER/crewroom
+cd crewroom
+PYTHONPATH=src python3 -m crewroom install --dry-run    # shows what would change
+PYTHONPATH=src python3 -m crewroom install
+```
+
+This makes a private copy in `~/.crewroom`, starts the daemon with launchd, and registers the MCP server `crewroom` with each client it finds, through the client's own `mcp add` command. The clone is not used after that. To update, pull and run `install` again.
+
+The command is `~/.crewroom/venv/bin/crewroom`. To have it on your path:
+
+```sh
+ln -s ~/.crewroom/venv/bin/crewroom ~/.local/bin/crewroom
+crewroom doctor
+```
+
+`doctor` checks the clients, their sign-in, the daemon and the registration, and says how to fix what is wrong.
+
+On other systems you can run `crewroom serve` yourself and register `crewroom stdio` by hand. That is not tested.
+
+## First use, from an agent
+
+Restart your agent so that it sees the new tools, then ask in your own words:
+
+> Use crewroom: let Claude and Codex independently find out why the login test is flaky, then have them check each other's explanation. Tell me where they disagree.
+
+The agent calls `start_team` with something like this, goes on working, and collects the answers with `team_result`:
+
+```json
+{
+  "task": "tests/test_login.py fails about one time in five. Find the cause ... (goal, what is known, what an answer must contain)",
+  "seats": [
+    {"harness": "claude", "role": "Look at the test and its fixtures."},
+    {"harness": "codex", "role": "Look at the session code."}
+  ],
+  "mode": "deliberation",
+  "rounds": 2
+}
+```
+
+- `parallel` (the default): every seat answers alone and sees nobody else.
+- `deliberation`: an independent first round, then rounds in which each seat checks and challenges the others. It ends early when nobody changes their answer.
+
+The team works in your agent's folder and is read-only unless a seat is given `write`. Several seats may use the same CLI, each with its own model, effort and role.
+
+The team sees nothing of your conversation, so the task must stand alone. The agent is told this too.
+
+## Saved teams
+
+Every team is a room with an id such as `r-1a2b3c4d`.
+
+- **Continue it**: "ask that team whether the fix also covers logout" becomes `team_say`. Each seat resumes its own CLI session, and the room keeps its transcript. If files changed since the last run, the seats are told which.
+- **Start another like it**: `start_team` with `like` copies the seats and starts with no memory.
+
+If a CLI has lost a session, that seat gets a new one, briefed from the transcript, and the room says so.
+
+## Web page
+
+```sh
+crewroom open
+```
+
+This opens `http://127.0.0.1:8790`, signed in by a link that works once. You see the rooms, the conversation as it happens and each seat's state and usage. You can assign a task, add to a run, answer a question or stop.
+
+A task from the web page or Slack goes to a *lead*: one CLI session that answers small questions itself, continues a saved team, or starts a new one and reports the result. It can use only the folders you name in the [configuration](#configuration).
+
+## Slack
+
+Send the bot a direct message and it becomes a task; the thread is the room. Results, questions and failures come back to that thread, and your replies continue it, from any device. Your computer connects out to Slack, so no public address is needed. It must be on, awake and online.
+
+```sh
+crewroom slack setup
+crewroom slack on
+```
+
+The [setup guide](docs/SLACK.md) takes about five minutes. A room that you started at your desk gets its own thread with `crewroom share ROOM`; other rooms stay invisible to Slack.
+
+## Safety
+
+- **Read-only is the default.** At most one seat of a team may write, in a folder that is always named. The home folder itself and hidden folders in it are refused.
+- **The web page and Slack are read-only** until you allow more, on the computer itself and for a limited time: `crewroom grant --project my-app --write --door slack --expires 8h`. No message can do that.
+- **Seats cannot start teams** and do not see your other MCP servers. Each has a token that works only during its turn.
+- **Every run is bounded**: 6 seats, 3 rounds, 24 turns and 30 minutes by default. Reaching a limit is reported, never hidden.
+- **The daemon listens on 127.0.0.1 only**, and nothing about your rooms is served without a token.
+- **After a crash**, read-only turns are tried once more. A turn that may have changed files is never repeated: it is marked `lost`, with the files that changed.
+
+What it does not protect against:
+
+- Read-only is not equally strict everywhere. Codex runs in an operating system sandbox, but its shell can read any file you can read. Claude Code and Antigravity are limited by tool and permission rules, not by a sandbox. Antigravity cannot list or search folders when read-only.
+- A seat that may write has a shell. With Claude Code and Antigravity it runs with all your rights; Codex keeps its workspace sandbox.
+- Two rooms that write in the same folder are not kept apart.
+- Text in your files can mislead an agent. Answers from seats are marked as untrusted, but judge them yourself.
+- Known forms of secrets are removed before anything is stored or posted. Other secrets are not recognised.
+- What is said in Slack is stored by Slack, and workspace administrators may be able to read it.
+- Programs that run as you can read the token in `~/.crewroom`.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `crewroom install`, `uninstall` | Set up or remove the daemon and the registration. `--claude-profile DIR` and `--codex-home DIR` add more logins. |
+| `crewroom doctor` | Check everything and say how to fix it |
+| `crewroom status` | The daemon and recent rooms |
+| `crewroom open` | The web page, signed in |
+| `crewroom tail [ROOM]` | Follow one room, or everything new |
+| `crewroom export ROOM` | A room as Markdown, or `--json` |
+| `crewroom grant` | List write grants; with `--project NAME --write` make one, with `--revoke` take it back |
+| `crewroom share ROOM` | Give a room its own Slack thread; `--off` hides it again |
+| `crewroom slack setup`, `on`, `off`, `status` | The Slack connection |
+| `crewroom prune --days 30`, `delete ROOM` | Remove old rooms |
+| `crewroom serve`, `stdio` | What launchd and the clients start |
+
+An agent has these tools: `list_models`, `start_team`, `team_say`, `team_status`, `team_result`, `read_transcript`, `team_cancel` and `list_teams`.
+
+## Configuration
+
+Settings are in `~/.crewroom/config.toml`. None is required, but the web page and Slack need at least one project to work on:
+
+```toml
+[projects]
+my-app = "~/code/my-app"
+```
+
+[config.example.toml](config.example.toml) lists everything: projects, more logins, the lead, and the limits. `CREWROOM_HOME` moves the whole folder and `CREWROOM_PORT` changes the port; set them when you run `install`, and it passes them on.
+
+## Uninstall
+
+```sh
+crewroom uninstall
+rm -r ~/.crewroom      # also deletes rooms, settings and logs
+```
+
+The sessions that the CLIs saved in their own folders stay there.
+
+## Similar projects
+
+Several tools let one coding agent ask another, and platforms such as OpenBot offer shared workspaces of agents for whole organisations. Crewroom is smaller: one person, one computer, the CLIs already installed there, and rooms that last. Some of its rules, such as limits on hand-offs and answers passed on word for word, were learned from [OpenBot's documentation](docs/openbot-notes.md).
+
+## More
+
+[Design](docs/DESIGN.md) · [Internals](docs/INTERNALS.md) · [Slack setup](docs/SLACK.md) · [For contributors and coding agents](AGENTS.md) · [MIT licence](LICENSE)

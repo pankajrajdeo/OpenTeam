@@ -440,6 +440,11 @@ class Codex(Adapter):
 class AntigravityParser(Parser):
     step_usage: dict | None = None
 
+    @staticmethod
+    def counts(used: dict) -> dict:
+        cached = used.get("cache_read_tokens")  # agy leaves it out of input_tokens; the others do not
+        return {"input": _add(used.get("input_tokens"), cached or 0), "cached": cached, "output": used.get("output_tokens")}
+
     def event(self, event):
         kind = event.get("event")
         if kind == "init":
@@ -451,11 +456,9 @@ class AntigravityParser(Parser):
             self.result(event.get("result") or {})
 
     def step(self, step):
-        used = step.get("usage")
-        if used:
+        if step.get("usage"):
             seen = self.step_usage or {}
-            self.step_usage = {k: seen.get(k, 0) + (used.get(k) or 0)
-                               for k in ("input_tokens", "cache_read_tokens", "output_tokens")}
+            self.step_usage = {k: seen.get(k, 0) + (v or 0) for k, v in self.counts(step["usage"]).items()}
         info = step.get("tool_info") or {}
         if (info.get("parameters") or {}).get("ServerName") == SERVER:
             if step.get("state") == "DONE":
@@ -478,13 +481,8 @@ class AntigravityParser(Parser):
         else:
             self.session(result.get("conversation_id"))
         self.text = result.get("response") or ""
-        used = result.get("usage") or {}
-        keys = {"input": "input_tokens", "cached": "cache_read_tokens", "output": "output_tokens"}
-        total = {name: used.get(key) for name, key in keys.items()}  # whole conversation
-        if self.step_usage is not None:
-            turn = {name: self.step_usage[key] for name, key in keys.items()}
-        else:
-            turn = _delta(total, self.spec)
+        total = self.counts(result.get("usage") or {})  # whole conversation
+        turn = _delta(total, self.spec) if self.step_usage is None else self.step_usage
         self.usage = {**turn, "cost_usd": None, "cumulative": total}
 
 
