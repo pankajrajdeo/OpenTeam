@@ -20,7 +20,7 @@ DEFAULTS = {
              "models": [],        # models its teams may use; empty means any
              "max_teams": 3},     # team runs it may start for one request
     "limits": {"seats": 6, "turns": 24, "minutes": 30, "turn_minutes": 15,
-               "active_runs": 8, "runs_per_hour": 40, "parallel_turns": 8},
+               "active_runs": 8, "runs_per_hour": 40, "parallel_turns": 8, "tasks_at_once": 3},
     "slack": {"runs_per_day": 40},
     "teams": {"runs_per_day": 40},
     "telegram": {"runs_per_day": 40},
@@ -46,7 +46,7 @@ def chat_is_on(name: str) -> bool:
 
 
 def projects_file() -> dict:
-    """projects.json: {name: {folder?, setup?, checks?}}. An entry was only the folder once."""
+    """projects.json: {name: {folder?, setup?, checks?, after_join?}}. An entry was only the folder once."""
     try:
         found = json.loads((home() / "projects.json").read_text())
         return {str(k): dict(v) if isinstance(v, dict) else {"folder": str(v)} for k, v in found.items()}
@@ -60,14 +60,15 @@ def saved_projects() -> dict:
 
 
 def project(name: str) -> dict:
-    """{folder, setup, checks: [{name, command}]} of a project. What config.toml says wins."""
+    """{folder, setup, checks: [{name, command}], after_join} of a project. What config.toml says wins."""
     found = _toml().get("projects") or {}
     own = found.get(name)
     entry = {**projects_file().get(name, {}), **(own if isinstance(own, dict) else {"folder": own} if own else {})}
     checks = entry.get("checks") if isinstance(entry.get("checks"), list) else []
     return {"folder": entry.get("folder"), "setup": str(entry.get("setup") or "").strip(),
             "checks": [{"name": str(c["name"]), "command": str(c["command"])} for c in checks
-                       if isinstance(c, dict) and c.get("name") and c.get("command")]}
+                       if isinstance(c, dict) and c.get("name") and c.get("command")],
+            "after_join": entry.get("after_join") is True}       # the person lets the checks run by themselves, see projects/checks.py
 
 
 def saved_accounts() -> dict:

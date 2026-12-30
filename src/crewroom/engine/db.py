@@ -209,6 +209,15 @@ ALTER TABLE rooms ADD COLUMN pinned REAL;
 ALTER TABLE memory_history ADD COLUMN why TEXT;
 ALTER TABLE memory_history ADD COLUMN seq INTEGER;
 ALTER TABLE memory_proposals ADD COLUMN seq INTEGER;
+""", """
+ALTER TABLE tasks ADD COLUMN done_when TEXT;
+ALTER TABLE tasks ADD COLUMN checked INTEGER;
+ALTER TABLE tasks ADD COLUMN onto TEXT;
+ALTER TABLE tasks ADD COLUMN not_before REAL;
+ALTER TABLE tasks ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE tasks ADD COLUMN reminded REAL;
+UPDATE tasks SET reminded=1 WHERE kind='person';
+ALTER TABLE rooms ADD COLUMN checked TEXT;
 """]
 
 

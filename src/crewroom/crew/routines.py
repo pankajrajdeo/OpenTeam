@@ -312,6 +312,9 @@ class Routines:
             with self.db.tx():
                 if self.db.value("SELECT state FROM routine_runs WHERE id=?", row["id"]) != row["state"]:
                     continue
+                full = row["run"] and self.core.accounts.stopped_by_limit(row["run"])      # it could not run, which says nothing about the routine
+                if full:
+                    state, error = "left_out", "The limit was used up."
                 self.db.update("routine_runs", row["id"], state=state or "deleted", error=error and error[:500])
                 if state in BAD:
                     self._failed(row["routine"], row["room"] or "")

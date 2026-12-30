@@ -154,14 +154,17 @@ def test_no_second_run_while_the_last_one_goes(stage):
 
 def test_three_failures_pause_a_routine_and_say_so(stage):
     from crewroom.agents.adapters import TurnResult
-    clock = Clock(stage, at(2026, 3, 2, 8, 0))
-    stage.act = lambda seat, spec, tools: TurnResult("auth", error="sign in again")
+    clock = Clock(stage, at(2026, 3, 1, 8, 0))
+    stage.act = lambda seat, spec, tools: TurnResult("quota", error="used up")
     stage.start()
     ident = add(stage)
+    found = run_due(stage, clock, at(2026, 3, 1, 9, 0))
+    assert found["history"][0]["state"] == "left_out" and not stage.core.db.value("SELECT failures FROM routines")    # that says nothing about the routine
+    stage.act = lambda seat, spec, tools: TurnResult("auth", error="sign in again")
     for day in (2, 3, 4):
         found = run_due(stage, clock, at(2026, 3, day, 9, 0))
     assert found["paused"] == "failures" and stage.core.state(WEB)["routines_stuck"] == 1
-    assert len(run_due(stage, clock, at(2026, 3, 5, 9, 0))["history"]) == 3
+    assert len(run_due(stage, clock, at(2026, 3, 5, 9, 0))["history"]) == 4
     stage.core.routines.pause(WEB, ident, False)
     assert one(stage)["paused"] is None and one(stage)["next"] == at(2026, 3, 6, 9, 0)
 

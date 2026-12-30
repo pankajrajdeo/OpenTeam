@@ -422,6 +422,8 @@ class Door:
             if row["type"] == "room":
                 if data.get("news"):
                     notify(self.core, "pull", row["room"])
+                elif data.get("waits"):
+                    notify(self.core, "waiting", row["room"])
                 continue
             run = self.core.db.one("SELECT * FROM runs WHERE id=?", row["run"])
             if row["type"] == "approval" and data.get("state") == "pending":

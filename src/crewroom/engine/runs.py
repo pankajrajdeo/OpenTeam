@@ -24,7 +24,9 @@ class Runs:
         """A new run in an existing room. The caller holds the transaction. With `flow` a saved team decides who comes when;
         with `waits` nobody works yet, because a team is started for this run in the same transaction."""
         limits, now = config.load()["limits"], time.time()
-        if self.db.value(f"SELECT count(*) FROM runs WHERE state IN {LIVE}") >= limits["active_runs"]:
+        # Shared work that waits for a login's limit may wait for days, and takes nobody's place meanwhile.
+        if self.db.value(f"SELECT count(*) FROM runs r WHERE state IN {LIVE} AND NOT (EXISTS (SELECT 1 FROM tasks WHERE room=r.room AND state='open' AND "
+                         "not_before>?) AND NOT EXISTS (SELECT 1 FROM turns WHERE run=r.id AND state IN ('queued','running')))", now) >= limits["active_runs"]:
             raise Refused("limit_active", f"{limits['active_runs']} runs are active already.", 429,
                           next="Wait for one to finish or cancel one.")
         if self.db.value("SELECT count(*) FROM runs WHERE started>?", now - 3600) >= limits["runs_per_hour"]:

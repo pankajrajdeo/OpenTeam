@@ -4,7 +4,7 @@ import { $, ago, api, app, cancel, clock, close, date, dialog, form, hooks, labe
 import { addSection, redraw } from './settings.js';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const OUTCOME = { done: 'Done', failed: 'Failed', timeout: 'Ran out of time', lost: 'Interrupted', cancelled: 'Stopped', deleted: 'Conversation deleted', running: 'Working', starting: 'Starting' };
+const OUTCOME = { done: 'Done', failed: 'Failed', timeout: 'Ran out of time', lost: 'Interrupted', cancelled: 'Stopped', left_out: 'Left out', deleted: 'Conversation deleted', running: 'Working', starting: 'Starting' };
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 
 let data = null;

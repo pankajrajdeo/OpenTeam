@@ -36,6 +36,7 @@ turn_minutes = 15       # per turn
 active_runs = 8         # at the same time
 runs_per_hour = 40
 parallel_turns = 8      # CLI processes at the same time
+tasks_at_once = 3       # tasks of shared work at the same time, for each login and over all conversations
 
 [slack]
 runs_per_day = 40
