@@ -1467,8 +1467,10 @@ class Core:
         from . import __version__
         day = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
         loaded = config.load()
+        own = config.saved_projects()
+        until = {g["project"]: g["expires"] for g in self.grants() if g["write"] and g["door"] == p.scope}
         return {"version": __version__, "me": {"scope": p.scope},
-                "projects": [{"name": n, "write": self._may_write(p.scope, n),
+                "projects": [{"name": n, "write": self._may_write(p.scope, n), "until": until.get(n), "own": n in own, "folder": str(f) if p.scope not in CHATS else None,
                               "blocked": blocked(str(Path(str(f)).expanduser().resolve()), 0.5)}
                              for n, f in loaded["projects"].items()],
                 "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off"))}

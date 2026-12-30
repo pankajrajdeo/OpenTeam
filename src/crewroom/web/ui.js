@@ -3,7 +3,7 @@ import { h } from './text.js';
 
 export const $ = (id) => document.getElementById(id);
 // What a module may ask of the page around it. app.js fills these in.
-export const hooks = { signedOut() {}, async reload() {}, refresh() {}, showPanel() {}, closePanel() {} };
+export const hooks = { signedOut() {}, async reload() {}, refresh() {}, redraw() {}, sent() {}, showPanel() {}, closePanel() {} };
 
 export const icon = (name) => { const NS = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(NS, 'svg'); const use = document.createElementNS(NS, 'use'); use.setAttribute('href', `icons.svg#${name}`); svg.setAttribute('aria-hidden', 'true'); svg.append(use); return svg; };
 
@@ -20,8 +20,6 @@ export const app = {
 
 export const ready = () => Object.entries(app.me?.harnesses ?? {}).filter(([, s]) => s.ok).map(([n]) => n);
 export const named = () => app.me?.members ?? [];
-
-// Everyone who can be asked by name: the lead, the named members, the tools themselves and the seats already here.
 
 export async function api(path, body) {
   let reply;
@@ -97,4 +95,43 @@ export function form(submit, ...content) {
     button.disabled = false;
   });
   return el;
+}
+
+/* ---------- menus ---------- */
+
+// A list of choices at a button: { title, about, icon, checked, off, act } or { heading }. The arrow keys move in it.
+export function pick(anchor, name, items) {
+  document.querySelector('.choices')?.remove();
+  const box = h('div', { class: 'menu choices', popover: 'auto', role: 'menu', 'aria-label': name }, items.filter(Boolean).map((i) => (i.heading
+    ? h('p', { class: 'menu-heading' }, i.heading)
+    : h('button', { type: 'button', role: i.checked === undefined ? 'menuitem' : 'menuitemradio', 'aria-checked': i.checked === undefined ? null : String(!!i.checked),
+      disabled: !!i.off, onclick: () => { box.hidePopover(); i.act?.(); } },
+    i.icon ? icon(i.icon) : i.face ?? '', h('span', {}, i.title, i.about ? h('small', {}, i.about) : ''), i.checked ? icon('done') : ''))));
+  document.body.append(box);
+  box.addEventListener('toggle', (e) => { if (e.newState === 'closed') { box.remove(); anchor.setAttribute('aria-expanded', 'false'); if (!document.activeElement || document.activeElement === document.body) anchor.focus(); } });
+  box.addEventListener('keydown', (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...box.querySelectorAll('button:enabled')];
+    all[(all.indexOf(document.activeElement) + step + all.length) % all.length]?.focus();
+  });
+  box.showPopover();
+  anchor.setAttribute('aria-expanded', 'true');
+  const at = anchor.getBoundingClientRect();
+  const { offsetWidth: w, offsetHeight: tall } = box;
+  box.style.left = `${Math.max(8, Math.min(at.left, innerWidth - w - 8))}px`;
+  box.style.top = `${at.top > tall + 12 ? at.top - tall - 6 : Math.min(at.bottom + 6, Math.max(8, innerHeight - tall - 8))}px`;
+  (box.querySelector('[aria-checked="true"]') ?? box.querySelector('button:enabled'))?.focus();
+}
+
+// Characters that are not seen, or that turn the order of a line around, are written out: what is approved must be what is read.
+export const visible = (text) => String(text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, (c) => `\u27e8U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}\u27e9`);
+
+export function copy(text, name = 'Copy') {
+  const button = h('button', { type: 'button', class: 'quiet small', onclick: async () => {
+    try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch { button.textContent = 'Select it to copy'; }
+    setTimeout(() => { button.textContent = name; }, 1600);
+  } }, name);
+  return button;
 }

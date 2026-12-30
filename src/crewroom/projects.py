@@ -221,6 +221,17 @@ def _choose(call):
     return {"folder": done.stdout.strip().rstrip("/") or None}
 
 
+@route("POST", "/api/projects/([^/]+)/allow", "web", here=True)
+def _allow(call, name):
+    """The person at this computer lets the crew change files of a project from the page for some hours, or ends that."""
+    hours = call.args.get("hours")
+    if hours == 0:
+        return {"ended": call.core.revoke(name, "web")}
+    if not isinstance(hours, (int, float)) or not 0 < hours <= 24:
+        raise refuse("invalid", "`hours` must be more than 0 and at most 24.")
+    return call.core.grant(name, "web", True, hours)
+
+
 @route("GET", "/api/projects/([^/]+)/branches", "owner", "web")
 def _branches(call, name):
     folder, _ = call.core._folder(call.p, None, name)
