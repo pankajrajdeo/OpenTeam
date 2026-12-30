@@ -761,14 +761,16 @@ class Tasks:
         return None
 
     def _joining(self, room: dict, child: dict, task: dict) -> None:
-        core = self.core
+        core, edit = self.core, None
         try:
+            edit = core.states.begin(room, task=task["id"], seat=task["who"])
             self._merge(room, child, task)
         except Exception as error:
             if not isinstance(error, Refused):
                 log.exception("task %s could not be joined; it is tried again", task["id"])
             self.later[room["id"]] = time.time() + 10
         finally:
+            core.states.end(edit)
             core.holding.pop(-task["id"], None)
             with self.db.changed:
                 self.db.commits += 1
@@ -1030,7 +1032,9 @@ def settle(core, p, room_id: str) -> dict:
     if not projects.is_copy(room["cwd"]) or any(core._active(one) for one in core.family(room_id)):
         raise refuse("busy", "This is possible only in a separate copy, when nobody is at work in it.", 409)
     commit(room["cwd"], room["name"])
+    edit = core.states.begin(room)
     done = projects.git(room["cwd"], "merge", "--no-edit", room["base"], timeout=120)
+    core.states.end(edit)
     names = marked(room["cwd"])
     if not done.returncode or not names:
         return {"settled": True}

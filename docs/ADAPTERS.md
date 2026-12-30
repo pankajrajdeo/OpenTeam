@@ -19,7 +19,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 ## Steps
 
 1. Run the CLI by hand with a cheap model. Save what it prints for: a normal answer, a resumed session, an unknown session id, a refused tool, no sign-in, and a used-up quota if you can get it. Remove personal data.
-2. Make `agents/adapters/PROGRAM.py` and write a parser class in it. `event()` gets each line as an object. Fill in `session_id`, `text`, `model`, `usage`, `mcp`, `denied`, and set `finished` when the CLI says that the turn is over.
+2. Make `agents/adapters/PROGRAM.py` and write a parser class in it. `event()` gets each line as an object. Fill in `session_id`, `mark` (the CLI's own name for the place where the turn ended, if it has one), `text`, `model`, `usage`, `mcp`, `denied`, and set `finished` when the CLI says that the turn is over.
 3. Write the adapter class in the same file, and add it to the list in `__init__.py` (`ADAPTERS`).
 4. Write the fake: a function in `tests/fakes/fake.py` that prints what the real CLI printed, and a small file `tests/fakes/PROGRAM` like the others.
 5. Run `python -m pytest -q tests/test_conformance.py`. It tests your class without a change to the test.

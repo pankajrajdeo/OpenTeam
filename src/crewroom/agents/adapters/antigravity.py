@@ -39,6 +39,7 @@ class AntigravityParser(Parser):
         info, done = step.get("tool_info") or {}, step.get("state") == "DONE"
         given = info.get("parameters") or {}
         if step.get("step_type") == "agent_response":
+            self.mark = f"step-{step['step_index']}" if step.get("step_index") is not None else self.mark
             self.said += step.get("text_delta") or ""
             self.write(self.said)
         elif given.get("ServerName") == SERVER:

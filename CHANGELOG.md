@@ -11,6 +11,7 @@ The first public version.
 - Tool servers (MCP) of your own, such as Linear or Notion: connect them under Settings, Tools, sign in in the browser once, and give them to members of any coding agent.
 - A project can have a setup command and up to six checks. Members run the checks before they hand in changes, and you can run them beside the changed files.
 - Shared work: each task says how anybody can see that it is finished; with your consent the checks run after each join, and work that breaks one goes back to its member; a used-up limit is a pause and no failure; at the end you get the facts beside what the lead says.
+- "Undo these changes" also works when a file was changed again since: only the changes of that answer go, and yours stay. When both are at the same place, nothing is undone and the file is named.
 - "Open a pull request…" beside the changes of a separate copy. It shows everything that would be sent, and sends it with `gh` only when you press the button. A member can write the title and the text for you.
 - A conversation shows what became of its pull request: checks, comments, conflicts, and the one next step. You can ask for a repair there, or let the crew go on by itself when a check fails or somebody comments.
 - Paste the address of a GitHub issue or pull request into a new conversation, and what stands there goes along. A pull request opens in a separate copy, where nothing is changed without your yes, and you can send what the crew found as one review.

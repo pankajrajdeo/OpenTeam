@@ -14,7 +14,7 @@ from ..system.routes import route
 class Shelf:
     def __init__(self, core):
         self.core, self.db = core, core.db
-        self.db.run("CREATE TRIGGER IF NOT EXISTS unarchive AFTER INSERT ON messages BEGIN UPDATE rooms SET archived=NULL WHERE archived IS NOT NULL AND ("
+        self.db.run("CREATE TRIGGER IF NOT EXISTS main.unarchive AFTER INSERT ON messages BEGIN UPDATE rooms SET archived=NULL WHERE archived IS NOT NULL AND ("
                     "id=new.room OR parent_room=new.room OR EXISTS (SELECT 1 FROM rooms n WHERE n.id=new.room AND "
                     "(rooms.id=n.parent_room OR rooms.parent_room=n.parent_room OR rooms.talk=n.talk OR rooms.origin_ref=n.origin_ref))); END")
 

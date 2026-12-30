@@ -32,6 +32,7 @@ from ..projects.links import Links
 from ..projects.pulls import Pulls
 from ..projects.pullwatch import PullWatch
 from ..projects.search import Search
+from ..projects.states import States
 from ..system import config
 from ..system.callers import Principal, Refused
 from ..system.config import CHATS
@@ -81,7 +82,7 @@ class Core:
         self.files, self.steps, self.approvals = Files(self), Steps(self), Approvals(self)
         self.skills, self.memory, self.recall = Skills(self), Memory(self), Recall(self)
         self.accounts = Accounts(self)
-        self.routines, self.search = Routines(self), Search(self)
+        self.routines, self.search, self.states = Routines(self), Search(self), States(self)
         self.teams, self.tasks = SavedTeams(self), Tasks(self)
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
         self.links, self.shelf = Links(self), Shelf(self)

@@ -45,7 +45,9 @@ class ClaudeParser(Parser):
                     self.missing(server["name"], "It asks for a sign-in." if server["status"] == "needs-auth" else "")
         elif kind == "stream_event" and not event.get("parent_tool_use_id"):
             self.stream(event.get("event") or {})
-        elif kind == "assistant":
+        if kind in ("assistant", "user") and not event.get("parent_tool_use_id"):
+            self.mark = event.get("uuid") or self.mark
+        if kind == "assistant":
             helper, model = self.helpers.get(event.get("parent_tool_use_id")), (event.get("message") or {}).get("model")
             if helper is not None and model and helper.get("model") != model:
                 helper["model"] = model

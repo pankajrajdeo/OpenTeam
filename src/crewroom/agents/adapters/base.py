@@ -59,6 +59,7 @@ class TurnResult:
     error: str | None = None
     denied: list[str] = field(default_factory=list)
     mcp_connected: bool | None = None
+    mark: str | None = None     # the place in the CLI's own session where this turn ended, see Adapter.forks
 
 
 class Invalid(Exception):
@@ -150,6 +151,7 @@ class Parser:
         self.words = 0
         self.session_id: str | None = None
         self.model: str | None = None
+        self.mark: str | None = None
         self.text = ""
         self.error: str | None = None
         self.status: str | None = None
@@ -241,7 +243,7 @@ class Parser:
                 status, error = "done", None
         return TurnResult(status=status, text=self.text[:MAX_TEXT], session_id=self.session_id,
                           model_used=self.model, usage=self.usage, error=error, denied=self.denied,
-                          mcp_connected=self.mcp)
+                          mcp_connected=self.mcp, mark=self.mark if self.finished else None)
 
 
 class Registration(NamedTuple):

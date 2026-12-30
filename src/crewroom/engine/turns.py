@@ -10,7 +10,6 @@ from concurrent.futures import ThreadPoolExecutor
 from ..agents import tools as toolbox
 from ..crew import findings as notes, orders
 from ..crew.memory import TIDY, rules, rules_told
-from ..projects import folders as projects
 from ..projects.folders import _files, _names, tree, tree_changes
 from ..projects.links import strange
 from ..system import config
@@ -97,8 +96,8 @@ class Turns:
         if asks and not self.core._can_ask(seat["harness"]):
             write = asks = False
         before = tree(room["cwd"]) if write else None
-        if write and not self.db.one("SELECT 1 FROM turns WHERE run=? AND tree IS NOT NULL", run["id"]):
-            projects.snapshot(room["cwd"], run["id"])
+        if write:
+            self.core.states.begin(room, turn=turn_id, seat=seat["name"])
         stage = self.core.teams.told(run, seat["name"], room["cwd"])
         files = []
         if not write and not room["lead"] and not self.core.adapters.lists_files(seat["harness"]):
@@ -151,7 +150,7 @@ class Turns:
             self.db.run("DELETE FROM tokens WHERE turn=? AND scope!='desk'", turn_id)
             self.db.insert("tokens", hash=_hash(token), scope="lead" if room["lead"] else "seat", room=room["id"],
                            seat=seat["name"], turn=turn_id)
-            self.db.update("turns", turn_id, input_from_seq=start, session_id=session, model=seat["model"],
+            self.db.update("turns", turn_id, input_from_seq=start, session_id=session, session_key=key if session else None, model=seat["model"],
                            tree=json.dumps(before) if before is not None else None)
         timeout_s = max(5.0, min(config.load()["limits"]["turn_minutes"] * 60, run["deadline"] - time.time()))
         asker = self.core._run(run["parent_run"])["room"] if run["parent_run"] else room["id"]
@@ -235,9 +234,10 @@ class Turns:
             seat = self.db.one("SELECT * FROM seats WHERE room=? AND name=?", turn["room"], turn["seat"])
             room = self.db.one("SELECT * FROM rooms WHERE id=?", turn["room"])
             version = (self.core._agents().get(seat["harness"]) or {}).get("version")
-            self.db.update("turns", turn_id, session_id=session_id)
-            self.db.run("UPDATE seats SET session_id=?, session_key=?, cli_version=? WHERE room=? AND name=?", session_id,
-                        self._session_key(room, seat, self.core.accounts.of_turn(turn_id, seat)), version, turn["room"], turn["seat"])
+            key = self._session_key(room, seat, self.core.accounts.of_turn(turn_id, seat))
+            self.db.update("turns", turn_id, session_id=session_id, session_key=key)
+            self.db.run("UPDATE seats SET session_id=?, session_key=?, cli_version=? WHERE room=? AND name=?", session_id, key, version,
+                        turn["room"], turn["seat"])
 
     def tell_live(self, turn_id: int, text: str) -> None:
         """The answer of a running turn as far as it is written. It is not kept; the finished answer is."""
@@ -273,7 +273,7 @@ class Turns:
             if turn["state"] != "running":  # cancelled or timed out meanwhile: the answer comes too late
                 self.db.update("turns", turn_id, usage=usage)
                 return
-            self.db.update("turns", turn_id, usage=usage, model=result.model_used or turn["model"])
+            self.db.update("turns", turn_id, usage=usage, model=result.model_used or turn["model"], mark=getattr(result, "mark", None))
             if result.session_id and result.session_id != turn["session_id"]:
                 self.session_named(turn_id, result.session_id)
             submitted = json.loads(turn["submitted"] or "null")
@@ -362,6 +362,7 @@ class Turns:
 
     def recover(self, kill_orphan) -> None:
         """After a crash: stop what is left of the old processes, then settle every running turn."""
+        self.core.states.recover()
         # A cancelled turn keeps its pid until its process is gone.
         turns = self.db.all("SELECT * FROM turns WHERE state='running' OR pid IS NOT NULL")
         with ThreadPoolExecutor(8) as pool:  # each may take seconds to end, and the clients wait

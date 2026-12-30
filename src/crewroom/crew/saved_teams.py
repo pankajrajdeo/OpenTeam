@@ -547,7 +547,7 @@ class SavedTeams:
             room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
             if p.scope in CHATS and p.scope not in self.core._setting("decide_from", []) and not self.core._may_write(p.scope, self.core._project(room)):
                 raise refuse("not_allowed", "Discarding changes files, which is not allowed from here.", 403, next="Decide it on the Crewroom page.")
-            projects.take_back(room["cwd"], run)
+            self.core.states.take_back(room, run)
 
     def expire(self) -> None:
         """Silence is never a yes. A question about a result stays, because the files are there."""
@@ -596,13 +596,12 @@ class SavedTeams:
                 "works": works, "again": bool(flow["wishes"]), "findings": findings.told(self.core, run, seat, phase),
                 "proposes": proposes, "changes": self._changes(run, cwd) if phase == "check" and works and not proposes else None}
 
-    @staticmethod
-    def _changes(run: dict, cwd: str) -> str:
+    def _changes(self, run: dict, cwd: str) -> str:
         """The changed files as text: every file by name, and the lines as far as they fit."""
         now = projects.tree(cwd)
         if not now or not json.loads(run["tree_before"] or "{}"):
             return "Not known, because the folder is not a git repository. Open the files that the answer names."
-        found = projects.of_run(cwd, run, now)
+        found = self.core.states.of_run(cwd, run, now)
         out, used = [], 0
         for f in found["files"]:
             size = f" (+{f['added'] or 0} -{f['removed'] or 0}{', new' if f['new'] else ', removed' if f['gone'] else ''})"

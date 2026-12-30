@@ -23,6 +23,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `agents/adapters/` | One file per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
 | `engine/runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `projects/preview.py` | What the page shows of a file (see Files on the page) |
+| `projects/states.py` | `core.states`: the files before and after everything that Crewroom changes, and taking a change out again (see States of files) |
 | `projects/checks.py` | The setup and checks of a project, and running them (see Checks of a project) |
 | `projects/pulls.py`, `projects/github.py` | Pull requests: what would be sent, and sending it; the calls of `gh` and git behind them (see Pull requests) |
 | `projects/pullwatch.py` | What becomes of a pull request: its checks and comments, and who goes on with it |
@@ -68,6 +69,7 @@ class TurnResult:
     error: str | None = None
     denied: list[str] = field(default_factory=list)
     mcp_connected: bool | None = None
+    mark: str | None = None      # the place in the CLI's own session where this turn ended; kept in turns.mark
 
 runner.run_turn(spec, *, on_start=(pid, pid_started), on_session=(session_id), cancel=threading.Event) -> TurnResult
 runner.kill_orphan(pid, pid_started, marker) -> bool
@@ -157,7 +159,7 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 - `message_teammate` is not offered. What the person says in the middle goes to the members that work now and into the next turn of the others (`say(under=)` names the lead's message it belongs to).
 - What a member may use (`skills`, `tools`, `web`, `sub`) belongs to the member, named or not. A team has no such setting.
 
-`GET /api/state` has `teams` (for the page: members with what they work with now, and `problem` when it cannot start), and a run in `GET /api/rooms/ID` has `team` `{way, phase, ...}`. `projects.changed`, `of_run` and `take_back` are the parts of `/changes` and `/undo` that a team uses too.
+`GET /api/state` has `teams` (for the page: members with what they work with now, and `problem` when it cannot start), and a run in `GET /api/rooms/ID` has `team` `{way, phase, ...}`. `projects.changed`, `states.of_run` and `states.take_back` are the parts of `/changes` and `/undo` that a team uses too.
 
 ## Shared work (`crew/tasks.py`)
 
@@ -330,6 +332,12 @@ A run that Crewroom started (the message it began with is from `crewroom`, or it
 ## Changes: remarks and seen marks (`projects/folders.py`, `web/views/panel/changes.js`)
 
 `GET /api/rooms/ID/changes` gives each file its `parts` and `seen`. `POST /api/rooms/ID/seen {path, hashes, on}` (scope `web`) keeps the marks in the table `seen(room, path, hash, at)`, so it holds on every device and goes when the lines change. Remarks on lines stay in the browser (`localStorage.remarks`, by conversation) until they are sent as one ordinary message through `/api/thread`, each as `path:from-to`, the quoted lines and the words. Another module adds a part to the panel with `hooks.changesParts.push((box, room, changes) => ...)`: it gets an empty box, the room and what `/changes` answered (with `run`, or null), each time the panel is drawn.
+
+## States of files (`projects/states.py`)
+
+Everything through which Crewroom changes a folder has a row in `edits` (a turn that may write, a task that is joined, `settle`, "Undo these changes"), with the files before and after it as commits under `refs/crewroom/e/ID/a` and `/b`: `begin(room, turn=|task=)` before it, `end(id)` while the folder is still held. A change that changed nothing leaves no row. Without a state (more than 200 MB unknown to git, more than 20 s, a crash in between) `why` says so in words that follow a colon. `tick` removes them after 60 days, and those of deleted conversations.
+
+`fit(top, now, [(from, to), ...]) -> (state, names)` takes changes out of the state `now`, the latest first, and never restores a folder as it was. A file that is as the change left it becomes what it was; one that was changed since is joined with `git merge-file`; when both changed the same place, or it is no text, it stays whole and is named. `lay(top, now, state)` then writes the files that differ. "Undo these changes" (`take_back`) is all or nothing. `held(folder)` keeps everybody else from writing there meanwhile.
 
 ## Memory (`crew/memory.py`)
 

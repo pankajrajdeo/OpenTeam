@@ -204,7 +204,7 @@ def test_no_program_that_a_repository_names_is_run(repo, tmp_path, monkeypatch):
     assert tasks.commit(str(repo), "Meanwhile") is None
     assert projects.git(str(repo), "merge", "--no-edit", branch).returncode and "<<<<<<<" in (repo / "two.md").read_text()
     (Path(folder) / "one.txt").write_text("two\n")
-    assert projects.snapshot(folder, 1) is None and "a=b" in tasks.commit(folder, "More")
+    assert projects.files_tree(folder) is None and "a=b" in tasks.commit(folder, "More")
     assert set(ran.read_text().split()) == {"mine"}
 
 

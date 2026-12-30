@@ -174,7 +174,7 @@ class CodexAsks(CodexParser):
                 self.call("turn", "turn/start", threadId=self.session_id, input=[{"type": "text", "text": self.spec.prompt + (f"\n\n{self.HOW}" if self.asks else "")}],
                           model=self.spec.model, effort=self.spec.effort, summary="concise")
         elif ident == "turn":
-            self.turn = ((event.get("result") or {}).get("turn") or {}).get("id")
+            self.turn = self.mark = ((event.get("result") or {}).get("turn") or {}).get("id")
 
     def open(self, found):
         settings = {f"mcp_servers.{name}": {
@@ -259,7 +259,7 @@ class CodexAsks(CodexParser):
         elif method == "turn/plan/updated":
             self.plan([{"text": str(p.get("step")), "state": acts.state(p.get("status"))} for p in params.get("plan") or []])
         elif method == "turn/started":
-            self.turn = (params.get("turn") or {}).get("id")
+            self.turn = self.mark = (params.get("turn") or {}).get("id")
         elif method == "thread/tokenUsage/updated":
             used = (params.get("tokenUsage") or {}).get("total") or {}
             total = {"input": used.get("inputTokens"), "cached": used.get("cachedInputTokens"), "output": used.get("outputTokens")}

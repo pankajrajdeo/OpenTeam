@@ -126,9 +126,9 @@ class Search:
                     self.db.run(f"DROP {old}")
                 self.db.run("CREATE VIRTUAL TABLE search USING fts5(text, tokenize='unicode61 remove_diacritics 2')")
                 for trigger in TRIGGERS.values():
-                    self.db.run(trigger)
+                    self.db.run(trigger.replace("TRIGGER ", "TRIGGER main.", 1))       # it is kept without that word
                 # What is there already is indexed afterwards, up to here; the triggers take what comes.
-                self.core._set("search", {"at": 0, "until": self.db.value("SELECT coalesce(max(seq),0) FROM messages")})
+                self.core._set("search", {"at": 0, "until": self.db.value("SELECT coalesce(max(seq),0) FROM main.messages")})
         self.db.run("CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_terms USING fts5vocab(main, search, row)")      # every word in it
         return True
 
@@ -141,9 +141,9 @@ class Search:
                     self.done = True
                     return
                 last = min(mark["until"], self.db.value(
-                    "SELECT coalesce(max(seq),?) FROM (SELECT seq FROM messages WHERE seq>? ORDER BY seq LIMIT ?)",
+                    "SELECT coalesce(max(seq),?) FROM (SELECT seq FROM main.messages WHERE seq>? ORDER BY seq LIMIT ?)",
                     mark["until"], mark["at"], BATCH))
-                self.db.run(f"INSERT INTO search(rowid, text) SELECT seq, text FROM messages WHERE seq>? AND seq<=? AND {SAID}",
+                self.db.run(f"INSERT INTO search(rowid, text) SELECT seq, text FROM main.messages WHERE seq>? AND seq<=? AND {SAID}",
                             mark["at"], last)
                 self.core._set("search", {**mark, "at": last})
 
