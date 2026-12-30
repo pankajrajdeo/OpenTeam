@@ -61,6 +61,7 @@ def site(tmp_path, monkeypatch):
     stage.port = server.server_port
     stage.owner = Client(stage.port, (home / "token").read_text().strip())
     stage.slack = Client(stage.port, (home / "slack-token").read_text().strip())
+    stage.teams = Client(stage.port, (home / "teams-token").read_text().strip())
     yield stage
     stage.stop()
     server.shutdown()
@@ -222,6 +223,10 @@ def test_token_scopes_over_http(site):
     assert site.slack.call("GET", f"/api/rooms/{other}")[0] == 404
     assert site.slack.call("GET", "/api/rooms")[1] == []
     assert site.slack.call("POST", "/api/tasks", {"text": "x", "project": site.repo})[1]["error"]["code"] == "unknown_project"
+    room = site.slack.call("POST", "/api/thread", {"text": "x", "origin_ref": "D1:1"})[1]["room"]
+    assert site.slack.call("GET", f"/api/rooms/{room}")[0] == 200 and site.teams.call("GET", f"/api/rooms/{room}")[0] == 404
+    assert site.teams.call("GET", "/api/rooms")[1] == site.teams.call("GET", "/api/deliveries")[1] == []
+    assert site.teams.call("POST", "/mcp", {})[0] == 403
 
 
 def test_health_fails_when_the_scheduler_stands_still(site):

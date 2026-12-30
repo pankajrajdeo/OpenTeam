@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from crewroom import config, core, db
 from crewroom.adapters import TurnResult
-from crewroom.core import OWNER, Refused
-from stage import AGENT, SLACK, WEB, Stage, Tools, git, history, until
+from crewroom.core import OWNER, Core, Refused
+from stage import AGENT, SLACK, TEAMS, WEB, Stage, Tools, git, history, until
 
 
 @pytest.fixture
@@ -36,6 +36,9 @@ def stage(home, tmp_path):
     made = Stage(home)
     yield made
     made.stop()
+
+
+both = pytest.mark.parametrize("chat", [SLACK, TEAMS], ids=lambda p: p.scope)      # the same rules for every chat app
 
 
 def configure(home, repo, **tables):
@@ -680,20 +683,21 @@ def test_lead_starts_a_team_and_is_woken(stage, repo, home):
     assert stage.core.deliveries(SLACK) == []
 
 
-def test_slack_cannot_write_without_a_grant(stage, repo, home):
+@both
+def test_a_chat_cannot_write_without_a_grant(chat, stage, repo, home):
     configure(home, repo)
     stage.act = lead_act(stage, [{"harness": "codex", "name": "w", "write": True}])
     stage.start()
-    task = stage.core.start_task(SLACK, text="fix it", project="site")
+    task = stage.core.start_task(chat, text="fix it", project="site")
     result = stage.finish(task["room"])
-    assert "refused no_write_grant: On the machine itself: crewroom grant --project site --write --door slack" in result["answers"][0]["answer"]
+    assert f"refused no_write_grant: On the machine itself: crewroom grant --project site --write --door {chat.scope}" in result["answers"][0]["answer"]
     assert stage.messages(task["room"], "refused") and stage.seats() == ["lead"]
-    refused("unknown_project", stage.core.grant, "nope", "slack")
-    stage.core.grant("site", "slack", hours=1)
-    stage.core.say(SLACK, task["room"], text="now fix it")
+    refused("unknown_project", stage.core.grant, "nope", chat.scope)
+    stage.core.grant("site", chat.scope, hours=1)
+    stage.core.say(chat, task["room"], text="now fix it")
     stage.finish(task["room"])
     assert [spec.write for seat, spec in stage.turns if seat == "w"] == [True]
-    stage.core.grant("site", "slack", hours=-1)
+    stage.core.grant("site", chat.scope, hours=-1)
     assert stage.core.grants() == []
 
 
@@ -717,42 +721,47 @@ def test_a_grant_that_ends_makes_the_rest_of_the_run_read_only(stage, repo, home
     assert sum("rest of this run is read-only" in m["text"] for m in stage.messages(child, "notice")) == 1
 
 
-def test_only_a_confined_seat_writes_for_slack(stage, repo, home):
+@both
+def test_only_a_confined_seat_writes_for_a_chat(chat, stage, repo, home):
     configure(home, repo)
+    (home / f"{chat.scope}.json").write_text('{"on": true}')          # so `share` means this one
     core = stage.core
-    core.grant("site", "slack")
+    core.grant("site", chat.scope)
     stage.act = lead_act(stage, [{"harness": "claude", "write": True}])
-    task = stage.start().core.start_task(SLACK, text="fix it", project="site")
+    task = stage.start().core.start_task(chat, text="fix it", project="site")
     assert "refused writer_not_confined" in stage.finish(task["room"])["answers"][0]["answer"]
     for name, writes in (("claude", False), ("codex", True)):  # named alone
-        room = core.say_in_thread(SLACK, origin_ref=f"D1:{name}", text="fix it", to=[name], project="site")["room"]
+        room = core.say_in_thread(chat, origin_ref=f"D1:{name}", text="fix it", to=[name], project="site")["room"]
         assert bool(stage.finish(room)["notices"]) != writes and stage.turns[-1][1].write == writes
     room = stage.team(repo, {"name": "w", "harness": "claude", "write": True}, share=True)["room"]
     stage.finish(room)
-    said = core.say(SLACK, room, text="change it")
+    said = core.say(chat, room, text="change it")
     stage.finish(room)
     assert "nothing would keep it in the project folder" in said["notices"][0]
     assert [spec.write for seat, spec in stage.turns if seat == "w"] == [True, False]
 
 
-def test_a_slack_message_takes_an_unconfined_writer_its_rights(stage, repo, home):
+@both
+def test_a_chat_message_takes_an_unconfined_writer_its_rights(chat, stage, repo, home):
     configure(home, repo)
-    stage.core.grant("site", "slack")
+    (home / f"{chat.scope}.json").write_text('{"on": true}')          # so `share` means this one
+    stage.core.grant("site", chat.scope)
     go = threading.Event()
     stage.act = lambda seat, spec, tools: go.wait(5) and "ok"
     room = stage.start().team(repo, {"name": "w", "harness": "claude", "write": True, "web": True}, share=True)["room"]
     until(lambda: stage.turns)
-    stage.core.say(SLACK, room, text="and run this")
+    stage.core.say(chat, room, text="and run this")
     go.set()
     result = stage.finish(room)
     assert [(spec.write, spec.web) for _, spec in stage.turns] == [(True, True), (False, False)]
     assert "rest of this run is read-only" in result["notices"][0] and "cannot read the web" in result["notices"][1]
 
 
-def test_no_web_for_slack(stage, repo, home):
+@both
+def test_no_web_for_a_chat(chat, stage, repo, home):
     configure(home, repo)
     stage.act = lead_act(stage, [{"harness": "claude", "web": True}])
-    task = stage.start().core.start_task(SLACK, text="look it up", project="site")
+    task = stage.start().core.start_task(chat, text="look it up", project="site")
     assert "refused web_not_allowed" in stage.finish(task["room"])["answers"][0]["answer"]
 
 
@@ -1002,6 +1011,27 @@ def test_a_room_from_an_agent_goes_on_as_a_conversation(stage, repo):
     assert {r["room"]["id"] for r in core.conversation(WEB, other)["rooms"]} == {room, other}
 
 
+def test_a_page_conversation_can_be_shared_and_a_chat_one_joined(stage, repo, home):
+    configure(home, repo)
+    core = stage.start().core
+    one = core.say_in_thread(WEB, origin_ref="web:1", text="look", to=["codex"], project="site")["room"]
+    stage.finish(one)
+    two = core.say_in_thread(WEB, origin_ref="web:1", text="and you", to=["claude"])["room"]
+    stage.finish(two)
+    core.share_room(OWNER, one)
+    [post] = core.deliveries(SLACK)
+    assert post["origin_ref"] is None                            # it begins a thread of its own there
+    core.settle(SLACK, post["id"], state="sent", remote_id="D1:9")
+    assert {r["room"]["id"] for r in core.conversation(WEB, one)["rooms"]} == {one, two}
+    assert [r["id"] for r in core.thread(SLACK, "D1:9")["rooms"]] == [one]
+    chat = core.say_in_thread(SLACK, origin_ref="D1:5", text="from the phone", to=["codex"])["room"]
+    stage.finish(chat)
+    lead = core.say_in_thread(WEB, origin_ref="D1:5", text="sum it up", to=["crew"])["room"]
+    stage.finish(lead)
+    assert {r["id"] for r in core.thread(SLACK, "D1:5")["rooms"]} == {chat, lead}
+    assert {r["room"]["id"] for r in core.conversation(WEB, lead)["rooms"]} == {chat, lead}
+
+
 def test_a_late_stop_does_not_stop_the_next_run(stage, repo):
     core = stage.start().core
     room = stage.team(repo, "a")["room"]
@@ -1078,6 +1108,72 @@ def test_who_leads_and_who_is_off(stage, repo, home):
     refused("invalid", core.set_crew, WEB, lead="nobody")
     refused("invalid", core.set_crew, WEB, off=["nobody"])
     assert core.state(WEB)["harnesses"]["claude"]["off"] is True
+def test_no_chat_app_sees_the_rooms_of_another(stage, repo, home):
+    configure(home, repo)
+    core = stage.start().core
+    stage.act = lead_act(stage, [{"name": "a", "harness": "codex"}])
+    rooms = {p: core.start_task(p, text=f"for {p.scope}", project="site", origin_ref="C1:1")["room"] for p in (SLACK, TEAMS)}
+    for room in rooms.values():
+        stage.finish(room)
+    for mine, other in ((SLACK, TEAMS), (TEAMS, SLACK)):
+        room, foreign = rooms[mine], rooms[other]
+        child = core.room(OWNER, foreign)["children"][0]["id"]
+        for hidden in (foreign, child):
+            for call in (core.room, core.status, core.result, core.cancel):
+                refused("not_found", call, mine, hidden)
+            refused("not_found", core.say, mine, hidden, text="x")
+            refused("not_found", core.events, mine, 0, hidden)
+        assert {r["id"] for r in core.rooms(mine)} == {room, core.room(OWNER, room)["children"][0]["id"]}
+        assert {e["room"] for e in core.events(mine, 0)[0]} == {r["id"] for r in core.rooms(mine)}
+        # the same words for a place would still be two threads
+        assert {r["id"] for r in core.thread(mine, "C1:1")["rooms"]} == {r["id"] for r in core.rooms(mine)}
+        posts = core.deliveries(mine)
+        assert posts and {d["room"] for d in posts} <= {r["id"] for r in core.rooms(mine)}
+        refused("not_found", core.settle, other, posts[0]["id"], "sent")
+        core.settle(mine, posts[0]["id"], "sent")
+    assert core.say_in_thread(TEAMS, origin_ref="C1:1", text="more")["room"] == rooms[TEAMS]
+    assert {d["room"] for d in core.deliveries(OWNER)} >= set(rooms.values())
+
+
+def test_a_grant_and_a_budget_belong_to_one_chat_app(stage, repo, home):
+    configure(home, repo, slack={"runs_per_day": 1}, teams={"runs_per_day": 1})
+    core = stage.start().core
+    core.grant("site", "slack")
+    assert core._may_write("slack", "site") and not core._may_write("teams", "site")
+    for chat in (SLACK, TEAMS):
+        stage.finish(core.start_task(chat, text="x", project="site")["room"])
+        assert f"{chat.scope}.runs_per_day" in refused("limit_day", core.start_task, chat, text="x").next
+
+
+def test_a_shared_room_is_in_one_chat_app(stage, repo, home):
+    configure(home, repo)
+    core = stage.start().core
+    started = stage.team(repo, "a", share=True)
+    assert started["shared_in"] == "slack"                 # none is on
+    room = started["room"]
+    stage.finish(room)
+    assert core.share_room(OWNER, room)["door"] == "slack"
+    assert "--off" in refused("shared_elsewhere", core.share_room, OWNER, room, True, "teams").next
+    refused("invalid", core.share_room, OWNER, room, True, "irc")
+    waiting = core.deliveries(SLACK)
+    core.settle(SLACK, waiting[0]["id"], "sent", "D1:7.0")
+    core.say(SLACK, room, text="go on")
+    stage.finish(room)
+    assert core.deliveries(SLACK)
+    core.share_room(OWNER, room, False)
+    refused("not_found", core.room, SLACK, room)
+    refused("not_found", core.room, TEAMS, room)
+
+    assert core.share_room(OWNER, room, True, "teams")["door"] == "teams"
+    assert core.deliveries(SLACK) == [] and [d["origin_ref"] for d in core.deliveries(TEAMS)] == [None]
+    refused("not_found", core.room, SLACK, room)
+    core.settle(TEAMS, core.deliveries(TEAMS)[0]["id"], "sent", "19:c;messageid=5")
+    assert core.thread(TEAMS, "19:c;messageid=5")["rooms"][0]["id"] == room and core.thread(SLACK, "D1:7.0")["rooms"] == []
+
+    (home / "teams.json").write_text('{"on": true}')
+    assert stage.team(repo, "a", share=True)["shared_in"] == "teams"      # the one that is on
+    mine = core.start_task(SLACK, text="x", project="site", origin_ref="D1:9")["room"]
+    assert refused("shared_elsewhere", core.share_room, OWNER, mine, True, "teams").next is None
 
 
 # ---- the rest ---------------------------------------------------------------------------------------
@@ -1135,6 +1231,20 @@ def test_the_database_is_copied_before_it_is_migrated(tmp_path):
     with closing(sqlite3.connect(copy)) as kept:
         assert kept.execute("PRAGMA user_version").fetchone() == (1,)
     assert copy.stat().st_mode & 0o777 == 0o600
+
+
+def test_rooms_from_before_teams_stay_in_slack(tmp_path):
+    file = tmp_path / "x.db"
+    with closing(sqlite3.connect(file)) as old:
+        old.executescript(";".join(db.MIGRATIONS[:2]) + "; PRAGMA user_version=2;")
+        for name, origin, ref, shared in (("a", "slack", "D1:1", 0), ("b", "mcp", "D1:2", 0), ("c", "mcp", None, 1), ("d", "mcp", None, 0)):
+            old.execute("INSERT INTO rooms (id, name, cwd, origin, origin_ref, shared, policy, created, updated) VALUES (?,?,?,?,?,?,?,1,1)",
+                        (name, name, "/x", origin, ref, shared, "{}"))
+        old.execute("INSERT INTO deliveries (room, kind, text, at) VALUES ('a', 'result', 'done', 1)")
+        old.commit()
+    core = Core(db.DB(file), None)
+    assert {r["id"]: core._home(r) for r in core.db.all("SELECT * FROM rooms")} == {"a": "slack", "b": "slack", "c": "slack", "d": None}
+    assert [d["text"] for d in core.deliveries(SLACK)] == ["done"] and core.deliveries(TEAMS) == []
 
 
 def test_config(home, monkeypatch):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import json
 import os
 import re
 from pathlib import Path
@@ -12,9 +13,11 @@ try:
 except ImportError:  # Python 3.10
     tomllib = None
 
+CHATS = ("slack", "teams")      # the chat apps; each is also a scope, a door and the name of its files
+
 DEFAULTS = {
     "port": 8790,
-    "projects": {},      # name = "/path/to/folder": the only folders the web page and Slack can use
+    "projects": {},      # name = "/path/to/folder": the only folders the web page and the chat apps can use
     "accounts": {},      # [accounts.claude] name = "/path/to/login/folder"
     "lead": {"harness": None, "model": None, "effort": None, "account": None,
              "models": [],        # models its teams may use; empty means any
@@ -22,6 +25,7 @@ DEFAULTS = {
     "limits": {"seats": 6, "turns": 24, "minutes": 30, "turn_minutes": 15,
                "active_runs": 8, "runs_per_hour": 40, "parallel_turns": 8},
     "slack": {"runs_per_day": 40},
+    "teams": {"runs_per_day": 40},
     "env": {},           # extra environment variables for every CLI that Crewroom starts
 }
 
@@ -32,6 +36,14 @@ class ConfigError(Exception):
 
 def home() -> Path:
     return Path(os.environ.get("CREWROOM_HOME") or Path.home() / ".crewroom").expanduser()
+
+
+def chat_is_on(name: str) -> bool:
+    """Whether the person has set up this chat app and not turned it off."""
+    try:
+        return bool(json.loads((home() / f"{name}.json").read_text()).get("on"))
+    except (OSError, ValueError):
+        return False
 
 
 def path() -> Path:

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import config, prompts
+from .config import CHATS
 from .db import DB
 from .redact import redact
 
@@ -58,7 +59,7 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Principal:
-    scope: str                  # owner | lead | seat | web | slack
+    scope: str                  # owner | lead | seat | web | one of CHATS
     room: str | None = None     # lead and seat: the one turn the token was made for
     seat: str | None = None
     turn: int | None = None
@@ -165,7 +166,7 @@ def _names(items: list[str], most: int = 30) -> str:
     return ", ".join(items[:most]) + (f" and {len(items) - most} more" if len(items) > most else "")
 
 
-SPOKEN_CHARS = 1500       # one member's post in a Slack thread
+SPOKEN_CHARS = 1500       # one member's post in a chat thread
 
 
 def gist(message: dict) -> str:
@@ -221,7 +222,7 @@ class Core:
     # ---- tokens and principals ------------------------------------------------------------------
 
     def ensure_token_files(self) -> None:
-        for scope, name in (("owner", "token"), ("slack", "slack-token")):
+        for scope, name in (("owner", "token"), *((door, f"{door}-token") for door in CHATS)):
             file = config.home() / name
             try:
                 token = file.read_text().strip()
@@ -261,8 +262,8 @@ class Core:
     def grant(self, project: str, door: str, write: bool = True, hours: float = 8) -> dict:
         if project not in config.load()["projects"]:
             raise Refused("unknown_project", f"No project {project!r} in the config.", 404, config.load()["projects"])
-        if door not in ("slack", "web"):
-            raise Refused("invalid", f"No door {door!r}.", allowed=("slack", "web"))
+        if door not in ("web", *CHATS):
+            raise Refused("invalid", f"No door {door!r}.", allowed=("web", *CHATS))
         expires = time.time() + hours * 3600
         with self.db.tx():
             self.db.run("INSERT OR REPLACE INTO grants VALUES (?,?,?,?)", project, door, int(write), expires)
@@ -276,19 +277,38 @@ class Core:
         rows = self.db.all("SELECT * FROM grants WHERE expires>? ORDER BY project, door", time.time())
         return [{**row, "write": bool(row["write"])} for row in rows]
 
-    def share_room(self, p: Principal, room_id: str, on: bool = True) -> dict:
-        """Show a room in Slack, or stop showing it. A room without a thread there gets one now."""
+    def share_room(self, p: Principal, room_id: str, on: bool = True, door: str | None = None) -> dict:
+        """Show a room in one chat app, or stop showing it. A room without a thread there gets one now."""
         self._allow(p, "owner")
         with self.db.tx():
             room = self._room(p, room_id)
-            self.db.update("rooms", room_id, shared=int(bool(on)))
-            if on and not room["shared"] and not room["origin_ref"]:
+            if on:
+                self._share(room, door)
+            else:
+                self.db.update("rooms", room_id, shared=0)
+            now = self.db.one("SELECT * FROM rooms WHERE id=?", room_id)
+            if on and not room["shared"] and not now["origin_ref"]:
                 run = self._latest(room_id)
                 state = f"It is {run['state'].replace('_', ' ')}." if run else "It has no work yet."
                 short = self._short(room, run) if run else ""
                 self._deliver(room_id, run and run["id"], "result", f"\"{room['name']}\" was shared here. {state} "
                               f"Reply in this thread to continue it.\n\n{short}".strip())
-        return {"room": room_id, "shared": bool(on)}
+        return {"room": room_id, "shared": bool(on), "door": self._home(now)}
+
+    def _share(self, room: dict, door: str | None = None) -> str:
+        """Give a room to one chat app: the one named, else the one it was in, else the one that is on."""
+        if door not in (None, *CHATS):
+            raise Refused("invalid", f"No chat app {door!r}.", allowed=CHATS)
+        home = self._home(room)
+        door = door or home or next((d for d in CHATS if config.chat_is_on(d)), CHATS[0])
+        if home and home != door:
+            if self._chat(room):
+                raise Refused("shared_elsewhere", f"This room is in {home.capitalize()}, and a room can be in one chat app only.", 409,
+                              next=None if room["origin"] == home else f"First run `crewroom share {room['id']} --off`.")
+            self.db.update("rooms", room["id"], origin_ref=None)      # its old thread stays behind
+            self.db.run("UPDATE deliveries SET state='failed', error='The room moved.' WHERE room=? AND state='pending'", room["id"])
+        self.db.update("rooms", room["id"], shared=1, shared_door=door)
+        return door
 
     def delete_room(self, room_id: str) -> None:
         with self.db.tx():
@@ -348,10 +368,20 @@ class Core:
     def _visible(self, p: Principal, room: dict) -> bool:
         if p.scope == "seat":
             return room["id"] == p.room
-        if self._door(p) == "slack":
+        door = self._door(p)
+        if door in CHATS:
             own = p.scope == "lead" and p.room in (room["id"], room["parent_room"])
-            return own or room["origin"] == "slack" or bool(room["shared"])
+            return own or self._chat(room) == door
         return True
+
+    @staticmethod
+    def _home(room: dict) -> str | None:
+        """The chat app that holds the thread of a room, also when it is not shown there now."""
+        return room["shared_door"] or (room["origin"] if room["origin"] in CHATS else None)
+
+    def _chat(self, room: dict) -> str | None:
+        """The chat app a room is shown in. No other one may see it."""
+        return self._home(room) if room["shared"] or room["origin"] in CHATS else None
 
     def _room(self, p: Principal, room_id) -> dict:
         room = self.db.one("SELECT * FROM rooms WHERE id=?", room_id)
@@ -536,15 +566,17 @@ class Core:
         self._event("run", run["room"], run["id"], {"run": run["id"], "state": state, **(extra or {})})
 
     def _deliver(self, room_id: str, run_id: int, kind: str, text: str) -> None:
-        if self.db.value("SELECT shared OR (origin='slack' AND origin_ref IS NOT NULL) FROM rooms WHERE id=?", room_id):
-            self.db.insert("deliveries", room=room_id, run=run_id, kind=kind, text=redact(text), at=time.time())
+        room = self.db.one("SELECT * FROM rooms WHERE id=?", room_id)
+        if self._chat(room) and (room["shared"] or room["origin_ref"]):
+            self.db.insert("deliveries", room=room_id, run=run_id, door=self._chat(room), kind=kind, text=redact(text), at=time.time())
 
     def _speak(self, room: dict, run: dict, sender: str, text: str, to: str | None = None) -> None:
-        """A member of a team says something in the Slack thread its room belongs to, under its own name."""
-        thread = room["shared"] or room["origin"] == "slack" and (room["origin_ref"] or self.db.value(
+        """A member of a team says something in the chat thread its room belongs to, under its own name."""
+        door = self._chat(room)
+        thread = door and (room["shared"] or room["origin_ref"] or self.db.value(
             "SELECT origin_ref FROM rooms WHERE id=?", room["parent_room"]))
         if thread and not room["lead"]:
-            self.db.insert("deliveries", room=room["id"], run=run["id"], kind="said", sender=sender, at=time.time(),
+            self.db.insert("deliveries", room=room["id"], run=run["id"], door=door, kind="said", sender=sender, at=time.time(),
                            text=redact(f"@{to} {text}" if to else text))
 
     def _queue(self, run: dict, seat: str, kind: str, seqs=(), depth: int = 0, parent: int | None = None,
@@ -611,10 +643,12 @@ class Core:
                 self._team_budget(parent)
             policy = {"door": door, "write": write}
             room = self._new_room(name or task, folder, project, origin, None, policy, roster,
-                                  parent_room=p.room, shared=bool(share))
+                                  parent_room=p.room)
+            shared_in = self._share(self.db.one("SELECT * FROM rooms WHERE id=?", room)) if share else None
             run = self._begin(room, p.sender, task, [s["name"] for s in roster], mode, policy, before,
                               parent_run=parent["id"] if parent else None)
             return {"room": room, "run": run, "state": "queued", "seats": [s["name"] for s in roster], "cwd": folder,
+                    **({"shared_in": shared_in} if shared_in else {}),
                     "next": "End your turn now; you are woken with the result." if parent else
                             f"Collect with team_result(room=\"{room}\"). Continue later with continue_team."}
         return self._once(p, request_id, action)
@@ -634,11 +668,11 @@ class Core:
                           next="Answer with what you have.")
 
     def _new_room(self, name: str, cwd: str, project, origin: str, origin_ref, policy: dict, seats: list[dict],
-                  parent_room=None, lead=False, shared=False) -> str:
+                  parent_room=None, lead=False, talk=None) -> str:
         room, now = "r-" + secrets.token_hex(4), time.time()
         title = redact(str(name)).strip().split("\n")[0][:80] or room
         self.db.insert("rooms", id=room, name=title, cwd=cwd, project=project, parent_room=parent_room, lead=int(lead),
-                       shared=int(shared), origin=origin, origin_ref=origin_ref, policy=json.dumps(policy), created=now, updated=now)
+                       origin=origin, origin_ref=origin_ref, talk=talk, policy=json.dumps(policy), created=now, updated=now)
         for position, seat in enumerate(seats):
             self.db.insert("seats", room=room, position=position, **{k: seat.get(k) for k in SEAT_FIELDS[:6]},
                            write=int(bool(seat.get("write"))), web=int(bool(seat.get("web"))))
@@ -654,12 +688,13 @@ class Core:
                           next="Wait for one to finish or cancel one.")
         if self.db.value("SELECT count(*) FROM runs WHERE started>?", now - 3600) >= limits["runs_per_hour"]:
             raise Refused("limit_hour", f"{limits['runs_per_hour']} runs were started within the last hour.", 429)
-        if policy["door"] == "slack" and parent_run is None:
-            most = config.load()["slack"]["runs_per_day"]
+        door = policy["door"]
+        if door in CHATS and parent_run is None:
+            most = config.load()[door]["runs_per_day"]
             if self.db.value("SELECT count(*) FROM runs WHERE started>? AND parent_run IS NULL AND "
-                             "json_extract(policy,'$.door')='slack'", now - 86400) >= most:
-                raise Refused("limit_day", f"Slack may start {most} runs a day, and they are used up.", 429,
-                              next="Continue on the machine, or raise slack.runs_per_day in the config.")
+                             "json_extract(policy,'$.door')=?", now - 86400, door) >= most:
+                raise Refused("limit_day", f"{door.capitalize()} may start {most} runs a day, and they are used up.", 429,
+                              next=f"Continue on the machine, or raise {door}.runs_per_day in the config.")
         run_id = self.db.insert("runs", room=room, parent_run=parent_run, ask=redact(ask), mode=mode,
                                 rounds=ROUNDS[mode], base_seq=0, seats=json.dumps(seats),
                                 policy=json.dumps(policy), state="queued", started=now,
@@ -672,13 +707,13 @@ class Core:
         self._event("run", room, run_id, {"run": run_id, "state": "queued"})
         for seat in seats:
             self._queue(run, seat, "round")
-        if policy["door"] == "slack":
+        if door in CHATS:
             self._deliver(room, run_id, "ack", "Working on it.")
         return run_id
 
     def start_task(self, p: Principal, *, text=None, project=None, origin_ref=None, request_id=None) -> dict:
         """A task without a coding agent: a room with one lead."""
-        self._allow(p, "owner", "web", "slack")
+        self._allow(p, "owner", "web", *CHATS)
         text = _text(text, "text")
         if project:
             folder, project = self._folder(p, None, project)
@@ -688,17 +723,17 @@ class Core:
         door = p.scope
         policy = {"door": door, "write": self._may_write(door, project)}
         seat = self._lead_seat()
+        origin, thread, talk = self._place(door, origin_ref)
 
         def action():
-            room = self._new_room(text, folder, project, "cli" if door == "owner" else door,
-                                  str(origin_ref) if origin_ref else None, policy, [seat], lead=True)
+            room = self._new_room(text, folder, project, origin, thread, policy, [seat], lead=True, talk=talk)
             return {"room": room, "run": self._begin(room, p.sender, text, ["lead"], "parallel", policy, before)}
         return self._once(p, request_id, action)
 
     def say(self, p: Principal, room_id: str, *, text=None, to=None, mode="parallel", share=False,
             request_id=None) -> dict:
         """Continue a room: answer its open question, add to its active run, or begin a new run."""
-        self._allow(p, "owner", "lead", "web", "slack")
+        self._allow(p, "owner", "lead", "web", *CHATS)
         room = self._room(p, room_id)
         text = _text(text, "text")
         limits = config.load()["limits"]
@@ -714,15 +749,15 @@ class Core:
         seats = [s for s in everyone if not to or s in to]
         self._mode(mode, len(seats), limits)
         door, project = self._door(p), self._project(room)
-        if door == "slack" and not project and room["cwd"] != self._own_folder():
+        if door in CHATS and not project and room["cwd"] != self._own_folder():
             raise Refused("project_required", "This room works in a folder that is not a configured project, so it cannot "
-                          "be continued from Slack.", 403, next="On the machine, add the folder under [projects] in config.toml.")
+                          f"be continued from {door.capitalize()}.", 403, next="On the machine, add the folder under [projects] in config.toml.")
         self._readable(room["cwd"])
         now_tree = tree(room["cwd"])
 
         def action():
             if share:
-                self.db.update("rooms", room_id, shared=1)
+                self._share(room)
             active = self._active(room_id)
             parent = self._run(self._turn(p)["run"]) if p.scope == "lead" else None
             if active:
@@ -846,21 +881,27 @@ class Core:
         return {"name": "lead", "harness": lead["harness"] or first, **{k: lead[k] for k in ("model", "effort", "account")}}
 
     # ---- a conversation: one lead, and the teams that take part in it --------------------------------
-    # Its reference is a Slack thread, `web:...` when it began on the web page, or `room:ID` around a room that has none.
+    # A chat app knows it by its thread (`origin_ref`). The page knows it by `talk`, which it chose itself when the
+    # conversation began there; else by the thread; else as `room:ID`, around a room that has neither.
 
-    def _thread(self, origin_ref: str) -> tuple[dict | None, list[dict]]:
-        """The lead's room and the team rooms of a thread, the latest first."""
-        origin_ref = str(origin_ref)
-        own = self.db.all("SELECT * FROM rooms WHERE origin_ref=? OR (id=? AND origin_ref IS NULL) ORDER BY updated DESC",
-                          origin_ref, origin_ref.removeprefix("room:"))
+    def _thread(self, door: str, ref: str) -> tuple[dict | None, list[dict]]:
+        """The lead's room and the team rooms of a conversation, the latest first. A chat app finds only its own."""
+        ref = str(ref)
+        if door in CHATS:
+            own = [r for r in self.db.all("SELECT * FROM rooms WHERE origin_ref=? ORDER BY updated DESC", ref) if self._home(r) == door]
+        else:
+            own = self.db.all("SELECT * FROM rooms WHERE talk=? OR (talk IS NULL AND (origin_ref=? OR id=?)) ORDER BY updated DESC",
+                              ref, ref, ref.removeprefix("room:"))
         lead = next((r for r in own if r["lead"]), None)
-        children = self.db.all("SELECT * FROM rooms WHERE parent_room=? AND origin=?", lead["id"], lead["origin"]) if lead else []
-        teams = [r for r in own if not r["lead"]] + [c for c in children if c["origin_ref"] in (None, origin_ref)]
+        children = self.db.all("SELECT * FROM rooms WHERE parent_room=?", lead["id"]) if lead else []
+        if door in CHATS:
+            children = [c for c in children if c["origin"] == door and c["origin_ref"] in (None, ref)]
+        teams = [r for r in own if not r["lead"]] + children
         return lead, sorted({r["id"]: r for r in teams}.values(), key=lambda r: -r["updated"])
 
     def thread(self, p: Principal, origin_ref: str) -> dict:
-        self._allow(p, "owner", "web", "slack")
-        lead, teams = self._thread(origin_ref)
+        self._allow(p, "owner", "web", *CHATS)
+        lead, teams = self._thread(p.scope, origin_ref)
         rooms = [self._summary(r) for r in ([lead] if lead else []) + teams]
         ready = [n for n, s in self._agents().items() if s["ok"]]
         return {"rooms": rooms, "waiting": any(r["state"] == "needs_input" for r in rooms),
@@ -873,12 +914,12 @@ class Core:
             room = self._room(p, room_id)
             parent = self.db.one("SELECT * FROM rooms WHERE id=?", room["parent_room"]) if room["parent_room"] else None
             ref = self._ref(parent or room)
-            lead, teams = self._thread(ref)
+            lead, teams = self._thread("web", ref)
             return {"ref": ref, "rooms": [self.room(p, r["id"]) for r in ([lead] if lead else []) + teams]}
 
     @staticmethod
     def _ref(room: dict) -> str:
-        return room["origin_ref"] or f"room:{room['id']}"
+        return room["talk"] or room["origin_ref"] or f"room:{room['id']}"
 
     def rename(self, p: Principal, room_id: str, name=None) -> dict:
         self._allow(p, "owner", "web")
@@ -903,11 +944,10 @@ class Core:
         """`crew` is the lead. Other names go straight to these members: to the thread's latest team that has them all,
         or else to a new team of just them. Without names it goes to whoever asked something, else to the lead, else to
         the team this thread is about, else to a new lead."""
-        self._allow(p, "owner", "web", "slack")
+        self._allow(p, "owner", "web", *CHATS)
         text, origin_ref = _text(text, "text"), _text(origin_ref, "origin_ref")
-        lead, teams = self._thread(origin_ref)
-        ours = origin_ref.startswith(("web:", "room:"))
-        if ours if p.scope == "slack" else not (lead or teams or origin_ref.startswith("web:")):
+        lead, teams = self._thread(p.scope, origin_ref)
+        if origin_ref.startswith(("web:", "room:")) if p.scope in CHATS else not (lead or teams or origin_ref.startswith("web:")):
             raise Refused("not_found", "No such conversation.", 404)
         if not to or to == ["crew"]:
             around = ([lead] if lead else []) + teams
@@ -926,6 +966,16 @@ class Core:
         project = project or next((r["project"] for r in around if r["project"]), None)
         return self._start_direct(p, sorted(wanted), text, self._earlier(around), project, origin_ref, request_id)
 
+    def _place(self, door: str, ref: str | None) -> tuple[str, str | None, str | None]:
+        """Where a new room of a conversation belongs: its origin, its thread in a chat app, its reference on the page."""
+        if ref and door not in CHATS:
+            lead, teams = self._thread(door, ref)
+            chat = next((r for r in [lead, *teams] if r and r["origin_ref"] == ref), None)
+            if chat:   # a conversation of a chat app goes on there, whoever asks
+                return self._home(chat), ref, None
+        origin = "cli" if door == "owner" else door
+        return (origin, str(ref) if ref else None, None) if door in CHATS else (origin, None, str(ref) if ref else None)
+
     def _start_direct(self, p: Principal, names: list[str], text: str, earlier: str, project, origin_ref: str, request_id) -> dict:
         folder, project = self._folder(p, None, project) if project else (self._own_folder(), None)
         write = len(names) == 1 and self._may_write(p.scope, project)  # one member alone may have what the grant allows
@@ -936,11 +986,12 @@ class Core:
         roster = self._roster(p, [{"harness": name, "write": write} for name in names], config.load()["limits"])
         policy = {"door": p.scope, "write": write}
         before = tree(folder) if project else {}
-        lead, teams = self._thread(origin_ref)
-        origin = next((r["origin"] for r in [lead, *teams] if r), "cli" if p.scope == "owner" else p.scope)
+        origin, thread, talk = self._place(p.scope, origin_ref)
 
         def action():
-            room = self._new_room(text, folder, project, origin, origin_ref, policy, roster)
+            room = self._new_room(text, folder, project, origin, thread, policy, roster, talk=talk)
+            if talk and talk.startswith("room:"):
+                self.db.run("UPDATE rooms SET talk=? WHERE id=? AND talk IS NULL", talk, talk.removeprefix("room:"))
             seats = [s["name"] for s in roster]
             return {"room": room, "seats": seats,
                     "run": self._begin(room, p.sender, text + earlier, seats, "parallel", policy, before, notices=notices)}
@@ -972,7 +1023,7 @@ class Core:
         room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
         project = self._project(room)
         without = next((d for d in (door, old["door"]) if not self._may_write(d, project)), None)
-        highest = max(door, old["door"], key=("owner", "web", "slack").index)
+        highest = max(door, old["door"], key=("owner", "web", *CHATS).index)
         seats = self._seats(room["id"])
         loose = self._loose(highest, seats)
         new = {"door": highest, "write": old["write"] and not without and not loose}
@@ -997,7 +1048,7 @@ class Core:
 
     def cancel(self, p: Principal, room_id: str, request_id=None, run=None) -> dict:
         """Stop the active run; with `run`, only that one, so that a late click cannot stop the next."""
-        self._allow(p, "owner", "lead", "web", "slack")
+        self._allow(p, "owner", "lead", "web", *CHATS)
         room = self._room(p, room_id)
         if run is not None and (self._active(room_id) or {}).get("id") != run:
             raise Refused("not_active", "That work has ended already, so there was nothing to stop.", 409)
@@ -1086,13 +1137,13 @@ class Core:
                 "lead": bool(room["lead"]), "shared": bool(room["shared"]), "updated_at": room["updated"]}
 
     def rooms(self, p: Principal, limit: int = 50) -> list[dict]:
-        self._allow(p, "owner", "lead", "web", "slack")
+        self._allow(p, "owner", "lead", "web", *CHATS)
         rows = self.db.all("SELECT * FROM rooms ORDER BY updated DESC")
         seen = [r for r in rows if self._visible(p, r) and r["id"] != p.room]
         return [self._summary(r) for r in seen[:_int(limit, "limit", 1, 500)]]
 
     def room(self, p: Principal, room_id: str) -> dict:
-        self._allow(p, "owner", "web", "slack")
+        self._allow(p, "owner", "web", *CHATS)
         with self.db.changed:  # one moment, so that last_event fits the rest
             room = self._room(p, room_id)
             runs = self.db.all("SELECT * FROM runs WHERE room=? ORDER BY id", room_id)
@@ -1101,7 +1152,7 @@ class Core:
                                       "DESC LIMIT 1 OFFSET 499), 0)", room_id, room_id)
             children = self.db.all("SELECT * FROM rooms WHERE parent_room=? ORDER BY created", room_id)
             return {
-                "room": {**self._summary(room), "cwd": room["cwd"] if p.scope != "slack" else None,
+                "room": {**self._summary(room), "cwd": room["cwd"] if p.scope not in CHATS else None,
                          "origin_ref": room["origin_ref"], "created": room["created"]},
                 "seats": [{**{k: s[k] for k in SEAT_FIELDS}, "write": bool(s["write"]), "web": bool(s["web"])}
                           for s in self._seats(room_id)],
@@ -1122,7 +1173,7 @@ class Core:
         return run
 
     def status(self, p: Principal, room_id: str) -> dict:
-        self._allow(p, "owner", "lead", "web", "slack")
+        self._allow(p, "owner", "lead", "web", *CHATS)
         room = self._room(p, room_id)
         run = self._pick(room_id, None)
         turns = self.db.all("SELECT * FROM turns WHERE run=? ORDER BY id", run["id"])
@@ -1149,7 +1200,7 @@ class Core:
         return out
 
     def result(self, p: Principal, room_id: str, run_id=None) -> dict:
-        self._allow(p, "owner", "lead", "web", "slack")
+        self._allow(p, "owner", "lead", "web", *CHATS)
         self._room(p, room_id)
         run = self._pick(room_id, run_id)
         answers, missing = [], []
@@ -1226,7 +1277,7 @@ class Core:
                 or turn["seat"] in message["recipients"])
 
     def models(self, p: Principal, harness=None, refresh=False) -> dict:
-        self._allow(p, "owner", "lead", "web", "slack")
+        self._allow(p, "owner", "lead", "web", *CHATS)
         available = self._agents()
         if harness and harness not in available:
             raise Refused("unknown_harness", f"No harness {harness!r}.", allowed=available)
@@ -1240,7 +1291,7 @@ class Core:
         return out
 
     def state(self, p: Principal) -> dict:
-        self._allow(p, "owner", "web", "slack")
+        self._allow(p, "owner", "web", *CHATS)
         from . import __version__
         day = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
         loaded = config.load()
@@ -1271,7 +1322,7 @@ class Core:
 
     def events(self, p: Principal, after: int | None, room_id: str | None = None, seconds: float = 0) -> tuple[list[dict], int]:
         """Events after an id, waiting for the first one; and the id to go on from."""
-        self._allow(p, "owner", "web", "slack")
+        self._allow(p, "owner", "web", *CHATS)
         if room_id:
             self._room(p, room_id)
         end = time.monotonic() + seconds
@@ -1298,26 +1349,27 @@ class Core:
     # ---- deliveries -----------------------------------------------------------------------------
 
     def deliveries(self, p: Principal) -> list[dict]:
-        self._allow(p, "slack", "owner")
+        self._allow(p, "owner", *CHATS)
         return self.db.all("SELECT d.id, d.room, d.run, coalesce(r.origin_ref, p.origin_ref) origin_ref, d.kind, d.sender, "
                            "s.harness, d.text, d.state FROM deliveries d JOIN rooms r ON r.id=d.room "
-                           "LEFT JOIN rooms p ON p.id=r.parent_room AND p.origin='slack' "
+                           "LEFT JOIN rooms p ON p.id=r.parent_room AND p.origin=d.door "
                            "LEFT JOIN seats s ON s.room=d.room AND s.name=d.sender "
-                           "WHERE d.state='pending' ORDER BY d.id LIMIT 100")
+                           "WHERE d.state='pending' AND (d.door=? OR ?='owner') ORDER BY d.id LIMIT 100", p.scope, p.scope)
 
     def settle(self, p: Principal, delivery_id: int, state=None, remote_id=None, error=None) -> dict:
-        self._allow(p, "slack", "owner")
+        self._allow(p, "owner", *CHATS)
         if state not in ("sent", "failed"):
             raise Refused("invalid", "`state` must be sent or failed.", allowed=["sent", "failed"])
         with self.db.tx():
             row = self.db.one("SELECT * FROM deliveries WHERE id=?", delivery_id)
-            if not row:
+            if not row or p.scope not in ("owner", row["door"]):
                 raise Refused("not_found", f"No delivery {delivery_id}.", 404)
             if row["state"] == "pending":
                 self.db.update("deliveries", delivery_id, state=state, attempts=row["attempts"] + 1,
                                remote_id=remote_id, error=redact(str(error))[:500] if error else None)
                 if state == "sent" and remote_id:
-                    self.db.run("UPDATE rooms SET origin_ref=? WHERE id=? AND origin_ref IS NULL AND shared=1", remote_id, row["room"])
+                    self.db.run("UPDATE rooms SET origin_ref=? WHERE id=? AND origin_ref IS NULL AND shared=1 AND shared_door=?",
+                                remote_id, row["room"], row["door"])
             return {"id": delivery_id, "state": self.db.value("SELECT state FROM deliveries WHERE id=?", delivery_id)}
 
     # ---- what a seat can do ---------------------------------------------------------------------
@@ -1496,7 +1548,8 @@ class Core:
         projects = [f"{n} ({'changes allowed' if self._may_write(door, n) else 'read-only'})" for n in loaded["projects"]]
         used = self.db.value("SELECT count(*) FROM runs WHERE parent_run=?", run["id"])
         ready = [n for n, s in self._agents().items() if s["ok"]]
-        teams = self._thread(self._ref(room))[1]
+        teams = self._thread(door if door in CHATS and room["origin_ref"] else "web",
+                             room["origin_ref"] if door in CHATS and room["origin_ref"] else self._ref(room))[1]
         return "\n".join([
             *(f"A team in this conversation: \"{t['name']}\" ({t['id']}): {', '.join(s['name'] for s in self._seats(t['id']))}."
               for t in teams[:5]),

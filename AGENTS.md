@@ -12,7 +12,9 @@ Crewroom runs installed coding CLIs as seats of a saved room. Read [docs/DESIGN.
 | `prompts.py`, `instructions/` | What seats, leads and clients are told |
 | `server.py`, `mcp.py`, `bridge.py` | HTTP, the MCP tools, and `crewroom stdio` |
 | `web/` | The page: plain HTML, CSS and JavaScript, no build step |
-| `slack.py` | A separate process, and a client of the local HTTP API |
+| `voice.py` | Fetches the pinned speech model for dictation |
+| `slack.py`, `teams.py` | A separate process each, and clients of the local HTTP API |
+| `door.py` | What these two share |
 | `install.py`, `__main__.py` | launchd, registration, `doctor`, the command line |
 | `db.py`, `config.py`, `redact.py` | Schema and transactions, settings, secret patterns |
 | `tests/fakes/` | Scriptable stand-ins for the three CLIs. The directives are listed in `fake.py` |
@@ -21,7 +23,7 @@ Crewroom runs installed coding CLIs as seats of a saved room. Read [docs/DESIGN.
 ## Commands
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -e '.[test,slack]'
+python3 -m venv .venv && .venv/bin/pip install -e '.[test,slack,teams]'
 .venv/bin/python -m pytest -q                       # everything, about a minute, no model calls
 .venv/bin/python -m pytest -q tests/test_core.py    # one file; files can run at the same time
 ```
@@ -38,16 +40,16 @@ In a second terminal with the same variables, `.venv/bin/crewroom open` shows th
 
 ## What must stay true
 
-- Front doors (MCP, web, Slack, command line) call `core.py` and decide nothing themselves.
+- Front doors (MCP, web, Slack, Teams, command line) call `core.py` and decide nothing themselves.
 - Everything one operation changes is one transaction. Slow work, such as git and model lists, happens before it.
 - A turn that may write is never run again automatically. A read-only turn has two attempts at most.
 - A seat's `last_seq_seen` moves only when its answer is saved.
 - The transcript is append-only. Answers are returned word for word, with names. The server never summarises.
 - Limits and lost sessions are said in the room, never passed over in silence. No error leads to a different model.
 - Prompts go to a CLI on stdin, and tokens never appear in argv.
-- Write access from the web page or Slack needs a grant made on the machine.
-- Text from agents is data: `textContent` on the page, escaped in Slack, control characters removed in the terminal.
-- Python 3.10, standard library only. `slack_sdk` is imported only in `slack.py`.
+- Write access from the web page, Slack or Teams needs a grant made on the machine.
+- Text from agents is data: text nodes on the page (`text.js`), escaped in Slack and Teams, control characters removed in the terminal.
+- Python 3.10, standard library only. `slack_sdk` is imported only in `slack.py`, and `microsoft_teams` only in `teams.py`.
 - The flags in `adapters.py` come from the live behaviour of the CLIs. Check a change against the real CLI, not only the fake.
 
 ## Testing

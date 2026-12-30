@@ -4,7 +4,7 @@
 # After changing the port run `crewroom install` again.
 port = 8790
 
-# The only folders that the web page and Slack can use, by name.
+# The only folders that the web page, Slack and Teams can use, by name.
 [projects]
 # my-app = "~/code/my-app"
 
@@ -14,7 +14,7 @@ port = 8790
 [accounts.codex]
 # work = "~/.codex-work"
 
-# The coordinator for tasks from the web page and Slack.
+# The coordinator for tasks from the web page, Slack and Teams.
 [lead]
 # harness = "claude"    # claude, codex or antigravity; default: the first of these that is installed
 # model = "opus"        # default: the CLI's own
@@ -33,6 +33,9 @@ runs_per_hour = 40
 parallel_turns = 8      # CLI processes at the same time
 
 [slack]
+runs_per_day = 40
+
+[teams]
 runs_per_day = 40
 
 # Extra environment variables for every CLI that Crewroom starts. The daemon does not see what your shell sets, and
