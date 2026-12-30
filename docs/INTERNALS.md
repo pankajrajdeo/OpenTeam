@@ -388,6 +388,8 @@ What is set aside keeps its rows in `messages`, `turns`, `runs`, `tasks` and `ro
 
 The order is: state of the files saved, `backs` row `doing` with the state to reach, files, then all marks in one transaction. `recover` puts the files back when it finds a row `doing`. Files are refused while another conversation writes there; a files-only step (`what="files"`, `who`) changes no session and sets nothing aside. Undo works until somebody writes or works in the conversation. `team_status`, `team_result` and `read_transcript` say `went_back: {to, at, messages}`.
 
+On the page `views/conversation/back.js` has the menu of a message (`moreOf`), the one form for going back, editing and trying again, and the row that stays (`backRow`). `timeline()` in `talk.js` puts that row in the place of the notices to the members (`backs[].seqs`). A message that is sent again keeps its receivers, files and way of working.
+
 ## Memory (`crew/memory.py`)
 
 One file for each project and one for all, under `memory/` in the data folder. A project's may have 6,000 characters, the one for all 2,000. No writer cuts a file: `read` returns the whole of it (200,000 characters as a guard, and beyond that nothing may write), and a text over the limit is saved only when it is shorter than the one before, so that a file that grew by hand can be shortened line by line. Only `told`, the copy for the prompt, is cut, in whole lines and saying so; the heading of the project says how full it is. A memory over the limit is not tidied, because the member would not see all of it.

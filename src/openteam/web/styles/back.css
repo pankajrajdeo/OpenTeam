@@ -28,3 +28,4 @@ dialog > .back-form ~ .note { margin-top: var(--s16); }
 .back-form:last-child .acts { position: sticky; bottom: calc(-1 * var(--s24)); margin: 0 calc(-1 * var(--s24)) calc(-1 * var(--s24)); padding: var(--s8) var(--s24) var(--s24); background: var(--raised); }
 @media (pointer: coarse) { .few summary { min-height: 44px; } .msg > header > .more { margin-block: -12px; } }
 @media (prefers-reduced-motion: reduce) { .back-form .about { transition: none; } }
+@media (max-width: 360px) { .msg > header > .who { flex-shrink: 1; min-width: 0; } }
