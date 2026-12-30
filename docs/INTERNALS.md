@@ -35,6 +35,7 @@ class TurnSpec:
     token: str = ""              # seat or lead token
     mcp_url: str = ""            # http://127.0.0.1:PORT/mcp
     timeout_s: float = 900
+    usage_before: dict | None = None   # on a resume: usage["cumulative"] of the last turn that had this session_id
 
 @dataclass
 class TurnResult:
@@ -55,7 +56,11 @@ adapters.validate(harness, model, effort) -> None, or raises Invalid(code, messa
 adapters.capabilities(harness) -> {"read_only": "...", "shell_when_read_only": bool, "seat_tools": bool}
 ```
 
-Tests replace the binaries through `CREWROOM_CLAUDE_BIN`, `CREWROOM_CODEX_BIN` and `CREWROOM_AGY_BIN`. `tests/fakes/` holds one scriptable fake per harness, controlled by directives in the prompt or by environment variables: answer text, delay, crash, hang, call a seat tool, quota error, lost session.
+`TurnSpec`, `TurnResult` and `Invalid` are defined in `adapters.py` (also importable from `runner`). `capabilities(h)["read_only"]` is a sentence for people.
+
+Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`.
+
+Tests replace the binaries through `CREWROOM_CLAUDE_BIN`, `CREWROOM_CODEX_BIN` and `CREWROOM_AGY_BIN`. `tests/fakes/` holds one scriptable fake per harness, controlled by directives in the prompt or by environment variables: answer text, delay, crash, hang, call a seat tool, quota error, lost session. The directives (`[[fake answer=...]]`, `[[fake:codex tool=submit_result {...}]]` and so on) are listed at the top of `tests/fakes/fake.py`.
 
 ## HTTP API for the web page and Slack
 
@@ -81,3 +86,44 @@ A message row: `{seq, room, run, turn, sender, recipients, kind, reply_to, text,
 A delivery: `{id, room, run, origin_ref, kind: "ack"|"question"|"result"|"failure", text, state}`.
 
 The `slack` scope sees only rooms with origin `slack` and rooms set to report there.
+
+## Slack process
+
+`__main__.py` calls `slack.setup()`, `slack.run()` (the launchd job; it idles while Slack is off), `slack.link_status() -> dict`, `slack.on()` and `slack.off()`. What it relies on:
+
+- Its token (scope `slack`) is in `CREWROOM_HOME/slack-token`, mode 0600, written by the daemon when it starts. `CREWROOM_URL` and `CREWROOM_TOKEN` override the address and the token.
+- `redact.redact(text) -> str` returns the text unchanged when it holds no secret. A changed text blocks the post.
+- `origin_ref` of a Slack room is `CHANNEL:THREAD_TS`. A room from another door that should report to Slack has `origin_ref` `slack`: its deliveries go to the linked person as a new message, and replies in that thread continue the room.
+- `GET /api/deliveries` returns `[delivery]`, the unsettled ones, oldest first. The Slack process settles each as `sent` (with `remote_id` `CHANNEL:TS`) or `failed` (with `error`); one it could not reach Slack for stays unsettled and is tried again.
+- The daily budget, grants and allowed projects are decided by the core. A refusal reaches the person as the error's `message` and `next`.
+- Slack and the history read after a gap identify a message by its `ts`, not by the event id, which the history does not carry. `request_id` is `slack:CHANNEL:TS`, so a message runs once whichever way it arrives, also after a restart.
+- Progress is read by polling `GET /api/rooms/ID` (and its `children`) while a run is active, so the process needs no event stream.
+
+## Core, as used by the command line and the front doors
+
+`config.load()` returns the whole config with defaults (read again on every call); `config.home()`, `config.path()`, `config.url()`, `config.write_private(path, text)`. `CREWROOM_PORT` overrides the port.
+
+`server.main()` runs the daemon in the foreground (SIGTERM is a clean stop). `bridge.main()` is `crewroom stdio`. Token files in `CREWROOM_HOME`, mode 0600, written by the daemon when missing: `token` (owner) and `slack-token`.
+
+Local commands open the same database with `core.open_core()` and need no running daemon:
+
+```python
+c = core.open_core()
+c.login_code() -> str                                    # one-time, ten minutes: http://127.0.0.1:PORT/#code=CODE
+c.grant(project, door, write=True, hours=8) -> dict      # door: "slack" | "web"
+c.revoke(project, door) -> int
+c.grants() -> [{project, door, write, expires}]
+c.prune(days) -> int                                     # rooms idle for that long, never an active one
+c.delete_room(room_id) -> None
+c.rooms(core.OWNER, limit=50)                            # any read operation takes a principal first
+```
+
+Everything that starts or stops work goes to the daemon over HTTP, not through `open_core()`.
+
+An event, in `/api/events` and in the database: `{id, room, run, type, data, at}`; the stream sets `event:` to the type and `data:` to the whole object. Times are Unix seconds. A message of kind `notice` or `refused` is sent with type `notice`, every other one with type `message`. `after=0` replays everything kept; without `after` the stream starts at now.
+
+A write from the web page or Slack needs a grant for that project and door. `say` while a run is active adds the message to that run instead of refusing. Errors use 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit.
+
+When a delivery of a room with `origin_ref` `slack` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room.
+
+A lead also has `ask_user` and `submit_result`. A question asked in a child room is copied to its lead's room, and an answer in either place closes both.
