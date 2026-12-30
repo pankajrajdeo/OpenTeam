@@ -22,9 +22,9 @@
 .seen-box { display: flex; flex: none; align-items: center; gap: var(--s8); min-height: 44px; color: var(--quiet); font-size: var(--t13); cursor: pointer; }
 
 /* lines that can be picked */
-.changes .diff { max-height: none; overflow-y: hidden; container-type: inline-size; }
+.changes .diff { max-height: none; overflow-y: hidden; overscroll-behavior: contain auto; container-type: inline-size; }
 .diff td.n:has(button) { cursor: pointer; }
-.diff .n button { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--r-in); background: none; color: inherit; font: inherit; text-align: right; cursor: pointer; outline-offset: 0; }
+.diff .n button { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--r-in); background: none; color: inherit; font: inherit; text-align: right; cursor: pointer; outline-offset: 0; scroll-margin: 60px 0 24px; }
 .diff .picked { background: color-mix(in oklab, var(--accent) 22%, transparent); }
 .diff :is(.remarking, .remarked) td { padding: 0; }
 .saying { position: sticky; left: 0; width: 100cqw; padding: var(--s8) var(--s16) var(--s12) 52px; border-block: 1px solid var(--line); background: var(--ground); white-space: normal; font: var(--t14)/1.5 var(--sans); font-feature-settings: "cv05", "ss03"; }

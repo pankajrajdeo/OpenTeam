@@ -50,7 +50,7 @@ export function room(one) {
   return h('div', { class: 'room-used' }, meter('Room for this conversation', part, `${part}% used`), part >= 80 ? h('p', { class: 'small' }, `Nearly full. ${label(one.name)} will go on with a summary.`) : '');
 }
 
-export async function writeTo(name) {
+async function writeTo(name) {
   const { write } = await import('../conversation/compose.js');
   if (small.matches) hooks.closePanel();
   const text = $('text').value;
