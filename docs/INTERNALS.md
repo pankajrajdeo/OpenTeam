@@ -14,7 +14,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `server.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
 | `mcp.py` | Tool definitions and JSON-RPC, over `core` |
 | `bridge.py` | `crewroom stdio` |
-| `slack.py` | The Slack process. An HTTP client of `/api/*` only |
+| `door.py` | What the chat apps share: the client of `/api/*`, saved state and link codes, commands and names, progress and deliveries |
+| `slack.py`, `teams.py` | The process of each chat app. HTTP clients of `/api/*` only |
 | `install.py`, `__main__.py` | launchd, client registration, doctor, command line |
 | `config.py` | `config.toml`, defaults, paths |
 
@@ -64,7 +65,7 @@ Every process a turn starts has `CREWROOM_CHILD=crewroom` in its environment, so
 
 Tests replace the binaries through `CREWROOM_CLAUDE_BIN`, `CREWROOM_CODEX_BIN` and `CREWROOM_AGY_BIN`. `tests/fakes/` holds one scriptable fake per harness, controlled by directives in the prompt or by environment variables: answer text, delay, crash, hang, call a seat tool, quota error, lost session. The directives (`[[fake answer=...]]`, `[[fake:codex tool=submit_result {...}]]` and so on) are listed at the top of `tests/fakes/fake.py`.
 
-## HTTP API for the web page and Slack
+## HTTP API for the web page and the chat apps
 
 Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and out. Errors are `{"error": {"code", "message", "allowed"?, "next"?}}` with a matching status. Every POST takes a `request_id`; repeating one returns the first result.
 
@@ -77,17 +78,17 @@ Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and o
 | `POST /api/tasks` `{text, project?, request_id}` | Start a lead conversation. Returns `{room, run}` |
 | `POST /api/rooms/ID/say` `{text, to?, request_id}` | Continue, or answer an open question |
 | `POST /api/rooms/ID/cancel` `{request_id}` | Stop the active run |
-| `GET /api/thread?origin_ref=` | A Slack thread: `{rooms, waiting, members}` |
-| `POST /api/thread` `{origin_ref, text, to?, project?, request_id}` | Say something in it; `core.say_in_thread` chooses who gets it. Returns `{room, run}` |
+| `GET /api/thread?origin_ref=` | A thread of the calling chat app: `{rooms, waiting, members}`. Scopes `slack` and `teams` only |
+| `POST /api/thread` `{origin_ref, text, to?, project?, request_id}` | Say something in it (the same scopes); `core.say_in_thread` chooses who gets it. Returns `{room, run}` |
 | `GET /api/events?after=&room=` | Server-sent events; `id:` is the event id, `Last-Event-ID` resumes, a comment line every 15 s |
-| `GET /api/deliveries`, `POST /api/deliveries/ID` `{state, remote_id?, error?}` | The Slack process takes and settles its outgoing posts |
+| `GET /api/deliveries`, `POST /api/deliveries/ID` `{state, remote_id?, error?}` | A chat app takes and settles its own outgoing posts. The owner sees all |
 
 Event types: `message`, `turn`, `run`, `room`, `notice`. `data` for a message is the message row; for a turn `{turn, seat, state, model, usage, error}`; for a run `{run, state, summary?, question?}`.
 
 A message row: `{seq, room, run, turn, sender, recipients, kind, reply_to, text, summary?, at}`. A question that was copied to the lead's room has the original as `reply_to` and the child run as `ref_run`.
-A delivery: `{id, room, run, origin_ref, kind: "ack"|"said"|"question"|"result"|"failure", sender, harness, text, state}`. `said` is a member of a team speaking under its own name (`sender`); a team that the lead started from Slack speaks in the lead's thread. `result` is the lead's reply, or the end of a team's work that was stopped or went wrong in part.
+A delivery: `{id, room, run, origin_ref, kind: "ack"|"said"|"question"|"result"|"failure", sender, harness, text, state}`. `said` is a member of a team speaking under its own name (`sender`); a team that the lead started from a chat app speaks in the lead's thread. `result` is the lead's reply, or the end of a team's work that was stopped or went wrong in part.
 
-The `slack` scope sees only rooms with origin `slack` and shared rooms.
+The `slack` and `teams` scopes (`config.CHATS`) each see only the rooms with their own origin and the rooms shared with them. Everything else is `not_found`.
 
 The web page is three files in `web/`, served without sign-in: `/` (index.html), `/app.css` and `/app.js`. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the three `CREWROOM_*_BIN` variables set to `tests/fakes/`.
 
@@ -103,18 +104,29 @@ The web page is three files in `web/`, served without sign-in: `/` (index.html),
 - Slack and the history read after a gap identify a message by its `ts`, not by the event id, which the history does not carry. `request_id` is `slack:CHANNEL:TS`, so a message runs once whichever way it arrives, also after a restart.
 - Progress is read by polling `GET /api/rooms/ID` (and its `children`) while a run is active, so the process needs no event stream.
 
+## Teams process
+
+`teams.py` has the same functions, and the same things hold with `teams` for `slack`. `link_status()` adds `problem`: the last trouble with the connection, or None. What differs:
+
+- `door.Bot` is the base of both bots. A door gives it `post`, `edit`, `parts`, `later`, `reason`, `known` and `post_delivery`, and calls `act` with one message for the crew.
+- `Connection` runs Microsoft's SDK (`microsoft_teams`, imported only in `_sdk()`) on a thread and event loop of its own. Incoming messages go into a queue; one thread does all the work. The SDK reconnects by itself. When it gives up, `_serve` starts a new connection every 30 seconds.
+- `_sdk()` restores the environment after the import, because the SDK loads the `.env` file of the current folder.
+- `origin_ref` is `CHAT;messageid=ROOT`, and `request_id` is `teams:CHAT:ACTIVITY_ID`.
+- `teams.json` (0600) holds the bot's values, the link and: `flat` (None, `absent` or `refused`: whether the chat has threads), `current` (the conversation of a chat without threads), `project`, `posts` (the bot's last 300 messages and their conversation, for quotes), `posting` (the delivery being posted: the ids of its parts so far and whether the next one is `unsure`) and `seen` (the last 500 message ids).
+- `tests/fake_teams.py` stands in for the SDK. `tests/test_teams_sdk.py` runs the real one against a local socket and is skipped where the SDK is not installed.
+
 ## Core, as used by the command line and the front doors
 
 `config.load()` returns the whole config with defaults (read again on every call); `config.home()`, `config.path()`, `config.url()`, `config.write_private(path, text)`. `CREWROOM_PORT` overrides the port.
 
-`server.main()` runs the daemon in the foreground (SIGTERM is a clean stop). `bridge.main()` is `crewroom stdio`. Token files in `CREWROOM_HOME`, mode 0600, written by the daemon when missing: `token` (owner) and `slack-token`.
+`server.main()` runs the daemon in the foreground (SIGTERM is a clean stop). `bridge.main()` is `crewroom stdio`. Token files in `CREWROOM_HOME`, mode 0600, written by the daemon when missing: `token` (owner), `slack-token` and `teams-token`.
 
 Local commands open the same database with `core.open_core()` and need no running daemon:
 
 ```python
 c = core.open_core()
 c.login_code() -> str                                    # one-time, ten minutes; the link is URL/#code=CODE
-c.grant(project, door, write=True, hours=8) -> dict      # door: "slack" | "web"
+c.grant(project, door, write=True, hours=8) -> dict      # door: "web" | "slack" | "teams"
 c.revoke(project, door) -> int
 c.grants() -> [{project, door, write, expires}]
 c.prune(days) -> int                                     # rooms idle for that long, never an active one
@@ -126,11 +138,11 @@ Everything that starts or stops work goes to the daemon over HTTP, not through `
 
 An event, in `/api/events` and in the database: `{id, room, run, type, data, at}`; the stream sets `event:` to the type and `data:` to the whole object. Times are Unix seconds. A message of kind `notice` or `refused` is sent with type `notice`, every other one with type `message`. `after=0` replays everything kept; without `after` the stream starts at now.
 
-A write from the web page or Slack needs a grant for that project and door, and a harness with `writes_confined`. `say` while a run is active adds the message to that run instead of refusing. Errors use 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit.
+A write from the web page or a chat app needs a grant for that project and door, and a harness with `writes_confined`. `say` while a run is active adds the message to that run instead of refusing. Errors use 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit.
 
-**Sharing.** A room has a `shared` flag, set with `share: true` in `start_team` and `continue_team` (owner only) or `core.share_room(principal, room, on)`. Shared rooms are visible to the `slack` scope and create deliveries for results, questions and failures. When a delivery of a room without `origin_ref` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room; the origin stays. Sharing an existing room queues one delivery that opens its thread.
+**Sharing.** A room has a `shared` flag, set with `share: true` in `start_team` and `continue_team` (owner only) or `core.share_room(principal, room, on, door=None) -> {room, shared, door}`. It is shared with one chat app, kept in `shared_door`: the one named, else the one it was in, else the one that is on (`config.chat_is_on`), else Slack. `start_team` returns it as `shared_in`. A room that is in another app is refused with `shared_elsewhere` (409) until it is no longer shared there; then it moves, without its `origin_ref` and its pending deliveries. Shared rooms are visible to that scope and create deliveries, each with its `door`, for results, questions and failures. When a delivery of a room without `origin_ref` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room; the origin stays. Sharing an existing room queues one delivery that opens its thread.
 
-**Whose rules apply.** Each run stores its door (`owner`, `web`, `slack`) and whether it may write. A message or an answer from another door leaves the run only the rights that both doors have, and the run keeps the lower door (`slack` below `web` below `owner`). The grant is checked again before every turn. From Slack, a room whose folder is not a configured project is refused.
+**Whose rules apply.** Each run stores its door (`owner`, `web`, `slack`, `teams`) and whether it may write. A message or an answer from another door leaves the run only the rights that both doors have, and the run keeps the lower door (the chat apps below `web` below `owner`). The grant is checked again before every turn. From a chat app, a room whose folder is not a configured project is refused.
 
 **Turns.** A `round` turn gets the transcript since the seat's `last_seq_seen` up to its `input_to_seq` and moves that mark when its answer is saved. `handoff`, `followup` and `inbox` turns get only the entries listed in `seqs` and do not move it; one without a session also gets the transcript. A turn token works only while its turn runs. The bridge passes the client's folder and a request id in `params._meta` as `crewroom/cwd` and `crewroom/request_id`.
 

@@ -1,0 +1,105 @@
+# Talk to Crewroom from Microsoft Teams (preview)
+
+You write to a bot in a one-to-one chat in Teams, on any device. The bot runs on your own computer and connects out to Microsoft, so it needs no public address.
+
+**Read this first.**
+
+- **It is a preview.** Microsoft calls this way of connecting, *socket mode*, a [public preview](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/agent-connectivity). It is meant for development and testing; for production Microsoft recommends a public HTTPS address, which Crewroom does not have. It may change or stop working.
+- **Nothing is delivered later.** A message that you send while the computer is asleep, off or offline is lost for the bot. Send it again. [Slack](SLACK.md) catches up on what it missed; here Microsoft offers no way to.
+- **It needs a Microsoft 365 work or school account** that may upload custom apps. In many organisations an administrator has to allow that. [What to ask for](#ask-your-administrator) is below.
+- **A personal Microsoft account**: [Microsoft's instructions](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/quickstart-create-agent-teams-sdk) ask for a work or school account with permission to install custom apps. We found no page that says a personal account can do it, and none that rules it out, so do not count on it. Slack works in any workspace where you may add an app.
+- It has been tested against Microsoft's SDK and a stand-in for its service, and not yet in a real organisation.
+
+## Set it up
+
+You need Python 3.11 or later for Crewroom, because Microsoft's SDK needs it. With an older one `crewroom teams setup` says so, and the rest of Crewroom works. The SDK brings about 30 other packages. They go into Crewroom's own folder.
+
+1. Install Microsoft's Teams command line. It needs Node.js 22.12 or later. Sign in with your work or school account:
+
+   ```sh
+   npm install -g "@microsoft/teams.cli@>=3.1.0"
+   teams login
+   ```
+
+   It says whether you may upload custom apps ("Sideloading"). If you may not, write to your administrator first.
+2. Create the bot. It needs no Azure subscription:
+
+   ```sh
+   teams app create --name Crewroom --messaging-mode socket --sign-in-audience myOrg
+   ```
+
+   It prints `CLIENT_ID`, `CLIENT_SECRET`, `TENANT_ID` and a link that installs the app in Teams.
+3. Run `crewroom teams setup` and enter the three values. The secret stays hidden while you paste. Crewroom connects once to check them, saves them for your user only, and shows a code.
+4. Open the installation link and add the app. Run `crewroom teams on`.
+5. In the chat with **Crewroom**, send `link` and the code, within ten minutes. After five wrong tries you need a new code.
+
+The bot answers "Linked". From now on it listens only to you, in this one-to-one chat. Group chats and channels are ignored.
+
+## Use it
+
+| You write | What happens |
+|---|---|
+| any message | Work for your crew. The lead answers, and asks other members when that helps. |
+| `project my-app` | New conversations work in this project, and the next message starts one. `project none` works without a folder. |
+| `my-app: why does the login test fail?` | A new conversation in the project `my-app`. |
+| `@codex is that right?` | Goes straight to Codex. Also `@claude`, `@antigravity`, or several at once. |
+| `@crew ...` | Goes to the lead. |
+| `stop` | Stops the work of this conversation. |
+| `status`, `rooms`, `projects`, `help` | What is running, recent rooms, the projects you can name, this list and the limits. |
+
+Type the names as plain words; Teams does not suggest them. The bot has one name in Teams, so a member's name stands in bold above what it says. It reads text only.
+
+**Where one conversation ends.** [Threads in one-to-one chats](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/agent-chat-threads) are another preview of Microsoft, and many accounts do not have them.
+
+- With threads, each new message starts a conversation, and replies in its thread go on with it.
+- Without threads, the whole chat is one conversation. `project NAME`, or a message that begins with `my-app:`, starts a new one. To go on with an older one, quote one of the bot's messages in it.
+
+Crewroom notices which kind of chat you have.
+
+One message shows who is working and is updated in place. The answer comes as a new message, so your phone notifies you.
+
+To carry on with a room that you started on the computer, run `crewroom share ROOM --door teams` there. A room can be in Slack or in Teams, not in both: `crewroom share ROOM --off` takes it out of one, and then it can go to the other. Teams never sees the rooms of Slack, nor Slack those of Teams, and neither sees a room that is not shared.
+
+Projects are folders that you name in `~/.crewroom/config.toml`:
+
+```toml
+[projects]
+my-app = "/path/to/my-app"
+```
+
+## What it may do
+
+- Agents only read. To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door teams --expires 8h`. Nothing sent in Teams can do that, and a grant for Slack does not count here. Only `@codex` can then make changes, because it works in a sandbox.
+- No member reads the web for work from Teams.
+- `[teams] runs_per_day` in the config limits the runs per day.
+- Passwords and keys are removed from replies, and a post that still seems to contain one is held back. This finds common kinds of secret, not all of them.
+- Replies are stored in Teams like any chat message. Your organisation may keep, search and read them, and they can quote your project files. Check that your organisation allows that for these files.
+- `crewroom teams off` disconnects at once. Messages sent while it is off are never run.
+
+## Ask your administrator
+
+If `teams login` says that you may not upload custom apps, or the bot cannot connect, you can forward this:
+
+> I would like to use a small private Teams app, a bot that only I talk to. It runs on my own computer and connects out to
+> Microsoft on port 443. It has no public endpoint, requests no Microsoft Graph permissions and no single sign-on, and is not
+> published to the store. Its replies can quote files from my own projects, and they are stored in Teams like any chat message.
+> I need three things:
+> 1. To upload one custom app for my own account: "Upload custom apps" in an app setup policy assigned to me, and "Let users
+>    interact with custom apps in preview" in the org-wide app settings. If you prefer, I send you the app package, you upload it
+>    in the Teams admin center and allow it for my account only.
+> 2. To register one Microsoft Entra application with a client secret (Microsoft's Teams developer CLI does this), or that you
+>    create it and give me the application id, the tenant id and the secret.
+> 3. If outgoing traffic is filtered: HTTPS and WebSocket to login.microsoftonline.com, *.botapi.skype.com,
+>    *.service.signalr.net and smba.trafficmanager.net.
+> The bot uses the "socket mode" delivery method, which Microsoft lists as a public preview.
+
+## If something is wrong
+
+- `crewroom teams status` shows whether it is on, linked and running, and the last problem with the connection. `crewroom doctor` checks the rest. `teams app doctor` checks Microsoft's side.
+- **No answer to a message**: the computer was asleep or offline. Send it again.
+- **"Microsoft refused socket mode (403)"**: turn it on with `teams app update APP_ID --messaging-mode socket`. Microsoft offers it only for newly created bots, so for an older one create a new bot. If it stays, your organisation may not have it yet. It is not available in the clouds for governments.
+- **"Microsoft did not accept the application id, tenant id or secret"**: the secret is wrong or has expired. `teams app auth secret create APP_ID` makes a new one; then run `crewroom teams setup` again.
+- **A reply says "You may have this message already"**: the connection broke while it was posted, and Teams cannot be asked whether it arrived.
+- **The code has expired, or you want to link another person**: run `crewroom teams setup` again and press Enter three times to keep the values.
+- **You have threads now, but replies stay outside them**: `crewroom teams off`, then `crewroom teams on`.
+- **Remove it**: `crewroom teams off`, remove the app in Teams, and delete it in the [Developer Portal](https://dev.teams.microsoft.com/apps) and its registration in Microsoft Entra. That also makes the secret useless.

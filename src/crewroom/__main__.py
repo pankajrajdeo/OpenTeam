@@ -3,6 +3,7 @@ load (or an optional package that is missing) does not take the others with it."
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import re
@@ -213,8 +214,8 @@ def grant(args):
 def share(args):
     from . import core
 
-    core.open_core().share_room(core.OWNER, args.room, not args.off)
-    print(f"{args.room} is {'no longer ' if args.off else ''}shared with Slack")
+    done = core.open_core().share_room(core.OWNER, args.room, not args.off, args.door)
+    print(f"{args.room} is " + ("no longer shared" if args.off else f"shared with {done['door'].capitalize()}"))
 
 
 def prune(args):
@@ -232,22 +233,25 @@ def delete(args):
         print(f"deleted {room}")
 
 
-def slack_(args):
-    from . import install, slack
+def chat_(args):
+    from . import install
 
+    app = importlib.import_module(f".{args.command}", __package__)
     if args.action == "on":
-        install.slack_on(args.dry_run)
+        install.chat_on(args.command, args.dry_run)
     elif args.action == "off":
-        install.slack_off(args.dry_run)
+        install.chat_off(args.command, args.dry_run)
     elif args.action == "status":
-        for key, value in slack.link_status().items():
-            print(f"{key}: {'yes' if value else 'no'}")
+        for key, value in app.link_status().items():
+            print(f"{key}: {value if isinstance(value, str) else 'yes' if value else 'no'}")
+        if args.command == "teams":
+            print("\n" + app.LIMITS)
     elif args.action == "setup":
         if Path(sys.prefix).resolve() == install.venv().resolve():
-            install.ensure_slack_sdk()
-        slack.setup()
+            install.ensure_sdk(args.command)
+        app.setup()
     else:
-        slack.run()
+        app.run()
 
 
 def parser() -> argparse.ArgumentParser:
@@ -280,20 +284,22 @@ def parser() -> argparse.ArgumentParser:
     sub = add("export", export, "print a room as Markdown")
     sub.add_argument("room")
     sub.add_argument("--json", action="store_true")
-    sub = add("grant", grant, "allow the web page or Slack to write in a project for a while")
+    sub = add("grant", grant, "allow the web page or a chat app to write in a project for a while")
     sub.add_argument("--project")
     sub.add_argument("--write", action="store_true")
-    sub.add_argument("--door", choices=["slack", "web"], default="slack")
+    sub.add_argument("--door", choices=["web", *config.CHATS], default="slack")
     sub.add_argument("--expires", type=hours, default=8.0, metavar="TIME", help="30m, 8h (default) or 2d")
     sub.add_argument("--revoke", action="store_true")
-    sub = add("share", share, "give a room its own Slack thread")
+    sub = add("share", share, "give a room its own thread in Slack or Teams")
     sub.add_argument("room")
+    sub.add_argument("--door", choices=config.CHATS, help="which one; default: the one that is on")
     sub.add_argument("--off", action="store_true")
     add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
     add("delete", delete, "delete rooms").add_argument("room", nargs="+")
-    sub = add("slack", slack_, "talk to your rooms from Slack")
-    sub.add_argument("action", choices=["setup", "on", "off", "status", "run"])
-    sub.add_argument("--dry-run", action="store_true")
+    for name, text in (("slack", "talk to your rooms from Slack"), ("teams", "talk to your rooms from Microsoft Teams (a preview)")):
+        sub = add(name, chat_, text)
+        sub.add_argument("action", choices=["setup", "on", "off", "status", "run"])
+        sub.add_argument("--dry-run", action="store_true")
     return top
 
 

@@ -1,3 +1,4 @@
+import importlib
 import json
 import os
 import plistlib
@@ -6,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from crewroom import install
+from crewroom import config, install
 from crewroom.__main__ import hours, main, parser
 
 FAKES = Path(__file__).parent / "fakes"
@@ -100,12 +101,51 @@ def test_doctor_says_what_to_fix(home, capsys, monkeypatch):
     assert "claude is signed in" in out and "codex is signed in" in out
 
 
+@pytest.mark.parametrize("name", config.CHATS)
+def test_a_chat_app_has_a_job_and_a_line_in_doctor(home, tmp_path, monkeypatch, name):
+    said = lambda: [(ok, text) for ok, text, _ in install._chat_checks(name)]
+    app, title = importlib.import_module(f"crewroom.{name}"), name.capitalize()
+    monkeypatch.setattr(install, "ensure_sdk", lambda *a, **k: None)
+    assert said() == [(None, f"{title} is not set up")]
+    app._save(client_secret="s", bot_token="s")
+    assert said() == [(None, f"{title} is off")]
+    install.chat_on(name)
+    assert said() == [(False, f"{title} is on but no person is linked")]
+    app._save(link={"user": "u", "channel": "c"})
+    assert said() == [(False, f"{title} process is not running")]
+    job = install.plist_path(f"com.crewroom.{name}")
+    data = plistlib.loads(job.read_bytes())
+    assert data["ProgramArguments"][-2:] == [name, "run"] and data["KeepAlive"]
+    with app._only_one():
+        assert said() == [(True, f"{title} process is running")]
+        if name == "teams":
+            app._save(problem="Microsoft refused.")
+            assert said() == [(False, "Teams: Microsoft refused.")]
+    install.chat_off(name)
+    assert not job.exists() and not app._load()["on"]
+    install.chat_on(name)
+    install.uninstall()
+    assert not job.exists()
+
+
+def test_an_old_python_is_told_before_anything_is_installed(home, monkeypatch):
+    python = install.venv_python()
+    python.parent.mkdir(parents=True)
+    python.write_text('#!/bin/sh\necho "$@" >> "$FAKE_LOG"\nexit 1\n')       # no SDK, and an older Python
+    python.chmod(0o755)
+    with pytest.raises(install.InstallError, match="needs Python 3.11 or later"):
+        install.ensure_sdk("teams")
+    assert "pip" not in Path(os.environ["FAKE_LOG"]).read_text()
+
+
 def test_command_line():
     assert hours("30m") == 0.5 and hours("2d") == 48
     for line in ("serve", "stdio", "install --dry-run --claude-profile a --claude-profile b", "uninstall",
                  "status", "doctor", "open", "tail", "tail abc", "export abc --json",
                  "grant --project p --write --door slack --expires 8h", "prune --days 3", "delete a b",
-                 "share abc --off", "slack on", "slack off", "slack setup", "slack run", "slack status"):
+                 "share abc --off", "slack on", "slack off", "slack setup", "slack run", "slack status",
+                 "grant --project p --write --door teams", "share abc --door teams", "teams on", "teams off", "teams setup",
+                 "teams run", "teams status"):
         assert parser().parse_args(line.split()).run
 
 

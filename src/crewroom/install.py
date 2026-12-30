@@ -5,6 +5,7 @@ The clients' own `mcp add` commands write their settings; the only files edited 
 """
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import plistlib
@@ -23,8 +24,8 @@ from . import __version__, adapters, config
 
 NAME = "crewroom"
 DAEMON = "com.crewroom.daemon"
-SLACK = "com.crewroom.slack"
-SLACK_SDK = "slack_sdk>=3.30"
+SDKS = {"slack": ("slack_sdk", "slack_sdk>=3.30"),      # for each chat app: what is imported, and what is installed
+        "teams": ("microsoft_teams.apps", "microsoft-teams-apps>=2.2.1,<3")}
 
 
 class InstallError(Exception):
@@ -113,19 +114,27 @@ def make_daemon_python() -> None:
         daemon_python().symlink_to(venv_python())
 
 
-def ensure_slack_sdk(dry: bool = False) -> None:
+def chat_job(name: str) -> str:
+    return f"com.crewroom.{name}"
+
+
+def ensure_sdk(name: str, dry: bool = False) -> None:
+    module, package = SDKS[name]
     if not venv_python().exists():
         if dry:
             return
         raise InstallError("run `crewroom install` first")
-    if _run([str(venv_python()), "-c", "import slack_sdk"]).returncode == 0:
+    if _run([str(venv_python()), "-c", f"import {module}"]).returncode == 0:
         return
-    _say(dry, f"install {SLACK_SDK} into {venv()}")
+    floor = getattr(_chat(name), "PYTHON", None)
+    if floor and _run([str(venv_python()), "-c", f"import sys; sys.exit(sys.version_info < {floor})"]).returncode:
+        raise InstallError(_chat(name).OLD_PYTHON)
+    _say(dry, f"install {package} into {venv()}")
     if dry:
         return
-    done = _run([str(venv_python()), "-m", "pip", "install", "--quiet", SLACK_SDK])
+    done = _run([str(venv_python()), "-m", "pip", "install", "--quiet", package], timeout=600)
     if done.returncode:
-        raise InstallError(f"pip could not install {SLACK_SDK}: {done.stderr.strip()[-500:]}")
+        raise InstallError(f"pip could not install {package}: {done.stderr.strip()[-500:]}")
 
 
 # ---- launchd -------------------------------------------------------------------------------------------------
@@ -148,7 +157,7 @@ def job(label: str) -> dict:
     env = {"PATH": search_path(), "CREWROOM_HOME": str(config.home())}
     if os.environ.get("CREWROOM_PORT"):
         env["CREWROOM_PORT"] = os.environ["CREWROOM_PORT"]
-    args = [str(daemon_python()), str(script()), "serve"] if label == DAEMON else command("slack", "run")
+    args = [str(daemon_python()), str(script()), "serve"] if label == DAEMON else command(name, "run")
     return {"Label": label, "ProgramArguments": args, "RunAtLoad": True, "KeepAlive": True,
             "ThrottleInterval": 10, "EnvironmentVariables": env, "WorkingDirectory": str(config.home()),
             "StandardOutPath": log, "StandardErrorPath": log}
@@ -302,9 +311,10 @@ def install(claude_profiles=(), codex_homes=(), dry: bool = False, now: bool = F
     found = targets(claude_profiles, codex_homes)
     install_package(dry)
     load_job(DAEMON, dry)
-    if plist_path(SLACK).exists():
-        ensure_slack_sdk(dry)
-        load_job(SLACK, dry)  # restart it on the new copy
+    for name in config.CHATS:
+        if plist_path(chat_job(name)).exists():
+            ensure_sdk(name, dry)
+            load_job(chat_job(name), dry)  # restart it on the new copy
     problems = register(found, dry)
     if not dry:
         folders = lambda harness: [f for h, f in found if h == harness and f]  # noqa: E731
@@ -325,7 +335,8 @@ def install(claude_profiles=(), codex_homes=(), dry: bool = False, now: bool = F
 
 
 def uninstall(claude_profiles=(), codex_homes=(), dry: bool = False) -> int:
-    unload_job(SLACK, dry)
+    for name in config.CHATS:
+        unload_job(chat_job(name), dry)
     unload_job(DAEMON, dry)
     for harness, folder in targets(claude_profiles, codex_homes):
         binary, env, label = _client(harness, folder)
@@ -340,21 +351,21 @@ def uninstall(claude_profiles=(), codex_homes=(), dry: bool = False) -> int:
     return 0
 
 
-def slack_on(dry: bool = False) -> None:
-    from . import slack
+def _chat(name: str):
+    return importlib.import_module(f".{name}", __package__)
 
-    ensure_slack_sdk(dry)
+
+def chat_on(name: str, dry: bool = False) -> None:
+    ensure_sdk(name, dry)
     if not dry:
-        slack.on()
-    load_job(SLACK, dry)
+        _chat(name).on()
+    load_job(chat_job(name), dry)
 
 
-def slack_off(dry: bool = False) -> None:
-    from . import slack
-
+def chat_off(name: str, dry: bool = False) -> None:
     if not dry:
-        slack.off()  # first: the running process stops by itself even if launchd does not
-    unload_job(SLACK, dry)
+        _chat(name).off()  # first: the running process stops by itself even if launchd does not
+    unload_job(chat_job(name), dry)
 
 
 # ---- doctor --------------------------------------------------------------------------------------------------
@@ -460,21 +471,26 @@ def checks():
         jobs = [pool.submit(check, h, f) for h, f in found for check in (_signed_in, _registered)]
         for done in jobs:
             yield done.result()
-    try:
-        from . import slack
+    for name in config.CHATS:
+        yield from _chat_checks(name)
 
-        status = slack.link_status()
+
+def _chat_checks(name: str):
+    title, setup = name.capitalize(), f"`crewroom {name} setup`"
+    try:
+        status = _chat(name).link_status()
     except (ImportError, OSError, ValueError):
         return
-    if not status.get("configured"):
-        yield None, "Slack is not set up", "optional: `crewroom slack setup`"
-    elif not status.get("on"):
-        yield None, "Slack is off", "`crewroom slack on`"
-    elif not status.get("linked"):
-        yield False, "Slack is on but no person is linked", "`crewroom slack setup`, then send the code to the bot"
+    if not status["configured"]:
+        yield None, f"{title} is not set up", f"optional: {setup}"
+    elif not status["on"]:
+        yield None, f"{title} is off", f"`crewroom {name} on`"
+    elif not status["linked"]:
+        yield False, f"{title} is on but no person is linked", f"{setup}, then send the code to the bot"
+    elif status["running"] and status.get("problem"):
+        yield False, f"{title}: {status['problem']}", f"if it stays, look in docs/{name.upper()}.md and run {setup} again"
     else:
-        yield status.get("running", False), "Slack process " + ("is running" if status.get("running") else
-                                                                "is not running"), "`crewroom slack on`"
+        yield status["running"], f"{title} process " + ("is running" if status["running"] else "is not running"), f"`crewroom {name} on`"
 
 
 def doctor() -> int:

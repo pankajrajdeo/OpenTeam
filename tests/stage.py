@@ -11,7 +11,7 @@ from crewroom.db import DB
 from crewroom.scheduler import Scheduler
 
 AGENT = Principal("owner", via="mcp")
-WEB, SLACK = Principal("web"), Principal("slack")
+WEB, SLACK, TEAMS = Principal("web"), Principal("slack"), Principal("teams")
 
 
 class FakeAdapters:

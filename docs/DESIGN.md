@@ -1,6 +1,6 @@
 # Crewroom design
 
-Crewroom puts the coding CLIs installed on one machine (Claude Code, Codex, Antigravity) into a shared room. They work on a task, message each other, and return attributed answers with their disagreements kept. A room is saved and can be continued days later. You reach it from any MCP client, a local web page, or Slack.
+Crewroom puts the coding CLIs installed on one machine (Claude Code, Codex, Antigravity) into a shared room. They work on a task, message each other, and return attributed answers with their disagreements kept. A room is saved and can be continued days later. You reach it from any MCP client, a local web page, Slack, or (as a preview) Microsoft Teams.
 
 Crewroom contains no LLM and holds no model API keys. All the intelligence is in the CLIs. The server is deterministic: a queue, a transcript, limits and process management.
 
@@ -9,15 +9,15 @@ Crewroom contains no LLM and holds no model API keys. All the intelligence is in
 ```
 Claude Code / Codex / Antigravity --(MCP over stdio bridge)--+
 Web page on 127.0.0.1 --(HTTP + server-sent events)----------+--> core --> adapters --> CLI processes
-Slack --(Socket Mode, outbound only)-------------------------+      |
+Slack, Teams --(socket mode, outbound only)------------------+      |
                                                                  SQLite
 ```
 
 - **One core, several front doors.** Every front door is a thin adapter over `core.py`, called as `core.start_team(principal, spec)`. A front door never writes to the database, never starts a process and never decides policy.
-- **Principals.** Every caller is a token with a scope: `owner`, `lead`, `seat`, `web` or `slack`. The core resolves what that scope may do (write, projects, budget) and records the origin and the resolved policy on every room and run.
+- **Principals.** Every caller is a token with a scope: `owner`, `lead`, `seat`, `web`, or a chat app: `slack` or `teams`. The core resolves what that scope may do (write, projects, budget) and records the origin and the resolved policy on every room and run.
 - **One daemon**, kept alive by launchd, on 127.0.0.1:8790. It runs as its own copy of the Python interpreter (`crewroomd`), so that macOS asks for folder permission for Crewroom alone. State is in `~/.crewroom` (override with `CREWROOM_HOME`).
 - **A stdio bridge** (`crewroom stdio`) is what MCP clients install. It outlives daemon restarts: it retries with backoff, and attaches a request id to every call that changes something so a retry cannot run it twice.
-- **Standard library only.** Slack is an optional extra (`slack_sdk`, which has no dependencies of its own) and runs as a separate process with its own launchd label and a `slack` token, using the same local HTTP interface as the web page. A fault there cannot take the daemon down.
+- **Standard library only.** Slack is an optional extra (`slack_sdk`, which has no dependencies of its own) and runs as a separate process with its own launchd label and a `slack` token, using the same local HTTP interface as the web page. A fault there cannot take the daemon down. Teams works the same way with Microsoft's SDK, which brings about 30 packages; they are installed only by `crewroom teams setup` or `on`.
 
 ## 2. Concepts
 
@@ -33,7 +33,7 @@ Slack --(Socket Mode, outbound only)-------------------------+      |
 
 ## 3. Storage (SQLite, WAL)
 
-- `rooms` id, name, cwd, parent_room, origin, origin_ref (for example a Slack thread), policy, created
+- `rooms` id, name, cwd, parent_room, origin, origin_ref (for example a Slack thread), shared, shared_door (the chat app it is in), policy, created
 - `tokens` hash, scope, room, seat, limits
 - `projects` come from the config file: a name and a folder
 - `grants` project, door, write, expires. Created only on this machine.
@@ -41,9 +41,9 @@ Slack --(Socket Mode, outbound only)-------------------------+      |
 - `runs` id, room, ask, mode, state, started, ended, tree_before, tree_after, error
 - `turns` id, run, seat, state, attempt, input_from_seq, input_to_seq, parent_turn, depth, pid, pid_started, session_id, usage, error
 - `messages` seq, room, run, turn, sender, recipients, kind, reply_to, text, at. Append-only.
-- `events` id, room, run, type, data, at. Append-only, one global sequence. `events_since(room, id)` feeds MCP waits, server-sent events and the Slack outbox.
+- `events` id, room, run, type, data, at. Append-only, one global sequence. `events_since(room, id)` feeds MCP waits and server-sent events.
 - `requests` (source, external_id) unique, result. One idempotency table for bridge retries, Slack event ids and web form resubmits.
-- `deliveries` event, target, state, attempts, remote_id. Slack posts survive a restart and are not sent twice.
+- `deliveries` room, run, door, kind, state, attempts, remote_id. Posts to a chat app survive a restart and are not sent twice.
 
 Message kinds: `ask`, `answer`, `question`, `note`, `refused`, `notice`.
 Turn and run states: `queued`, `running`, `needs_input` (runs only), `done`, `failed`, `timeout`, `cancelled`, `lost`, `refused`.
@@ -100,7 +100,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 - Per run: 6 seats, 24 turns, 30 minutes, hand-off depth 1. Exceeding a limit is refused and recorded, never silently truncated. The daemon also limits active rooms and runs per hour.
 - Text from seats is marked as untrusted when it is returned to a coordinator.
 - Recognisable secrets are redacted before storage.
-- For the web page and Slack, a grant lets only a harness write whose operating system sandbox keeps it in the folder (`writes_confined`, now Codex). Any other writer could run `crewroom grant` itself. `web` is refused for these doors, since an address can carry file contents out.
+- For the web page and the chat apps, a grant lets only a harness write whose operating system sandbox keeps it in the folder (`writes_confined`, now Codex). Any other writer could run `crewroom grant` itself. `web` is refused for these doors, since an address can carry file contents out.
 - A lead may not answer a question that a seat put to the person.
 - **Stated limits:** the sandboxes restrict writing more than reading, and a write seat with a shell runs with the user's own rights.
 
@@ -135,6 +135,18 @@ One static page served by the daemon, with no build step: rooms, live transcript
 - **Stated limit:** agents can read project files, and replies are stored in Slack, where the members of a channel and workspace administrators can read them.
 - Later: other people may give work, images and files as evidence, one Slack app per member for real autocomplete.
 
-## 11. Later
+## 11. Microsoft Teams, a preview
+
+Teams is a second chat door with the rules of section 10: one linked person, read-only without a grant, no web, a secret filter, a daily budget, names as plain words, and a kill switch. The core knows only "a chat app" and the name of it. What the two doors share is in `door.py`; each keeps its own text format, connection and deliveries.
+
+- **Why socket mode.** The other ways into Teams need a public address or a relay, or act as the user through Microsoft Graph. Socket mode needs neither, and a bot can do nothing in Teams but talk in chats it was added to. The price: Microsoft calls it a preview for development and testing, and delivers nothing later. This is said in setup, `status`, `help` and the guide.
+- **Linking** as in Slack, by a one-time code. The tenant id, the user's object id and the kind of chat are checked on every message, and only the one-to-one chat counts.
+- **A room is in one chat app.** Each room and each delivery names its app, and no chat app sees or settles what belongs to another. `share` uses the app the room was in, else the one that is on. A shared room moves only after `--off`; its old thread stays behind.
+- **Threads** in one-to-one chats are a preview of their own. Where they exist, a thread is a conversation. Where they do not, the chat is one conversation until `project NAME` or `my-app: task` starts another, and quoting a message goes on with its conversation. Teams says which case it is in the message, or by refusing a reply.
+- **One bot name**, so a member's name stands in bold above its text.
+- **Delivery.** Teams cannot be asked what was posted. Parts that surely arrived are not posted again. The one part whose outcome is unknown is posted again with a word about it: a doubled answer is better than a lost one.
+- **Formatting** is Microsoft's extended Markdown. Links are written out and images are not loaded, so text from an agent cannot hide where a link goes or call an address when it is shown.
+
+## 12. Later
 
 Git worktrees and several writers, steering a turn in progress, approval forms in MCP clients, shared task board, scheduled tasks, Linux service files, more CLIs.

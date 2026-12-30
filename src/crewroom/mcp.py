@@ -40,7 +40,7 @@ ROOM = _s("Room id, such as r-1a2b3c4d.")
 MODE = _s("parallel (default): each seat answers on its own and nobody sees the others. Enough for most tasks. deliberation: "
           "after that, one checking round in which each seat checks the others' claims and answers again. Twice the turns; "
           "for when a wrong answer is costly.", enum=list(MODES))
-SHARE = _b("Show this room in the user's Slack too: its results and questions arrive there, and replies continue it. "
+SHARE = _b("Show this room in the user's Slack or Teams too: its results and questions arrive there, and replies continue it. "
            "Only if the user wants that. Default false.")
 WAIT = {"type": "number", "description": f"Seconds to wait for the end, at most {MAX_WAIT_S}. Many clients drop a call after 60."}
 SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False, "properties": {
@@ -54,7 +54,7 @@ SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False
     "write": _b("May change files and run commands. One seat at most, only if the user wants changes. Default false. Read-only "
                 "seats differ: codex can run commands that change nothing, claude can read and search files but not run "
                 "commands, antigravity can only read files. So whoever must run tests that write files needs write access."),
-    "web": _b("May read the web. Not for a read-only antigravity seat, nor for work from the web page or Slack. Default false.")}}
+    "web": _b("May read the web. Not for a read-only antigravity seat, nor for work from the web page or a chat app. Default false.")}}
 
 LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts. Read it before you name a model.",
                     harness=_s("Only this one."), refresh=_b("Ask the CLIs again. Default false."))
