@@ -148,6 +148,7 @@ def test_work_that_never_passes_a_check_fails_and_without_the_switch_nothing_run
     stage.core.checks.save("site", "", [{"name": "Tests", "command": "! grep broken a.py"}], after_join=False)
     stage.core.tasks.act(WEB, task["id"], "again")
     stage.finish(room, 20)
+    assert "The checks of the project did not run on the joined work." in stage.messages(room, "notice")[-1]["text"]
     assert listed(stage, room)[1]["word"] == "done, not checked" and stage.core.db.value("SELECT count(*) FROM check_runs") == ran
 
 

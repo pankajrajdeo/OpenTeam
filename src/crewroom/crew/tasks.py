@@ -807,6 +807,8 @@ class Tasks:
                 if not red:
                     if found:
                         self._keep(room, found, head(cwd))
+                    elif brings:                         # what was found earlier says nothing about these files
+                        self.db.update("rooms", room["id"], checked=None)
                     told = [c["state"] for c in found if was.get(c["command"]) != "failed"]        # what failed before says nothing about this work
                     return self._settle(task, "done", None, [n for n in changed if n], checked=1 if told and set(told) == {"passed"} else None)
                 undo(cwd, before)
