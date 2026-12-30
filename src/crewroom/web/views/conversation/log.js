@@ -94,8 +94,9 @@ function entry(m, { same, last, open, turn }) {
 }
 
 const endLine = (run) => {
-  const bad = !['done', 'cancelled'].includes(run.state);
-  const words = bad ? `${WORDS[run.state] ?? run.state}. ${(run.error ?? '').replace(/^[a-z][\w-]*(?=: )/, label)}` : `${run.state === 'cancelled' ? 'Stopped' : 'Done'}${run.started ? ` after ${lasted(run.started, run.ended)}` : ''}`;
+  const full = run.parent_run && /(^|: )quota: /.test(run.error ?? '');      // shared work goes on later: that is no failure
+  const bad = !full && !['done', 'cancelled'].includes(run.state);
+  const words = full ? 'Stopped, because the limit is used up' : bad ? `${WORDS[run.state] ?? run.state}. ${(run.error ?? '').replace(/^[a-z][\w-]*(?=: )/, label)}` : `${run.state === 'cancelled' ? 'Stopped' : 'Done'}${run.started ? ` after ${lasted(run.started, run.ended)}` : ''}`;
   return h('li', { class: `line${bad ? ' failed' : ''}` }, h('p', {}, words,
     run.edits ? h('button', { type: 'button', class: 'unfold', onclick: () => changesPanel(run.home.room.id, run.id) }, icon('edit'), `See ${run.edits === 1 ? 'the changed file' : `${run.edits} changed files`}`) : '',
     run.findings ? h('button', { type: 'button', class: 'unfold', onclick: () => changesPanel(run.home.room.id) }, `See ${run.findings === 1 ? 'the finding' : `${run.findings} findings`}`) : ''));

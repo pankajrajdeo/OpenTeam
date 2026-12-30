@@ -7,6 +7,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `engine/db.py` | Schema, migrations by `user_version`, short transactions, one writer lock |
 | `engine/core.py` | Every operation and every policy decision. The only module that writes to the database |
 | `crew/saved_teams.py` | Saved teams: the list, who may be in them, the ways of working and the questions to the person (see Saved teams). `channels/teams.py` is Microsoft Teams |
+| `crew/tasks.py` | Shared work: the crew of a project, its lead, and the list of tasks (see Shared work) |
 | `engine/scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `engine/prompts.py`, `engine/instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
 | `agents/adapters.py` | One class per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
@@ -144,6 +145,28 @@ Teams, members and coding agents share one set of names: `core._name_free`. A me
 - What a member may use (`skills`, `tools`, `web`, `sub`) belongs to the member, named or not. A team has no such setting.
 
 `GET /api/state` has `teams` (for the page: members with what they work with now, and `problem` when it cannot start), and a run in `GET /api/rooms/ID` has `team` `{way, phase, ...}`. `projects.changed`, `of_run` and `take_back` are the parts of `/changes` and `/undo` that a team uses too.
+
+## Shared work (`crew/tasks.py`)
+
+`plan_tasks` puts tasks into the table `tasks`; from then on `Tasks.tick`, in a thread of the scheduler, starts, joins and wakes. The run of the lead stays open while `holds` says so.
+
+- **Done when.** A member's task in a plan needs `done_when` (10 to 600 characters). It stands in the prompt of the member, which hands in the proof. Tasks of a person, or added by a person, need none. A later task gets up to 6,000 characters of each result that it builds on, and the names of the joined files.
+- **Joining.** Finished work is merged into the copy of the crew, one task after the other. Marks of git, or a check that passed before the join and fails after it, send it back to its member, twice at most. `rooms.checked` is `{at: COMMIT, checks: [{name, command, state}]}`, how the checks stood last; they run before a join only when that commit is not the present one. So what was broken before is never held against anybody. While the checks run, the join has a thread of its own, and other conversations go on. A join that breaks a check is taken back with `git reset --hard`, in the copy only. `tasks.onto` is the commit it began from: after a crash it is taken back to there and made again.
+- **Checked.** `tasks.checked` is 1 when each check that could say something passed. The word for joined work without it is "done, not checked". A check that took too long or was stopped is told, and sends nothing back.
+- **Limits of a subscription.** A task whose run ended with `quota` is open again with `not_before`, the end of the limit as `accounts.full_until` knows it, or half an hour when nobody says. No task begins while a limit that holds for all models is known to be full. The person hears of it once; the lead is not woken. After three such pauses the task fails. When the limit ends the lead's own run, a check-back is set for that time, also three times at most without a word of the person. No model and no login is changed.
+- **How many at once.** `limits.tasks_at_once` (3), counted for each login over all conversations.
+- **Again.** The lead may have a task done again three times (`limit_tries`). The person's "again" sets that count and the pauses back.
+- **The end.** When a run of the lead ends in which tasks were settled, a notice gives the facts from the list: how many are done, what failed or was left out, how the checks stood, and which work nobody but its author looked at.
+- **A person's task** counts under "Needs you" once it can begin. After 24 hours it says so once more, in the chat thread or by a notice to the phone.
+- **Stop** on the conversation ends the runs of all its members, the checks of a join, and everything that had not begun.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/todo?room=` or `?project=` | `{tasks, doubt}` or `{tasks, crew}`. `word` of a task is its state in words. `doubt`: a task failed or a check fails, so the button should say "Bring it in anyway" |
+| `POST /api/todo`, `POST /api/todo/ID {do}` | The person adds a task; `start`, `done`, `open`, `again`, `drop`, `stop`, `change` |
+| `POST /api/todo/done` | `done 3: …` in a chat thread |
+| `POST /api/projects/NAME/crew` | Lead, members and people of a project; on this computer only |
+| `POST /api/rooms/ID/bring {settle?}` | Bring the result into the project's own folder; the page only |
 
 ## Logins and limits
 
@@ -300,15 +323,17 @@ The parts of a diff are its hunks, `file#1`, `file#2`; `views/panel/changes.js` 
 
 ## Checks of a project (`projects/checks.py`)
 
-`core.checks` is a `ProjectChecks`. A project has a `setup` command and up to six `checks` `[{name, command}]`. `projects.json` holds `{NAME: FOLDER}` or `{NAME: {folder, setup, checks}}`, and `[projects.NAME]` in `config.toml` may do the same and wins. `config.load()["projects"]` is still `{name: folder}`; `config.project(name)` gives the rest.
+`core.checks` is a `ProjectChecks`. A project has a `setup` command and up to six `checks` `[{name, command}]`. `projects.json` holds `{NAME: FOLDER}` or `{NAME: {folder, setup, checks, after_join}}`, and `[projects.NAME]` in `config.toml` may do the same and wins. `config.load()["projects"]` is still `{name: folder}`; `config.project(name)` gives the rest.
 
-They run with the person's rights and outside every sandbox, so only a click on this computer starts one: `POST /api/rooms/ID/checks/run` `{names?, setup?}` takes names, never a command. Members that may change files are told the commands and run them in their own sandbox. The tool `propose_check` only adds to the setting `check_proposals`.
+They run with the person's rights and outside every sandbox, so a click on this computer starts one: `POST /api/rooms/ID/checks/run` `{names?, setup?}` takes names, never a command. Members that may change files are told the commands and run them in their own sandbox. The tool `propose_check` only adds to the setting `check_proposals`.
+
+There is one exception, which the person switches on for a project in the dialog of its checks (`after_join`, off at first, saved by the same route). Then `run_here(room, names?)` runs them after each join of shared work, in the calling thread and in the copy of the crew only: the setup once before the first ones, never in a copy of a stranger's code (`by_itself(room)` says which may run). It takes away what the commands changed or left behind in that copy. The rows are those that the Checks panel shows.
 
 A row of `check_runs` keeps `tree`, the id of the state of all files before it (`projects.files_tree`), and `after`, the one behind the last command of the same click unless a member wrote meanwhile. A result is `current` while the files are in one of the two states.
 
 | Route | Purpose |
 |---|---|
-| `GET /api/projects/NAME/checks`, `POST` the same `{setup, checks}` or `{forget: ID}` | What is saved and proposed; changed by the page on this computer only |
+| `GET /api/projects/NAME/checks`, `POST` the same `{setup, checks, after_join?}` or `{forget: ID}` | What is saved and proposed; changed by the page on this computer only |
 | `GET /api/rooms/ID/checks` | `{project, copy, running, files, setup, checks: [{name, command, last}]}` |
 | `POST /api/rooms/ID/checks/run`, `/stop` | The page on this computer only |
 

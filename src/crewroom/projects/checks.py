@@ -1,10 +1,12 @@
 """How a project is set up and checked: commands that the person saved, and what came of running them.
 
-A check runs code that an agent may just have written, with the person's own rights and outside every sandbox. So nothing here
-starts by itself: only a click of the person on this computer does. Members run the same commands inside their own sandbox.
+A check runs code that an agent may just have written, with the person's own rights and outside every sandbox. So a click of the
+person on this computer starts one. By themselves they run in one case only: after the crew joined its work, in a project for
+which the person switched that on (`after_join`, off at first). Members run the same commands inside their own sandbox.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import subprocess
@@ -43,10 +45,10 @@ class ProjectChecks:
         waiting = [w for w in self.core._setting("check_proposals", []) if w["project"] == name]
         return {**{k: v for k, v in config.project(name).items() if k != "folder"}, "most": MOST, "proposals": waiting}
 
-    def save(self, name: str, setup, checks) -> dict:
-        self.settings(name)
+    def save(self, name: str, setup, checks, after_join=None) -> dict:
+        kept = self.settings(name)["after_join"] if after_join is None else after_join is True
         own = (config._toml().get("projects") or {}).get(name)
-        if isinstance(own, dict) and {"setup", "checks"} & set(own):
+        if isinstance(own, dict) and {"setup", "checks", "after_join"} & set(own):
             raise refuse("in_config", "The setup and checks of this project are written in config.toml. Change them there.", 409)
         if not isinstance(checks, list) or len(checks) > MOST:
             raise refuse("invalid", f"A project has at most {MOST} checks.")
@@ -61,7 +63,7 @@ class ProjectChecks:
         setup = _command(str(setup or "").strip())
         known = config.projects_file()
         entry = {k: v for k, v in known.get(name, {}).items() if k == "folder"}
-        known[name] = {**entry, **({"setup": setup} if setup else {}), **({"checks": found} if found else {})}
+        known[name] = {**entry, **({"setup": setup} if setup else {}), **({"checks": found} if found else {}), **({"after_join": True} if found and kept else {})}
         if not known[name]:
             del known[name]
         config.write_private(config.home() / "projects.json", json.dumps(known, indent=1))
@@ -165,6 +167,38 @@ class ProjectChecks:
         threading.Thread(target=self._run_all, args=(room, jobs, stop), name="checks", daemon=True).start()
         return {"started": [j[1] for j in jobs]}
 
+    def by_itself(self, room: dict) -> list[dict]:
+        """The checks that may run without a click after a join. None in a copy of a stranger's code, whatever is switched on."""
+        name = self.core._project(room)
+        found = config.project(name) if name else None
+        return found["checks"] if found and found["after_join"] and not strange(room) else []
+
+    def run_here(self, room: dict, names=None) -> list[dict]:
+        """Run the checks that may run by themselves in the copy of a crew, in the calling thread, and leave its files as they were.
+        Before the first ones the setup runs. Returns {name, command, state, output} of each; only `failed` says something against the work."""
+        cwd, checks = room["cwd"], [c for c in self.by_itself(room) if names is None or c["name"] in names]
+        if not checks or not projects.is_copy(cwd):
+            return []
+        with self.db.changed:
+            while cwd in self.stops and not self.core.closing:      # the person runs them just now
+                self.db.changed.wait(1)
+            if self.core.closing:
+                return []
+            stop = self.stops[cwd] = threading.Event()
+        setup, before = config.project(self.core._project(room))["setup"], self._latest(room["id"], cwd).get(("setup", SETUP))
+        if setup and (before or {}).get("state") not in ("passed", "failed", "timeout"):
+            self._run_all(room, [("setup", SETUP, setup)], stop)
+            projects.git(cwd, "reset", "-q", "--hard", timeout=120)
+            with self.db.changed:
+                self.stops[cwd] = stop
+        there = _untracked(cwd)
+        rows = {r["name"]: r for r in self._run_all(room, [("check", c["name"], c["command"]) for c in checks], stop)}
+        projects.git(cwd, "reset", "-q", "--hard", timeout=120)
+        for left in _untracked(cwd) - there:            # a report or the like: it is no work of the crew
+            with contextlib.suppress(OSError):
+                left.unlink()
+        return [{**c, "state": (rows.get(c["name"]) or {}).get("state", "stopped"), "output": (rows.get(c["name"]) or {}).get("output") or ""} for c in checks]
+
     def stop(self, p, ident: str) -> dict:
         self.core._allow(p, "web")
         stop = self.stops.get(self.core._room(p, ident)["cwd"])
@@ -179,7 +213,7 @@ class ProjectChecks:
         while self.stops and time.monotonic() < end:
             time.sleep(0.05)
 
-    def _run_all(self, room: dict, jobs: list[tuple], stop: threading.Event) -> None:
+    def _run_all(self, room: dict, jobs: list[tuple], stop: threading.Event) -> list[dict]:
         cwd, done, began = room["cwd"], [], time.time()
         try:
             tree = projects.files_tree(cwd)
@@ -199,7 +233,9 @@ class ProjectChecks:
         finally:
             with self.db.changed:
                 self.stops.pop(cwd, None)
+                self.db.changed.notify_all()
             self._tell(room["id"])
+        return [self.db.one("SELECT * FROM check_runs WHERE id=?", row) for row in done]
 
     def _one(self, room: dict, kind: str, name: str, command: str, tree: str | None, stop: threading.Event) -> int:
         from ..engine.runner import _kill_group, _start_time
@@ -251,6 +287,12 @@ class ProjectChecks:
         self.core._event("room", room, None, {"room": room, "state": "checks"})
 
 
+def _untracked(folder: str) -> set[Path]:
+    """Files that git neither holds nor ignores."""
+    top = projects.git(folder, "rev-parse", "--show-toplevel").stdout.strip()
+    return {Path(top) / name for name in projects.git(top, "ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0") if name} if top else set()
+
+
 def _command(text: str) -> str:
     if len(text) > 1000 or "\0" in text:
         raise refuse("too_long", "A command may have 1000 characters.", next="Put a longer one into a script of the project.")
@@ -266,7 +308,7 @@ def _settings(call, name):
 def _save(call, name):
     if call.args.get("forget"):
         return call.core.checks.forget(name, int(call.args["forget"]))
-    return call.core.checks.save(name, call.args.get("setup"), call.args.get("checks"))
+    return call.core.checks.save(name, call.args.get("setup"), call.args.get("checks"), call.args.get("after_join"))
 
 
 @route("GET", "/api/rooms/([^/]+)/checks", "owner", "web")

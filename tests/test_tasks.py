@@ -1,4 +1,5 @@
 """Shared work: a lead splits a goal, members work at the same time, and the results come together."""
+import contextlib
 import json
 import threading
 import time
@@ -80,7 +81,7 @@ def test_members_work_at_the_same_time_and_their_work_comes_together(stage, repo
     assert len({cwds[1], cwds[2], str(repo), here["cwd"]}) == 4 and cwds[3] == here["cwd"] and here["copy"]
     assert not (repo / "part1.py").exists()               # the person has not brought it in
     [woken] = [spec for seat, spec in stage.turns if seat == "lead"][1:]
-    assert "Task 1, Part one (Ada): done. Changed and joined: part1.py." in woken.prompt and "3. [done] Check the whole (Lin)" in woken.prompt
+    assert "Task 1, Part one (Ada): done, not checked. Changed and joined: part1.py." in woken.prompt and "3. [done] Check the whole (Lin)" in woken.prompt
     assert tasks.bring(stage.core, WEB, room) == {"files": ["part1.py", "part2.py"], "branch": git(repo, "branch", "--show-current").strip()}
     assert (repo / "part2.py").read_text() == "part 2\n" and stage.core.room(WEB, room)["room"]["tasks"] == {"all": 3, "done": 3, "yours": 0}
     assert not stage.core.holding
@@ -104,6 +105,52 @@ def test_work_on_the_same_lines_goes_back_to_its_member(stage, repo, home):
     assert Path(stage.core.room(WEB, room)["room"]["cwd"], "a.py").read_text() == "changed by both\n"
 
 
+def checked(stage, home, repo, *checks, setup=""):
+    """The project of these tests with checks that the person lets run by themselves."""
+    home.mkdir(exist_ok=True)
+    (home / "projects.json").write_text(json.dumps({"site": str(repo)}))
+    stage.core.checks.save("site", setup, [{"name": n, "command": c} for n, c in checks], after_join=True)
+
+
+def test_work_that_breaks_a_check_goes_back_and_what_was_broken_before_does_not_count(stage, repo, home):
+    asked = []
+
+    def work(number, spec, tools):
+        if number:
+            return write(spec, "a.py", "broken\n")
+        asked.append(spec)
+        here = Path(stage.core.room(WEB, room)["room"]["cwd"])
+        assert (here / "a.py").read_text() == "one\n" and not (here / "report.txt").exists()       # the join was taken back, and nothing of the check stays
+        assert "a.py says broken" in spec.prompt and "Old" not in spec.prompt.split("## Objective")[1]
+        write(spec, "a.py", "whole\n")
+    checked(stage, home, repo, ("Tests", "echo x > report.txt; test -f ready || exit 9; ! grep broken a.py || { echo a.py says broken; exit 1; }"), ("Old", "exit 1"),
+            setup="touch ready; echo ready >> \"$(git rev-parse --git-common-dir)/info/exclude\"")
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}], work)
+    stage.finish(room, 20)
+    [task] = listed(stage, room).values()
+    assert len(asked) == 1 and task["word"] == "done" and task["checked"] and task["files"] == ["a.py"]
+    assert [m["text"] for m in stage.messages(room, "notice") if "failed already before" in m["text"]] == [
+        "This check failed already before the work of the members came in: Old. Nobody's work is sent back for it."]
+    assert "Checks after the last join: Tests passed, Old failed." in stage.prompts("lead")[-1]
+
+
+def test_work_that_never_passes_a_check_fails_and_without_the_switch_nothing_runs(stage, repo, home):
+    checked(stage, home, repo, ("Tests", "touch ran.txt; ! grep broken a.py"))
+
+    def work(number, spec, tools):
+        write(spec, "a.py", "broken\n")
+        stage.core.db.run("UPDATE tasks SET repairs=?", tasks.REPAIRS)
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}], work)
+    stage.finish(room, 20)
+    [task] = listed(stage, room).values()
+    assert task["state"] == "failed" and task["error"] == "Joined with the others, this check fails: Tests."
+    ran = stage.core.db.value("SELECT count(*) FROM check_runs")
+    stage.core.checks.save("site", "", [{"name": "Tests", "command": "! grep broken a.py"}], after_join=False)
+    stage.core.tasks.act(WEB, task["id"], "again")
+    stage.finish(room, 20)
+    assert listed(stage, room)[1]["word"] == "done, not checked" and stage.core.db.value("SELECT count(*) FROM check_runs") == ran
+
+
 def test_marks_that_stay_are_never_joined(stage, repo, home):
     def work(number, spec, tools):
         if number:
@@ -115,6 +162,25 @@ def test_marks_that_stay_are_never_joined(stage, repo, home):
     assert states == ["done", "failed"]
     assert "<<<<" not in Path(stage.core.room(WEB, room)["room"]["cwd"], "a.py").read_text()
     assert "that was not settled: a.py" in "".join(t["error"] or "" for t in listed(stage, room).values())
+
+
+def test_the_person_gets_the_facts_beside_what_the_lead_says(stage, repo, home):
+    def work(number, spec, tools):
+        if number == 3:
+            return TurnResult("failed", error="no")
+        write(spec, f"part{number}.py", "x\n")
+
+    def then(spec, tools):
+        with contextlib.suppress(Refused):
+            tools.core.tasks.change(tools.p, number=4, do="leave_out")
+        return "Everything is perfect."
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace", "after": [1]}, {"title": "Three", "for": "Lin", "write": False},
+                                    {"title": "Four", "for": "person"}], work, then)
+    stage.finish(room, 20)
+    until(lambda: stage.messages(room)[-1]["kind"] == "notice")
+    assert stage.messages(room)[-1]["text"] == ("2 of 4 tasks done. Failed: 3 (Three). Left out: 4 (Four). This project has no checks, so nothing was run on the joined work. "
+                                                "Not looked at by anyone but its author: 2.")
+    assert stage.core.tasks.list(WEB, room=room)["doubt"]
 
 
 def test_a_failed_task_wakes_the_lead_which_gives_it_to_another(stage, repo, home):
@@ -214,6 +280,10 @@ def test_a_task_for_a_person_waits_without_keeping_the_crew_busy(stage, repo, ho
     until(lambda: stage.core.room(WEB, room)["room"]["state"] == "done")
     now = listed(stage, room)
     assert now[1]["yours"] and now[2]["waits_for"] == [1] and stage.core.room(WEB, room)["room"]["tasks"]["yours"] == 1
+    stage.core.db.run("UPDATE tasks SET created=created-?", tasks.REMIND_S)
+    until(lambda: any("Task 1 still waits for you: Try it on a phone." in m["text"] for m in stage.messages(room, "notice")))
+    stage.core.tasks.tick()
+    assert sum("still waits" in m["text"] for m in stage.messages(room, "notice")) == 1       # once, not every day
     stage.core.tasks.act(WEB, now[1]["id"], "done", result="It works, but the text is small.")
     until(lambda: listed(stage, room)[2]["state"] == "done")
     assert stage.finish(room, 20)["state"] == "done" and listed(stage, room)[2]["result"] == "written"
@@ -317,6 +387,22 @@ def test_stopping_the_lead_stops_all_and_the_person_can_go_on(stage, repo, home)
         stage.core.tasks.act(WEB, listed(stage, room)[number]["id"], "again")
     until(lambda: {t["state"] for t in listed(stage, room).values()} == {"done"})
     assert stage.finish(room, 20)["state"] == "done"
+
+
+def test_stopping_ends_every_run_and_the_checks_and_leaves_nothing_half_joined(stage, repo, home):
+    checked(stage, home, repo, ("Slow", "test ! -f part.py || sleep 60"))
+
+    def work(number, spec, tools):
+        if number == 1:
+            return write(spec, "part.py", "x\n")
+        threading.Event().wait(20)
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace"}], work)
+    until(lambda: stage.core.db.value("SELECT count(*) FROM check_runs WHERE state='running'") and stage.core.db.value("SELECT count(*) FROM check_runs") == 2)
+    stage.core.cancel(WEB, room)
+    until(lambda: not stage.core.signals and not stage.core.holding and not stage.core.checks.stops)
+    assert {t["state"] for t in listed(stage, room).values()} == {"stopped"}
+    assert not stage.core.db.all("SELECT 1 FROM runs WHERE state IN ('queued','running','needs_input')")
+    assert not Path(stage.core.room(WEB, room)["room"]["cwd"], "part.py").exists()
 
 
 def test_what_a_plan_may_not_say(stage, repo, home):

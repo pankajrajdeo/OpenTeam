@@ -55,7 +55,7 @@ def test_an_issue_comes_along_as_a_quotation(ready):
 
 def test_a_strangers_pull_request_is_read_in_a_copy_where_nothing_runs_by_itself(given, repo):
     core = given.core
-    core.checks.save("site", "touch ran", [{"name": "Tests", "command": "touch ran"}])
+    core.checks.save("site", "touch ran", [{"name": "Tests", "command": "touch ran"}], after_join=True)
     room = begin(given, PULL, access="write")
     folder, spec = cwd(given, room), given.turns[-1][1]
     assert ask(folder, "rev-parse", "HEAD") == given.theirs and (Path(repo) / "a.py").read_text() == "one\n"
@@ -66,6 +66,7 @@ def test_a_strangers_pull_request_is_read_in_a_copy_where_nothing_runs_by_itself
     assert given.turns[-1][1].ask
     assert "not run from here" in core.checks.of_room(WEB, room)["closed"]
     refused("not_yours", core.checks.run, WEB, room)
+    assert not core.checks.by_itself(core.db.one("SELECT * FROM rooms WHERE id=?", room))       # also where the person lets them run by themselves
     refused("not_yours", core.pulls.preview, WEB, room)
     assert core.conversation(WEB, room)["pulls"][0]["kind"] == "review" and core.links.read(WEB, PULL)["room"] == room
     assert given.hub.branches() == ["main"] and ask(given.fork, "rev-parse", "HEAD") == given.theirs

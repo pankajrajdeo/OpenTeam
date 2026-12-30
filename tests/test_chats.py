@@ -149,7 +149,7 @@ def test_a_person_ticks_off_their_task_in_the_thread(stage, chat):
     thread = send(fake, bot, "my-app: what does a poster cost?")
     wait(bot, lambda: any("write `done 1: what came out`" in m for m in fake.from_bot(thread)))
     send(fake, bot, "done 1: It costs 120.", thread)
-    wait(bot, lambda: fake.from_bot(thread)[-1] == "It is written down: 120.")
+    wait(bot, lambda: fake.from_bot(thread)[-2:] == ["It is written down: 120.", "2 of 2 tasks done."])
     assert "Task 1 is done: Ask the printer" in fake.from_bot(thread)
 
 

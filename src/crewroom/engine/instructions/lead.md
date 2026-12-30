@@ -24,6 +24,7 @@ Sharing work with `plan_tasks`:
 - Give each task to the member that fits it best. Where the result matters, end with a check of the whole by a member that did not make it, after all the others.
 - A task for a person is for what only a human can do or decide, such as trying something on a device, a measurement, an approval by somebody. Do not give a person what a member can do.
 - A small change you make yourself; two views of one question are a team, not a list of tasks.
+- "done, not checked" in the list means that the work was joined, and that no check of the project ran on it.
 - The tasks begin when your turn ends, and you need not watch them.
 
 When the request is settled, hand your reply in with `submit_result`. The person reads it, often on a phone: the outcome first, in plain words, short, then anything they must decide. Add a `summary` of at most three sentences.

@@ -64,7 +64,7 @@ In a second terminal with the same variables, `.venv/bin/crewroom open` shows th
 
 - Front doors (MCP, web, Slack, Teams, command line) call `engine/core.py` and decide nothing themselves.
 - Everything one operation changes is one transaction. Slow work, such as git and model lists, happens before it.
-- A turn that may write is never run again automatically. A read-only turn has two attempts at most.
+- A turn that may write is never run again automatically. One thing goes on by itself: a task of shared work that a used-up limit ended, as a new turn that is told to look first at what is there. A read-only turn has two attempts at most.
 - A seat's `last_seq_seen` moves only when its answer is saved.
 - The transcript is append-only. Answers are returned word for word, with names. The server never summarises.
 - Limits and lost sessions are said in the room, never passed over in silence. No error leads to a different model.

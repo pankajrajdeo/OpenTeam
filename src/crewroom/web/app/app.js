@@ -1,6 +1,6 @@
 // The Crewroom page. What agents write reaches the page only through text.js, never as HTML.
 import { h } from '../parts/text.js';
-import { $, ago, api, app, cancel, close, dialog, face, form, hooks, icon, label, lasted, list, named, ready, store, tokens } from '../parts/ui.js';
+import { $, ago, api, app, cancel, clock, close, dialog, face, form, hooks, icon, label, lasted, list, named, ready, store, tokens } from '../parts/ui.js';
 import { WORDS, active, approvals, leadRoom, people, phase, projectRoom, questions, rooms, seatOf, take as takeNews } from '../views/conversation/talk.js';
 import { drawSettings } from '../views/settings/settings.js';
 import { bottom, drawLive, drawLog } from '../views/conversation/log.js';
@@ -23,7 +23,7 @@ import { drawFound, hits, jumpTo } from '../views/search.js';
 import '../views/settings/desk.js';
 import '../views/settings/teams.js';
 
-const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'step', 'approval', 'text'];
+const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'task', 'step', 'approval', 'text'];
 const touch = matchMedia('(pointer: coarse)');
 const narrow = matchMedia('(max-width: 760px)');
 const CHAT = { slack: 'Slack', teams: 'Teams', telegram: 'Telegram' };
@@ -56,7 +56,7 @@ function talks() {
     const main = group.find((r) => r.lead) ?? group.at(-1);
     const latest = group.reduce((a, b) => (b.updated_at > a.updated_at ? b : a));
     const state = group.map((r) => r.state).filter((s) => rank(s) >= 0).sort((a, b) => rank(a) - rank(b))[0] ?? (main.lead ? main : latest).state;
-    return { id: main.id, ids: group.map((r) => r.id), name: main.name || main.ask || 'Untitled', project: group.find((r) => r.project)?.project, origin: main.origin, pull: group.find((r) => r.pull)?.pull, state, asks: group.reduce((n, r) => n + (r.approvals ?? 0), 0), at: latest.updated_at };
+    return { id: main.id, ids: group.map((r) => r.id), name: main.name || main.ask || 'Untitled', project: group.find((r) => r.project)?.project, origin: main.origin, pull: group.find((r) => r.pull)?.pull, state, asks: group.reduce((n, r) => n + (r.approvals ?? 0), 0), yours: main.tasks?.yours ?? 0, at: latest.updated_at };
   }).sort((a, b) => b.at - a.at);
 }
 
@@ -69,11 +69,11 @@ function saw() {
   seen[talk.id] = talk.at;
   store.set('seen', JSON.stringify(Object.fromEntries([['all', seen.all], ...Object.entries(seen).filter(([k]) => k !== 'all').sort((a, b) => b[1] - a[1]).slice(0, 200)])));
 }
-const needsYou = (t) => t.state === 'needs_input' || t.asks > 0;
+const needsYou = (t) => t.state === 'needs_input' || t.asks > 0 || t.yours > 0;
 
 function row(talk) {
   const from = { ...CHAT, cli: 'Terminal' }[talk.origin];
-  const state = talk.asks ? h('span', { class: 'st-needs_input' }, talk.asks > 1 ? `${talk.asks} things to allow` : 'Asks for your yes') : WORDS[talk.state] && talk.state !== 'done' ? h('span', { class: `st-${talk.state}` }, WORDS[talk.state]) : '';
+  const state = talk.asks ? h('span', { class: 'st-needs_input' }, talk.asks > 1 ? `${talk.asks} things to allow` : 'Asks for your yes') : talk.yours && talk.state !== 'needs_input' ? h('span', { class: 'st-needs_input' }, talk.yours > 1 ? `${talk.yours} tasks wait for a person` : 'A task waits for a person') : WORDS[talk.state] && talk.state !== 'done' ? h('span', { class: `st-${talk.state}` }, WORDS[talk.state]) : '';
   const fresh = unread(talk);
   return h('li', {}, h('a', { class: fresh ? 'unread' : null, href: `#room=${encodeURIComponent(talk.id)}`, 'aria-current': talk.ids.includes(app.id) ? 'page' : null },
     h('span', { class: 'name', dir: 'auto' }, talk.name, fresh ? h('span', { class: 'sr' }, ' (new)') : ''), h('time', { datetime: new Date(talk.at * 1000).toISOString() }, ago(talk.at)),
@@ -144,9 +144,10 @@ function drawWorking() {
     const who = busy.length ? busy : room.seats.slice(0, 1);
     const names = list([...new Set(busy.map((b) => label(b.name)))]);
     const { behind } = busy.length ? {} : inside.flatMap((r) => r.turns ?? []).find((t) => t.state === 'queued' && t.behind) ?? {};
+    const shared = room.room.tasks;
     const does = inside.map((r) => phase(active(r))).find(Boolean) ?? 'working';
     rows.push(h('li', { 'data-run': run.id }, h('span', { class: 'faces' }, who.slice(0, 4).map((b) => face(b.name, b.harness, busy.length ? 'busy' : ''))),
-      h('span', {}, approvals().some((a) => inside.includes(a.home)) ? 'Waits for your yes · ' : busy.length ? `${names} ${busy.length > 1 ? 'are' : 'is'} ${does} · ` : behind ? [`Waits until ${label(behind.seat)} is done in this folder: `, h('a', { href: `#room=${encodeURIComponent(behind.room)}` }, behind.name), ' · '] : 'Starting · ', h('time', { 'data-since': run.started ?? Date.now() / 1000 }, lasted(run.started ?? Date.now() / 1000))),
+      h('span', {}, approvals().some((a) => inside.includes(a.home)) ? 'Waits for your yes · ' : busy.length ? `${names} ${busy.length > 1 ? 'are' : 'is'} ${does} · ` : behind ? [`Waits until ${label(behind.seat)} is done in this folder: `, h('a', { href: `#room=${encodeURIComponent(behind.room)}` }, behind.name), ' · '] : shared?.joins ? 'Joins finished work · ' : shared?.until ? `Waits for the limit until ${clock.format(new Date(shared.until * 1000))} · ` : 'Starting · ', h('time', { 'data-since': run.started ?? Date.now() / 1000 }, lasted(run.started ?? Date.now() / 1000))),
       h('button', { type: 'button', onclick: (e) => stop(room.room.id, run.id, e.currentTarget) }, rooms().filter(active).length > inside.length ? `Stop ${names || label(room.seats[0]?.name)}` : 'Stop')));
   }
   // Focus stays on the same control of the same work, or leaves the row: never on another "Stop".
