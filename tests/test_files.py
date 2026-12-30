@@ -7,11 +7,11 @@ import zipfile
 from pathlib import Path
 
 import pytest
-
-from crewroom import files
-from crewroom.core import OWNER, Refused
 from stage import SLACK, WEB, Stage, git, until
 from test_server import Client, site  # noqa: F401  the server inside the test
+
+from crewroom.engine.core import OWNER, Refused
+from crewroom.projects import files
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 7, 3) + b"\x08\x02\x00\x00\x00\x00\x00\x00\x00"
 

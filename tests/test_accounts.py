@@ -6,12 +6,14 @@ import time
 from pathlib import Path
 
 import pytest
-from crewroom import accounts, adapters, config, routes
-from crewroom.core import Core, Principal, Refused
-from crewroom.db import DB
-from crewroom.redact import redact
-from crewroom.scheduler import Scheduler
 from stage import until
+
+from crewroom.agents import accounts, adapters
+from crewroom.engine.core import Core, Principal, Refused
+from crewroom.engine.db import DB
+from crewroom.engine.scheduler import Scheduler
+from crewroom.system import config, routes
+from crewroom.system.redact import redact
 
 WEB = Principal("web")
 

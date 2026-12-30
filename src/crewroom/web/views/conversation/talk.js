@@ -1,0 +1,99 @@
+// The open conversation: its rooms, runs, turns, steps and questions, and what the events change in it.
+import { app, label, list, named, ready } from '../../parts/ui.js';
+
+export const ACTIVE = ['queued', 'running', 'needs_input'];
+export const WORDS = { needs_input: 'Waiting for you', running: 'Working', queued: 'Starting', failed: 'Failed', timeout: 'Ran out of time', cancelled: 'Stopped', partial: 'Partly done', done: 'Done', idle: '' };
+
+export const rooms = () => app.talk?.rooms ?? [];
+export const latest = (room) => room.runs.at(-1);
+export const active = (room) => (ACTIVE.includes(latest(room)?.state) ? latest(room) : null);
+export const seatOf = (room, name) => room.seats.find((s) => s.name === name);
+export const homeOf = (id) => rooms().find((r) => r.room.id === id);
+export const leadRoom = () => rooms().find((r) => r.room.lead) ?? rooms().at(-1);
+export const projectRoom = () => rooms().find((r) => r.room.project) ?? rooms()[0];
+export const stepsOf = (room, turn) => (room.steps ?? []).filter((s) => s.turn === turn);
+export const working = () => rooms().flatMap((room) => room.turns.filter((t) => t.state === 'running').map((turn) => ({ room, turn })));
+
+// Questions that wait for an answer, the oldest first. A team's question also stands in the lead's room, as a copy.
+export function questions() {
+  const out = [];
+  const ids = new Set(rooms().flatMap((r) => r.messages.map((m) => m.seq)));
+  for (const room of rooms()) {
+    const run = active(room);
+    if (!run) continue;
+    const here = room.messages.filter((m) => m.run === run.id);
+    const closed = new Set(here.filter((m) => m.kind !== 'question').map((m) => m.reply_to));
+    for (const m of here) if (m.kind === 'question' && !closed.has(m.seq) && !(m.reply_to && ids.has(m.reply_to))) out.push({ ...m, room, run });
+  }
+  return out.sort((a, b) => a.seq - b.seq);
+}
+
+export const approvals = () => rooms().flatMap((room) => (room.approvals ?? []).filter((a) => a.state === 'pending').map((a) => ({ ...a, home: room }))).sort((a, b) => a.id - b.id);
+
+export const TAKEN_BACK = 'Taken back before anyone read it.';
+
+// A message of the person that was sent to wait: who has not read it, whether one of them is at work, and whether nobody has.
+export function waits(m) {
+  if (m.sender !== 'human' || m.kind !== 'ask') return null;
+  const { turns, messages } = m.home;
+  if (messages.some((x) => x.reply_to === m.seq && x.text === TAKEN_BACK)) return { gone: true };
+  const holding = turns.filter((t) => t.run === m.run && (t.seqs?.includes(m.seq) || t.told?.includes(m.seq)));
+  const unread = holding.filter((t) => t.state === 'queued' && !t.started);
+  if (!unread.length) return null;
+  const seats = [...new Set(unread.map((t) => t.seat))];
+  return { seats, busy: turns.some((t) => t.state === 'running' && seats.includes(t.seat)), back: unread.length === holding.length };
+}
+
+// The same words are kept in more than one room when a team works for the lead: show them once.
+export function timeline() {
+  const all = rooms().flatMap((room) => room.messages.map((m) => ({ ...m, home: room })));
+  const seqs = new Set(all.map((m) => m.seq));
+  const copies = new Set(all.filter((m) => m.kind === 'question' && m.reply_to && seqs.has(m.reply_to)).map((m) => m.seq));
+  const shown = new Set(rooms().flatMap((r) => r.runs.map((run) => run.id)));
+  const errors = new Map(rooms().flatMap((r) => r.runs.filter((run) => run.state === 'failed').map((run) => [run.id, run.error ?? ''])));
+  return all.filter((m) => !copies.has(m.seq) && !(m.sender === 'human' && copies.has(m.reply_to))
+    && !(m.kind === 'notice' && m.text === TAKEN_BACK)            // the message itself says it
+    && !(m.kind === 'notice' && m.ref_run && shown.has(m.ref_run))
+    && !(m.kind === 'notice' && / did not answer \(/.test(m.text) && errors.get(m.run)))   // the end of the run says it
+    .sort((a, b) => a.seq - b.seq);
+}
+
+// Small news that needs no reload. Returns what has to be drawn again, or false when the event is another kind or about
+// something that is not here yet.
+export function take(type, event) {
+  const { data } = event;
+  if (type === 'text') {
+    const room = rooms().find((r) => r.turns.some((t) => t.id === data.turn));
+    if (!room) return false;
+    const now = [...room.live?.[data.turn]?.text ?? ''];   // the server counts characters, not the halves of an emoji
+    if (data.from > now.length) return false;
+    room.live = { ...room.live, [data.turn]: { text: now.slice(0, data.from).join('') + data.text } };
+    return 'live';
+  }
+  const room = homeOf(event.room);
+  const list = type === 'step' ? room?.steps : type === 'approval' ? room?.approvals : null;
+  if (!list) return false;
+  if (type === 'step' && !room.turns.some((t) => t.id === data.turn && t.state === 'running')) return false;
+  const at = list.findIndex((x) => x.id === data.id);
+  if (at < 0) list.push(data); else list[at] = data;
+  return type === 'step' ? 'live' : 'ask';
+}
+
+// What the team of a run does now, or null: { plan, work, check, repair, open, settle } are its phases.
+const PHASES = { plan: 'writing the plan', work: 'doing the work', check: 'checking the work', open: 'answering', settle: 'checking the others' };
+export function phase(run) {
+  const { team } = run ?? {};
+  return team?.phase === 'repair' ? team.rounds && team.repairs ? `repairing, ${team.repairs} of ${team.rounds}` : 'repairing' : PHASES[team?.phase] ?? null;
+}
+
+// Everyone who can be asked by name: the lead, the named members, the saved teams, the coding agents themselves and the seats already here.
+export function people() {
+  const out = new Map([['crew', { name: 'crew', harness: 'crew', about: 'Decides who does what' }]]);
+  for (const m of named()) out.set(m.name, { ...m, about: [label(m.harness), m.role].filter(Boolean).join(' · ') });
+  for (const t of app.me?.teams ?? []) out.set(t.name, { name: t.name, harness: 'team', team: t, about: ['Team', t.about ?? list(t.members.map((m) => label(m.name)))].join(' · ') });
+  for (const name of ready()) if (!out.has(name)) out.set(name, { name, harness: name, about: 'Answers directly' });
+  for (const room of rooms()) for (const s of room.seats) if (!room.room.lead && !out.has(s.name)) out.set(s.name, { name: s.name, harness: s.harness, about: [label(s.harness), s.role].filter(Boolean).join(' · ') });
+  return [...out.values()];
+}
+
+export const mentioned = (text) => [...new Set([...text.matchAll(/(?<![\w@./-])@([A-Za-z][\w-]*)(?![\w/@-]|\.\w)/g)].map((m) => m[1].toLowerCase()))].filter((n) => people().some((p) => p.name.toLowerCase() === n));

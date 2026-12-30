@@ -20,7 +20,8 @@ from pathlib import Path
 if sys.version_info < (3, 11):  # before the imports that need it
     sys.exit(f"Crewroom needs Python 3.11 or later. This is {sys.version.split()[0]} at {sys.executable}.")
 
-from . import __version__, config
+from . import __version__
+from .system import config
 
 LOG_LIMIT = 5_000_000
 
@@ -87,7 +88,7 @@ def rotate_logs() -> None:
 
 
 def serve(args):
-    from . import server
+    from .server import http as server
 
     def keep_small():
         while True:
@@ -99,13 +100,14 @@ def serve(args):
 
 
 def stdio(args):
-    from . import bridge
+    from .server import bridge
 
     return bridge.main()
 
 
 def install_(args):
-    from . import adapters, install
+    from .agents import adapters
+    from .system import install
 
     folders = {a.name: getattr(args, a.name) for a in adapters.ADAPTERS.values() if a.account_option}
     if args.command == "uninstall":
@@ -114,7 +116,7 @@ def install_(args):
 
 
 def doctor(args):
-    from . import install
+    from .system import install
 
     return install.doctor()
 
@@ -150,7 +152,7 @@ def routine(args):
 
 
 def open_page(args):
-    from . import core
+    from .engine import core
 
     link = f"{config.url()}/#code={core.open_core().login_code()}"
     print(f"{link}\nThe link works once, for ten minutes.")
@@ -194,7 +196,7 @@ def follow(path: str, last: int | None = None):
 
 
 def watch_(args):
-    from . import watch
+    from .system import watch
 
     return watch.run(get, printable, args.room, args.once)
 
@@ -235,7 +237,7 @@ def hours(value: str) -> float:
 
 def grant(args):
     """Only here, on the machine: no front door can give itself write access."""
-    from . import core
+    from .engine import core
 
     c = core.open_core()
     if not args.project:
@@ -251,7 +253,7 @@ def grant(args):
 
 
 def share(args):
-    from . import core
+    from .engine import core
 
     done = core.open_core().share_room(core.OWNER, args.room, not args.off, args.door)
     print(f"{args.room} is " + ("no longer shared" if args.off else f"shared with {done['door'].capitalize()}"))
@@ -275,13 +277,13 @@ def team_(args):
 
 
 def prune(args):
-    from . import core
+    from .engine import core
 
     print(f"removed {core.open_core().prune(args.days)} rooms idle for {args.days} days or more")
 
 
 def delete(args):
-    from . import core
+    from .engine import core
 
     c = core.open_core()
     for room in args.room:
@@ -290,9 +292,9 @@ def delete(args):
 
 
 def chat_(args):
-    from . import install
+    from .system import install
 
-    app = importlib.import_module(f".{args.command}", __package__)
+    app = importlib.import_module(f"crewroom.channels.{args.command}")
     if args.action == "on":
         install.chat_on(args.command, args.dry_run)
     elif args.action == "off":
@@ -311,8 +313,8 @@ def chat_(args):
 
 
 def remote_(args):
-    from . import remote
-    from .core import open_core
+    from .engine.core import open_core
+    from .server import remote
 
     if args.action == "on":
         done = remote.turn_on()
@@ -331,12 +333,12 @@ def remote_(args):
 
 
 def desk_(args):
-    from . import desk
+    from .crew import desk
     return desk.cli(args)
 
 
 def parser() -> argparse.ArgumentParser:
-    from . import adapters
+    from .agents import adapters
 
     top = argparse.ArgumentParser(prog="crewroom",
                                   description="A shared room for the coding CLIs on this machine.")

@@ -11,11 +11,12 @@ import time
 from pathlib import Path
 
 import pytest
-from crewroom.core import OWNER, _hash
-from crewroom.db import DB
-from crewroom.redact import redact
-from crewroom.server import Server
 from stage import Stage, git, until
+
+from crewroom.engine.core import OWNER, _hash
+from crewroom.engine.db import DB
+from crewroom.server.http import Server
+from crewroom.system.redact import redact
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -114,7 +115,7 @@ def test_static_page(site):
     assert status == 200 and b"<html" in body.lower()
     policy = reply.getheader("Content-Security-Policy")
     assert "default-src 'none'" in policy and "script-src 'self'" in policy and "'unsafe-" not in policy
-    assert guest.call("GET", "/app.js")[0] == 200
+    assert guest.call("GET", "/app/app.js")[0] == 200
     for path in ("/../server.py", "/%2e%2e/server.py", "/..%2fserver.py", "/instructions/seat.md", "/nothing"):
         assert guest.call("GET", path)[0] == 404
 
@@ -215,7 +216,7 @@ def test_token_scopes_over_http(site):
     site.act = act
     result = site.owner.tool("start_team", task="x", seats=SEATS, cwd=site.repo, wait_seconds=10)
     assert result["answers"][0]["answer"] == "handed in"
-    assert seen["tools"] == ["read_room", "recall", "ask_user", "share_file", "remember", "check_back", "submit_result"]  # message_teammate only when there is one to ask
+    assert seen["tools"] == ["read_room", "recall", "ask_user", "share_file", "remember", "propose_check", "check_back", "submit_result"]  # message_teammate only when there is one to ask
     assert (seen["start"], seen["read"], seen["room"]) == ("not_allowed", "not_allowed", "invalid")
     assert seen["api"] == [403] * 5
     assert Client(site.port, seen["token"]).call("POST", "/mcp", {})[0] == 401  # over with the turn
@@ -280,7 +281,7 @@ class Daemon:
                 "FAKE_LOG": str(self.home / "fake.log"), **more}
 
     def start(self, **more):
-        self.process = subprocess.Popen([sys.executable, "-m", "crewroom.server"], env=self.env(**more))
+        self.process = subprocess.Popen([sys.executable, "-m", "crewroom.server.http"], env=self.env(**more))
         until(self.up)
         self.client = Client(self.port, (self.home / "token").read_text().strip())
         return self
@@ -372,14 +373,14 @@ def test_seats_use_their_tools_through_the_real_cli_path(daemon):
 
 def test_only_one_daemon_per_folder(daemon):
     daemon.start()
-    second = subprocess.run([sys.executable, "-m", "crewroom.server"], env=daemon.env(CREWROOM_PORT=str(daemon.port + 1)),
+    second = subprocess.run([sys.executable, "-m", "crewroom.server.http"], env=daemon.env(CREWROOM_PORT=str(daemon.port + 1)),
                             capture_output=True, text=True, timeout=20)
     assert second.returncode == 1 and "running already" in second.stderr
 
 
 class Bridge:
     def __init__(self, daemon, **more):
-        code = "import sys; from crewroom.bridge import main; sys.exit(main())"
+        code = "import sys; from crewroom.server.bridge import main; sys.exit(main())"
         self.process = subprocess.Popen([sys.executable, "-c", code], env=daemon.env(**more), cwd=daemon.repo, text=True,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.number = 0
@@ -460,7 +461,7 @@ def test_bridge_uses_a_seat_token(daemon):
     db.close()
     bridge = Bridge(daemon, CREWROOM_TOKEN="seat-token")
     try:
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 7
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 8
         reply = tool_body(bridge.ask("tools/call", name="start_team", arguments={"task": "x"}))
         assert reply["error"]["code"] == "not_allowed"
         assert tool_body(bridge.ask("tools/call", name="submit_result", arguments={"answer": "x"}))["accepted"]

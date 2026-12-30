@@ -1,9 +1,9 @@
 """Skills: folders with a SKILL.md that a member of the crew is given."""
 import pytest
-
-from crewroom import skills
-from crewroom.core import OWNER, Refused
 from stage import WEB, Stage
+
+from crewroom.crew import skills
+from crewroom.engine.core import OWNER, Refused
 
 
 @pytest.fixture(autouse=True)

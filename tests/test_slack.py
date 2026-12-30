@@ -11,13 +11,13 @@ import time
 import pytest
 
 pytest.importorskip("slack_sdk")
-from slack_sdk.socket_mode import SocketModeClient
-from slack_sdk.web import WebClient
-
-from crewroom import slack
 from fake_api import FakeApi
 from fake_slack import CHANNEL, TEAM, USER, FakeSlack
+from slack_sdk.socket_mode import SocketModeClient
+from slack_sdk.web import WebClient
 from stage import until
+
+from crewroom.channels import slack
 
 SECRET = "sk-ant-" + "a1B2" * 10
 

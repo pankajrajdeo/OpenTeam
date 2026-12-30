@@ -6,9 +6,8 @@ import time
 
 import pytest
 
-from crewroom import runner
-from crewroom.runner import TurnSpec, kill_orphan, run_turn
-
+from crewroom.engine import runner
+from crewroom.engine.runner import TurnSpec, kill_orphan, run_turn
 
 
 @pytest.fixture(autouse=True)

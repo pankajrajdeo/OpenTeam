@@ -2,12 +2,12 @@
 import json
 
 import pytest
-
-from crewroom import mcp
-from crewroom.core import OWNER
 from stage import SLACK, WEB, until
 from test_approvals import refused
 from test_memory import home, stage  # noqa: F401
+
+from crewroom.engine.core import OWNER
+from crewroom.server import mcp
 
 
 def look(stage, words, p, project, ref, answer="done"):

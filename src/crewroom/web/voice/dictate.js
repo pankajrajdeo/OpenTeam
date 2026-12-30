@@ -1,0 +1,133 @@
+// Dictation in the message box: the words appear where the cursor was.
+import { h } from '../parts/text.js';
+import { $, api, app, cancel, close, dialog, form, label, store } from '../parts/ui.js';
+import { people } from '../views/conversation/talk.js';
+import { drawBox, fail, suggest, typed } from '../views/conversation/compose.js';
+import { Dictation, correct, supported } from './voice.js';
+
+const voice = new Dictation();
+
+function language() {
+  return store.get('language') || (navigator.language || 'en').slice(0, 2).toLowerCase();
+}
+
+function put(words) {
+  const d = app.dictating;
+  if (!d) return;
+  const names = [...people().map((p) => label(p.name)), ...(app.me?.projects ?? []).map((p) => p.name), 'Crewroom'];
+  let text = correct(words, names);
+  const first = !d.before.trim() && text.match(/^(?:at|ask) ([\p{L}\d-]+)[,.]?\s+/iu);
+  if (first && /^at/i.test(text) && people().some((p) => label(p.name).toLowerCase() === first[1].toLowerCase())) text = `@${first[1].toLowerCase()} ${text.slice(first[0].length)}`;
+  const gap = text && d.before && !/\s$/.test(d.before) ? ' ' : '';
+  $('text').value = d.before + gap + text + (text && d.after && !/^\s/.test(d.after) ? ' ' : '') + d.after;
+  d.end = d.before.length + gap.length + text.length;
+  $('text').setSelectionRange(d.end, d.end);
+  $('text').scrollTop = $('text').scrollHeight;
+  typed();
+}
+
+function dictating(on) {
+  const box = $('text');
+  app.dictating = on ? { before: box.value.slice(0, box.selectionStart), after: box.value.slice(box.selectionEnd), was: box.value, at: box.selectionStart, end: box.selectionStart } : null;
+  box.readOnly = !!on;
+  $('meter').hidden = $('voice-cancel').hidden = !on;
+  $('mic').classList.toggle('on', !!on);
+  $('mic').setAttribute('aria-label', on ? 'Finish dictation' : 'Dictate');
+  $('mic').title = on ? 'Finish dictation' : 'Dictate';
+  $('mic').querySelector('use').setAttribute('href', `/assets/icons.svg#${on ? 'done' : 'mic'}`);
+  $('meter-word').textContent = 'Getting ready';
+  $('announce').textContent = on ? 'Dictation started.' : 'Dictation ended.';
+  suggest();
+  drawBox();
+  box.focus();
+}
+
+export async function dictate() {
+  if (app.dictating) return endDictation();
+  fail('');
+  if (!supported()) return fail('This browser cannot dictate here. Open the page at 127.0.0.1 in a current browser, or use the dictation of your system.');
+  let state;
+  try {
+    state = await api(`/api/voice?language=${encodeURIComponent(language())}`).catch(() => api('/api/voice?language=en'));
+  } catch (error) { return fail(error.message); }
+  if (!state.ready && app.me?.device) return fail('Dictation is set up on the computer first. Until then, use the microphone on your keyboard.');
+  if (!state.ready) return setUpVoice(state);
+  dictating(true);
+  const mine = app.dictating;
+  try {
+    if (await voice.start(state.pack, state.language) && app.dictating === mine) $('meter-word').textContent = 'Listening';
+  } catch (error) {
+    if (app.dictating !== mine) return;
+    dictating(false);
+    fail(error.message);
+  }
+}
+
+export async function endDictation() {
+  const mine = app.dictating;
+  if (!mine || mine.ending) return;
+  mine.ending = true;
+  $('meter-word').textContent = 'Finishing';
+  const words = await voice.finish();
+  if (app.dictating !== mine) return;
+  if (words !== null) put(words);
+  const { end } = mine;
+  dictating(false);
+  $('text').setSelectionRange(end, end);
+}
+
+export function dropDictation() {
+  const mine = app.dictating;
+  if (!mine) return;
+  voice.cancel();
+  $('text').value = mine.was;
+  dictating(false);
+  $('text').setSelectionRange(mine.at, mine.at);
+  typed();
+}
+
+voice.onwords = put;
+voice.onlevel = (level) => {
+  const size = Math.min(1, Math.sqrt(level) * 2.6);
+  [...$('meter').querySelectorAll('i')].forEach((bar, i) => { bar.style.transform = `scaleY(${Math.max(0.15, size * [0.55, 0.85, 1, 0.8, 0.5][i])})`; });
+};
+voice.onfail = (error) => { if (app.dictating) { dictating(false); fail(error.message); } };
+
+function setUpVoice(state) {
+  const names = new Intl.DisplayNames(undefined, { type: 'language' });
+  const nameOf = (code) => (code === 'ba' ? 'Bashkir' : names.of(code));  // browsers have no name for that one
+  const select = h('select', { name: 'language' }, [...state.languages].sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map((code) => h('option', { value: code }, nameOf(code))));
+  select.value = state.language;
+  const size = h('p', { class: 'note' });
+  const bar = h('progress', { max: 1, value: 0, hidden: true, 'aria-label': 'Download' });
+  const button = h('button', { type: 'submit', class: 'primary' }, 'Download');
+  let now = state;
+  const draw = () => {
+    const mb = (n) => Math.max(0, Math.round(n / 1e6));
+    size.textContent = now.ready ? 'Already on this computer.' : bar.hidden ? `Downloads ${mb(now.bytes - now.done)} MB once, from GitHub and Hugging Face.` : `${mb(now.done)} of ${mb(now.bytes)} MB`;
+    bar.value = now.done / now.bytes;
+    button.textContent = now.ready ? 'Start dictating' : bar.hidden ? 'Download' : 'Downloading…';
+  };
+  select.addEventListener('change', async () => { now = await api(`/api/voice?language=${select.value}`); draw(); });
+  dialog('Set up dictation', form(async () => {
+    store.set('language', select.value);
+    if (!now.ready) {
+      bar.hidden = false;
+      select.disabled = true;
+      try {
+        now = await api('/api/voice', { language: select.value });
+        while (!now.ready) {
+          draw();
+          await new Promise((r) => setTimeout(r, 500));
+          if (!$('dialog').open) return;
+          now = await api(`/api/voice?language=${encodeURIComponent(store.get('language'))}`);
+          if (!now.downloading && !now.ready) throw new Error(now.error || 'The download stopped. Try again.');
+        }
+      } finally { bar.hidden = true; select.disabled = false; draw(); }
+    }
+    close();
+    dictate();
+  }, h('p', {}, 'You speak, and the words appear in the message box. Your voice stays on this computer: the page itself turns it into text, with TinyASR, a small model by Telegram.'),
+  h('label', { class: 'field' }, 'Language you speak', select), size, bar, h('div', { class: 'row' }, cancel(), button)));
+  draw();
+}

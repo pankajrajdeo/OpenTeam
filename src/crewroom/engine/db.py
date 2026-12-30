@@ -1,0 +1,281 @@
+"""SQLite: schema, migrations and short transactions behind one lock.
+
+`changed` is notified after every commit, so whoever waits for news wakes at once.
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+
+MIGRATIONS = ["""
+CREATE TABLE rooms (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, cwd TEXT NOT NULL, project TEXT, parent_room TEXT,
+  lead INTEGER NOT NULL DEFAULT 0, shared INTEGER NOT NULL DEFAULT 0, origin TEXT NOT NULL, origin_ref TEXT, policy TEXT NOT NULL,
+  created REAL NOT NULL, updated REAL NOT NULL);
+CREATE INDEX rooms_ref ON rooms(origin_ref);
+CREATE TABLE tokens (
+  hash TEXT PRIMARY KEY, scope TEXT NOT NULL, room TEXT, seat TEXT, turn INTEGER, expires REAL);
+CREATE TABLE grants (
+  project TEXT NOT NULL, door TEXT NOT NULL, write INTEGER NOT NULL, expires REAL NOT NULL,
+  PRIMARY KEY (project, door));
+CREATE TABLE seats (
+  room TEXT NOT NULL, position INTEGER NOT NULL, name TEXT NOT NULL, harness TEXT NOT NULL,
+  model TEXT, effort TEXT, role TEXT, account TEXT, write INTEGER NOT NULL DEFAULT 0,
+  web INTEGER NOT NULL DEFAULT 0, session_id TEXT, session_key TEXT, cli_version TEXT,
+  last_seq_seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room, name));
+CREATE TABLE runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, parent_run INTEGER, ask TEXT NOT NULL,
+  mode TEXT NOT NULL, rounds INTEGER NOT NULL, round INTEGER NOT NULL DEFAULT 1, base_seq INTEGER NOT NULL,
+  seats TEXT NOT NULL, policy TEXT NOT NULL, state TEXT NOT NULL,
+  started REAL NOT NULL, deadline REAL NOT NULL, ended REAL, tree_before TEXT, tree_after TEXT, error TEXT);
+CREATE INDEX runs_room ON runs(room);
+CREATE INDEX runs_state ON runs(state);
+CREATE TABLE turns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run INTEGER NOT NULL, room TEXT NOT NULL, seat TEXT NOT NULL,
+  kind TEXT NOT NULL, round INTEGER NOT NULL, depth INTEGER NOT NULL DEFAULT 0, parent_turn INTEGER,
+  seqs TEXT NOT NULL DEFAULT '[]', state TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 1, note TEXT,
+  input_from_seq INTEGER, input_to_seq INTEGER NOT NULL, pid INTEGER, pid_started REAL, session_id TEXT,
+  tree TEXT, submitted TEXT, model TEXT, usage TEXT, error TEXT, started REAL, ended REAL);
+CREATE INDEX turns_run ON turns(run);
+CREATE INDEX turns_state ON turns(state);
+CREATE TABLE messages (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, turn INTEGER, sender TEXT NOT NULL,
+  recipients TEXT NOT NULL, kind TEXT NOT NULL, reply_to INTEGER, ref_run INTEGER, text TEXT NOT NULL,
+  summary TEXT, at REAL NOT NULL);
+CREATE INDEX messages_room ON messages(room, seq);
+CREATE TABLE events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, type TEXT NOT NULL,
+  data TEXT NOT NULL, at REAL NOT NULL);
+CREATE INDEX events_room ON events(room, id);
+CREATE TABLE requests (
+  source TEXT NOT NULL, external_id TEXT NOT NULL, result TEXT NOT NULL, at REAL NOT NULL,
+  PRIMARY KEY (source, external_id));
+CREATE TABLE deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, kind TEXT NOT NULL,
+  text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+  remote_id TEXT, error TEXT, at REAL NOT NULL);
+""", "ALTER TABLE deliveries ADD COLUMN sender TEXT", """
+ALTER TABLE deliveries ADD COLUMN door TEXT;
+UPDATE deliveries SET door='slack';
+ALTER TABLE rooms ADD COLUMN shared_door TEXT;
+UPDATE rooms SET shared_door='slack' WHERE shared=1 OR origin_ref IS NOT NULL;
+ALTER TABLE rooms ADD COLUMN talk TEXT;
+CREATE TABLE members (name TEXT PRIMARY KEY COLLATE NOCASE, harness TEXT NOT NULL, model TEXT, effort TEXT, role TEXT, account TEXT,
+  created REAL NOT NULL);
+CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+""", """
+ALTER TABLE rooms ADD COLUMN access TEXT;
+ALTER TABLE rooms ADD COLUMN branch TEXT;
+ALTER TABLE rooms ADD COLUMN base TEXT;
+ALTER TABLE messages ADD COLUMN files TEXT;
+ALTER TABLE messages ADD COLUMN options TEXT;
+ALTER TABLE members ADD COLUMN access TEXT;
+ALTER TABLE members ADD COLUMN skills TEXT;
+ALTER TABLE members ADD COLUMN tools TEXT;
+ALTER TABLE seats ADD COLUMN skills TEXT;
+ALTER TABLE seats ADD COLUMN tools TEXT;
+ALTER TABLE deliveries ADD COLUMN about INTEGER;
+CREATE TABLE steps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, turn INTEGER NOT NULL, seat TEXT NOT NULL,
+  key TEXT NOT NULL, parent TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, file TEXT,
+  started REAL NOT NULL, ended REAL);
+CREATE UNIQUE INDEX steps_key ON steps(turn, key);
+CREATE INDEX steps_room ON steps(room);
+CREATE TABLE approvals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, turn INTEGER NOT NULL, seat TEXT NOT NULL,
+  key TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL, scopes TEXT NOT NULL, state TEXT NOT NULL, scope TEXT,
+  note TEXT, door TEXT, at REAL NOT NULL, decided REAL);
+CREATE INDEX approvals_room ON approvals(room);
+CREATE INDEX approvals_state ON approvals(state);
+CREATE TABLE files (
+  id TEXT PRIMARY KEY, room TEXT, turn INTEGER, folder TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL,
+  width INTEGER, height INTEGER, hash TEXT NOT NULL, source TEXT NOT NULL, caption TEXT, ref TEXT, at REAL NOT NULL);
+CREATE INDEX files_room ON files(room);
+""", """
+CREATE TABLE devices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, login TEXT NOT NULL, paired REAL NOT NULL,
+  seen REAL NOT NULL, push TEXT);
+ALTER TABLE rooms ADD COLUMN web INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE members ADD COLUMN web INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE seats ADD COLUMN sub TEXT;
+ALTER TABLE members ADD COLUMN sub TEXT;
+""", """
+ALTER TABLE turns ADD COLUMN told TEXT;
+CREATE TABLE routines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT NOT NULL, target TEXT, project TEXT, access TEXT NOT NULL,
+  place TEXT NOT NULL, same INTEGER NOT NULL, schedule TEXT NOT NULL, next REAL, retry REAL, paused TEXT, failures INTEGER NOT NULL DEFAULT 0,
+  note TEXT, room TEXT, created REAL NOT NULL);
+CREATE TABLE routine_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, routine INTEGER NOT NULL, due REAL NOT NULL, at REAL NOT NULL, state TEXT NOT NULL,
+  room TEXT, run INTEGER, error TEXT);
+CREATE INDEX routine_runs_of ON routine_runs(routine, id);
+CREATE TABLE checks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, seat TEXT NOT NULL, note TEXT NOT NULL, at REAL NOT NULL, retry REAL,
+  door TEXT NOT NULL, write INTEGER NOT NULL, ask INTEGER NOT NULL, state TEXT NOT NULL, created REAL NOT NULL);
+CREATE INDEX checks_state ON checks(state);
+""", """
+CREATE TABLE desk_agents (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, data TEXT NOT NULL,
+  active INTEGER NOT NULL, since REAL NOT NULL);
+CREATE TABLE desk_questions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, agent INTEGER NOT NULL, channel TEXT NOT NULL, root TEXT NOT NULL, user TEXT NOT NULL,
+  who TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL, why TEXT, would TEXT, draft TEXT, answer TEXT, submitted TEXT, fix TEXT,
+  turn INTEGER NOT NULL DEFAULT 0, draft_no INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
+  widened INTEGER NOT NULL DEFAULT 0, session TEXT, session_key TEXT, refs TEXT NOT NULL, core_refs TEXT NOT NULL, core_ref TEXT,
+  card_ref TEXT, told INTEGER NOT NULL DEFAULT 0, asked REAL, reminded INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL,
+  updated REAL NOT NULL);
+CREATE INDEX desk_questions_state ON desk_questions(state);
+CREATE TABLE desk_answers (id INTEGER PRIMARY KEY AUTOINCREMENT, agent INTEGER NOT NULL, question_id INTEGER, question TEXT NOT NULL,
+  text TEXT NOT NULL, by_who TEXT NOT NULL, channel TEXT NOT NULL, at REAL NOT NULL);
+CREATE TABLE desk_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, agent INTEGER NOT NULL, question INTEGER NOT NULL, app TEXT NOT NULL,
+  channel TEXT NOT NULL, role TEXT NOT NULL, kind TEXT NOT NULL, card TEXT NOT NULL, target TEXT, state TEXT NOT NULL, at REAL NOT NULL);
+CREATE TABLE desk_runs (agent INTEGER NOT NULL, user TEXT NOT NULL, at REAL NOT NULL);
+""", """
+CREATE TABLE saved_teams (
+  name TEXT PRIMARY KEY COLLATE NOCASE, about TEXT, spec TEXT NOT NULL, version TEXT NOT NULL, created REAL NOT NULL);
+ALTER TABLE rooms ADD COLUMN team TEXT;
+ALTER TABLE runs ADD COLUMN flow TEXT;
+""", """
+CREATE TABLE memory_proposals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, text TEXT NOT NULL, why TEXT, replaces TEXT, rewrite INTEGER NOT NULL DEFAULT 0, base TEXT,
+  by TEXT NOT NULL, room TEXT, door TEXT NOT NULL, read_web INTEGER NOT NULL DEFAULT 0, used_tools INTEGER NOT NULL DEFAULT 0,
+  cleaned INTEGER NOT NULL DEFAULT 0, at REAL NOT NULL);
+CREATE TABLE memory_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, at REAL NOT NULL, by_who TEXT NOT NULL, room TEXT, action TEXT NOT NULL,
+  before TEXT NOT NULL, after TEXT NOT NULL);
+ALTER TABLE messages ADD COLUMN who TEXT;
+""", """
+CREATE TABLE tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, room TEXT, run INTEGER, number INTEGER NOT NULL, title TEXT NOT NULL, text TEXT,
+  kind TEXT NOT NULL, who TEXT, seat TEXT, after TEXT NOT NULL, write INTEGER NOT NULL, state TEXT NOT NULL, asked INTEGER,
+  told INTEGER NOT NULL, child_room TEXT, child_run INTEGER, tries INTEGER NOT NULL DEFAULT 0, repairs INTEGER NOT NULL DEFAULT 0, files TEXT,
+  result TEXT, error TEXT, by_who TEXT NOT NULL, created REAL NOT NULL, started REAL, ended REAL);
+CREATE INDEX tasks_room ON tasks(room);
+CREATE INDEX tasks_child ON tasks(child_room);
+CREATE INDEX tasks_project ON tasks(project);
+ALTER TABLE rooms ADD COLUMN crew TEXT;
+""", """
+CREATE TABLE seen (room TEXT NOT NULL, path TEXT NOT NULL, hash TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (room, path, hash));
+""", """
+CREATE TABLE findings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, turn INTEGER NOT NULL, seat TEXT NOT NULL,
+  path TEXT, line INTEGER, end INTEGER, quote TEXT, title TEXT NOT NULL, why TEXT NOT NULL, fix TEXT NOT NULL, weight TEXT NOT NULL,
+  state TEXT NOT NULL, note TEXT, by TEXT, at REAL NOT NULL);
+CREATE INDEX findings_room ON findings(room);
+""", """
+CREATE TABLE orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, tree TEXT NOT NULL, parts TEXT NOT NULL,
+  seq INTEGER NOT NULL, seat TEXT NOT NULL, steps TEXT, at REAL NOT NULL);
+""", """
+CREATE TABLE check_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, kind TEXT NOT NULL, name TEXT NOT NULL, command TEXT NOT NULL,
+  tree TEXT, after TEXT, state TEXT NOT NULL, exit INTEGER, output TEXT, pid INTEGER, pid_started REAL, started REAL NOT NULL, ended REAL);
+CREATE INDEX check_runs_room ON check_runs(room);
+""", """
+CREATE TABLE pulls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, url TEXT NOT NULL, repo TEXT NOT NULL, number INTEGER NOT NULL,
+  branch TEXT, base TEXT, head TEXT, state TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, UNIQUE (room, url));
+ALTER TABLE rooms ADD COLUMN pull_text INTEGER;
+""", """
+ALTER TABLE pulls ADD COLUMN kind TEXT NOT NULL DEFAULT 'own';
+ALTER TABLE pulls ADD COLUMN login TEXT;
+ALTER TABLE pulls ADD COLUMN data TEXT;
+ALTER TABLE pulls ADD COLUMN sent TEXT;
+ALTER TABLE pulls ADD COLUMN note TEXT;
+ALTER TABLE pulls ADD COLUMN auto INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pulls ADD COLUMN watch INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE pulls ADD COLUMN pushed REAL NOT NULL DEFAULT 0;
+ALTER TABLE pulls ADD COLUMN seen REAL;
+ALTER TABLE pulls ADD COLUMN checked REAL;
+ALTER TABLE pulls ADD COLUMN pause REAL;
+ALTER TABLE pulls ADD COLUMN next REAL;
+CREATE TABLE pull_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, pull INTEGER NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, told REAL,
+  at REAL NOT NULL, UNIQUE (pull, key));
+ALTER TABLE checks ADD COLUMN about TEXT;
+""", """
+UPDATE approvals SET key=NULL;
+"""]
+
+
+class DB:
+    def __init__(self, path: Path | str):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
+        self._lock = threading.RLock()
+        self.changed = threading.Condition(self._lock)
+        self._depth = 0
+        self.commits = 0
+        self._db = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=NORMAL")
+        version = self.value("PRAGMA user_version")
+        if 0 < version < len(MIGRATIONS):
+            copy = path.with_name(f"{path.stem}.before-{len(MIGRATIONS)}{path.suffix}")
+            copy.unlink(missing_ok=True)
+            self._db.execute("VACUUM INTO ?", (str(copy),))
+            copy.chmod(0o600)
+        with self.tx():
+            version = self.value("PRAGMA user_version")
+            if version > len(MIGRATIONS):
+                raise RuntimeError("the database was written by a newer version of Crewroom")
+            for number, script in enumerate(MIGRATIONS[version:], version + 1):
+                for statement in script.split(";"):
+                    if statement.strip():
+                        self._db.execute(statement)
+                self._db.execute(f"PRAGMA user_version={number}")
+
+    @contextmanager
+    def tx(self):
+        """One transaction. An inner one joins the outer one."""
+        with self._lock:
+            if self._depth:
+                yield self
+                return
+            self._db.execute("BEGIN IMMEDIATE")
+            self._depth = 1
+            try:
+                yield self
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+            finally:
+                self._depth = 0
+            self.commits += 1
+            self.changed.notify_all()
+
+    def run(self, sql: str, *args) -> sqlite3.Cursor:
+        with self._lock:
+            return self._db.execute(sql, args)
+
+    def all(self, sql: str, *args) -> list[dict]:
+        with self._lock:
+            return [dict(row) for row in self._db.execute(sql, args)]
+
+    def one(self, sql: str, *args) -> dict | None:
+        rows = self.all(sql, *args)
+        return rows[0] if rows else None
+
+    def value(self, sql: str, *args):
+        with self._lock:
+            row = self._db.execute(sql, args).fetchone()
+            return row[0] if row else None
+
+    def insert(self, table: str, **values) -> int:
+        with self.tx():
+            names = ", ".join(values)
+            marks = ", ".join("?" * len(values))
+            return self.run(f"INSERT INTO {table} ({names}) VALUES ({marks})", *values.values()).lastrowid
+
+    def update(self, table: str, row_id, **values) -> None:
+        with self.tx():
+            self.run(f"UPDATE {table} SET {', '.join(f'{k}=?' for k in values)} WHERE id=?", *values.values(), row_id)
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()

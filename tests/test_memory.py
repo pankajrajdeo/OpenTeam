@@ -3,13 +3,13 @@ import time
 from pathlib import Path
 
 import pytest
-
-from crewroom import config, memory
-from crewroom.core import OWNER, Refused
 from stage import SLACK, WEB, Stage
 from test_approvals import refused
 from test_server import Client, site  # noqa: F401  the server inside the test
 
+from crewroom.crew import memory
+from crewroom.engine.core import OWNER, Refused
+from crewroom.system import config
 
 TODAY = time.strftime('%Y-%m-%d')
 
@@ -182,7 +182,7 @@ def test_the_personal_memory_stays_out_of_a_channel_that_others_read(stage):
 
 
 def test_only_a_tidying_run_can_propose_a_new_text_and_it_waits_for_the_person(stage):
-    from crewroom import mcp
+    from crewroom.server import mcp
     m, tools_seen = stage.core.memory, []
     for n in range(5):
         m.add("paper", f"Fact {n}.")
@@ -241,7 +241,7 @@ def test_the_rules_of_the_repository_reach_a_member_whose_cli_does_not_read_them
 
 
 def test_what_claude_code_remembers_is_offered_to_the_person(monkeypatch, tmp_path):
-    from crewroom import adapters
+    from crewroom.agents import adapters
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     place = tmp_path / ".claude" / "projects" / "-x-my-app" / "memory"
     place.mkdir(parents=True)

@@ -7,14 +7,14 @@ from argparse import Namespace
 import pytest
 
 pytest.importorskip("slack_sdk")
-from slack_sdk.web import WebClient
-
-from crewroom import desk as desks
-from crewroom import slack, telegram
-from crewroom.core import Principal, Refused, open_core
-from crewroom.server import Server
 from fake_slack import BOT, CHANNEL, TEAM, USER, FakeSlack
 from fake_telegram import BOT as TG_BOT, TOKEN, USER as TG_USER, FakeTelegram
+from slack_sdk.web import WebClient
+
+from crewroom.channels import slack, telegram
+from crewroom.crew import desk as desks
+from crewroom.engine.core import Principal, Refused, open_core
+from crewroom.server.http import Server
 
 OPEN, CORE, ASKER, OTHER = "C0OPEN", "G0CORE", "U9", "U8"
 WEB = Principal("web")
@@ -164,7 +164,7 @@ def test_sure_answer_is_posted_and_the_run_is_confined(world):
 
 
 def test_a_seat_of_a_channel_has_only_the_one_tool(world):
-    from crewroom import mcp
+    from crewroom.server import mcp
     listed = mcp.tools(world.core, Principal("desk", turn=1))
     assert [t["name"] for t in listed] == ["submit_answer"]
     with pytest.raises(Refused):

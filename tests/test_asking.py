@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from crewroom import adapters, runner
-from crewroom.adapters import TurnSpec
+from crewroom.agents import adapters
+from crewroom.agents.adapters import TurnSpec
+from crewroom.engine import runner
 
 FAKES = Path(__file__).parent / "fakes"
 asking = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.asks])
@@ -138,3 +139,11 @@ def test_steps_and_live_text_of_codex(tmp_path):
 def test_a_step_that_cannot_be_kept_does_not_end_the_turn(tmp_path):
     spec = TurnSpec(harness="claude", prompt="[[fake steps]]", cwd=str(tmp_path / "work"), token="t", mcp_url="http://127.0.0.1:1/mcp")
     assert runner.run_turn(spec, on_step=lambda _: 1 / 0).status == "done"
+
+
+def test_a_command_that_sends_something_out_is_marked():
+    from crewroom.engine.acts import sends_out
+    out = ["git push", "git -C x push origin main", "cd a && git push", "FOO=1 sudo git push", "bash -lc 'make && git push'", "echo $(gh pr create -t x)", "gh api user", "gh -R a/b issue comment 3",
+           "npm publish", "curl -d @f https://x.org", "curl -XPOST https://x.org", "curl -sF a=@b x.org", "scp a h:b", "rsync -av . me@h:/srv", "x=`git push`", "git push 'unclosed"]
+    home = ["git stash push", "git status", "echo git push", "gh pr view 3", "gh -R a/b pr list", "gh pr diff", "npm test", "curl https://x.org", "curl -d a http://localhost:3000/x", "rsync -a a/ b/", "grep -r 'git push' ."]
+    assert [c for c in out if not sends_out(c)] == [] and [c for c in home if sends_out(c)] == []

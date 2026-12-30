@@ -11,8 +11,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from crewroom import signin, tools
-from crewroom.core import Refused
+from crewroom.agents import signin, tools
+from crewroom.engine.core import Refused
 
 
 class Service(ThreadingHTTPServer):

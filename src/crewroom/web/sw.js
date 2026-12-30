@@ -1,7 +1,7 @@
 // Installed only where the page is served over HTTPS, that is, on a paired phone. It keeps no conversation: only the
 // few files of the page that says the computer cannot be reached.
-const SHELL = 'crewroom-shell-1';
-const FILES = ['offline.html', 'app.css', 'phone.css', 'icon.svg', 'icon-192.png'];
+const SHELL = 'crewroom-shell-2';
+const FILES = ['/offline.html', '/styles/app.css', '/styles/phone.css', '/assets/icon.svg', '/assets/icon-192.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys()
@@ -13,9 +13,9 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (e.request.mode === 'navigate') {
     // 502 to 504 come from Tailscale when the computer is awake and Crewroom is not.
-    e.respondWith(fetch(e.request).then((r) => (r.status >= 502 && r.status <= 504 ? caches.match('offline.html') : r)).catch(() => caches.match('offline.html')));
-  } else if (FILES.includes(url.pathname.slice(1))) {
-    e.respondWith(fetch(e.request).catch(() => caches.match(url.pathname.slice(1))));
+    e.respondWith(fetch(e.request).then((r) => (r.status >= 502 && r.status <= 504 ? caches.match('/offline.html') : r)).catch(() => caches.match('/offline.html')));
+  } else if (FILES.includes(url.pathname)) {
+    e.respondWith(fetch(e.request).catch(() => caches.match(url.pathname)));
   }
 });
 
@@ -24,7 +24,7 @@ self.addEventListener('push', (e) => e.waitUntil((async () => {
   let notice = {};
   try { notice = await (await fetch('/api/notice', { credentials: 'same-origin', cache: 'no-store' })).json(); } catch { /* it is out of reach */ }
   await self.registration.showNotification(notice.title ?? 'Crewroom needs you', {
-    body: notice.body ?? '', tag: 'crewroom', renotify: true, icon: 'icon-192.png', data: { url: notice.url ?? '/' },
+    body: notice.body ?? '', tag: 'crewroom', renotify: true, icon: '/assets/icon-192.png', data: { url: notice.url ?? '/' },
   });
 })()));
 

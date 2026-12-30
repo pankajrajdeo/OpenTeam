@@ -7,11 +7,13 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
-from crewroom import config, core, db
-from crewroom import adapters
-from crewroom.adapters import TurnResult
-from crewroom.core import OWNER, Core, Refused
 from stage import AGENT, SLACK, TEAMS, TELEGRAM, WEB, Stage, Tools, git, history, until
+
+from crewroom.agents import adapters
+from crewroom.agents.adapters import TurnResult
+from crewroom.engine import core, db
+from crewroom.engine.core import OWNER, Core, Refused
+from crewroom.system import config
 
 
 @pytest.fixture

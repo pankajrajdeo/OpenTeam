@@ -7,24 +7,26 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16181a" media="(prefers-color-scheme: dark)">
 <title>Crewroom</title>
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css">
-<link rel="stylesheet" href="vendor/temml-0.14.1.css">
-<link rel="stylesheet" href="viewer.css">
-<link rel="stylesheet" href="usage.css">
-<link rel="stylesheet" href="phone.css">
-<link rel="stylesheet" href="channels.css">
-<link rel="stylesheet" href="routines.css">
-<link rel="stylesheet" href="search.css">
-<link rel="stylesheet" href="desk.css">
-<link rel="stylesheet" href="teams.css">
-<link rel="stylesheet" href="memory.css">
-<link rel="stylesheet" href="project.css">
-<link rel="stylesheet" href="changes.css">
-<script src="theme.js"></script>
-<script type="module" src="app.js"></script>
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/styles/app.css">
+<link rel="stylesheet" href="/assets/vendor/temml-0.14.1.css">
+<link rel="stylesheet" href="/styles/viewer.css">
+<link rel="stylesheet" href="/styles/usage.css">
+<link rel="stylesheet" href="/styles/phone.css">
+<link rel="stylesheet" href="/styles/channels.css">
+<link rel="stylesheet" href="/styles/routines.css">
+<link rel="stylesheet" href="/styles/search.css">
+<link rel="stylesheet" href="/styles/desk.css">
+<link rel="stylesheet" href="/styles/teams.css">
+<link rel="stylesheet" href="/styles/memory.css">
+<link rel="stylesheet" href="/styles/project.css">
+<link rel="stylesheet" href="/styles/changes.css">
+<link rel="stylesheet" href="/styles/checks.css">
+<link rel="stylesheet" href="/styles/pulls.css">
+<script src="/app/theme.js"></script>
+<script type="module" src="/app/app.js"></script>
 </head>
 <body data-view="list">
 <noscript><p class="gate">Crewroom needs JavaScript.</p></noscript>
@@ -37,8 +39,8 @@
 <div id="app" class="app">
   <nav id="sidebar" class="sidebar" aria-label="Conversations">
     <div class="side-top">
-      <a class="brand" href="#new"><img src="icon.svg" alt="" width="22" height="22">Crewroom</a>
-      <a class="button" href="#new"><svg aria-hidden="true"><use href="icons.svg#plus"/></svg>New</a>
+      <a class="brand" href="#new"><img src="/assets/icon.svg" alt="" width="22" height="22">Crewroom</a>
+      <a class="button" href="#new"><svg aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg>New</a>
     </div>
     <input id="find" type="search" aria-label="Find a conversation" placeholder="Find a conversation" autocomplete="off" hidden>
     <div id="list" class="list">
@@ -56,12 +58,12 @@
 
   <main id="main" class="main">
     <header class="head">
-      <a class="button quiet icon back" href="#" aria-label="Back to conversations"><svg aria-hidden="true"><use href="icons.svg#back"/></svg></a>
+      <a class="button quiet icon back" href="#" aria-label="Back to conversations"><svg aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></a>
       <div class="title"><h1 id="title" tabindex="-1">New conversation</h1><p id="meta" class="meta"></p></div>
       <div id="usage" class="usage" hidden></div>
       <div id="usage-pop" class="usage-pop" popover role="dialog" aria-label="Usage limits"></div>
       <button type="button" id="details" class="quiet details" aria-expanded="false" aria-controls="panel" hidden><span id="room-faces" class="faces"></span><span class="wide">Details</span></button>
-      <button type="button" id="more" class="quiet icon" popovertarget="menu" aria-label="More actions" hidden><svg aria-hidden="true"><use href="icons.svg#more"/></svg></button>
+      <button type="button" id="more" class="quiet icon" popovertarget="menu" aria-label="More actions" hidden><svg aria-hidden="true"><use href="/assets/icons.svg#more"/></svg></button>
       <div id="menu" class="menu" popover>
         <button type="button" id="rename">Rename conversation</button>
         <button type="button" id="in-chat" hidden></button>
@@ -69,6 +71,7 @@
         <button type="button" id="delete" class="bad">Delete conversation</button>
       </div>
     </header>
+    <section id="strip" class="strip" aria-label="Pull request" hidden></section>
 
     <div id="scroll" class="scroll" tabindex="0" role="region" aria-label="Conversation">
       <div class="column">
@@ -79,7 +82,7 @@
 
     <div id="dock" class="dock">
       <div class="column">
-        <button type="button" id="jump" class="jump" hidden><svg aria-hidden="true"><use href="icons.svg#down"/></svg>Jump to latest</button>
+        <button type="button" id="jump" class="jump" hidden><svg aria-hidden="true"><use href="/assets/icons.svg#down"/></svg>Jump to latest</button>
         <ul id="checks" class="checks" aria-label="Waiting to check again" hidden></ul>
         <ul id="working" class="working"></ul>
         <p id="kept" class="kept" role="status" hidden></p>
@@ -88,18 +91,19 @@
           <section id="question" class="question" aria-labelledby="question-title" hidden>
             <h2 id="question-title"></h2><div id="question-text"></div>
           </section>
+          <section id="link" class="link-card" aria-label="From GitHub" hidden></section>
           <ul id="attached" class="attached" aria-label="Files that go with the message" hidden></ul>
           <label id="text-label" class="sr" for="text">Message</label>
           <textarea id="text" rows="1" dir="auto" aria-autocomplete="list" aria-describedby="hint"></textarea>
           <ul id="mentions" class="mentions" role="listbox" aria-label="Members" hidden></ul>
           <p id="error" class="error" role="alert" hidden></p>
           <div class="row">
-            <button type="button" id="clip" class="quiet icon" aria-label="Add files" title="Add files"><svg aria-hidden="true"><use href="icons.svg#clip"/></svg></button>
+            <button type="button" id="clip" class="quiet icon" aria-label="Add files" title="Add files"><svg aria-hidden="true"><use href="/assets/icons.svg#clip"/></svg></button>
             <input type="file" id="file" multiple hidden>
             <div id="chips" class="chips"></div>
             <div id="meter" class="meter" hidden><span id="meter-word">Listening</span><i></i><i></i><i></i><i></i><i></i></div>
             <button type="button" id="voice-cancel" class="quiet" hidden>Cancel</button>
-            <button type="button" id="mic" class="quiet icon" aria-label="Dictate" title="Dictate"><svg aria-hidden="true"><use href="icons.svg#mic"/></svg></button>
+            <button type="button" id="mic" class="quiet icon" aria-label="Dictate" title="Dictate"><svg aria-hidden="true"><use href="/assets/icons.svg#mic"/></svg></button>
             <button type="submit" id="send" class="primary">Send</button>
           </div>
         </form>
@@ -118,7 +122,7 @@
   </main>
 
   <aside id="panel" class="panel" aria-label="Details">
-    <div class="panel-head"><h2 id="panel-title">Details</h2><button type="button" id="close-panel" class="quiet icon" aria-label="Close this panel"><svg aria-hidden="true"><use href="icons.svg#close"/></svg></button></div>
+    <div class="panel-head"><h2 id="panel-title">Details</h2><button type="button" id="close-panel" class="quiet icon" aria-label="Close this panel"><svg aria-hidden="true"><use href="/assets/icons.svg#close"/></svg></button></div>
     <div id="panel-body"></div>
   </aside>
 </div>

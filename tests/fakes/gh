@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""A stand-in for GitHub's `gh`. What it knows is `state.json` in the folder FAKE_GH; each call is a line of `calls.jsonl` there.
+
+`fail` in the state maps the start of a command ("pr create") to {"say", "code", "after"}: with `after`, the work is done first.
+"""
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+args, home = sys.argv[1:], Path(os.environ["FAKE_GH"])
+file = home / "state.json"
+state = json.loads(file.read_text()) if file.exists() else {}
+state = {"login": "sam", "repos": {}, "fail": {}, **state}
+before = json.dumps(state)
+given = sys.stdin.read() if "-" in args else ""
+with open(home / "calls.jsonl", "a") as calls:
+    calls.write(json.dumps({"args": args, "stdin": given, "cwd": os.getcwd()}) + "\n")
+
+
+def end(said="", code=0, error=""):
+    if json.dumps(state) != before:
+        new = home / f"state-{os.getpid()}"
+        new.write_text(json.dumps(state, indent=1))
+        new.replace(file)          # calls run side by side
+    if error:
+        print(error, file=sys.stderr)
+    print(said if isinstance(said, str) else json.dumps(said))
+    sys.exit(code)
+
+
+def option(name, default=None):
+    for i, word in enumerate(args):
+        if word == name:
+            return args[i + 1]
+        if word.startswith(name + "="):
+            return word[len(name) + 1:]
+    return default
+
+
+def repo(slug):
+    slug = "/".join(slug.split("/")[-2:])
+    if slug not in state["repos"]:
+        end(code=1, error=f"GraphQL: Could not resolve to a Repository with the name '{slug}'. (repository)")
+    found = state["repos"][slug]
+    for key in ("pulls", "issues"):
+        found.setdefault(key, {})
+    return found
+
+
+def one(where, number):
+    if str(number) not in where:
+        end(code=1, error=f"GraphQL: Could not resolve to an issue or pull request with the number of {number}.")
+    return where[str(number)]
+
+
+if not state["login"] and args[0] != "--version":
+    end(code=4, error="To get started with GitHub CLI, please run:  gh auth login")
+failing = next((v for k, v in state["fail"].items() if " ".join(args).startswith(k)), None)
+if failing and not failing.get("after"):
+    end(code=failing.get("code", 1), error=failing["say"])
+
+
+def finish(said):
+    if failing:
+        end(code=failing.get("code", 1), error=failing["say"])
+    end(said)
+
+
+if args[:2] == ["auth", "status"]:
+    end(code=1, error=f"You are not logged into any accounts on {option('--hostname')}")
+if args[:2] == ["api", "user"]:
+    finish(state["login"])
+if args[0] == "api":
+    path = next(a for a in args[1:] if a.startswith("repos/")).partition("?")[0]
+    slug, rest = re.fullmatch(r"repos/([^/]+/[^/]+)/?(.*)", path).groups()
+    here = repo(slug)
+    if not rest:
+        finish({"default_branch": here.get("default", "main"), "private": here.get("private", False), "permissions": {"push": here.get("push", True)}})
+    if found := re.fullmatch(r"pulls/(\d+)/comments", rest):
+        finish([one(here["pulls"], found[1]).get("remarks", [])] if "--slurp" in args else one(here["pulls"], found[1]).get("remarks", []))
+    if found := re.fullmatch(r"pulls/(\d+)/reviews", rest):
+        pull, sent = one(here["pulls"], found[1]), json.loads(given)
+        pull.setdefault("sent", []).append(sent)
+        finish({"id": 9000 + len(pull["sent"]), "html_url": f"{pull['url']}#pullrequestreview-{9000 + len(pull['sent'])}"})
+    if found := re.fullmatch(r"actions/jobs/(\d+)/logs", rest):
+        finish(here.get("logs", {}).get(found[1], ""))
+    end(code=1, error="gh: Not Found (HTTP 404)")
+what = args[:2]
+if what[0] in ("pr", "issue"):
+    target = args[2] if len(args) > 2 and not args[2].startswith("-") else ""
+    found = re.fullmatch(r"https://([^/]+)/([^/]+/[^/]+)/(?:pull|issues)/(\d+)", target)
+    where = option("-R") or (found and found[2])
+    here, number = repo(where), found[3] if found else target
+    if what == ["pr", "list"]:
+        finish([p for p in here["pulls"].values() if p["state"] == "OPEN" and p["headRefName"] == option("--head")])
+    if what == ["pr", "create"]:
+        number = str(max([40, *map(int, here["pulls"]), *map(int, here["issues"])]) + 1)
+        full = "/".join(where.split("/")[-2:])
+        here["pulls"][number] = {"number": int(number), "url": f"https://github.com/{full}/pull/{number}", "title": option("--title"), "body": given,
+                                 "isDraft": "--draft" in args, "state": "OPEN", "headRefName": option("--head"), "baseRefName": option("--base"),
+                                 "headRefOid": here.get("oid", ""), "isCrossRepository": False}
+        finish(f"\n{here['pulls'][number]['url']}")
+    if what == ["pr", "ready"]:
+        one(here["pulls"], number)["isDraft"] = False
+        finish("")
+    if what[1] == "view":
+        finish(one(here["pulls" if what[0] == "pr" else "issues"], number))
+end(code=2, error=f"the fake gh does not know: {' '.join(args)}")

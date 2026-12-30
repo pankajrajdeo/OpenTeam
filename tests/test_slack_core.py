@@ -7,13 +7,14 @@ import pytest
 
 pytest.importorskip("slack_sdk")
 
-from crewroom import core as core_module
-from crewroom import slack
-from crewroom.scheduler import Scheduler
-from crewroom.server import Server
 from fake_slack import CHANNEL, TEAM, USER, FakeSlack
 from stage import until
 from test_slack import new_bot, send
+
+from crewroom.channels import slack
+from crewroom.engine import core as core_module
+from crewroom.engine.scheduler import Scheduler
+from crewroom.server.http import Server
 
 FAKES = Path(__file__).parent / "fakes"
 

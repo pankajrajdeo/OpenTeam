@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from crewroom import adapters, install, runner
-from crewroom.adapters import Invalid, TurnSpec
+from crewroom.agents import adapters
+from crewroom.agents.adapters import Invalid, TurnSpec
+from crewroom.engine import runner
+from crewroom.system import install
 
 FAKES = Path(__file__).parent / "fakes"
 SID = "11111111-2222-3333-4444-555555555555"

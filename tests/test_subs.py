@@ -2,10 +2,12 @@
 import json
 
 import pytest
-
-from crewroom import adapters, mcp, runner
-from crewroom.adapters import Invalid, TurnSpec, check_sub
 from stage import AGENT, WEB, Stage
+
+from crewroom.agents import adapters
+from crewroom.agents.adapters import Invalid, TurnSpec, check_sub
+from crewroom.engine import runner
+from crewroom.server import mcp
 
 can = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.subs])
 

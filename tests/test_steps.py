@@ -4,11 +4,11 @@ import json
 import threading
 
 import pytest
-
-from crewroom import steps
-from crewroom.core import OWNER
 from stage import SLACK, WEB, Stage, until
 from test_server import Client, site  # noqa: F401  the server inside the test
+
+from crewroom.engine import steps
+from crewroom.engine.core import OWNER
 
 
 @pytest.fixture
