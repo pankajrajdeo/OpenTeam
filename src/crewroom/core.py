@@ -1556,7 +1556,7 @@ class Core:
 
     @staticmethod
     def _usage(rows: list[dict]) -> dict:
-        total = {"input": 0, "cached": 0, "output": 0, "cost_usd": 0.0}
+        total = {"input": 0, "cached": 0, "output": 0, "helpers": 0, "cost_usd": 0.0}
         for row in rows:
             for key, value in json.loads(row["usage"] or "{}").items():
                 if key in total and value:

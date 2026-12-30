@@ -483,7 +483,8 @@ class Bot:
             head = f"**{(data['room'].get('name') or 'Room')[:80]}**\n{head}"
         if state == "done" and steps:         # the whole of it in one line
             changed = {s["title"] for s in steps if s["kind"] == "edit" and s["state"] == "done"}
-            words = [_count(len(steps), "step"), *([f"{_count(len(changed), 'file')} changed"] if changed else []),
+            helped = sum(s["kind"] == "agent" for s in steps)
+            words = [_count(len(steps) - helped, "step"), *([_count(helped, "sub-agent")] if helped else []), *([f"{_count(len(changed), 'file')} changed"] if changed else []),
                      lasted((run.get("ended") or time.time()) - (run.get("started") or began or time.time()))]
             return f"{head.replace(took, '') if took else head}\n{' \u00b7 '.join(words)}", True
         lines = [head]
@@ -495,7 +496,10 @@ class Bot:
             for seat in team["seats"]:
                 if seat["name"] in turns:
                     what = " ".join(filter(None, [seat.get("harness"), seat.get("model")]))
-                    lines.append(f"• {seat['name']}{f' ({what})' if what else ''}: {turns[seat['name']]}")
+                    helped = [s["state"] for s in team.get("steps", []) if s["run"] == last and s["seat"] == seat["name"] and s["kind"] == "agent"]
+                    busy = helped.count("running")
+                    more = f", {_count(len(helped), 'sub-agent')}{f' ({busy} at work)' if busy else ''}" if helped else ""
+                    lines.append(f"• {seat['name']}{f' ({what})' if what else ''}: {turns[seat['name']]}{more}")
         if not finished:
             for item in plan[:PLAN_SHOWN]:
                 done = str(item.get("state", "")).lower() in ("done", "completed", "complete")

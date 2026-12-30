@@ -65,7 +65,8 @@ export function lasted(from, to = Date.now() / 1000) {
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
 }
 
-export const tokens = (u) => [u.input != null && `${compact.format(u.input)} read`, u.cached ? `${compact.format(u.cached)} of it cached` : '', u.output != null && `${compact.format(u.output)} written`].filter(Boolean).join(', ');
+export const tokens = (u) => [u.input != null && `${compact.format(u.input)} read`, u.cached ? `${compact.format(u.cached)} of it cached` : '', u.output != null && `${compact.format(u.output)} written`,
+  u.helpers ? `${compact.format(u.helpers)} by sub-agents` : '', u.cost_usd >= 0.01 ? `$${u.cost_usd.toFixed(2)} at API prices` : ''].filter(Boolean).join(', ');
 
 export function face(name, harness, extra = '') {
   return h('span', { class: `face t-${harness} ${name === 'lead' || name === 'crew' ? 'lead' : ''} ${extra}`, 'aria-hidden': 'true' }, name === 'lead' || name === 'crew' ? h('i') : { claude: 'Cl', codex: 'Cx', antigravity: 'Ag' }[name] ?? label(name).slice(0, 1));

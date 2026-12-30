@@ -119,6 +119,8 @@ def test_one_progress_message_with_plan_and_steps_and_one_line_at_the_end(stage,
         record = partial(stage.core.steps.record, tools.p.turn)
         record({"key": "p", "kind": "plan", "title": "Plan", "state": "done",
                 "detail": {"items": [{"text": "Read the code", "state": "done"}, {"text": "Run the tests <!channel>", "state": "pending"}]}})
+        record({"key": "a", "kind": "agent", "title": "Look for callers", "state": "running"})
+        record({"key": "b", "kind": "agent", "title": "Read the tests", "state": "done", "parent": "a"})
         for n in range(3):
             record({"key": f"r{n}", "kind": "read", "title": f"file{n}.py", "state": "done"})
         record({"key": "e", "kind": "edit", "title": "price.py", "state": "done"})
@@ -127,13 +129,14 @@ def test_one_progress_message_with_plan_and_steps_and_one_line_at_the_end(stage,
         return "Repaired."
     stage.act = act
     thread = send(fake, bot, "my-app: repair the price")
-    progress = wait(bot, lambda: next((m for m in fake.messages if m.get("bot_id") and "+2 earlier steps" in m["text"]), None))
+    progress = wait(bot, lambda: next((m for m in fake.messages if m.get("bot_id") and "+4 earlier steps" in m["text"]), None))
     assert "\u2611 Read the code\n\u2610 Run the tests &lt;!channel&gt;" in progress["text"]
-    assert progress["text"].endswith("+2 earlier steps\nRead file2.py\nChanged price.py\nRan pytest: failed")
+    assert "running, 2 sub-agents (1 at work)" in progress["text"]
+    assert progress["text"].endswith("+4 earlier steps\nRead file2.py\nChanged price.py\nRan pytest: failed")
     assert [b["type"] for b in progress["blocks"]] == ["section", "context"]
     go.set()
     wait(bot, lambda: not slack._load()["progress"])
-    assert progress["text"].startswith("Finished in `my-app`.\n5 steps \u00b7 1 file changed \u00b7 ") and progress["text"].endswith(" s")
+    assert progress["text"].startswith("Finished in `my-app`.\n5 steps \u00b7 2 sub-agents \u00b7 1 file changed \u00b7 ") and progress["text"].endswith(" s")
     assert fake.from_bot(thread)[-1] == "Repaired."
 
 
