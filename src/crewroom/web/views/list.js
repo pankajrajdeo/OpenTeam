@@ -93,7 +93,7 @@ function note(all) {
   if (error && !rooms) return failed(error, () => read().then(drawList));
   if (!rooms) return bones('Loading conversations', 6);
   if (all.length) return null;
-  return h('p', { class: 'quiet small' }, app.shelf ? 'Nothing is archived. A conversation that you archive leaves the list, and comes back with the next message in it.' : 'Your conversations appear here.');
+  return h('p', { class: 'quiet small' }, app.shelf ? 'Nothing is archived. A conversation that you archive leaves the list, and comes back with the next message in it.' : ['Your conversations appear here. ', h('a', { href: '#new' }, 'Start the first one')]);
 }
 
 export function drawList() {

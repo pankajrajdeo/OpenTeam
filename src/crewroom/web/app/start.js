@@ -171,7 +171,9 @@ function route(first = false) {
   if (!moved && to.shelf !== from.shelf) ($('list').querySelector('a.talk') ?? $('find')).focus({ preventScroll: true });
   if (first || !moved) return;
   // After a change of view the focus is on its heading; with a keyboard at hand it is where one writes.
-  if (to.view === 'list' && touch.matches) $('list').querySelector('a')?.focus({ preventScroll: true });
+  // Back in the list it is on the conversation that was open.
+  if (to.view === 'list' && touch.matches) ([...$('list').querySelectorAll('a.talk')].find((a) => a.dataset.talk === from.id) ?? $('list').querySelector('a.talk'))?.focus({ preventScroll: true });
+  else if (to.view === 'settings' && from.view === 'settings') return;      // it stays in the menu of the settings
   else if (['settings', 'project'].includes(to.view) || touch.matches) $('title').focus({ preventScroll: true });
   else $('text').focus();
 }
