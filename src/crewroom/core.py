@@ -30,6 +30,7 @@ from .recall import Recall
 from .routines import Routines
 from .search import Search
 from .saved_teams import SavedTeams
+from .tasks import Tasks
 from .skills import Skills
 from .steps import Steps
 from . import tools as toolbox
@@ -38,6 +39,7 @@ log = logging.getLogger("crewroom")
 
 ACTIVE = ("queued", "running", "needs_input")
 LIVE = "('queued','running')"
+TEAM_RUNS = "WHERE parent_run=? AND room NOT IN (SELECT child_room FROM tasks WHERE child_room IS NOT NULL)"   # the tasks of the list are no teams
 MODES = ("parallel", "deliberation")
 DEPTH = 1                 # a hand-off cannot be handed off again
 ATTEMPTS = 2              # for read-only turns
@@ -229,7 +231,7 @@ class Core:
         self.skills, self.memory, self.recall = Skills(self), Memory(self), Recall(self)
         self.accounts = Accounts(self)
         self.routines, self.search = Routines(self), Search(self)
-        self.teams = SavedTeams(self)
+        self.teams, self.tasks = SavedTeams(self), Tasks(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
 
     @property
@@ -339,6 +341,7 @@ class Core:
                 raise Refused("busy", "A run is active in this room.", 409, next="Cancel it first.")
             for one in ids:
                 self.files.drop(one)
+                self.tasks.forget(one)
                 for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM rooms WHERE id=?", one)
@@ -809,7 +812,7 @@ class Core:
 
     def _team_budget(self, parent: dict) -> None:
         most = config.load()["lead"]["max_teams"]
-        if self.db.value("SELECT count(*) FROM runs WHERE parent_run=?", parent["id"]) >= most:
+        if self.db.value(f"SELECT count(*) FROM runs {TEAM_RUNS}", parent["id"]) >= most:
             raise Refused("limit_teams", f"One request may use {most} team runs, and they are used up.", 429,
                           next="Answer with what you have.")
 
@@ -879,8 +882,9 @@ class Core:
         return {"cwd": folder, "branch": None, "base": None}
 
     def start_task(self, p: Principal, *, text=None, project=None, origin_ref=None, request_id=None, files=None, access=None, place=None,
-                   lead=None, around=(), web=False, tidy=None) -> dict:
-        """A task without a coding agent: a room with one lead. `tidy` names the project whose memory it may propose to rewrite."""
+                   lead=None, around=(), web=False, tidy=None, crew=None) -> dict:
+        """A task without a coding agent: a room with one lead. `tidy` names the project whose memory it may propose to rewrite;
+        `crew` are the seats among which the lead may share the work, else those of the project."""
         self._allow(p, "owner", "web", *CHATS)
         text, files = _text(text, "text"), self.files.check(files)
         if self._seen(p, request_id):
@@ -890,7 +894,7 @@ class Core:
         where = self._workplace(p, project, list(around), place, text)
         before = tree(where["cwd"]) if project else {}
         policy = {**self._policy(door, project, access or self._usual_access(door, project), bool(p.device)), **({"tidy": tidy} if tidy else {})}
-        seat = self._lead_seat(lead)
+        seat = self._lead_seat(lead, project)
         if policy["write"] and not self._held_back(door, policy, seat):
             seat = {**seat, "write": True}         # a small change needs no team
         origin, thread, talk = self._place(door, origin_ref)
@@ -898,6 +902,8 @@ class Core:
         def action():
             room = self._new_room(text, where["cwd"], project, origin, thread, policy, [seat], lead=True, talk=talk, access=access,
                                   branch=where["branch"], base=where["base"], web=web and door not in CHATS)
+            if crew:
+                self.db.update("rooms", room, crew=json.dumps(crew))
             return {"room": room, "run": self._begin(room, p.sender, text, ["lead"], "parallel", policy, before, files=files)}
         return self._once(p, request_id, action)
 
@@ -1080,6 +1086,7 @@ class Core:
             if old:
                 self.db.run(f"UPDATE members SET {', '.join(f'{k}=?' for k in values)} WHERE name=?", *values.values(), old["name"])
                 self.teams.renamed(old["name"], values["name"])
+                self.tasks.renamed(old["name"], values["name"])
                 if self._setting("lead") == old["name"]:
                     self._set("lead", values["name"])
             else:
@@ -1093,6 +1100,7 @@ class Core:
             if not member:
                 raise Refused("not_found", f"There is no member {name!r}.", 404)
             self.db.run("DELETE FROM members WHERE name=?", member["name"])
+            self.tasks.renamed(member["name"], None)
             if self._setting("lead") == member["name"]:
                 self._set("lead", None)
         return {"removed": member["name"]}
@@ -1161,12 +1169,12 @@ class Core:
                                                                             **({"ask": True} if access == "ask" else {})}))
         return {"access": access}
 
-    def _lead_seat(self, chosen=None) -> dict:
+    def _lead_seat(self, chosen=None, project=None) -> dict:
         lead, agents = config.load()["lead"], self._agents()
         if isinstance(chosen, dict):               # for this conversation only
             [seat] = self._roster(OWNER, [{k: chosen.get(k) for k in ("harness", "model", "effort", "account", "sub")}], config.load()["limits"])
             return {**seat, "name": "lead"}
-        chosen = self._setting("lead")
+        chosen = self.tasks.crew(project)["lead"] or self._setting("lead")
         member = self._member(chosen)
         if member:
             return {**member, "name": "lead"}
@@ -1454,6 +1462,8 @@ class Core:
                             reply_to=question["seq"], files=files)
         if not copy and self.teams.asked(run, question["seq"]):
             self.teams.answered(run, text, seq)
+        elif not copy and self.tasks.asked(run, question["seq"]):
+            self.tasks.answered(run, text, seq)
         elif not copy:
             self._queue(run, question["sender"], "inbox", [seq])
         more = self._next_question(run, question["seq"])
@@ -1470,7 +1480,7 @@ class Core:
                 "seats": [s["name"] for s in self._seats(room["id"])], "parent_room": room["parent_room"], "ref": self._ref(room),
                 "harnesses": {s["name"]: s["harness"] for s in self._seats(room["id"])},
                 "in_chat": self._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
-                "access": room["access"], "web": bool(room["web"]),
+                "access": room["access"], "web": bool(room["web"]), "tasks": self.tasks.count(room["id"]),
                 "approvals": self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])}
 
     def rooms(self, p: Principal, limit: int = 50) -> list[dict]:
@@ -1745,6 +1755,8 @@ class Core:
         run = self._run(turn["run"])
         if run["flow"]:                   # in a saved team the way of working decides who hears whom
             return False
+        if self.tasks.peers(run["room"]):
+            return True
         opening = self.db.value("SELECT min(id) FROM runs WHERE room=?", run["room"]) == run["id"] or run["mode"] == "deliberation"
         alone = len(self._seats(run["room"])) < 2
         return not (alone or turn["depth"] >= DEPTH or (opening and run["round"] == 1 and len(run["seats"]) > 1))
@@ -1757,6 +1769,10 @@ class Core:
         text = _text(text, "text")
         turn = self._turn(p)
         others = [s["name"] for s in self._seats(p.room) if s["name"] != p.seat]
+        elsewhere = self.tasks.peers(p.room)
+        if to in elsewhere:
+            return self.tasks.tell(p, turn, to, text)
+        others += elsewhere
         if to not in others:
             raise Refused("unknown_seat", f"No teammate {to!r}.", allowed=others,
                           next="Use ask_user for the person." if to in ("human", "user", "coordinator") else None)
@@ -1848,7 +1864,10 @@ class Core:
         """Two members never change the same folder at once, whichever conversations they belong to: who is there already."""
         folder = self._changes_in(turn) if self.holding else None
         there = next((i for i, f in list(self.holding.items()) if f == folder and i != turn["id"]), None) if folder else None
-        return there and self.db.one("SELECT t.seat, t.room, r.name FROM turns t JOIN rooms r ON r.id=t.room WHERE t.id=?", there)
+        if there is None:
+            return None
+        return self.db.one("SELECT t.seat, t.room, r.name FROM turns t JOIN rooms r ON r.id=t.room WHERE t.id=?", there) or {
+            "seat": "crewroom", "room": turn["room"], "name": "finished work is being joined"}
 
     def _leads(self, turn: dict) -> bool:
         """A lead does not wait for the folder: it answers, and only reads meanwhile."""
@@ -1938,7 +1957,7 @@ class Core:
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
             attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.memory.told(room), rules=given and rules_told(*given), lately="" if session else self.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60),
-            messaging=not room["lead"] and self.may_message(turn), stage=stage)
+            messaging=not room["lead"] and self.may_message(turn), stage=stage, shared=bool(room["lead"] and self.tasks.of(room["id"])))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
                 "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
                 "session_id": session, "token": token, "ask": asks or edits, "edits": edits, "sub": sub,
@@ -1960,12 +1979,13 @@ class Core:
         loaded = config.load()
         door = run["policy"]["door"]
         projects = [f"{n} ({'changes allowed' if self._may_write(door, n) else 'read-only'})" for n in loaded["projects"]]
-        used = self.db.value("SELECT count(*) FROM runs WHERE parent_run=?", run["id"])
+        used = self.db.value(f"SELECT count(*) FROM runs {TEAM_RUNS}", run["id"])
         ready = [n for n, s in self._agents().items() if s["ok"]]
         teams = self._thread(door if door in CHATS and room["origin_ref"] else "web",
                              room["origin_ref"] if door in CHATS and room["origin_ref"] else self._ref(room))[1]
         return "\n".join([
             *([TIDY] if run["policy"].get("tidy") else []),
+            *self._crew_note(room),
             *(f"A team in this conversation: \"{t['name']}\" ({t['id']}): {', '.join(s['name'] for s in self._seats(t['id']))}."
               for t in teams[:5]),
             f"Current project: {room['project'] or 'none chosen'}. Projects: {', '.join(projects) or 'none configured'}.",
@@ -1978,6 +1998,15 @@ class Core:
               if self.teams.names() else []),
             f"Team runs left for this request: {loaded['lead']['max_teams'] - used}. A team has at most "
             f"{loaded['limits']['seats']} seats."])
+
+    def _crew_note(self, room: dict) -> list[str]:
+        """With whom the lead can share the work, and how far the shared work is."""
+        hands, crew = self.tasks.hands(room), self.tasks.crew(room["project"])
+        who = "; ".join(f"{s['name']} ({' '.join(filter(None, [s['harness'], s.get('model')]))}){': ' + s['role'] if s.get('role') else ''}" for s in hands.values())
+        people = "; ".join(p["name"] + (f" ({p['about']})" if p["about"] else "") for p in crew["people"])
+        now = self.tasks.words(room["id"])
+        return [*([f"Whom plan_tasks can name in `for`: {who}; \"person\", who is the one you talk to" + (f"; and these people: {people}" if people else "") + "."] if hands else []),
+                *([f"The task list of this conversation now:\n{now}"] if now else [])]
 
     def _lose_session(self, turn: dict, why: str) -> None:
         self.db.run("UPDATE seats SET session_id=NULL, session_key=NULL WHERE room=? AND name=?", turn["room"], turn["seat"])
@@ -2132,6 +2161,8 @@ class Core:
                     or self._open_questions(run_id)
                     or self.db.value(f"SELECT count(*) FROM runs WHERE parent_run=? AND state IN {ACTIVE}", run_id)):
                 return
+            if self.tasks.holds(run):        # the lead waits for the tasks it gave out
+                return
             late = run["deadline"] < time.time()
             turns = self.db.all("SELECT * FROM turns WHERE run=? AND state!='interrupted' ORDER BY id", run_id)
             if run["flow"]:
@@ -2228,6 +2259,7 @@ class Core:
         if room["lead"] or state != "done" or error:
             self._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
                           "\n\n".join(filter(None, [ended, said, error])) or f"The run ended: {state}.")
+        task = self.tasks.ended(run, state)
         parent = self._run(run["parent_run"]) if run["parent_run"] else None
         if not parent or parent["state"] not in ACTIVE:
             return
@@ -2237,7 +2269,7 @@ class Core:
                           reply_to=seq)
         if parent["state"] == "needs_input" and not (self._next_question(parent, void[0]) if void else self._open_questions(parent["id"])):
             self._run_state(parent, "running")
-        if not wake:
+        if not wake or task:
             return
         seq = self._message(parent["room"], parent["id"], "crewroom", "notice",
                             f"The team \"{room['name']}\" (room {room['id']}) ended: {state}." +

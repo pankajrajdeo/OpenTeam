@@ -160,7 +160,13 @@ def _phase(stage: dict, write: bool) -> str:
     return ""
 
 
-def _task(run: dict, turn: dict, inbox: list[dict], attached: dict, lead: bool, stage: dict | None = None, write: bool = False) -> str:
+SHARED = ("""Your notes hold the task list as it is now. What the members report is a claim: look at the result itself, in your working folder, where all finished work is joined.
+- Something failed or was stopped: settle it with `change_task`, or tell the person what stands in the way.
+- Something is missing, does not fit together, or was checked by nobody but its author: plan a task for exactly that with `plan_tasks`, the check for another member than the author. In both cases end your turn without `submit_result`.
+- All is there and checked: hand in your reply with `submit_result`: the outcome first, what was made and where, how it was checked, and what is open or waits for a person. The person decides whether it is brought into the project; do not say that it has been.""")
+
+
+def _task(run: dict, turn: dict, inbox: list[dict], attached: dict, lead: bool, stage: dict | None = None, write: bool = False, shared: bool = False) -> str:
     kind = turn["kind"]
     if stage and stage["phase"] and kind in ("round", "inbox"):
         said = _inbox(inbox, attached) + "\n\n" if inbox else ""
@@ -183,7 +189,9 @@ def _task(run: dict, turn: dict, inbox: list[dict], attached: dict, lead: bool, 
         return ("Your teammates replied to the messages you sent:\n\n" + _inbox(inbox, attached) +
                 "\n\nCheck what they say, then submit your complete, final answer to the objective.")
     if kind == "inbox":
-        if attached:
+        if shared and any(m["sender"] == "crewroom" for m in inbox):
+            end = SHARED
+        elif attached:
             end = ("A team you started has ended. Compare its answers with what the person asked for. If that settles it, "
                    "reply to the person now: the outcome, who found what, and where they disagree. Continue the team only "
                    "for a gap that you can name.")
@@ -213,7 +221,7 @@ def _round(run: dict, alone: bool) -> str:
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
           files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, edits: bool = False, skills=(), memory: str = "", rules: str | None = None, lately: str = "", sub: dict | None = None,
-          web: bool = False, tools=None, withheld=(), stage: dict | None = None) -> str:
+          web: bool = False, tools=None, withheld=(), stage: dict | None = None, shared: bool = False) -> str:
     lead = bool(room["lead"])
     parts = [_identity(room, seat, seats, write, asks, edits), instructions("lead" if lead else "seat")]
     if skills:
@@ -224,7 +232,7 @@ def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, e
         parts.append(_helpers(seat, sub))
     parts += [part for part in (rules, memory, lately) if part]
     if messaging:
-        parts.append("You can ask a teammate something with `message_teammate`, by exact name, one message each. You do not wait: "
+        parts.append("You can tell or ask a teammate something with `message_teammate`, by exact name. You do not wait: "
                      "the reply comes in a later turn. Use it only for what a teammate can settle and you cannot. An "
                      "@name in your text reaches nobody.")
     if lead_note:
@@ -243,5 +251,5 @@ def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, e
     parts.append(f"## Objective\n{run['ask']}")
     if turn["note"]:
         parts.append(f"## Note\n{turn['note']}")
-    parts.append("## Now\n" + _task(run, turn, inbox, attached, lead, stage, write))
+    parts.append("## Now\n" + _task(run, turn, inbox, attached, lead, stage, write, shared))
     return "\n\n".join(parts)

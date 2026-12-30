@@ -194,7 +194,10 @@ def _save(call):
     path = Path(str(call.args.get("folder") or "")).expanduser()
     if path.is_absolute():
         call.core._folder(_owner(), str(path), None)      # the same rules as for any working folder
-    return save(call.args.get("name") or path.name, path, call.args.get("was"))
+    was, made = call.args.get("was"), save(call.args.get("name") or path.name, path, call.args.get("was"))
+    if was and was != made["name"]:
+        call.core.tasks.moved(was, made["name"])
+    return made
 
 
 def _owner():

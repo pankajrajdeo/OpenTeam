@@ -27,14 +27,30 @@ class Scheduler:
         self.kill_orphan = kill_orphan or (lambda *_: False)
         self.beat = time.monotonic()
         self.stopping = threading.Event()
+        self.recovered = threading.Event()
         self.threads: list[threading.Thread] = []
         self.main = threading.Thread(target=self._loop, name="scheduler", daemon=True)
         # Routines have a thread of their own: starting one may read a large project, and turns must not wait for that.
         self.timer = threading.Thread(target=self._timer, name="routines", daemon=True)
+        self.joiner = threading.Thread(target=self._shared, name="tasks", daemon=True)      # makes copies and joins them, which may take a while
 
     def start(self) -> None:
         self.main.start()
         self.timer.start()
+        self.joiner.start()
+
+    def _shared(self) -> None:
+        db = self.core.db
+        while not self.stopping.is_set():
+            seen = db.commits
+            if self.recovered.is_set():
+                try:
+                    self.core.tasks.tick()
+                except Exception:
+                    log.exception("the tasks failed; they go on")
+            with db.changed:
+                if db.commits == seen and not self.stopping.is_set():
+                    db.changed.wait(TICK_S)
 
     def _timer(self) -> None:
         while not self.stopping.is_set():
@@ -52,6 +68,7 @@ class Scheduler:
             try:
                 self.core.recover(lambda pid, started: self.kill_orphan(pid, started, MARKER))
                 shutil.rmtree(config.home() / "run", ignore_errors=True)  # turn folders of a crashed daemon; they may hold a token
+                self.recovered.set()
                 return
             except Exception:
                 log.exception("recovery failed; it is tried again")
@@ -65,7 +82,7 @@ class Scheduler:
                 signal.set()
             self.core.db.changed.notify_all()
         end = time.monotonic() + seconds
-        for thread in [self.main, self.timer, *self.threads]:
+        for thread in [self.main, self.timer, self.joiner, *self.threads]:
             if thread.is_alive():
                 thread.join(max(0.1, end - time.monotonic()))
 

@@ -146,6 +146,16 @@ CREATE TABLE memory_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, at REAL NOT NULL, by_who TEXT NOT NULL, room TEXT, action TEXT NOT NULL,
   before TEXT NOT NULL, after TEXT NOT NULL);
 ALTER TABLE messages ADD COLUMN who TEXT;
+""", """
+CREATE TABLE tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, room TEXT, run INTEGER, number INTEGER NOT NULL, title TEXT NOT NULL, text TEXT,
+  kind TEXT NOT NULL, who TEXT, seat TEXT, after TEXT NOT NULL, write INTEGER NOT NULL, state TEXT NOT NULL, asked INTEGER,
+  told INTEGER NOT NULL, child_room TEXT, child_run INTEGER, tries INTEGER NOT NULL DEFAULT 0, repairs INTEGER NOT NULL DEFAULT 0, files TEXT,
+  result TEXT, error TEXT, by_who TEXT NOT NULL, created REAL NOT NULL, started REAL, ended REAL);
+CREATE INDEX tasks_room ON tasks(room);
+CREATE INDEX tasks_child ON tasks(child_room);
+CREATE INDEX tasks_project ON tasks(project);
+ALTER TABLE rooms ADD COLUMN crew TEXT;
 """]
 
 

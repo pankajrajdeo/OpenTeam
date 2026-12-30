@@ -255,7 +255,7 @@ class SavedTeams:
         where = core._workplace(p, project, around, place, text)
         before = projects_tree(where["cwd"]) if project else {}
         origin, thread, talk = core._place(p.scope, origin_ref)
-        head = None if lead_room or not several else core._lead_seat(lead)
+        head = None if lead_room or not several else core._lead_seat(lead, project)
         if head and policy["write"] and not core._held_back(p.scope, policy, head) and project:
             head = {**head, "write": True}          # for what the person asks afterwards
         write = any(s["write"] for s in seats)

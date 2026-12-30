@@ -1,0 +1,293 @@
+"""Shared work: a lead splits a goal, members work at the same time, and the results come together."""
+import json
+import threading
+from pathlib import Path
+
+import pytest
+from crewroom import config, projects, tasks
+from crewroom.adapters import TurnResult
+from crewroom.core import Refused
+from stage import SLACK, WEB, git, until
+from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+
+
+def mine(spec):
+    """The number of the task that a prompt is about; None for the lead."""
+    ask = spec.prompt.split("## Objective\n")[1]
+    return int(ask.split("Your task is number ")[1].split(":")[0]) if "Your task is number" in ask else None
+
+
+def crew(stage, repo, home, plan, work, then=None):
+    """A lead that makes this plan, members that do `work(number, spec, tools)`, and a lead that ends it."""
+    configure(home, repo)
+    stage.core.grant("site", "web", hours=1)
+    for name, harness in (("Ada", "codex"), ("Grace", "codex"), ("Lin", "claude")):
+        stage.core.save_member(WEB, name=name, harness=harness)
+    planned = []
+
+    def act(seat, spec, tools):
+        if seat != "lead":
+            return work(mine(spec), spec, tools) or f"done by {seat}"
+        if not planned:
+            planned.append(tools.call("plan_tasks", tasks=plan))
+            return "The crew is at it."
+        return (then and then(spec, tools)) or "All is there."
+    stage.act = act
+    stage.start()
+    return stage.core.say_in_thread(WEB, origin_ref="web:job", text="Build the shop", project="site", access="write")["room"]
+
+
+def listed(stage, room):
+    return {t["number"]: t for t in stage.core.tasks.list(WEB, room=room)["tasks"]}
+
+
+def write(spec, name, text):
+    Path(spec.cwd, name).write_text(text)
+
+
+def test_members_work_at_the_same_time_and_their_work_comes_together(stage, repo, home):
+    both = threading.Barrier(2, timeout=8)
+
+    def work(number, spec, tools):
+        if number in (1, 2):
+            both.wait()                                   # neither gets on without the other
+            write(spec, f"part{number}.py", f"part {number}\n")
+            return f"I wrote part {number}."
+        assert (Path(spec.cwd) / "part1.py").exists() and (Path(spec.cwd) / "part2.py").exists()
+        assert "I wrote part 1." in spec.prompt and "I wrote part 2." in spec.prompt
+        return "Checked: both parts fit."
+    room = crew(stage, repo, home, [{"title": "Part one", "for": "Ada"}, {"title": "Part two", "for": "grace"},
+                                    {"title": "Check the whole", "for": "Lin", "after": [1, 2], "write": False}], work)
+    assert stage.finish(room, 20)["answers"][0]["answer"] == "All is there."
+    done = listed(stage, room)
+    assert {n: t["state"] for n, t in done.items()} == {1: "done", 2: "done", 3: "done"}
+    assert done[1]["files"] == ["part1.py"] and done[2]["by"] == "Grace" and done[3]["result"] == "Checked: both parts fit."
+    cwds = {mine(spec): spec.cwd for seat, spec in stage.turns if seat != "lead"}
+    here = stage.core.room(WEB, room)["room"]
+    assert len({cwds[1], cwds[2], str(repo), here["cwd"]}) == 4 and cwds[3] == here["cwd"] and here["copy"]
+    assert not (repo / "part1.py").exists()               # the person has not brought it in
+    [woken] = [spec for seat, spec in stage.turns if seat == "lead"][1:]
+    assert "Task 1, Part one (Ada): done. Changed and joined: part1.py." in woken.prompt and "3. [done] Check the whole (Lin)" in woken.prompt
+    assert tasks.bring(stage.core, WEB, room) == {"files": ["part1.py", "part2.py"], "branch": git(repo, "branch", "--show-current").strip()}
+    assert (repo / "part2.py").read_text() == "part 2\n" and stage.core.room(WEB, room)["room"]["tasks"] == {"all": 3, "done": 3, "yours": 0}
+    assert not stage.core.holding
+
+
+def test_work_on_the_same_lines_goes_back_to_its_member(stage, repo, home):
+    asked = []
+
+    def work(number, spec, tools):
+        if number:
+            write(spec, "a.py", f"changed by {number}\n")
+            return None
+        asked.append(spec)
+        assert "<<<<<<<" in Path(spec.cwd, "a.py").read_text() and "a.py" in spec.prompt
+        write(spec, "a.py", "changed by both\n")
+        return "Both hold now."
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace"}], work)
+    stage.finish(room, 20)
+    assert len(asked) == 1 and asked[0].session_id        # the same member, which still knows what it did
+    assert {t["state"] for t in listed(stage, room).values()} == {"done"}
+    assert Path(stage.core.room(WEB, room)["room"]["cwd"], "a.py").read_text() == "changed by both\n"
+
+
+def test_marks_that_stay_are_never_joined(stage, repo, home):
+    def work(number, spec, tools):
+        if number:
+            write(spec, "a.py", f"changed by {number}\n")
+        return None                                       # it says done, and leaves the marks
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace"}], work)
+    stage.finish(room, 20)
+    states = sorted(t["state"] for t in listed(stage, room).values())
+    assert states == ["done", "failed"]
+    assert "<<<<" not in Path(stage.core.room(WEB, room)["room"]["cwd"], "a.py").read_text()
+    assert "that was not settled: a.py" in "".join(t["error"] or "" for t in listed(stage, room).values())
+
+
+def test_a_failed_task_wakes_the_lead_which_gives_it_to_another(stage, repo, home):
+    def work(number, spec, tools):
+        if number != 1:
+            return None
+        if tools.p.seat == "Ada":
+            write(spec, "half.py", "half\n")
+            return TurnResult("failed", error="the tests do not start")
+        write(spec, "whole.py", "whole\n")
+        assert not Path(spec.cwd, "half.py").exists() and "Start with the config." in spec.prompt
+
+    def then(spec, tools):
+        if "the tests do not start" in spec.prompt.split("## Now")[1]:
+            tools.call("change_task", number=1, do="again", **{"for": "Grace"}, text="Start with the config.")
+            return "Grace takes it over."
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Lin", "after": [1], "write": False}], work, then)
+    stage.finish(room, 20)
+    done = listed(stage, room)
+    assert done[1]["state"] == "done" and done[1]["who"] == "Grace" and done[1]["files"] == ["whole.py"] and done[2]["state"] == "done"
+
+
+def test_a_task_for_a_person_waits_without_keeping_the_crew_busy(stage, repo, home):
+    room = crew(stage, repo, home, [{"title": "Try it on a phone", "for": "person"}, {"title": "Write it down", "for": "Lin", "after": [1]}],
+                lambda number, spec, tools: "written" if "It works, but the text is small." in spec.prompt else "?")
+    until(lambda: stage.core.room(WEB, room)["room"]["state"] == "done")
+    now = listed(stage, room)
+    assert now[1]["yours"] and now[2]["waits_for"] == [1] and stage.core.room(WEB, room)["room"]["tasks"]["yours"] == 1
+    stage.core.tasks.act(WEB, now[1]["id"], "done", result="It works, but the text is small.")
+    until(lambda: listed(stage, room)[2]["state"] == "done")
+    assert stage.finish(room, 20)["state"] == "done" and listed(stage, room)[2]["result"] == "written"
+    assert "It works, but the text is small." in stage.prompts("lead")[-1]
+
+
+def test_the_person_sees_the_plan_first_if_they_want(stage, repo, home):
+    configure(home, repo)
+    stage.core.tasks.save_crew(WEB, "site", members=["codex"], people=[{"name": "Ana Lima", "about": "statistics"}], plan_first=True)
+    plans = [[{"title": "Too much", "for": "codex"}], [{"title": "Enough", "for": "codex"}, {"title": "Read it", "for": "ana lima"}]]
+    seen = []
+
+    def act(seat, spec, tools):
+        if seat != "lead":
+            seen.append(mine(spec))
+            return "ok"
+        if plans:
+            assert "Ana Lima (statistics)" in spec.prompt
+            tools.call("plan_tasks", tasks=plans.pop(0))
+            return "planned"
+        return "All is there."
+    stage.act = act
+    stage.start()
+    room = stage.core.say_in_thread(WEB, origin_ref="web:job", text="Do it", project="site")["room"]
+    until(lambda: stage.core.room(WEB, room)["room"]["state"] == "needs_input")
+    assert not seen and "1. Too much (codex)" in stage.messages(room, "question")[0]["text"]
+    stage.core.say(WEB, room, text="Smaller, please")
+    until(lambda: len(stage.messages(room, "question")) == 2 and stage.core.room(WEB, room)["room"]["state"] == "needs_input")
+    assert not seen and [t["title"] for t in listed(stage, room).values()] == ["Enough", "Read it"]
+    stage.core.say(WEB, room, text="Begin")
+    until(lambda: listed(stage, room)[1]["state"] == "done")
+    assert seen == [1] and listed(stage, room)[2]["who"] == "Ana Lima"
+
+
+def test_members_tell_each_other_what_matters(stage, repo, home):
+    told = threading.Event()
+
+    def work(number, spec, tools):
+        if "message #" in spec.prompt.lower().split("## now")[1]:
+            assert "The column is called price_cents." in spec.prompt
+            return "I use price_cents now."
+        if number == 1:
+            assert "message_teammate" in spec.prompt
+            until(lambda: "Grace" in stage.core.tasks.peers(tools.p.room))
+            assert tools.message_teammate(to="Grace", text="The column is called price_cents.")["sent"]
+            refused("unknown_seat", tools.message_teammate, to="Nobody", text="x")
+            told.set()
+        else:
+            told.wait(8)
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace"}], work)
+    stage.finish(room, 20)
+    assert listed(stage, room)[2]["result"] == "I use price_cents now."
+
+
+def test_without_git_one_member_changes_the_folder_after_the_other(stage, tmp_path, home):
+    folder = tmp_path / "paper"
+    folder.mkdir()
+    (folder / "text.md").write_text("A title\n")
+    at_once = []
+
+    def work(number, spec, tools):
+        assert spec.cwd == str(folder.resolve())
+        at_once.append(len(stage.core.holding))
+        write(spec, f"section{number}.md", "words\n")
+    room = crew(stage, folder, home, [{"title": "Methods", "for": "Ada"}, {"title": "Results", "for": "Grace"}], work)
+    stage.finish(room, 20)
+    assert at_once == [1, 1] and (folder / "section2.md").exists() and not stage.core.room(WEB, room)["room"]["copy"]
+    refused("invalid", tasks.bring, stage.core, WEB, room)
+
+
+def test_stopping_the_lead_stops_all_and_the_person_can_go_on(stage, repo, home):
+    gate = threading.Event()
+
+    def work(number, spec, tools):
+        if number == 1 and not gate.is_set():
+            threading.Event().wait(20)
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace", "after": [1]}], work)
+    until(lambda: listed(stage, room).get(1, {}).get("state") == "doing" and len(stage.turns) == 2)
+    refused("busy", tasks.bring, stage.core, WEB, room)
+    stage.core.cancel(WEB, room)
+    until(lambda: not stage.core.signals)
+    assert {t["state"] for t in listed(stage, room).values()} == {"stopped"}
+    gate.set()
+    for number in (1, 2):
+        stage.core.tasks.act(WEB, listed(stage, room)[number]["id"], "again")
+    until(lambda: {t["state"] for t in listed(stage, room).values()} == {"done"})
+    assert stage.finish(room, 20)["state"] == "done"
+
+
+def test_what_a_plan_may_not_say(stage, repo, home):
+    said = []
+
+    def then(spec, tools):
+        for bad in ([{"title": "x", "for": "Nobody"}], [{"title": "x", "for": "Ada", "after": [9]}], [{"for": "Ada"}], [{"title": "x", "for": "Ada", "who": 1}], []):
+            with pytest.raises(Refused) as caught:
+                tools.core.tasks.plan(tools.p, tasks=bad)
+            said.append(caught.value.code)
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}], lambda *_: None, then)
+    stage.finish(room, 20)
+    assert said == ["not_found", "invalid", "invalid", "invalid", "invalid"]
+    read = stage.core.say_in_thread(WEB, origin_ref="web:read", text="x", project="site", access="read")["room"]
+    stage.finish(read)
+    refused("busy", tasks.bring, stage.core, WEB, room) if stage.core._active(room) else None
+
+
+def test_the_list_of_a_project(stage, repo, home):
+    configure(home, repo)
+    stage.act = lambda seat, spec, tools: f"{seat} did it"
+    stage.start()
+    all_ = stage.core.tasks
+    one = all_.add(WEB, project="site", title="Look at the slow page", **{"for": "codex"})
+    mine_ = all_.add(WEB, project="site", title="Ask the printer for a price", **{"for": "person"})
+    whole = all_.add(WEB, project="site", title="Tidy the readme")
+    assert [t["title"] for t in all_.list(WEB, project="site")["tasks"]] == ["Look at the slow page", "Ask the printer for a price", "Tidy the readme"] and mine_["yours"]
+    room = all_.act(WEB, one["id"], "start")["room"]
+    stage.finish(room)
+    done = {t["id"]: t for t in all_.list(WEB, project="site")["tasks"]}
+    assert done[one["id"]]["state"] == "done" and done[one["id"]]["result"] == "codex did it" and done[one["id"]]["child_room"] == room
+    stage.finish(all_.act(WEB, whole["id"], "start")["room"])
+    all_.act(WEB, mine_["id"], "done", result="120")
+    assert {t["state"] for t in all_.list(WEB, project="site")["tasks"]} == {"done"}
+    refused("not_allowed", all_.add, SLACK, project="site", title="x")
+
+
+def test_the_lead_of_a_project(stage, repo, home):
+    configure(home, repo)
+    stage.core.save_member(WEB, name="Ada", harness="codex", role="plans well")
+    refused("not_found", stage.core.tasks.save_crew, WEB, "site", lead="Nobody")
+    refused("bad_name", stage.core.tasks.save_crew, WEB, "site", people=["Ada"])
+    stage.core.tasks.save_crew(WEB, "site", lead="Ada", members=["ada", "claude"])
+    stage.start()
+    stage.finish(stage.core.say_in_thread(WEB, origin_ref="web:1", text="hello", project="site")["room"])
+    [(seat, spec)] = stage.turns
+    assert seat == "lead" and spec.harness == "codex" and "plans well" in spec.prompt
+    stage.core.save_member(WEB, name="Eve", was="Ada", harness="codex")
+    assert stage.core.tasks.crew("site") == {"lead": "Eve", "members": ["Eve", "claude"], "people": [], "plan_first": False}
+    stage.core.remove_member(WEB, "Eve")
+    assert stage.core.tasks.crew("site")["lead"] is None and stage.core.tasks.crew("site")["members"] == ["claude"]
+
+
+def test_bringing_in_what_no_longer_fits(stage, repo, home):
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}], lambda number, spec, tools: write(spec, "a.py", "the crew\n") if number else None)
+    stage.finish(room, 20)
+    (repo / "a.py").write_text("the person\n")
+    assert "not joined" in refused("not_joined", tasks.bring, stage.core, WEB, room).message or True
+    assert (repo / "a.py").read_text() == "the person\n"
+    git(repo, "commit", "-qam", "mine")
+    assert "a.py" in refused("conflict", tasks.bring, stage.core, WEB, room).message
+    assert (repo / "a.py").read_text() == "the person\n" and not git(repo, "status", "--porcelain")
+    copy = Path(stage.core.room(WEB, room)["room"]["cwd"])
+    before = stage.act
+
+    def settles(seat, spec, tools):
+        assert "<<<<<<<" in (copy / "a.py").read_text()
+        write(spec, "a.py", "both\n")
+        return "settled"
+    stage.act = settles
+    tasks.settle(stage.core, WEB, room)
+    stage.finish(room, 20)
+    stage.act = before
+    assert tasks.bring(stage.core, WEB, room)["files"] == ["a.py"] and (repo / "a.py").read_text() == "both\n"

@@ -5,7 +5,7 @@ import threading
 import time
 import uuid
 
-from crewroom import adapters
+from crewroom import adapters, mcp
 from crewroom.adapters import Invalid, TurnResult
 from crewroom.core import OWNER, Core, Principal, Refused
 from crewroom.db import DB
@@ -58,6 +58,10 @@ class Tools:
 
     def __init__(self, core, token):
         self.core, self.p = core, core.principal(token)
+
+    def call(self, name, **args):
+        """The same over MCP, with the checks of the tool's schema."""
+        return mcp._call(self.core, self.p, name, args, {})
 
     def __getattr__(self, name):
         return lambda *args, **kwargs: getattr(self.core, name)(self.p, *args, **kwargs)
@@ -145,5 +149,5 @@ def until(check, seconds=10):
 
 
 def git(folder, *args):
-    subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True,
-                   capture_output=True)
+    return subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True,
+                          capture_output=True, text=True).stdout

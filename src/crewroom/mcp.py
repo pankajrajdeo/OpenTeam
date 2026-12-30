@@ -116,9 +116,24 @@ LIST_TEAMS = _tool("list_teams", "Teams at work and earlier ones, each with its 
                    "old subject. (Ready-made teams that have not started are in list_models.)",
                    limit=_n("Default 20."))
 MESSAGE = _tool(
-    "message_teammate", "Ask one teammate something. You do not wait: the reply comes in a later turn of yours. "
-    "One message per teammate and turn. Only for what the teammate can settle and you cannot.",
-    ["to", "text"], IN_ROOM, to=_s("Exact seat name."), text=_s("A question that can be understood without your answer."))
+    "message_teammate", "Tell or ask one teammate something. You do not wait: a reply comes in a later turn of yours. "
+    "Only for what the teammate has to know, or can settle and you cannot.",
+    ["to", "text"], IN_ROOM, to=_s("Exact name. In shared work, \"lead\" is the one who gave out the tasks."), text=_s("A question that can be understood without your answer."))
+TASK = {"type": "object", "required": ["title", "for"], "additionalProperties": False, "properties": {
+    "title": _s("What will be there when it is done, in a few words."),
+    "text": _s("All that the member needs to do it without asking: where to start, what belongs to it and what does not, how the result is checked. It sees the "
+               "person's request and the list too, but not your thoughts."),
+    "for": _s("Who does it: a name from your notes, or \"person\" for what only a human can do or decide."),
+    "after": {"type": "array", "items": {"type": "integer"}, "description": "Numbers of tasks that must be done first, because this one builds on their result. "
+              "Tasks are numbered in the order given, from 1, or on from the last number of the list. Leave it out for whatever can go on at the same time."},
+    "write": _b("false for a task that only looks and reports, such as research or a check. Default: it may change files if this conversation allows it.")}}
+PLAN_TASKS = _tool("plan_tasks", "Split the work into tasks for the crew. All that do not wait for another begin at once, each member in its own separate copy of a git "
+                   "project, and finished work is joined for you. End your turn after it: you are woken when all is settled, or when a task failed.",
+                   ["tasks"], STARTS, tasks={"type": "array", "items": TASK, "description": "1 to 12. Few and whole ones: each a result that can be checked by itself."})
+CHANGE_TASK = _tool("change_task", "Settle a task that failed, was stopped or is no longer needed.", ["number", "do"], IN_ROOM, number=_n("Its number."),
+                    do=_s("again: it is done once more. leave_out: the work goes on without it. done: a person's task is done, as they told you.", enum=["again", "leave_out", "done"]),
+                    text=_s("With again: what is different this time. It is added to the task."), result=_s("With done: what came out of it."),
+                    **{"for": _s("With again: another member who takes it over.")})
 READ_ROOM = _tool("read_room", "Read earlier entries of your room, or one entry in full. Answers that others are still "
                   "giving independently are not shown.", **PAGING)
 ASK_USER = _tool("ask_user", "Ask the person something only they can decide. Then end your turn; the answer comes in a later one.",
@@ -166,7 +181,7 @@ TOOLS = {
     "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR] + [REMEMBER],
     # A lead never waits, and names projects instead of folders.
     "lead": [_without(t, "wait_seconds", "cwd", "share", *(["project"] if t in (OVERVIEW, RECALL) else [])) for t in COORDINATOR] + [
-        ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, CHECK_BACK, LEAD_SUBMIT],
+        PLAN_TASKS, CHANGE_TASK, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, CHECK_BACK, LEAD_SUBMIT],
     "seat": [MESSAGE, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), CHECK_BACK, SUBMIT],
     "desk": [desk.SUBMIT],         # a channel agent has this one and nothing else
 }
@@ -236,6 +251,10 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         if wait:
             core.wait(p, room, wait)
         return core.result(p, room, args.get("run"))
+    elif name == "plan_tasks":
+        return core.tasks.plan(p, **args)
+    elif name == "change_task":
+        return core.tasks.change(p, **args)
     elif name == "team_status":
         return core.status(p, room)
     elif name == "team_cancel":
