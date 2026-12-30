@@ -13,7 +13,7 @@ import uuid
 
 from . import findings, projects, prompts
 from . import tools as toolbox
-from .config import load
+from .config import CHATS, load
 from .redact import redact
 from .routes import route
 from .skills import Skills
@@ -543,7 +543,10 @@ class SavedTeams:
         if question and question.get("ref_run"):       # the lead's room holds a copy of it
             run, question = self.core._run(question["ref_run"]), {"seq": question["reply_to"]}
         if question and self.asked(run, question["seq"]) and "discard" in run["flow"]["ask"]["options"]:
-            projects.take_back(self.db.value("SELECT cwd FROM rooms WHERE id=?", run["room"]), run)
+            room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
+            if p.scope in CHATS and p.scope not in self.core._setting("decide_from", []) and not self.core._may_write(p.scope, self.core._project(room)):
+                raise refuse("not_allowed", "Discarding changes files, which is not allowed from here.", 403, next="Decide it on the Crewroom page.")
+            projects.take_back(room["cwd"], run)
 
     def expire(self) -> None:
         """Silence is never a yes. A question about a result stays, because the files are there."""
