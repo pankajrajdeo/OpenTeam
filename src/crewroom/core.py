@@ -1486,7 +1486,8 @@ class Core:
                            **({"resume": self.adapters.resume_command(s["harness"], s["session_id"], room["cwd"], json.loads(s["session_key"] or "[0,0,null]")[2])}
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
-                                               "started", "ended", "error")}, "team": self.teams.shown(json.loads(r["flow"] or "null"))} for r in runs],
+                                               "started", "ended", "error")}, "team": self.teams.shown(json.loads(r["flow"] or "null")),
+                          "quiet": self._quiet(r, turns)} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
                                                 "error", "started", "ended")},
                            "usage": json.loads(t["usage"] or "{}"),
@@ -1788,7 +1789,24 @@ class Core:
             seq = self._ask(self._run(turn["run"]), p.seat, question, turn=turn["id"], options=options or None)
         return {"asked": True, "seq": seq, "next": "End your turn now. The answer comes in a later turn of yours."}
 
-    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None) -> dict:
+    def unasked(self, run_id: int) -> bool:
+        """A run that Crewroom started by itself: from a check-back or a routine."""
+        return bool(self.db.value("SELECT m.sender='crewroom' FROM runs r JOIN messages m ON m.seq=r.base_seq WHERE r.id=?", run_id)
+                    or self.db.value("SELECT 1 FROM routine_runs WHERE run=?", run_id))
+
+    def _quiet(self, run: dict, turns: list[dict]) -> bool:
+        """Did every member say there was nothing new, and is there nothing to see? Then the page may fold the run away."""
+        mine = [t for t in turns if t["run"] == run["id"] and t["state"] != "interrupted"]
+        if run["state"] != "done" or run["error"] or not mine or not all(
+                t["state"] == "done" and json.loads(t["submitted"] or "{}").get("quiet") for t in mine):
+            return False
+        if any(t["tree"] for t in mine) and run["tree_after"] and json.loads(run["tree_after"]) != json.loads(run["tree_before"] or "{}"):
+            return False
+        return not (self.db.one("SELECT 1 FROM messages WHERE run=? AND (kind IN ('question','refused') OR files IS NOT NULL)", run["id"])
+                    or self.db.one("SELECT 1 FROM steps WHERE run=? AND kind='edit' AND state='done'", run["id"])
+                    or self.db.one("SELECT 1 FROM runs WHERE parent_run=?", run["id"]))
+
+    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None) -> dict:
         self._allow(p, "seat", "lead")
         answer, summary = _unwrap(_text(answer, "answer"), summary)
         with self.db.tx():
@@ -1797,7 +1815,8 @@ class Core:
                 raise Refused("findings_needed", "Say whether you found problems that must be repaired.", allowed=("none", "some"),
                               next="Call submit_result again with your whole answer and `findings`.")
             self.db.update("turns", turn["id"], submitted=json.dumps({
-                "answer": redact(answer), "summary": redact(str(summary))[:1000] if summary else None, "findings": findings}))
+                "answer": redact(answer), "summary": redact(str(summary))[:1000] if summary else None, "findings": findings,
+                **({"quiet": True} if quiet is True and self.unasked(turn["run"]) else {})}))
         return {"accepted": True, "next": "End your turn now with one short sentence."}
 
     # ---- the life of a turn, called by the scheduler ----------------------------------------------

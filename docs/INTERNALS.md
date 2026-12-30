@@ -272,6 +272,8 @@ On the page:
 
 A message of the person waits while its `seq` is in the `seqs` or `told` of a turn that never began; `core.room` returns both for each turn. `POST /api/messages/SEQ/now` does for it what `now` would have done, and `/take-back` removes it from those turns and returns `{text, files}` (scope `web`, refused with `too_late` once a member read it). The message stays in the transcript with the notice `interrupt.TAKEN_BACK` in reply to it, and `interrupt.withdrawn(room)` keeps both out of prompts and of `read_room`. An inbox turn that is left empty is deleted, so it does not count as the member's last turn.
 
+A run that Crewroom started (the message it began with is from `crewroom`, or it stands in `routine_runs`) offers `submit_result` the argument `quiet`: there is nothing new. `core.room` marks a run `quiet` when every turn said so, it ended `done`, and it left no question, file, changed file or team. The page folds two or more quiet runs in a row into one row.
+
 ## Phone access (`remote.py`, `qr.py`)
 
 - A second listener (`PhoneServer`, `[remote] port`) with its own `Host`, `Origin` and identity checks. `Door`, started by the daemon, opens and closes it as `~/.crewroom/remote.json` says.

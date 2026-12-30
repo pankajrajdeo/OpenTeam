@@ -158,20 +158,26 @@ const WORTH = (s) => s.kind !== 'think';
 export function summary(steps, turn) {
   const files = new Set(steps.filter((s) => s.kind === 'edit' && s.state === 'done').map((s) => s.title));
   const refused = steps.filter((s) => s.state === 'denied').length;
+  const failed = steps.filter((s) => s.state === 'failed').length;
   const spent = turn?.started && turn.ended - turn.started >= 1 ? lasted(turn.started, turn.ended) : '';
   const count = steps.filter(WORTH).length;
   const helpers = steps.filter((s) => s.kind === 'agent').length;
-  return [`${count || steps.length} ${(count || steps.length) === 1 ? 'step' : 'steps'}`, helpers && `${helpers} ${helpers === 1 ? 'sub-agent' : 'sub-agents'}`, files.size && `${files.size} ${files.size === 1 ? 'file' : 'files'} changed`, refused && `${refused} not allowed`, spent].filter(Boolean).join(' · ');
+  return [`${count || steps.length} ${(count || steps.length) === 1 ? 'step' : 'steps'}`, helpers && `${helpers} ${helpers === 1 ? 'sub-agent' : 'sub-agents'}`, files.size && `${files.size} ${files.size === 1 ? 'file' : 'files'} changed`, failed && `${failed} ${failed === 1 ? 'step' : 'steps'} failed`, refused && `${refused} not allowed`, spent].filter(Boolean).join(' · ');
 }
 
-// What a finished turn did, folded into one line. Pictures that the member opened stay in sight below it.
+const MOST_WRONG = 3;
+
+// What a finished turn did, folded into one line. What failed or was not allowed stays in sight below it.
 export function doneSteps(room, turn, who = '') {
   const steps = stepsOf(room, turn.id);
   if (!steps.length) return '';
   const list = h('ol', { class: 'steps' });
   const box = h('details', { class: 'did' }, h('summary', {}, who ? `${who}: ` : '', summary(steps, turn)), list);
   box.addEventListener('toggle', () => { if (box.open) stepList(list, own(steps), room); });
-  return box;
+  const wrong = steps.filter((s) => s.state === 'failed' || s.state === 'denied');
+  const below = wrong.length ? stepList(h('ol', { class: 'steps wrong' }), wrong.slice(0, MOST_WRONG), room) : '';
+  const more = wrong.length > MOST_WRONG ? h('p', { class: 'more' }, `and ${wrong.length - MOST_WRONG} more`) : '';
+  return h('div', { class: 'worked' }, box, below, more);
 }
 
 /* ---------- an answer while it is written ---------- */

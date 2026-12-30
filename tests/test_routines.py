@@ -441,3 +441,55 @@ def test_only_the_person_tells_now_or_takes_back(stage, repo):
         interrupt.take_back(stage.core, WEB, stage.messages(room, "ask")[0]["seq"])      # what began the work never waited
     go.set()
     stage.finish(room)
+
+
+# ---- quiet runs -----------------------------------------------------------------------------------
+
+def offers_quiet(stage, tools):
+    from crewroom import mcp
+    return "quiet" in next(t for t in mcp.tools(stage.core, tools.p) if t["name"] == "submit_result")["inputSchema"]["properties"]
+
+
+def test_quiet_is_offered_only_where_crewroom_started_the_work(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    offered = []
+
+    def act(seat, spec, tools):
+        offered.append(offers_quiet(stage, tools))
+        if "It is time to check" not in spec.prompt:
+            tools.core.routines.check_back(tools.p, in_minutes=30, note="the job")
+        elif "Ask" in spec.prompt:
+            tools.ask_user(question="Go on?")
+        tools.submit_result(answer="Nothing new.", quiet=True)
+        return "handed in"
+    stage.act = act
+    stage.start()
+    quiet = lambda room: [r["quiet"] for r in stage.core.room(WEB, room)["runs"]]
+    for note, expected in (("Start the job.", [False, True]), ("Ask the question job.", [False, False])):
+        room = stage.core.start_task(WEB, text=note, project="site")["room"]
+        stage.finish(room)
+        stage.core.db.run("UPDATE checks SET note=? WHERE room=?", note, room)
+        clock.now += 1801
+        stage.core.routines.tick()
+        stage.core.wait(OWNER, room, 10)
+        assert quiet(room) == expected, note
+    assert offered == [False, True, False, True]
+
+
+def test_a_quiet_routine_run_is_marked_and_one_with_a_file_is_not(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+
+    def act(seat, spec, tools):
+        if len(stage.turns) == 2:
+            (repo / "report.txt").write_text("found")
+            stage.core.files.share(tools.p, path="report.txt")
+        tools.submit_result(answer="Looked.", quiet=True)
+        return "handed in"
+    stage.act = act
+    stage.start()
+    add(stage, project="site", same=True)
+    run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    found = run_due(stage, clock, at(2026, 3, 3, 9, 0))
+    assert [r["quiet"] for r in stage.core.room(WEB, found["history"][0]["room"])["runs"]] == [True, False]

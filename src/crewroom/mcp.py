@@ -135,14 +135,16 @@ CHECK_BACK = _tool(
     "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them.",
     ["in_minutes", "note"], IN_ROOM, in_minutes=_n("From 5 to 1440."), note=_s("What to check, understandable on its own."))
 SUMMARY = _s("At most three sentences that can be read on a phone.")
+QUIET = _b("True when there is nothing new and nothing for the person to read or do. The page then folds this work away with others like it.")
 SUBMIT = _tool(
     "submit_result", "Hand in your complete answer. Call it once, at the end of your turn; an answer that is not handed in is lost.",
     ["answer"], IN_ROOM, answer=_s("The complete answer: result first, then its evidence, then what is uncertain."), summary=SUMMARY,
-    findings=_s("What you found when you checked the work: some if anything must be repaired, else none.", enum=["none", "some"]))
+    findings=_s("What you found when you checked the work: some if anything must be repaired, else none.", enum=["none", "some"]), quiet=QUIET)
 LEAD_SUBMIT = _tool(
     "submit_result", "Hand in your reply to the person when the request is settled. Not in a turn in which you started or "
     "continued a team: end that turn with one short sentence.",
-    ["answer"], IN_ROOM, answer=_s("What the person reads: the outcome first, in plain words, then what they must decide."), summary=SUMMARY)
+    ["answer"], IN_ROOM, answer=_s("What the person reads: the outcome first, in plain words, then what they must decide."), summary=SUMMARY,
+    quiet=QUIET)
 
 
 def _without(tool: dict, *names: str) -> dict:
@@ -161,9 +163,14 @@ TOOLS = {
 
 
 def tools(core: Core, p: Principal) -> list[dict]:
-    checks = p.scope == "seat" and core.teams.checking(core._turn(p))
-    check = {**SUBMIT, "inputSchema": {**SUBMIT["inputSchema"], "required": ["answer", "findings"]}} if checks else _without(SUBMIT, "findings")
-    return [check if t is SUBMIT else t for t in TOOLS[p.scope] if t is not MESSAGE or core.may_message_now(p)]
+    turn = core._turn(p) if p.scope in ("seat", "lead") else None
+    checks = p.scope == "seat" and core.teams.checking(turn)
+    hidden = [] if turn and core.unasked(turn["run"]) else ["quiet"]      # only where Crewroom itself started the work
+    submit = _without(SUBMIT, *hidden, *([] if checks else ["findings"]))
+    if checks:
+        submit = {**submit, "inputSchema": {**submit["inputSchema"], "required": ["answer", "findings"]}}
+    swap = {SUBMIT["name"]: submit} if p.scope == "seat" else {SUBMIT["name"]: _without(LEAD_SUBMIT, *hidden)} if p.scope == "lead" else {}
+    return [swap.get(t["name"], t) for t in TOOLS[p.scope] if t is not MESSAGE or core.may_message_now(p)]
 
 
 def initialize(scope: str, params: dict) -> dict:

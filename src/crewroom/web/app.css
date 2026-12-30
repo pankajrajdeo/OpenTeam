@@ -153,7 +153,7 @@ label.field > * { font-weight: 400; font-size: 1rem; width: 100%; }
 .mine .held { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 14px; }
 .mine .held > :last-child { display: flex; gap: 14px; }
 .line { padding-top: 12px; color: var(--muted); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
-.line .body, .line > details, .line > p { padding-left: 34px; }
+.line .body, .line > details, .line > p, .line > .worked { padding-left: 34px; }
 .line summary { width: fit-content; min-height: 24px; cursor: pointer; border-radius: 6px; }
 .line details > .prose { margin-top: 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
 .line.failed { color: var(--bad); }
@@ -280,7 +280,7 @@ dialog[open] { animation: rise .18s var(--ease); }
   .settings-frame { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px 16px 48px; }
   .settings-nav { position: static; display: flex; gap: 4px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
   .settings-nav a { white-space: nowrap; }
-  .msg .body, .line .body, .line > details, .line > p { padding-left: 0; }
+  .msg .body, .line .body, .line > details, .line > p, .line > .worked { padding-left: 0; }
   .mine .bubble { max-width: 88%; }
   .dock .column { padding-left: 8px; padding-right: 8px; }
   .wide { display: none; }
@@ -342,8 +342,16 @@ dialog[open] { animation: rise .18s var(--ease); }
 .msg header .who strong { font-weight: 600; } .who:hover:enabled { background: none; text-decoration: underline; text-underline-offset: 3px; }
 .msg header .who .face { color: var(--tone); font-size: .75rem; }
 .live header time { color: var(--muted); }
-.did { margin-bottom: 8px; color: var(--muted); font-size: .8125rem; }
+.worked { margin-bottom: 8px; color: var(--muted); font-size: .8125rem; }
 .did > summary { width: fit-content; cursor: pointer; border-radius: 6px; }
+.did[open] ~ * { display: none; }
+.step.command { display: block; margin: 0; padding: 0; border: 0; background: none; white-space: normal; }  /* .command is also a box of Settings */
+.wrong { margin-top: 4px; }
+.wrong .step.failed .end, .wrong .step.denied .end { color: inherit; }
+.worked > .more { margin-left: 24px; }
+.quiet-runs > details > ol { margin-top: 8px; }
+.quiet-runs > details > ol > li.line > p { padding-left: 34px; }
+@media (pointer: coarse) { .line.quiet-runs > details > summary { line-height: 1.5; padding: 11px 0; } }
 .steps { display: grid; gap: 1px; }
 .did > .steps, .live .steps { margin: 6px 0; }
 .step { min-width: 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }

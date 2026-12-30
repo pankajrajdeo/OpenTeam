@@ -1,6 +1,6 @@
 // The conversation: messages, what was done for them, and the work that runs now.
 import { h, markdown, plain } from './text.js';
-import { $, api, app, face, hooks, icon, label, lasted, list, when } from './ui.js';
+import { $, api, app, clock, date, face, hooks, icon, label, lasted, list, when } from './ui.js';
 import { ACTIVE, WORDS, TAKEN_BACK, questions, rooms, seatOf, stepsOf, timeline, waits, working } from './talk.js';
 import { bring, fail, write } from './compose.js';
 import { changesPanel, doneSteps, liveTurn, memberPanel, reveal } from './work.js';
@@ -96,19 +96,49 @@ const endLine = (run) => {
     run.edits ? h('button', { type: 'button', class: 'unfold', onclick: () => changesPanel(run.home.room.id, run.id) }, icon('edit'), `See ${run.edits === 1 ? 'the changed file' : `${run.edits} changed files`}`) : ''));
 };
 
+const at = (t) => (new Date(t * 1000).toDateString() === new Date().toDateString() ? clock.format(t * 1000) : `${date.format(t * 1000)}, ${clock.format(t * 1000)}`);
+
+// Two or more runs in a row that Crewroom started and that found nothing new become one row.
+function foldQuiet(items, keyed) {
+  const quiet = new Map(rooms().flatMap((r) => r.runs.filter((run) => run.quiet).map((run) => [run.id, run])));
+  const out = [];
+  for (let i = 0; i < items.length;) {
+    let j = i;
+    while (j < items.length && quiet.has(items[j].run)) j++;
+    const group = items.slice(i, j);
+    const runs = [...new Set(group.map((x) => x.run))];
+    if (runs.length < 2) {
+      j = Math.max(j, i + 1);
+      out.push(...items.slice(i, j).map((x) => x.el));
+      i = j;
+      continue;
+    }
+    const key = `q${runs[0]}`;
+    out.push(keyed(key, group.map((x) => x.sig).join(), () => {
+      const words = `Looked ${runs.length} times between ${at(quiet.get(runs[0]).started)} and ${at(quiet.get(runs.at(-1)).started)}. Nothing new.`;
+      const box = h('details', app.open.has(key) ? { open: true } : {}, h('summary', {}, words), h('ol', {}, group.map((x) => x.el)));
+      box.addEventListener('toggle', () => (box.open ? app.open.add(key) : app.open.delete(key)));
+      return h('li', { class: 'line quiet-runs' }, box);
+    }));
+    i = j;
+  }
+  return out;
+}
+
 export function drawLog() {
   const near = app.pinned;
   const log = $('log');
   const all = app.talk ? timeline() : [];
   const first = !app.nodes.size;
   const keep = new Set();
-  const out = [];
-  const put = (key, sig, make) => {
+  const items = [];
+  const keyed = (key, sig, make) => {
     let node = app.nodes.get(key);
     if (node?.sig !== sig) { node = { sig, el: make() }; app.nodes.set(key, node); }
     keep.add(key);
-    out.push(node.el);
+    return node.el;
   };
+  const put = (key, sig, make, run) => items.push({ el: keyed(key, sig, make), sig: `${key}:${sig}`, run });
   const final = new Map();
   const teller = new Map();      // turn: the message that shows its steps
   for (const m of all) {
@@ -125,7 +155,7 @@ export function drawLog() {
     for (const t of r.turns) if (t.ended && !teller.has(t.id) && stepsOf(r, t.id).length) silent.push({ at: t.ended, turn: t, home: r });
   }
   silent.sort((a, b) => a.at - b.at);
-  const quiet = (until) => { while (silent.length && silent[0].at < until) { const s = silent.shift(); put(`t${s.turn.id}`, 'done', () => h('li', { class: 'line' }, doneSteps(s.home, s.turn, label(s.turn.seat)))); } };
+  const quiet = (until) => { while (silent.length && silent[0].at < until) { const s = silent.shift(); put(`t${s.turn.id}`, 'done', () => h('li', { class: 'line' }, doneSteps(s.home, s.turn, label(s.turn.seat))), s.turn.run); } };
   const waiting = questions();
   let before = null;
   for (const m of all) {
@@ -135,12 +165,12 @@ export function drawLog() {
     const count = turn ? stepsOf(m.home, turn.id).length : 0;
     const same = !!before && !count && before.sender === m.sender && before.home === m.home && before.kind === m.kind && !['notice', 'note', 'ask'].includes(m.kind) && m.sender !== 'human' && m.at - before.at < 300;
     const open = waiting[0]?.seq === m.seq;
-    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(waits(m))}`, () => entry(m, { same, last, open, turn: count ? turn : null }));
+    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(waits(m))}`, () => entry(m, { same, last, open, turn: count ? turn : null }), m.run);
     before = m;
     const run = ends.get(m.seq);
     if (run) {
       const long = run.started && run.ended - run.started >= 10;
-      if (run.state !== 'done' || run.edits || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}`, () => endLine(run)); before = null; }
+      if (run.state !== 'done' || run.edits || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}`, () => endLine(run), run.id); before = null; }
     }
   }
   quiet(Infinity);
@@ -152,6 +182,7 @@ export function drawLog() {
     if (room.live?.[turn.id]?.text) streamed.add(turn.id);
   }
   for (const id of lives.keys()) if (!now.some(({ turn }) => turn.id === id)) lives.delete(id);
+  const out = foldQuiet(items, keyed);
   for (const key of app.nodes.keys()) if (!keep.has(key)) app.nodes.delete(key);
   // Only what changed is touched, so selected text and focus stay.
   out.forEach((el, i) => { if (log.children[i] !== el) log.insertBefore(el, log.children[i] ?? null); });
