@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 
-from . import __version__, prompts
+from . import __version__, adapters, prompts
 from .core import MODES, WAIT_S, Core, Principal, Refused
 
 log = logging.getLogger("crewroom")
@@ -44,8 +44,9 @@ SHARE = _b("Show this room in the user's Slack or Teams too: its results and que
            "Only if the user wants that. Default false.")
 WAIT = {"type": "number", "description": f"Seconds to wait for the end, at most {MAX_WAIT_S}. Many clients drop a call after 60."}
 SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False, "properties": {
-    "harness": _s("claude, codex, antigravity, or the name of a saved member, whose model and role are then used. "
-                  "list_models shows them."),
+    "harness": _s(", ".join(adapters.ADAPTERS) + ", or the name of a saved member, whose model and role are then used. "
+                  "list_models shows them. Experimental: " +
+                  (", ".join(a.name for a in adapters.ADAPTERS.values() if a.experimental) or "none") + "."),
     "model": _s("Model id from list_models. Leave out for the CLI's own."),
     "effort": _s("Reasoning effort, only a value that list_models shows for the model. Leave out for the default."),
     "name": _s("Name in the room. Default: the harness."),
@@ -53,15 +54,17 @@ SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False
                "answers to one question. Never assign a conclusion to defend."),
     "account": _s("A configured login. Leave out for the CLI's own."),
     "write": _b("May change files and run commands. One seat at most, only if the user wants changes. Default false. Read-only "
-                "seats differ: codex can run commands that change nothing, claude can read and search files but not run "
-                "commands, antigravity can only read files. So whoever must run tests that write files needs write access."),
-    "web": _b("May read the web. Not for a read-only antigravity seat, nor for work from the web page or a chat app. Default false.")}}
+                "seats differ: " + ", ".join(f"{a.name} {a.reads}" for a in adapters.ADAPTERS.values()) +
+                ". So whoever must run tests that write files needs write access."),
+    "web": _b("May read the web. Not for work from the web page or a chat app" + "".join(
+        f", nor for a {'read-only ' if a.web == 'writing' else ''}{a.name} seat" for a in adapters.ADAPTERS.values()
+        if a.web != "always") + ". Default false.")}}
 
 LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts, and the members the user has named. Read it before you name a model.",
                     harness=_s("Only this one."), refresh=_b("Ask the CLIs again. Default false."))
 START_TEAM = _tool(
     "start_team",
-    "Ask other coding agents (Claude Code, Codex, Antigravity): start a team on one task in a new saved room.\n"
+    f"Ask other coding agents ({adapters.labels()}): start a team on one task in a new saved room.\n"
     "Use it when the user says things like \"ask Codex\", \"get a second opinion\", \"have them check each other\" or \"let a team "
     "look at this\", or when a wrong answer would be costly: a diagnosis, a design decision, a review of your own work. Not "
     "for what you can do or look up yourself.\n"

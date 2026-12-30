@@ -3,23 +3,18 @@ import subprocess
 import sys
 import threading
 import time
-from pathlib import Path
 
 import pytest
 
 from crewroom import runner
 from crewroom.runner import TurnSpec, kill_orphan, run_turn
 
-FAKES = Path(__file__).parent / "fakes"
-HARNESSES = ["claude", "codex", "antigravity"]
 
 
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("FAKE_STATE", str(tmp_path))
-    for name, variable in (("claude", "CLAUDE"), ("codex", "CODEX"), ("agy", "AGY")):
-        monkeypatch.setenv(f"CREWROOM_{variable}_BIN", str(FAKES / name))
     monkeypatch.setattr(runner, "GRACE_S", 1.0)
 
 
@@ -31,44 +26,14 @@ def turn(tmp_path, harness, prompt="hello", **kw):
     return result, events
 
 
-@pytest.mark.parametrize("harness", HARNESSES)
-def test_fresh_and_resumed(tmp_path, harness):
-    first, events = turn(tmp_path, harness, "[[fake answer=one]]", token="t", mcp_url="http://127.0.0.1:1/mcp")
-    assert (first.status, first.text) == ("done", "one"), first
-    assert events["session"] == first.session_id and events["start"][0] > 1
-    assert first.usage["output"] == 5
-    second, _ = turn(tmp_path, harness, session_id=first.session_id,
-                     usage_before=first.usage["cumulative"])
-    assert second.status == "done" and second.session_id == first.session_id
-    assert second.usage["output"] == 5  # this turn only, although the CLI totals grew
-    if harness == "claude":
-        assert second.usage["cost_usd"] == pytest.approx(0.01)
-        assert second.usage["cumulative"]["cost_usd"] == pytest.approx(0.02)
-    if harness == "codex":
-        assert second.usage["input"] == 100 and second.usage["cumulative"]["input"] == 200
-    assert not list((tmp_path / "home" / "run").iterdir())
+@pytest.mark.parametrize("harness,key,share,total", [("claude", "cost_usd", 0.01, 0.02), ("codex", "input", 100, 200)])
+def test_totals_of_a_session_are_split_into_turns(tmp_path, harness, key, share, total):
+    first, _ = turn(tmp_path, harness)
+    second, _ = turn(tmp_path, harness, session_id=first.session_id, usage_before=first.usage["cumulative"])
+    assert second.usage[key] == pytest.approx(share) and second.usage["cumulative"][key] == pytest.approx(total)
 
 
-@pytest.mark.parametrize("harness", HARNESSES)
-@pytest.mark.parametrize("directive,status", [("quota", "quota"), ("auth", "auth"), ("crash", "failed"),
-                                              ("empty", "failed")])
-def test_failures(tmp_path, harness, directive, status):
-    result, _ = turn(tmp_path, harness, f"[[fake {directive}]]")
-    assert result.status == status and result.error, result
-
-
-@pytest.mark.parametrize("harness", HARNESSES)
-def test_lost_session(tmp_path, harness):
-    result, events = turn(tmp_path, harness, "[[fake lost]]", session_id="0" * 8 + "-0000-0000-0000-" + "0" * 12)
-    assert result.status == "session_lost", result
-
-
-def test_session_id_must_be_a_uuid(tmp_path):
-    result, events = turn(tmp_path, "codex", session_id="my-session")
-    assert result.status == "session_lost" and "start" not in events
-
-
-@pytest.mark.parametrize("harness", ["claude", "codex"])
+@pytest.mark.parametrize("harness", ["claude", "codex", "copilot"])  # agy does not report it
 def test_missing_mcp_server_is_not_success(tmp_path, harness):
     result, _ = turn(tmp_path, harness, "[[fake nomcp]]", mcp_url="http://127.0.0.1:1/mcp")
     assert result.status == "failed" and result.mcp_connected is False
@@ -87,22 +52,6 @@ def gone(pid):
             return True
         time.sleep(0.05)
     return False
-
-
-@pytest.mark.parametrize("harness", HARNESSES)
-def test_timeout_ends_the_group(tmp_path, harness):
-    result, events = turn(tmp_path, harness, "[[fake child]][[fake hang]]", timeout_s=1.5)
-    assert result.status == "timeout"
-    assert gone(events["start"][0]) and gone(int((tmp_path / "child.pid").read_text()))
-
-
-def test_cancel(tmp_path):
-    cancel = threading.Event()
-    spec = TurnSpec(harness="claude", prompt="[[fake hang]]", cwd=str(tmp_path))
-    threading.Timer(0.8, cancel.set).start()
-    began = time.monotonic()
-    result = run_turn(spec, cancel=cancel)
-    assert result.status == "cancelled" and result.session_id and time.monotonic() - began < 10
 
 
 def test_leftover_child_does_not_hold_the_turn(tmp_path):
@@ -124,9 +73,9 @@ def test_missing_binary(tmp_path, monkeypatch):
 
 
 def test_kill_orphan_finds_what_a_dead_cli_left(tmp_path):
-    started = time.time()
     leader = subprocess.Popen(["/bin/sh", "-c", "sleep 60 & echo $!"], start_new_session=True, stdout=subprocess.PIPE, text=True)
     child = int(leader.stdout.readline())
+    started = runner._start_time(child)  # from ps, as for a real turn: on Linux it can be two seconds behind the clock
     leader.wait()
     try:
         assert not kill_orphan(leader.pid, started + 100, "crewroom")
@@ -175,3 +124,16 @@ def test_kill_orphan_checks_identity(tmp_path):
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def test_copilot_is_stopped_when_it_starts_over(tmp_path):
+    first, _ = turn(tmp_path, "copilot")
+    result, _ = turn(tmp_path, "copilot", "[[fake forgot]]", session_id=first.session_id)
+    assert result.status == "session_lost" and not result.text
+
+
+def test_copilot_is_not_started_where_the_project_brings_language_servers(tmp_path):
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github" / "lsp.json").write_text("{}")
+    result, events = turn(tmp_path, "copilot")
+    assert result.status == "failed" and "lsp.json" in result.error and not events

@@ -15,6 +15,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+if sys.version_info < (3, 11):  # before the imports that need it
+    sys.exit(f"Crewroom needs Python 3.11 or later. This is {sys.version.split()[0]} at {sys.executable}.")
+
 from . import __version__, config
 
 LOG_LIMIT = 5_000_000
@@ -92,11 +95,12 @@ def stdio(args):
 
 
 def install_(args):
-    from . import install
+    from . import adapters, install
 
+    folders = {a.name: getattr(args, a.name) for a in adapters.ADAPTERS.values() if a.account_option}
     if args.command == "uninstall":
-        return install.uninstall(args.claude_profile, args.codex_home, args.dry_run)
-    return install.install(args.claude_profile, args.codex_home, args.dry_run, args.now)
+        return install.uninstall(folders, args.dry_run)
+    return install.install(folders, args.dry_run, args.now)
 
 
 def doctor(args):
@@ -255,6 +259,8 @@ def chat_(args):
 
 
 def parser() -> argparse.ArgumentParser:
+    from . import adapters
+
     top = argparse.ArgumentParser(prog="crewroom",
                                   description="A shared room for the coding CLIs on this machine.")
     top.add_argument("--version", action="version", version=__version__)
@@ -270,10 +276,10 @@ def parser() -> argparse.ArgumentParser:
     for name, text in (("install", "install and register with the clients found"),
                        ("uninstall", "undo install; rooms are kept")):
         sub = add(name, install_, text)
-        sub.add_argument("--claude-profile", action="append", default=[], metavar="DIR",
-                         help="another CLAUDE_CONFIG_DIR to register with (repeatable)")
-        sub.add_argument("--codex-home", action="append", default=[], metavar="DIR",
-                         help="another CODEX_HOME to register with (repeatable)")
+        for a in adapters.ADAPTERS.values():
+            if a.account_option:
+                sub.add_argument(f"--{a.account_option}", dest=a.name, action="append", default=[], metavar="DIR",
+                                 help=f"another {a.account_var} to register with (repeatable)")
         sub.add_argument("--dry-run", action="store_true", help="only say what would be done")
         if name == "install":
             sub.add_argument("--now", action="store_true", help="restart even while agents are working")

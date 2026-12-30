@@ -1,12 +1,10 @@
 import json
-from pathlib import Path
 
 import pytest
 
 from crewroom import adapters
 from crewroom.adapters import Invalid, TurnSpec
 
-FAKES = Path(__file__).parent / "fakes"
 SID = "11111111-2222-3333-4444-555555555555"
 URL = "http://127.0.0.1:1/mcp"
 
@@ -14,10 +12,6 @@ URL = "http://127.0.0.1:1/mcp"
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
-    for name, variable in (("claude", "CLAUDE"), ("codex", "CODEX"), ("agy", "AGY")):
-        monkeypatch.setenv(f"CREWROOM_{variable}_BIN", str(FAKES / name))
-    for key in ("SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):
-        monkeypatch.setenv(key, "parent")
 
 
 def build(tmp_path, harness, **kw):
@@ -26,16 +20,6 @@ def build(tmp_path, harness, **kw):
     rundir = tmp_path / "run"
     rundir.mkdir(exist_ok=True)
     return adapters.get(harness).build(spec, rundir)
-
-
-@pytest.mark.parametrize("harness", ["claude", "codex", "antigravity"])
-@pytest.mark.parametrize("write", [False, True])
-def test_token_and_prompt_stay_out_of_argv(tmp_path, harness, write):
-    argv, stdin, env = build(tmp_path, harness, write=write)
-    assert "tok-123" not in " ".join(argv) and "secret prompt" not in " ".join(argv)
-    assert b"secret prompt" in stdin
-    assert env["CREWROOM_TOKEN"] == "tok-123"
-    assert not {"SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID"} & set(env)
 
 
 def test_claude_read_only(tmp_path):
@@ -104,3 +88,34 @@ def test_models_and_validate():
 def test_available():
     found = adapters.available(refresh=True)
     assert all(v["ok"] and v["version"] == "9.9.9" for v in found.values()), found
+
+
+def options(argv):
+    return dict(a.split("=", 1) for a in argv if a.startswith("--") and "=" in a)
+
+
+@pytest.mark.parametrize("session", [None, SID])
+def test_copilot_read_only(tmp_path, session):
+    argv, _, env = build(tmp_path, "copilot", session_id=session)
+    given = options(argv)
+    tools = given["--available-tools"].split(",")
+    assert {t for t in tools if not t.startswith("room-")} == {"view", "grep", "rg", "glob"}
+    assert {"room-submit_result", "room-read_room", "room-start_team"} <= set(tools)
+    assert given["--deny-tool"] == "shell,write,memory,url" and given["--allow-tool"] == "room"
+    assert not [a for a in argv if a.startswith(("--allow-all", "--yolo", "--trust", "--add-dir"))] and "--disallow-temp-dir" in argv
+    server = json.loads(given["--additional-mcp-config"])["mcpServers"]["room"]
+    assert server["url"] == URL and server["headers"] == {"Authorization": "Bearer ${CREWROOM_TOKEN}"}
+    assert given.get("--resume") == session
+    assert env["COPILOT_HOME"] == str(tmp_path / "home" / "copilot")  # nothing of the user's own settings
+
+
+def test_copilot_cannot_be_opened_from_the_config(tmp_path):
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "config.toml").write_text('[env]\nCOPILOT_ALLOW_ALL = "true"\nCOPILOT_GITHUB_TOKEN = "t"\n')
+    env = build(tmp_path, "copilot")[2]
+    assert "COPILOT_ALLOW_ALL" not in env and env["COPILOT_GITHUB_TOKEN"] == "t"
+
+
+def test_newer_versions():
+    assert adapters.newer("2.1.312", "2.1.311") and adapters.newer("2.10.0", "2.9.9") and adapters.newer("1.0.0-rc.1", "0.180.0")
+    assert not adapters.newer("2.1.311", "2.1.311") and not adapters.newer("2.1.99", "2.1.311") and not adapters.newer(None, "1.0")

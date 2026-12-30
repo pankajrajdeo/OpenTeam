@@ -12,7 +12,7 @@ You write to a bot in a one-to-one chat in Teams, on any device. The bot runs on
 
 ## Set it up
 
-You need Python 3.11 or later for Crewroom, because Microsoft's SDK needs it. With an older one `crewroom teams setup` says so, and the rest of Crewroom works. The SDK brings about 30 other packages. They go into Crewroom's own folder.
+Microsoft's SDK brings about 30 other packages. They go into Crewroom's own folder.
 
 1. Install Microsoft's Teams command line. It needs Node.js 22.12 or later. Sign in with your work or school account:
 

@@ -1,0 +1,92 @@
+# Adding a coding agent
+
+A coding agent is one class in [`src/crewroom/adapters.py`](../src/crewroom/adapters.py). Nothing else in Crewroom knows its name: the tool schema, `install`, `doctor`, the command line, Slack and the rules in the core all ask the class. You also write a fake of the CLI, so that the tests cost nothing.
+
+There are no adapters from config files or plugins. An adapter decides what a program may do on somebody's computer, so it is read in a pull request.
+
+## Can this CLI be added?
+
+It needs all of these. If one is missing, it is not added, and read-only is not weakened to make it fit.
+
+1. **Headless.** It runs one request without a terminal and then exits.
+2. **The prompt on stdin.** Every user of the computer can read the arguments of a program.
+3. **Output that a program can read**, best one JSON object per line, in which an error looks different from an answer.
+4. **Resume** by an exact session id. Without it a seat forgets everything between runs (`resume = False`); that is allowed, but poor.
+5. **An MCP server for one run only**, with the token from an environment variable or from a file that only the user can read.
+6. **Read-only that is enforced** by the CLI or the operating system. Writing and shell tools are gone or always refused. A sentence in the prompt does not count, and neither does a mode that asks, unless headless means no.
+7. **The user's other MCP servers can be hidden.**
+
+## Steps
+
+1. Run the CLI by hand with a cheap model. Save what it prints for: a normal answer, a resumed session, an unknown session id, a refused tool, no sign-in, and a used-up quota if you can get it. Remove personal data.
+2. Write a parser class. `event()` gets each line as an object. Fill in `session_id`, `text`, `model`, `usage`, `mcp`, `denied`, and set `finished` when the CLI says that the turn is over.
+3. Write the adapter class and add it to `ADAPTERS`.
+4. Write the fake: a function in `tests/fakes/fake.py` that prints what the real CLI printed, and a small file `tests/fakes/PROGRAM` like the others.
+5. Run `python -m pytest -q tests/test_conformance.py`. It tests your class without a change to the test.
+6. Put what is special about your CLI in `tests/test_adapters.py`, above all the exact read-only options.
+7. Try it for real, with its own `CREWROOM_HOME` and port (see [AGENTS.md](../AGENTS.md)): one read-only seat that is asked to write a file, run a command and read a file outside the folder; the same again after a resume; then two seats in a deliberation.
+8. Add its options to [SECURITY.md](../SECURITY.md), and a line to the README and the changelog.
+
+## What the class declares
+
+| Name | Meaning |
+|---|---|
+| `name`, `label`, `aliases`, `icon` | What seats call it, the product's name, other names in chat, an emoji for Slack |
+| `program`, `fallbacks`, `needs` | The command, folders to look in, other programs it needs |
+| `tested` | The newest version that somebody really tried. `doctor` says when the installed one is newer |
+| `experimental` | Why it cannot be relied on yet. Use this in place of `tested` until step 7 is done |
+| `efforts`, `models()`, `split_model()`, `takes_unlisted()` | What a seat may ask for |
+| `resume`, `session_ids` | Whether it can resume, and what a whole session id looks like. Another id is never given to the CLI |
+| `read_only_by` | `tools removed`, `sandbox`, `rules` or `none`. With `none` it can only be a seat that may write |
+| `read_only`, `reads` | The same for people, in sentences, and in a few words for the agent that picks the seats |
+| `lists_files` | Whether a read-only seat can list a folder. If not, its prompt names the files |
+| `web` | `always`, `writing` (only a seat that may write) or `never` |
+| `writes_confined` | Whether the operating system keeps a writing seat in its folder. Only such a seat may write for Slack or the web page. Say `True` only if you tried to get out |
+| `account_var`, `account_option` | The variable for another login folder, and the option of `crewroom install` for it |
+| `private_env` | Variables that change how the CLI behaves. No seat inherits them |
+| `login`, `login_check`, `signed_in()` | How to sign in, and how `doctor` finds out without a model call |
+| `registration()` | The CLI's own commands to add, remove and look up an MCP server |
+| `refuses()` | Why it must not start in a folder, for example because it would run commands that the project brings |
+| `build()` | The command, stdin and environment of one turn |
+
+## Checklist for the pull request
+
+- [ ] The prompt and the token are not in the arguments.
+- [ ] Read-only is set again on every turn, also on a resumed one. Some CLIs forget it.
+- [ ] A read-only seat could not write, run a command or read outside the folder when you tried it. If it can do one of these, `read_only` says so.
+- [ ] The user's own MCP servers, hooks, plugins and settings do not reach a seat.
+- [ ] A project cannot make the CLI run something, or `refuses()` says no.
+- [ ] An unknown session gives `session_lost`, never a new session in silence.
+- [ ] An empty answer, a quota error and a missing sign-in are not `done`.
+- [ ] Usage is of this turn only, or `None` where the CLI does not say.
+- [ ] No other model is ever used in place of the one asked for.
+- [ ] `tested` names the version you tried, and the comment at each surprising option says what happened without it.
+
+## GitHub Copilot CLI: what its documentation says
+
+This adapter was written on 2026-12-30 from the documentation of version 1.0.129. Nobody has run it with the real CLI yet, so it is `experimental`.
+
+| Needed | Documented | Where |
+|---|---|---|
+| Headless, prompt on stdin | "Pipe a prompt to the `copilot` command". "Piped input is ignored if you also provide a prompt with the `-p` or `--prompt` option." | [Running it programmatically](https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically) |
+| Readable output | `--output-format=FORMAT`: "`json` (outputs JSONL: one JSON object per line)" | [Command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) |
+| Its events | "Include session start, resume, and model-change events in `-p --output-format json` output". "Prompt mode with --output-format json emits a final result record with an exit status even when a run fails early". The fields are those of the session events | [Changelog](https://github.com/github/copilot-cli/blob/main/changelog.md), [session events](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/streaming-events) |
+| Failure is visible | "The CLI exits after completion, with a nonzero status if the run is interrupted or the model returns a completely empty final response." | [Programmatic reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) |
+| Resume | `--resume[=VALUE]`: "Optionally specify a session ID, ID prefix, or session name." Crewroom gives only whole ids | Command reference |
+| MCP server for one run | `--additional-mcp-config=JSON`: "Add an MCP server for this session only." `headers`: "HTTP headers. Supports variable expansion." | Command reference |
+| Tools removed | "`--available-tools` disables all tools other than those you specify." "If a tool is not in the available set, the AI model won't be able to use it at all, even if you specify it with the `--allow-tool` option." | [Allowing tools](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/allowing-tools) |
+| And refused | "Deny rules always take precedence over allow rules, even when `--allow-all` is set" | Allowing tools |
+| Names of MCP tools | "a server named `my-server` produces tool names like `my-server-fetch`" | Command reference |
+| Reading stays in the folder | "By default, file access is limited to the current working directory and its subdirectories, and the system temporary directory." `--disallow-temp-dir` takes the last one away. "Without any permission options, requests that need approval are denied" | Command and programmatic reference |
+| The user's servers are hidden | "`COPILOT_HOME` replaces the entire `~/.copilot` path." Project hooks and MCP servers need a trusted folder, and a new home trusts none | [Configuration folder](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) |
+
+To find out with the real CLI, before `experimental` can go:
+
+- that the MCP tools are kept when `--available-tools` names them as `room-...`;
+- that `${CREWROOM_TOKEN}` is replaced in a server given with `--additional-mcp-config`;
+- that a read outside the folder is refused without a terminal, and that the tool list also holds on a resumed session;
+- the fields of the lines that are really printed, above all `result`, `session.start` and `assistant.usage`, whether the input count includes the cached part, and the text for an unknown session;
+- whether a sign-in made with the user's own folder also counts with another `COPILOT_HOME`. If not, `COPILOT_HOME=~/.crewroom/copilot copilot login` signs the seats in;
+- whether the language servers of a project (`.github/lsp.json`) start in a folder that is not trusted. The documentation does not say, so `refuses()` says no to such projects.
+
+It has no documented command that lists its models or tells whether you are signed in. So `list_models` shows no models for it, any model id is passed on, and `doctor` cannot check the sign-in.

@@ -18,7 +18,6 @@ from crewroom.server import Server
 from stage import Stage, until
 
 ROOT = Path(__file__).resolve().parent.parent
-FAKES = ROOT / "tests" / "fakes"
 
 
 class Client:
@@ -276,8 +275,7 @@ class Daemon:
 
     def env(self, **more):
         return {**os.environ, "CREWROOM_HOME": str(self.home), "CREWROOM_PORT": str(self.port), "PYTHONPATH": str(ROOT / "src"),
-                "CREWROOM_CLAUDE_BIN": str(FAKES / "claude"), "CREWROOM_CODEX_BIN": str(FAKES / "codex"),
-                "CREWROOM_AGY_BIN": str(FAKES / "agy"), "FAKE_LOG": str(self.home / "fake.log"), **more}
+                "FAKE_LOG": str(self.home / "fake.log"), **more}
 
     def start(self, **more):
         self.process = subprocess.Popen([sys.executable, "-m", "crewroom.server"], env=self.env(**more))
@@ -362,10 +360,11 @@ def test_write_turn_is_lost_after_kill(daemon):
 def test_seats_use_their_tools_through_the_real_cli_path(daemon):
     daemon.start()
     task = ('[[fake:claude tool=submit_result {"answer": "by tool", "summary": "s"}]]'
-            '[[fake:codex tool=start_team {"task": "x"}]][[fake:agy tool=submit_result {"answer": "by agy"}]]')
-    seats = [{"harness": "claude"}, {"harness": "codex"}, {"harness": "antigravity"}]
+            '[[fake:codex tool=start_team {"task": "x"}]][[fake:agy tool=submit_result {"answer": "by agy"}]]'
+            '[[fake:copilot tool=submit_result {"answer": "by copilot"}]]')
+    seats = [{"harness": "claude"}, {"harness": "codex"}, {"harness": "antigravity"}, {"harness": "copilot"}]
     result = daemon.client.tool("start_team", task=task, seats=seats, cwd=daemon.repo, wait_seconds=20)
-    assert [a["answer"] for a in result["answers"]] == ["by tool", "fake codex answer", "by agy"]
+    assert [a["answer"] for a in result["answers"]] == ["by tool", "fake codex answer", "by agy", "by copilot"]
     assert any("codex: No tool 'start_team'" in n for n in result["notices"])
 
 

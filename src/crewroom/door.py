@@ -15,14 +15,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import config, redact
+from . import adapters, config, redact
 
 log = logging.getLogger("crewroom.door")
 
 CODE_TTL = 600        # seconds a link code is valid
 CODE_TRIES = 5
 ACTIVE = ("queued", "running", "needs_input")
-ALIASES = {"agy": "antigravity", "gemini": "antigravity"}
+ALIASES = {alias: a.name for a in adapters.ADAPTERS.values() for alias in a.aliases}
 
 
 # ---- saved state: tokens, link, and what was already handled -------------------------------------------------

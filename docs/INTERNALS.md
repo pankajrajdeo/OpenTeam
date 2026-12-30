@@ -8,7 +8,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `core.py` | Every operation and every policy decision. The only module that writes to the database |
 | `scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `prompts.py`, `instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
-| `adapters.py` | One class per harness: argv, stdin, env, output parsing, model list |
+| `adapters.py` | One class per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
 | `runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `redact.py` | Secret patterns, used before storage and before anything is posted out |
 | `server.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
@@ -24,7 +24,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 ```python
 @dataclass
 class TurnSpec:
-    harness: str                 # "claude" | "codex" | "antigravity"
+    harness: str                 # a key of adapters.ADAPTERS
     prompt: str                  # stdin only, never argv
     cwd: str
     model: str | None = None
@@ -54,7 +54,9 @@ runner.kill_orphan(pid, pid_started, marker) -> bool
 adapters.available() -> {harness: {"path", "version", "ok", "reason"}}
 adapters.list_models(harness, refresh=False) -> [{"id", "name", "efforts": [...], "default_effort", "source", "age_s"}]
 adapters.validate(harness, model, effort) -> None, or raises Invalid(code, message, allowed)
-adapters.read_only(harness) -> str      # what read-only means for this CLI, one sentence for people
+adapters.read_only(harness) -> str | None    # what read-only means for this CLI, for people; None: it has no such mode
+adapters.lists_files(harness), adapters.reads_web(harness, write), adapters.writes_confined(harness) -> bool
+adapters.newer(version, tested) -> bool; adapters.labels() -> str    # the products, without the experimental ones
 ```
 
 Every process a turn starts has `CREWROOM_CHILD=crewroom` in its environment, so `crewroom` is the marker to pass to `kill_orphan`. `pid_started` is Unix seconds.
@@ -63,7 +65,9 @@ Every process a turn starts has `CREWROOM_CHILD=crewroom` in its environment, so
 
 `input` includes the cached part. Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`.
 
-Tests replace the binaries through `CREWROOM_CLAUDE_BIN`, `CREWROOM_CODEX_BIN` and `CREWROOM_AGY_BIN`. `tests/fakes/` holds one scriptable fake per harness, controlled by directives in the prompt or by environment variables: answer text, delay, crash, hang, call a seat tool, quota error, lost session. The directives (`[[fake answer=...]]`, `[[fake:codex tool=submit_result {...}]]` and so on) are listed at the top of `tests/fakes/fake.py`.
+The runner asks `refuses(cwd)` before `build`, starts no read-only turn on a harness without a read-only mode, and gives a CLI only a session id that matches its `session_ids`.
+
+Tests replace the binaries through `CREWROOM_<PROGRAM>_BIN`, such as `CREWROOM_CLAUDE_BIN`; `tests/conftest.py` sets them all. `tests/fakes/` holds one scriptable fake per harness, controlled by directives in the prompt or by environment variables: answer text, delay, crash, hang, call a seat tool, quota error, lost session. The directives (`[[fake answer=...]]`, `[[fake:codex tool=submit_result {...}]]` and so on) are listed at the top of `tests/fakes/fake.py`.
 
 ## HTTP API for the web page and the chat apps
 
@@ -99,7 +103,7 @@ The `slack` and `teams` scopes (`config.CHATS`) each see only the rooms with the
 
 `rooms.origin_ref` is a thread in a chat app. `rooms.talk` is the reference the page chose for a conversation that began there. `ref` in a room's summary is the one the page uses: `talk`, else `origin_ref`, else `room:ID`.
 
-The web page is the files in `web/`, served without sign-in: `app.js` (state, drawing, actions), `text.js` (Markdown to elements), `voice.js` (dictation) with `voice-mic.js` (sound to 16 kHz), `voice-worker.js` and `voice-helper.js` (the engine and its threads), and `theme.js`, which runs before the page is drawn. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the three `CREWROOM_*_BIN` variables set to `tests/fakes/`.
+The web page is the files in `web/`, served without sign-in: `app.js` (state, drawing, actions), `text.js` (Markdown to elements), `voice.js` (dictation) with `voice-mic.js` (sound to 16 kHz), `voice-worker.js` and `voice-helper.js` (the engine and its threads), and `theme.js`, which runs before the page is drawn. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the `CREWROOM_*_BIN` variables set to `tests/fakes/`.
 
 ## Slack process
 
@@ -160,6 +164,8 @@ A lead also has `ask_user` and `submit_result`. A question asked in a child room
 A turn keeps its `pid` until its process has ended, also when it is cancelled, and `recover` stops every process that still has one. `start_team` and `continue_team` of a lead turn that runs again return `already_started` with what the earlier attempt started.
 
 `continue_team` is `core.say`. A deliberation has two rounds (`core.ROUNDS`). `core.may_message` decides whether a turn is offered `message_teammate`. `core.blocked(folder)` says why the daemon cannot read a folder; `start_team` and `say` turn that into `folder_blocked` (503).
+
+`install.install(folders)` and `uninstall(folders)` take more login folders by harness; `install.json` remembers them. Without launchd nothing is started, and the person is told what to keep running.
 
 `install.daemon_python()` is `venv/bin/crewroomd`, the copy of the interpreter that launchd starts. `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
 

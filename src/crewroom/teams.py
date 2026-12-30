@@ -10,7 +10,6 @@ import logging
 import os
 import queue
 import re
-import sys
 import threading
 import time
 
@@ -22,7 +21,6 @@ TICK = 2.0             # seconds between looks at the daemon
 EDIT_EVERY = 4.0       # least seconds between edits of a progress message
 PART, PARTS = 10_000, 3  # characters per message, messages per reply; Teams takes about 80 KB in UTF-16
 CONNECT_S = 45         # the SDK gives up on a first connection after 30
-PYTHON = (3, 11)       # the floor of Microsoft's SDK, which is higher than that of Crewroom
 
 LIMITS = """This is a preview:
 • Microsoft calls this way of connecting ("socket mode") a public preview, and recommends it for development and testing only.
@@ -53,9 +51,6 @@ I need three things:
 3. If outgoing traffic is filtered: HTTPS and WebSocket to login.microsoftonline.com, *.botapi.skype.com,
    *.service.signalr.net and smba.trafficmanager.net.
 The bot uses the "socket mode" delivery method, which Microsoft lists as a public preview."""
-
-OLD_PYTHON = ("Microsoft's Teams SDK needs Python 3.11 or later, and Crewroom is installed with an older one. The rest of Crewroom "
-              "works as it is. For Teams, run `crewroom uninstall` (rooms are kept) and install Crewroom again with a newer Python.")
 
 _store = door.Store("teams")
 _load, _save, _only_one = _store.load, _store.save, _store.only_one
@@ -396,8 +391,6 @@ class Bot(door.Bot):
 # ---- commands ------------------------------------------------------------------------------------------------
 
 def _sdk():
-    if sys.version_info < PYTHON:
-        raise SystemExit(OLD_PYTHON)
     before = dict(os.environ)
     try:
         from microsoft_teams.api import MessageActivityInput

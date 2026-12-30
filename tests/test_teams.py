@@ -422,10 +422,7 @@ def test_run_reconnects_reports_and_stops(world, monkeypatch):
     until(lambda: fake.apps[-1].ended.is_set())
 
 
-def test_missing_package_and_old_python(monkeypatch):
+def test_missing_package(monkeypatch):
     monkeypatch.setitem(sys.modules, "microsoft_teams.api", None)
-    with pytest.raises(SystemExit, match=r"crewroom\[teams\]" if sys.version_info >= teams.PYTHON else "needs Python 3.11"):
-        teams._sdk()
-    monkeypatch.setattr(teams, "PYTHON", (99, 0))
-    with pytest.raises(SystemExit, match="needs Python 3.11 or later"):
+    with pytest.raises(SystemExit, match=r"crewroom\[teams\]"):
         teams._sdk()

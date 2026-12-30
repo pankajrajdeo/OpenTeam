@@ -2,6 +2,7 @@ import importlib
 import json
 import os
 import plistlib
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -9,8 +10,6 @@ import pytest
 
 from crewroom import config, install
 from crewroom.__main__ import hours, main, parser
-
-FAKES = Path(__file__).parent / "fakes"
 
 
 @pytest.fixture
@@ -26,8 +25,6 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("CREWROOM_PORT", "18932")
     monkeypatch.setenv("CREWROOM_LAUNCHCTL", str(launchctl))
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "calls.log"))
-    for name, variable in (("claude", "CLAUDE"), ("codex", "CODEX"), ("agy", "AGY")):
-        monkeypatch.setenv(f"CREWROOM_{variable}_BIN", str(FAKES / name))
     return home
 
 
@@ -37,7 +34,7 @@ def calls(tmp_path):
 
 
 def test_dry_run_changes_nothing(home, tmp_path, capsys):
-    assert install.install([str(home / "work-profile")], [], dry=True) == 0
+    assert install.install({"claude": [str(home / "work-profile")]}, dry=True) == 0
     assert install.uninstall(dry=True) == 0
     assert sorted(p.name for p in home.iterdir()) == ["work-profile"]
     assert not calls(tmp_path) and not (tmp_path / "launchctl.log").exists()
@@ -46,7 +43,7 @@ def test_dry_run_changes_nothing(home, tmp_path, capsys):
 
 def test_install_twice_then_uninstall(home, tmp_path):
     profile = str((home / "work-profile").resolve())
-    assert install.install([profile], []) == 0
+    assert install.install({"claude": [profile]}) == 0
     assert install.install() == 0  # idempotent, and it remembers the profile
 
     data = plistlib.loads(install.plist_path(install.DAEMON).read_bytes())
@@ -68,13 +65,13 @@ def test_install_twice_then_uninstall(home, tmp_path):
     added = [c for c in calls(tmp_path) if c["argv"][:2] == ["mcp", "add"]]
     profiles = {c["env"].get("CLAUDE_CONFIG_DIR") for c in added if c["harness"] == "claude"}
     assert profiles == {None, profile}
-    assert {c["harness"] for c in added} == {"claude", "codex", "agy"} and len(added) == 8
+    assert {c["harness"] for c in added} == {"claude", "codex", "agy", "copilot"} and len(added) == 10
     assert added[0]["argv"][-1] == "stdio"
 
     (tmp_path / "calls.log").unlink()
     assert install.uninstall() == 0
     removed = [c for c in calls(tmp_path) if c["argv"][:2] == ["mcp", "remove"]]
-    assert len(removed) == 4
+    assert len(removed) == 5
     assert not install.plist_path(install.DAEMON).exists() and not install.venv().exists()
     assert (home / ".crewroom").is_dir()
 
@@ -93,12 +90,39 @@ def test_real_launchd_is_never_touched_from_another_home(home, monkeypatch):
     assert install._launchctl("print", "gui/0/x") is None
 
 
+def test_without_launchd_the_person_is_told_what_to_start(home, capsys, monkeypatch):
+    monkeypatch.delenv("CREWROOM_LAUNCHCTL")
+    monkeypatch.setattr(install.sys, "platform", "linux")
+    assert install.install() == 0
+    assert f"{install.script()} serve" in capsys.readouterr().out and not (home / "Library").exists()
+    install.doctor()
+    assert "plist" not in capsys.readouterr().out
+    assert install.uninstall() == 0
+
+
 def test_doctor_says_what_to_fix(home, capsys, monkeypatch):
     monkeypatch.setenv("SSL_CERT_FILE", "/nowhere")
     assert install.doctor() == 1
     out = capsys.readouterr().out
     assert "run `crewroom install`" in out and "unset SSL_CERT_FILE" in out
     assert "claude is signed in" in out and "codex is signed in" in out
+    assert "note claude 9.9.9 is newer than 2.1.311" in out and "note copilot is experimental" in out
+
+
+def test_an_installation_remembers_its_logins(home):
+    (home / ".crewroom").mkdir()
+    (home / ".crewroom" / "install.json").write_text(json.dumps({"claude_profiles": ["/a"], "codex_homes": ["/b"]}))
+    assert [(h, f) for h, f in install.targets() if f] == [("claude", str(Path("/a").resolve())), ("codex", str(Path("/b").resolve()))]
+
+
+def test_an_old_python_is_told_so():
+    old = next((p for p in ("/usr/bin/python3", "python3.9", "python3.10") if shutil.which(p) and subprocess.run(
+        [p, "-c", "import sys; sys.exit(sys.version_info >= (3, 11))"]).returncode == 0), None)
+    if not old:
+        pytest.skip("no Python before 3.11 here")
+    done = subprocess.run([old, "-m", "crewroom", "install", "--dry-run"], cwd=Path(__file__).parent.parent / "src",
+                          capture_output=True, text=True)
+    assert done.returncode == 1 and "needs Python 3.11" in done.stderr and "Traceback" not in done.stderr
 
 
 @pytest.mark.parametrize("name", config.CHATS)

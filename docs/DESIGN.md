@@ -2,6 +2,8 @@
 
 Crewroom puts the coding CLIs installed on one machine (Claude Code, Codex, Antigravity) into a shared room. They work on a task, message each other, and return attributed answers with their disagreements kept. A room is saved and can be continued days later. You reach it from any MCP client, a local web page, Slack, or (as a preview) Microsoft Teams.
 
+What differs between the CLIs is declared on one class per CLI ([ADAPTERS.md](ADAPTERS.md)). The core asks what a harness can do and never looks at its name. A harness without an enforced read-only mode can only be a seat that may write.
+
 Crewroom contains no LLM and holds no model API keys. All the intelligence is in the CLIs. The server is deterministic: a queue, a transcript, limits and process management.
 
 ## 1. Shape
@@ -92,6 +94,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 |---|---|---|
 | Claude Code | tools limited to Read, Glob, Grep; no shell; reads confined to the folder | edit and shell tools |
 | Codex | OS sandbox `read-only`; apps, plugins, web search and user config off | OS sandbox `workspace-write` |
+| GitHub Copilot (experimental, from its documentation) | tools limited to view, grep, glob; no shell; deny rules on top; its own settings folder. Not started in a project that brings language servers | edit and shell tools |
 | Antigravity | one tool, `read_file`, allowed in the folder only; mode `accept-edits` with deny rules for writing, shell and URLs, because the default mode reads anywhere. Not started, for reading or writing, in a project whose `.agents` folder holds hooks, MCP servers, plugins or agents, because the CLI would run them unasked | explicit edit mode |
 
 - Read-only is the default. At most one write seat per room, always in an explicit folder.
@@ -142,7 +145,7 @@ It listens on 127.0.0.1 only; `crewroom open` signs the browser in with a one-ti
 - **Outgoing text is filtered for secrets.** A match blocks the post and says so. There is a daily run budget; `crewroom slack off` is the local kill switch.
 - Events are acknowledged at once and deduplicated by event id. After a gap, the history since the last seen message is read once.
 - **Stated limit:** agents can read project files, and replies are stored in Slack, where the members of a channel and workspace administrators can read them.
-- Later: other people may give work, images and files as evidence, one Slack app per member for real autocomplete.
+- Later: images and files as evidence, one Slack app per member for real autocomplete.
 
 ## 11. Microsoft Teams, a preview
 

@@ -1,8 +1,13 @@
-"""No test may see the settings, the rooms or the token of the person who runs it."""
+"""No test may see the settings, the rooms, the token or the CLIs of the person who runs it."""
 import os
 import tempfile
+from pathlib import Path
+
+from crewroom.adapters import ADAPTERS
 
 for name in list(os.environ):
     if name.startswith(("CREWROOM_", "FAKE_")):
         del os.environ[name]
 os.environ["CREWROOM_HOME"] = tempfile.mkdtemp(prefix="crewroom-tests-")
+for adapter in ADAPTERS.values():
+    os.environ[adapter.env_var] = str(Path(__file__).parent / "fakes" / adapter.program)

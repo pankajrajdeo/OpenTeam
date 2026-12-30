@@ -4,6 +4,8 @@ from __future__ import annotations
 import secrets
 from pathlib import Path
 
+from . import adapters
+
 ENTRY_CHARS = 4_000     # a longer entry becomes a header that points to read_room
 PROMPT_CHARS = 24_000   # all history entries of one prompt together
 ANSWER_CHARS = 12_000   # one answer that has to be checked or compared; these have room of their own
@@ -11,7 +13,9 @@ HEADERS = 30            # older entries beyond this are only counted
 
 
 def instructions(name: str) -> str:
-    return (Path(__file__).parent / "instructions" / f"{name}.md").read_text().strip()
+    text = (Path(__file__).parent / "instructions" / f"{name}.md").read_text().strip()
+    confined = " or ".join(a.name for a in adapters.ADAPTERS.values() if a.writes_confined)
+    return text.replace("{agents}", adapters.labels()).replace("{confined}", confined)
 
 
 def label(message: dict) -> str:

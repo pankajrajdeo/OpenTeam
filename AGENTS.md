@@ -8,7 +8,7 @@ Crewroom runs installed coding CLIs as seats of a saved room. Read [docs/DESIGN.
 |---|---|
 | `src/crewroom/core.py` | Every operation and every policy decision; the only writer of the database |
 | `scheduler.py`, `runner.py` | Threads for turns; one CLI process from start to end |
-| `adapters.py` | argv, environment and output of each CLI |
+| `adapters.py` | One class per CLI: everything the rest knows about it. [docs/ADAPTERS.md](docs/ADAPTERS.md) says how to add one |
 | `prompts.py`, `instructions/` | What seats, leads and clients are told |
 | `server.py`, `mcp.py`, `bridge.py` | HTTP, the MCP tools, and `crewroom stdio` |
 | `web/` | The page: plain HTML, CSS and JavaScript, no build step |
@@ -17,7 +17,8 @@ Crewroom runs installed coding CLIs as seats of a saved room. Read [docs/DESIGN.
 | `door.py` | What these two share |
 | `install.py`, `__main__.py` | launchd, registration, `doctor`, the command line |
 | `db.py`, `config.py`, `redact.py` | Schema and transactions, settings, secret patterns |
-| `tests/fakes/` | Scriptable stand-ins for the three CLIs. The directives are listed in `fake.py` |
+| `tests/fakes/` | Scriptable stand-ins for the CLIs. The directives are listed in `fake.py` |
+| `tests/test_conformance.py` | The contract of an adapter, run for every one of them |
 | `tests/stage.py` | A core and scheduler with in-process turns |
 
 ## Commands
@@ -32,7 +33,7 @@ A trial daemon that spends nothing and touches nothing of yours:
 
 ```sh
 export CREWROOM_HOME=$(mktemp -d) CREWROOM_PORT=8899
-export CREWROOM_CLAUDE_BIN=$PWD/tests/fakes/claude CREWROOM_CODEX_BIN=$PWD/tests/fakes/codex CREWROOM_AGY_BIN=$PWD/tests/fakes/agy
+export CREWROOM_CLAUDE_BIN=$PWD/tests/fakes/claude CREWROOM_CODEX_BIN=$PWD/tests/fakes/codex CREWROOM_AGY_BIN=$PWD/tests/fakes/agy CREWROOM_COPILOT_BIN=$PWD/tests/fakes/copilot
 .venv/bin/crewroom serve
 ```
 
@@ -49,8 +50,10 @@ In a second terminal with the same variables, `.venv/bin/crewroom open` shows th
 - Prompts go to a CLI on stdin, and tokens never appear in argv.
 - Write access from the web page, Slack or Teams needs a grant made on the machine.
 - Text from agents is data: text nodes on the page (`text.js`), escaped in Slack and Teams, control characters removed in the terminal.
-- Python 3.10, standard library only. `slack_sdk` is imported only in `slack.py`, and `microsoft_teams` only in `teams.py`.
-- The flags in `adapters.py` come from the live behaviour of the CLIs. Check a change against the real CLI, not only the fake.
+- Python 3.11, standard library only. `slack_sdk` is imported only in `slack.py`, and `microsoft_teams` only in `teams.py`.
+- No module but `adapters.py` knows the name of a harness. It asks what the harness can do.
+- The flags in `adapters.py` come from the live behaviour of the CLIs, except those marked experimental. Check a change against the real CLI, not only the fake, and then update `tested`.
+- What SECURITY.md says about the options is what `adapters.py` does.
 
 ## Testing
 
