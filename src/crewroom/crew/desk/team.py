@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import json
 import re
-import time
 
 from ...system.redact import redact
-from .text import ANSWER, OPEN, PAGE, TEXT, line
+from .text import ANSWER, HUMAN, OPEN, PAGE, TEXT, day, line
 
 # Said to the person who asked while the team looks: why it waits, and no promise of a time.
 UNSURE = "I am not sure about this one, so I asked the team."
@@ -82,6 +81,7 @@ class Team:
         if word == "say":
             if not text:
                 return "Write your answer after `say:`."
+            asked_for_person = q["why"] == HUMAN
             if q["state"] in ("running", "queued"):
                 if q["id"] in self.busy:
                     self.busy[q["id"]].set()
@@ -89,12 +89,16 @@ class Team:
             self.post(agent, q["id"], "open", text, kind="answer")
             self.learn(agent, q, text, by)
             self.set(q, state="posted", why=f"{line(by, 40)} answered.", answer=text, turn=q["turn"] + 1)
+            self.ended(q, "own_words")
+            if draft and not asked_for_person and agent["task"] == "answer":
+                self.gap(agent, q)
             self.post(agent, q["id"], "core", "Posted, and saved for next time. Reply `forget` to not keep it.")
             return ""
         if word == "drop":
             if q["state"] not in OPEN:
                 return "This one is closed already."
             self.close(agent, q, "dropped", f"{line(by, 40)} dropped it.", f"Dropped by {line(by, 40)}. Nothing was posted.")
+            self.ended(q, "dropped")
             return ""
         if q["state"] != "waiting":
             return "This one is closed already."
@@ -109,9 +113,12 @@ class Team:
         names = self.shown_sources(draft)
         self.post(agent, q["id"], "open", "\n\n".join(filter(None, [draft["answer"], f"Sources: {names}" if names else "", CHECKED])), kind="answer")
         self.retire_card(agent, q, f"Sent by {line(by, 40)}.")
+        self.used(draft)
+        self.renew(draft, self.now())
         if q["fix"]:
             self.learn(agent, q, draft["answer"], by)
         self.set(q, state="posted", why=f"{line(by, 40)} sent it.", answer=draft["answer"])
+        self.ended(q, "changed" if q["fix"] else "sent")
         return ""
 
     def take_back(self, agent, q, draft, text, by) -> str:
@@ -120,17 +127,16 @@ class Team:
             return "There is no posted answer to take back."
         if q["id"] in self.busy:
             self.busy[q["id"]].set()
-        day = time.localtime(self.now())
-        day = f"{day.tm_mday} {time.strftime('%B', day)}"
         if text:
-            here = f"_The team corrected this answer on {day}._\n\n{text if len(text) <= ANSWER else 'The right answer is in the next message.'}"
+            here = f"_The team corrected this answer on {day(self.now())}._\n\n{text if len(text) <= ANSWER else 'The right answer is in the next message.'}"
             told = f"The answer above was wrong. This is right:\n\n{text}"
         else:
-            here = f"_This answer was wrong. The team took it back on {day}._"
+            here = f"_This answer was wrong. The team took it back on {day(self.now())}._"
             told = "The answer above was wrong. The team took it back and looks at your question again."
         self.post(agent, q["id"], "open", here, kind="edit", target=q["answer_ref"])
         self.post(agent, q["id"], "open", told, to=q["user"])
         self.db.run("DELETE FROM desk_answers WHERE question_id=?", q["id"])
+        self.renew(draft, 0)              # what it rested on is asked about before it is used alone again
         # the session still holds the wrong answer
         self.set(q, taken_back=self.now(), answer=text, draft=None, session=None, told=1, turn=q["turn"] + 1)
         if text:
@@ -145,7 +151,7 @@ class Team:
         """Show the team the question with the draft. `tell` is what the person who asked hears, once."""
         draft = json.loads(q["draft"] or "{}")
         self.retire_card(agent, q, "Replaced by the message below.")
-        self.set(q, state="waiting", why=why, draft_no=q["draft_no"] + 1, asked=self.now(), reminded=0)
+        self.set(q, state="waiting", stage=None, why=why, draft_no=q["draft_no"] + 1, asked=self.now(), reminded=0)
         if agent["core"]:
             asked = q["text"] if len(q["text"]) <= 700 else q["text"][:700] + "\u2026"
             body = [f"*{agent['name']}* needs you. Question from {q['who'] or 'someone'}:", "\n".join(f"> {x}" for x in asked.splitlines()),

@@ -82,16 +82,25 @@ def _decide(call, ident):
     return {"note": note}
 
 
+@route("GET", r"/api/desk/agents/(\d+)/answers", "web", here=True)
+def _learned(call, ident):
+    desk = _desk(call)
+    return desk.learned(desk.agent(ident))
+
+
 @route("POST", r"/api/desk/answers/(\d+)", "web", here=True)
 def _answer(call, ident):
     desk = _desk(call)
     text = redact(str(call.args.get("text") or "").strip())[:TEXT]
-    if call.args.get("delete") is True:
-        desk.db.run("DELETE FROM desk_answers WHERE id=?", int(ident))
-    elif not text:
-        raise refuse("The answer is empty. Delete it instead.")
-    else:
-        desk.db.run("UPDATE desk_answers SET text=? WHERE id=?", text, int(ident))
+    if not text and call.args.get("delete") is not True:
+        raise refuse("The answer is empty. Forget it instead.")
+    desk.edit_answer(int(ident), "" if call.args.get("delete") is True else text)
+    return {"ok": True}
+
+
+@route("POST", r"/api/desk/gaps/(\d+)", "web", here=True)
+def _gap(call, ident):
+    _desk(call).settle_gap(int(ident), call.args.get("do"), call.args.get("with"))
     return {"ok": True}
 
 

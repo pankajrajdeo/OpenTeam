@@ -175,7 +175,7 @@ class Sources:
                 problem = problem or "the quote is not in it"
             if not problem:
                 known |= addresses(text) | {name.lower(), Path(name).name.lower()}
-            out.append({"path": name, "quote": quote[:600], "ok": not problem, "problem": problem})
+            out.append({"path": name, "quote": quote[:2000], "ok": not problem, "problem": problem})
         return out
 
     @staticmethod

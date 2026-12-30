@@ -13,7 +13,7 @@ APPS = {"slack": "Slack", "teams": "Teams", "telegram": "Telegram"}
 CONNECTED = {"slack": "bot_token", "teams": "client_secret", "telegram": "token"}      # what an app saves when it is connected
 DEFAULTS = {"app": "slack", "channel": "", "trigger": "every", "task": "answer", "member": "", "harness": "", "model": None,
             "effort": None, "account": None, "sources": [], "core": "", "deciders": [], "review": "always", "per_person": 5,
-            "per_day": 40, "remind_hours": 4, "give_up_hours": 24, "keep_days": 180, "tell_waiting": True, "confirmed": None}
+            "per_day": 40, "remind_hours": 4, "give_up_hours": 24, "keep_days": 180, "tell_waiting": True, "second_look": True, "confirmed": None}
 NUMBERS = {"per_person": (1, 1000), "per_day": (1, 10000), "remind_hours": (0, 720), "give_up_hours": (1, 720), "keep_days": (1, 3650)}
 
 
@@ -195,7 +195,7 @@ class Agents:
             for row in self.db.all("SELECT id FROM desk_questions WHERE agent=?", agent["id"]):
                 if row["id"] in self.busy:
                     self.busy[row["id"]].set()
-            for table in ("desk_questions", "desk_answers", "desk_posts", "desk_runs"):
+            for table in ("desk_questions", "desk_answers", "desk_gaps", "desk_posts", "desk_runs"):
                 self.db.run(f"DELETE FROM {table} WHERE agent=?", agent["id"])
             self.db.run("DELETE FROM desk_agents WHERE id=?", agent["id"])
         shutil.rmtree(config.home() / "desk" / str(agent["id"]), ignore_errors=True)

@@ -200,6 +200,13 @@ UPDATE approvals SET key=NULL;
 """, """
 ALTER TABLE desk_questions ADD COLUMN answer_ref TEXT;
 ALTER TABLE desk_questions ADD COLUMN taken_back REAL;
+ALTER TABLE desk_questions ADD COLUMN stage TEXT;
+ALTER TABLE desk_questions ADD COLUMN outcome TEXT;
+ALTER TABLE desk_questions ADD COLUMN decided REAL;
+ALTER TABLE desk_answers ADD COLUMN used INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE desk_answers ADD COLUMN checked REAL;
+CREATE TABLE desk_gaps (id INTEGER PRIMARY KEY AUTOINCREMENT, agent INTEGER NOT NULL, topic TEXT NOT NULL, words TEXT NOT NULL,
+  questions TEXT NOT NULL, last REAL NOT NULL, state TEXT NOT NULL, begun REAL);
 """]
 
 

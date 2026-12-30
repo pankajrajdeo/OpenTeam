@@ -8,6 +8,8 @@ import time
 from .agents import Agents
 from .answers import Answers
 from .channel import Channel
+from .counts import Counts
+from .gaps import FORGET_DAYS, Gaps
 from .page import Page
 from .run import Run
 from .sources import Sources
@@ -26,7 +28,7 @@ def of(core) -> "Desk":
         found = core.desk = Desk(core)
     return found
 
-class Desk(Agents, Sources, Answers, Channel, Team, Run, Page):
+class Desk(Agents, Sources, Answers, Channel, Team, Run, Counts, Gaps, Page):
     def __init__(self, core, run_turn=None):
         self.core, self.db = core, core.db
         self.run_turn, self.mcp_url, self.now = run_turn, "", time.time
@@ -60,6 +62,7 @@ class Desk(Agents, Sources, Answers, Channel, Team, Run, Page):
                 waited = now - (q["asked"] or now)
                 if waited >= agent["give_up_hours"] * 3600:
                     self.close(agent, q, "gave_up", "Nobody decided in time. Nothing was posted.", "Nobody decided in time. Nothing was posted.")
+                    self.ended(q, "nobody")
                     self.post(agent, q["id"], "core", f"*{agent['name']}*: nobody decided about this question, so nothing was posted:\n"
                                                       f"> {line(q['text'], 300)}")
                     if q["told"]:         # they were told that someone looks
@@ -68,9 +71,12 @@ class Desk(Agents, Sources, Answers, Channel, Team, Run, Page):
                     self.set(q, reminded=1)
                     self.post(agent, q["id"], "core", "Reminder: this question still waits for you.")
             for agent in agents.values():
+                if agent["on"]:
+                    self.weekly(agent)
                 old = now - agent["keep_days"] * 86400
-                self.db.run("DELETE FROM desk_answers WHERE agent=? AND at<?", agent["id"], old)
+                self.db.run("DELETE FROM desk_answers WHERE agent=? AND max(at, coalesce(checked, 0))<?", agent["id"], old)
                 self.db.run("DELETE FROM desk_questions WHERE agent=? AND updated<? AND state NOT IN ('queued','running','waiting')", agent["id"], old)
+            self.db.run("DELETE FROM desk_gaps WHERE state IN ('hidden','open') AND last<?", now - FORGET_DAYS * 86400)
             self.db.run("DELETE FROM desk_posts WHERE at<?", now - 30 * 86400)
             self.db.run("DELETE FROM desk_runs WHERE at<?", now - 2 * 86400)
 

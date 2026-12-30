@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import re
+import time
 
 TEXT = 4_000                          # of a question, a correction or an answer
 ANSWER = 2_000                        # of a draft, so that the team reads all of it in one message before "ok"
 PAGE = "Crewroom page"
+HUMAN = "The person asked for a person."
 OPEN = ("queued", "running", "waiting")
 STOP = set("the a an and or of to in on for is are was be do does did how what why when where which who it this that with my our your "
            "i we you can could should would not no yes from at as by if there here has have had will just get use".split())
@@ -28,6 +30,11 @@ def line(text, most=200):
 
 def words(text):
     return {w for w in re.findall(r"[a-z0-9_]{2,}", str(text).lower()) if w not in STOP}
+
+
+def day(at) -> str:
+    t = time.localtime(at)
+    return f"{t.tm_mday} {time.strftime('%B', t)}" + ("" if t.tm_year == time.localtime().tm_year else f" {t.tm_year}")
 
 
 def addresses(text) -> set[str]:
