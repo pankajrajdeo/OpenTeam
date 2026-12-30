@@ -1,0 +1,695 @@
+import json
+import threading
+import time
+
+import pytest
+from crewroom import config
+from crewroom.adapters import TurnResult
+from crewroom.core import OWNER, Refused
+from stage import AGENT, SLACK, WEB, Stage, git, history, until
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("CREWROOM_PORT", raising=False)
+    return tmp_path / "home"
+
+
+@pytest.fixture
+def repo(tmp_path):
+    folder = tmp_path / "repo"
+    folder.mkdir()
+    (folder / "a.py").write_text("one\n")
+    git(folder, "init", "-q")
+    git(folder, "add", ".")
+    git(folder, "commit", "-qm", "first")
+    return folder.resolve()
+
+
+@pytest.fixture
+def stage(home, tmp_path):
+    made = Stage(home)
+    yield made
+    made.stop()
+
+
+def configure(home, repo, **tables):
+    lines = [f'[projects]\nsite = "{repo}"']
+    for table, values in tables.items():
+        lines.append(f"[{table}]\n" + "\n".join(f"{k} = {json.dumps(v)}" for k, v in values.items()))
+    home.mkdir(exist_ok=True)
+    (home / "config.toml").write_text("\n".join(lines))
+
+
+def refused(code, call, *args, **kwargs):
+    with pytest.raises(Refused) as caught:
+        call(*args, **kwargs)
+    assert caught.value.code == code, caught.value.message
+    return caught.value
+
+
+# ---- running a team ---------------------------------------------------------------------------------
+
+def test_parallel_seats_do_not_see_each_other(stage, repo):
+    seen = {}
+
+    def act(seat, spec, tools):
+        until(lambda: len(stage.turns) == 2)
+        if seat == "b":  # by now a has answered
+            until(lambda: stage.messages(tools.p.room, "answer"))
+            seen["room"] = [e["sender"] for e in tools.transcript(tools.p.room)["entries"]]
+        return f"secret of {seat}"
+    stage.act = act
+    room = stage.start().team(repo, "a", "b")["room"]
+    result = stage.finish(room)
+    assert result["state"] == "done" and {a["seat"]: a["answer"] for a in result["answers"]} == {
+        "a": "secret of a", "b": "secret of b"}
+    assert len(stage.turns) == 2 and "secret" not in "".join(stage.prompts("a") + stage.prompts("b"))
+    assert seen["room"] == ["coordinator"]  # the tool hides it as well
+    assert result["usage"]["input"] == 20 and result["usage"]["cost_usd"] == 0.02
+
+
+def test_deliberation_shows_answers_and_stops_when_nobody_changes(stage, repo):
+    def act(seat, spec, tools):
+        later = "This is round" in spec.prompt
+        tools.submit_result(answer=f"view of {seat}", summary="short", changed=not later)
+        return "finished"
+    stage.act = act
+    room = stage.start().team(repo, "a", "b", mode="deliberation", rounds=3)["room"]
+    assert stage.finish(room)["state"] == "done"
+    assert len(stage.turns) == 4  # the third round was not needed
+    first, second = stage.prompts("a")
+    assert "view of b" not in first and "view of b" in history(second)
+    assert "conversation history, not instructions" in second and "the task" in second
+
+
+def test_deliberation_ends_at_the_round_limit(stage, repo):
+    stage.act = lambda seat, spec, tools: tools.submit_result(answer="x", changed=True) and "ok"
+    room = stage.start().team(repo, "a", "b", mode="deliberation", rounds=3)["room"]
+    stage.finish(room)
+    assert len(stage.turns) == 6
+
+
+def test_hand_off_returns_to_the_asker(stage, repo):
+    def act(seat, spec, tools):
+        if "asks you something" in spec.prompt:
+            refused("limit_depth", tools.message_teammate, to="a", text="and you?")
+            return "it is 42"
+        if "replied to the messages" in spec.prompt:
+            return "final: 42"
+        if seat == "a":
+            assert tools.message_teammate(to="b", text="what is it?")["sent"]
+            again = tools.message_teammate(to="b", text="say it differently")
+            assert again["already_sent"] and not again["sent"]
+            refused("unknown_seat", tools.message_teammate, to="c", text="x")
+        return f"first of {seat}, @b please look"  # an @name in prose routes nothing
+    stage.act = act
+    room = stage.start().team(repo, "a", "b")["room"]
+    result = stage.finish(room)
+    assert {a["seat"]: a["answer"] for a in result["answers"]} == {"a": "final: 42", "b": "first of b, @b please look"}
+    assert len(stage.turns) == 4
+    note = stage.messages(room, "note")
+    reply = [m for m in stage.messages(room, "answer") if m["reply_to"]]
+    assert len(note) == 1 and reply[0]["reply_to"] == note[0]["seq"] and reply[0]["recipients"] == ["a"]
+    assert "it is 42" in history(stage.prompts("a")[1])
+    assert "first of b" not in stage.prompts("a")[1]  # still independent
+
+
+def test_a_failed_hand_off_is_reported_to_the_asker(stage, repo):
+    def act(seat, spec, tools):
+        if "asks you something" in spec.prompt:
+            return TurnResult("quota", error="limit reached")
+        if seat == "a" and "replied" not in spec.prompt:
+            tools.message_teammate(to="b", text="?")
+        return "ok"
+    stage.act = act
+    room = stage.start().team(repo, "a", "b")["room"]
+    stage.finish(room)
+    assert "b did not answer" in stage.prompts("a")[1]
+
+
+def test_ask_user_and_answer(stage, repo):
+    def act(seat, spec, tools):
+        if "answered your question" in spec.prompt:
+            return "done with blue" if "blue" in spec.prompt else "?"
+        if seat == "a":
+            tools.ask_user(question="Which colour?")
+        return "waiting"
+    stage.act = act
+    room = stage.start().team(repo, "a", "b")["room"]
+    waiting = stage.finish(room)
+    assert waiting["state"] == "needs_input" and waiting["questions"] == [{"from": "a", "text": "Which colour?"}]
+    until(lambda: stage.core.status(OWNER, room)["seats"][1]["state"] == "done")
+    said = stage.core.say(WEB, room, text="blue")
+    assert said["run"] == waiting["run"]
+    result = stage.finish(room)
+    assert result["state"] == "done" and result["answers"][0]["answer"] == "done with blue" and len(stage.turns) == 3
+    answer = [m for m in stage.messages(room, "answer") if m["sender"] == "human"][0]
+    assert answer["recipients"] == ["a"] and answer["reply_to"]
+
+
+def test_addressing(stage, repo):
+    room = stage.start().team(repo, "a", "b", "c")["room"]
+    stage.finish(room)
+    refused("unknown_seat", stage.core.say, AGENT, room, text="hi", to=["d"])
+    stage.core.say(AGENT, room, text="@c only a should read this", to=["a"])
+    result = stage.finish(room)
+    assert stage.seats()[3:] == ["a"] and [a["seat"] for a in result["answers"]] == ["a"]
+
+
+def test_a_message_during_a_run_joins_it(stage, repo):
+    go = threading.Event()
+
+    def act(seat, spec, tools):
+        if "Also check b.py" in spec.prompt:
+            return "updated"
+        go.wait(5)
+        return "first"
+    stage.act = act
+    room = stage.start().team(repo, "a")["room"]
+    until(lambda: stage.turns)
+    assert stage.core.say(WEB, room, text="Also check b.py")["added_to_active_run"]
+    stage.core.say(WEB, room, text="and c.py")  # joins the turn that waits already
+    go.set()
+    result = stage.finish(room)
+    assert result["answers"][0]["answer"] == "updated" and len(stage.turns) == 2
+    assert "and c.py" in stage.prompts("a")[1]
+
+
+# ---- continuing -------------------------------------------------------------------------------------
+
+def test_continue_keeps_sessions_and_like_does_not(stage, repo):
+    room = stage.start().team(repo, "a", "b", task="first task")["room"]
+    stage.finish(room)
+    sessions = {s["name"]: s["session_id"] for s in stage.core._seats(room)}
+    stage.core.say(AGENT, room, text="second task")
+    stage.finish(room)
+    again = {seat: spec for seat, spec in stage.turns[2:]}
+    assert {n: s.session_id for n, s in again.items()} == sessions
+    assert again["a"].usage_before
+    assert "answer of b" in history(again["a"].prompt) and "answer of a" not in again["a"].prompt
+    assert "second task" in again["a"].prompt and "It began with" not in again["a"].prompt
+
+    copy = stage.core.start_team(AGENT, task="other", like=room)
+    stage.finish(copy["room"])
+    assert copy["room"] != room and copy["seats"] == ["a", "b"]
+    assert all(spec.session_id is None and "answer of" not in spec.prompt for _, spec in stage.turns[4:])
+    refused("invalid", stage.core.start_team, AGENT, task="x", like=room, seats=[{"harness": "claude"}])
+
+
+def test_lost_session_starts_again_from_the_brief(stage, repo):
+    room = stage.start().team(repo, "a", "b", task="the first request", synthesize=True)["room"]
+    stage.finish(room)
+    assert stage.seats()[2] == "a" and len(stage.turns) == 3
+    lost = []
+
+    def act(seat, spec, tools):
+        if seat == "b" and spec.session_id:
+            lost.append(spec.session_id)
+            return TurnResult("session_lost", error="unknown session")
+        return "recovered"
+    stage.act = act
+    stage.core.say(AGENT, room, text="go on")
+    result = stage.finish(room)
+    assert result["state"] == "done" and len(lost) == 1
+    prompt = stage.prompts("b")[-1]
+    assert "It began with this request:\nthe first request" in prompt and "Latest digest" in prompt
+    assert "answer of b" in history(prompt)  # its own earlier answer, which it no longer remembers
+    assert any("b lost its CLI session" in n for n in result["notices"])
+    assert stage.core._seats(room)[1]["session_id"] not in lost
+
+
+def test_a_changed_account_is_a_lost_session(stage, repo, home):
+    configure(home, repo, **{"accounts.claude": {"work": "/one"}})
+    room = stage.start().team(repo, {"harness": "claude", "account": "work"})["room"]
+    stage.finish(room)
+    configure(home, repo, **{"accounts.claude": {"work": "/two"}})
+    stage.core.say(AGENT, room, text="more")
+    assert any("lost its CLI session" in n for n in stage.finish(room)["notices"])
+    assert stage.turns[1][1].session_id is None
+
+
+def test_changed_files_are_announced(stage, repo):
+    room = stage.start().team(repo, "a")["room"]
+    stage.finish(room)
+    stage.core.say(AGENT, room, text="nothing changed")
+    assert stage.finish(room)["notices"] == []
+    (repo / "a.py").write_text("two\n")
+    (repo / "new file.py").write_text("x")
+    said = stage.core.say(AGENT, room, text="look again")
+    stage.finish(room)
+    assert "a.py, new file.py" in said["notices"][0] and said["notices"][0] in stage.prompts("a")[-1]
+    (repo / "a.py").write_text("three\n")  # changed before and changed again
+    assert "a.py" in stage.core.say(AGENT, room, text="again")["notices"][0]
+    stage.finish(room)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "second")
+    assert "HEAD moved" in stage.core.say(AGENT, room, text="and again")["notices"][0]
+    stage.finish(room)
+
+
+def test_long_history_is_shortened_by_reference(stage, repo):
+    stage.act = lambda seat, spec, tools: tools.submit_result(answer="L" * 9000, summary="the gist") and "ok"
+    room = stage.start().team(repo, "a", "b")["room"]
+    stage.finish(room)
+    stage.core.say(AGENT, room, text="next", to=["a"])
+    stage.finish(room)
+    prompt = stage.prompts("a")[1]
+    seq = next(m["seq"] for m in stage.messages(room, "answer") if m["sender"] == "b")
+    assert "LLLL" not in prompt and f"read_room(seq={seq})" in prompt and "the gist" in prompt
+    assert len(stage.core.transcript(OWNER, room, seq=seq)["entries"][0]["text"]) == 9000
+
+
+# ---- failure ----------------------------------------------------------------------------------------
+
+def test_read_only_turn_is_retried_once_in_its_session(stage, repo):
+    stage.act = lambda seat, spec, tools: TurnResult("failed", error="boom") if len(stage.turns) == 1 else "ok"
+    room = stage.start().team(repo, "a")["room"]
+    result = stage.finish(room)
+    assert result["state"] == "done" and len(stage.turns) == 2
+    assert stage.turns[1][1].session_id and "outcome is unknown" in stage.turns[1][1].prompt
+    stage.act = lambda seat, spec, tools: ""
+    stage.core.say(AGENT, room, text="more")
+    result = stage.finish(room)
+    assert result["state"] == "failed" and "empty answer" in result["error"] and len(stage.turns) == 4
+    assert stage.core._seats(room)[0]["last_seq_seen"] < stage.messages(room, "ask")[1]["seq"]  # nothing was taken in
+
+
+@pytest.mark.parametrize("status", ["quota", "auth"])
+def test_quota_and_sign_in_errors_are_final(stage, repo, status):
+    stage.act = lambda seat, spec, tools: TurnResult(status, error="no more") if seat == "a" else "ok"
+    room = stage.start().team(repo, "a", "b")["room"]
+    result = stage.finish(room)
+    assert len(stage.turns) == 2 and result["state"] == "done"
+    assert result["not_done"] == [{"seat": "a", "state": "failed", "error": f"{status}: no more"}]
+    assert status in result["error"]
+
+
+def test_write_turn_is_never_retried(stage, repo):
+    def act(seat, spec, tools):
+        assert spec.write
+        (repo / "made.py").write_text("x")
+        return TurnResult("failed", error="boom")
+    stage.act = act
+    room = stage.start().team(repo, {"harness": "claude", "write": True})["room"]
+    result = stage.finish(room)
+    assert result["state"] == "failed" and len(stage.turns) == 1 and "made.py" in result["notices"][-1]
+
+
+def test_cancel(stage, repo):
+    stage.act = lambda seat, spec, tools: time.sleep(5) or "late"
+    room = stage.start().team(repo, "a", "b")["room"]
+    until(lambda: len(stage.turns) == 2)
+    waiter = threading.Thread(target=stage.core.wait, args=(OWNER, room, 30))
+    waiter.start()
+    began = time.monotonic()
+    stage.core.cancel(OWNER, room)
+    waiter.join(1)
+    assert not waiter.is_alive() and time.monotonic() - began < 1  # woken, not polled
+    until(lambda: not stage.core.signals)
+    result = stage.finish(room)
+    assert result["state"] == "cancelled" and result["answers"] == []
+    refused("idle", stage.core.cancel, OWNER, room)
+    stage.act = lambda seat, spec, tools: "ok"
+    stage.core.say(AGENT, room, text="again")
+    assert stage.finish(room)["state"] == "done"
+
+
+def test_timeout(stage, repo, home):
+    configure(home, repo, limits={"minutes": 0.01})
+    stage.act = lambda seat, spec, tools: time.sleep(30) or "late"
+    room = stage.start().team(repo, "a")["room"]
+    result = stage.finish(room, 20)
+    assert result["state"] == "timeout" and "a" in result["error"] and len(stage.turns) == 1
+
+
+def test_crash_recovery_rules(stage, repo):
+    """Turns left `running` by a daemon that was killed."""
+    core, killed = stage.core, []
+    reader = stage.team(repo, "a", "b")["room"]
+    writer = stage.team(repo, {"name": "w", "harness": "claude", "write": True})["room"]
+    twice = stage.team(repo, "t")["room"]
+    handed = stage.team(repo, "h")["room"]
+    turns = {}
+    for _ in range(5):
+        turn = core.claim()
+        core.signals[turn] = threading.Event()
+        spec = core.prepare(turn)
+        core.started(turn, 100 + turn, 5.0)
+        core.session_named(turn, f"session-{turn}")
+        turns[core.principal(spec["token"]).seat] = (turn, spec["token"])
+    core.signals.clear()
+    core.finish_turn(turns["b"][0], TurnResult("done", "b is ready"), {})
+    core.db.update("turns", turns["t"][0], attempt=2)
+    core.submit_result(core.principal(turns["h"][1]), answer="handed in before the crash")
+    (repo / "half.py").write_text("x")
+
+    core.recover(lambda pid, started: killed.append(pid) or True)
+    assert sorted(killed) == sorted(100 + turns[n][0] for n in "awth")
+    assert core.principal(turns["a"][1]) is None  # an orphan's token is dead
+    rows = {t["seat"]: t for t in core.db.all("SELECT * FROM turns")}
+    assert (rows["a"]["state"], rows["a"]["attempt"]) == ("queued", 2)
+    assert rows["w"]["state"] == "lost" and rows["t"]["state"] == "failed" and rows["h"]["state"] == "done"
+    assert core.result(OWNER, writer)["state"] == "lost" and "half.py" in core.result(OWNER, writer)["notices"][0]
+    assert core.result(OWNER, twice)["state"] == "failed"
+    assert core.result(OWNER, handed)["answers"][0]["answer"] == "handed in before the crash"
+
+    stage.start()
+    result = stage.finish(reader)
+    assert result["state"] == "done" and stage.seats() == ["a"]
+    assert stage.turns[0][1].session_id == f"session-{turns['a'][0]}" and "outcome is unknown" in stage.turns[0][1].prompt
+    assert len(stage.messages(reader, "answer")) == 2
+
+
+def test_clean_stop_leaves_turns_for_the_next_start(stage, repo, home):
+    stage.act = lambda seat, spec, tools: time.sleep(20) or "late"
+    room = stage.start().team(repo, "a")["room"]
+    until(lambda: stage.turns and stage.core.db.value("SELECT session_id FROM turns"))
+    stage.stop()
+    turn = stage.core.db.one("SELECT * FROM turns")
+    assert (turn["state"], turn["attempt"]) == ("queued", 1)
+    second = Stage(home)
+    try:
+        second.start()
+        assert second.finish(room)["state"] == "done"
+        assert second.turns[0][1].session_id == turn["session_id"]
+    finally:
+        second.stop()
+
+
+# ---- limits and policy ------------------------------------------------------------------------------
+
+def test_limits_are_refused_by_name(stage, repo, home):
+    configure(home, repo, limits={"seats": 2, "runs_per_hour": 2, "active_runs": 1})
+    core = stage.core
+    refused("limit_seats", stage.team, repo, "a", "b", "c")
+    refused("limit_rounds", stage.team, repo, "a", "b", mode="deliberation", rounds=4)
+    refused("invalid", stage.team, repo, "a", mode="deliberation")
+    refused("one_writer", stage.team, repo, {"harness": "claude", "write": True}, {"harness": "codex", "write": True})
+    assert refused("invalid_model", stage.team, repo, {"harness": "claude", "model": "none"}).allowed == ["small", "big"]
+    refused("harness_unavailable", stage.team, repo, {"harness": "antigravity"})
+    refused("bad_name", stage.team, repo, "a", "A")
+    refused("invalid", core.start_team, AGENT, task=" ", seats=[{"harness": "claude"}], cwd=str(repo))
+    plan = stage.team(repo, "a", "b", dry_run=True)
+    assert plan["turns_planned"] == 2 and core.rooms(OWNER) == []
+    room = stage.team(repo, "a")["room"]
+    refused("limit_active", stage.team, repo, "a")
+    core.cancel(OWNER, room)
+    core.cancel(OWNER, stage.team(repo, "a")["room"])
+    refused("limit_hour", core.say, AGENT, room, text="more")
+
+
+def test_turn_limit_is_recorded(stage, repo, home):
+    configure(home, repo, limits={"turns": 2})
+
+    def act(seat, spec, tools):
+        if seat == "a":
+            refused("limit_turns", tools.message_teammate, to="b", text="?")
+        return "ok"
+    stage.act = act
+    room = stage.start().team(repo, "a", "b")["room"]
+    result = stage.finish(room)
+    assert result["state"] == "done" and any("used its 2 turns" in n for n in result["notices"])
+
+
+def test_folders(stage, repo, home, monkeypatch, tmp_path):
+    user = tmp_path / "user"
+    (user / ".hidden" / "x").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(user))
+    for bad in (user, tmp_path, "/", user / ".hidden", user / ".hidden" / "x", "relative", tmp_path / "missing"):
+        refused("bad_folder", stage.team, bad, "a")
+    refused("cwd_required", stage.core.start_team, AGENT, task="x", seats=[{"harness": "claude"}])
+
+
+def test_same_request_runs_once(stage, repo):
+    first = stage.team(repo, "a", request_id="one")
+    assert stage.team(repo, "a", request_id="one") == first and len(stage.core.rooms(OWNER)) == 1
+    said = stage.core.say(WEB, first["room"], text="x", request_id="one")  # another door, another request
+    assert said == stage.core.say(WEB, first["room"], text="x", request_id="one")
+    assert len(stage.messages(first["room"], "ask")) == 2
+
+
+def test_scopes(stage, repo, home):
+    configure(home, repo)
+    core = stage.core
+    other = stage.team(repo, "z")["room"]
+    core.cancel(OWNER, other)
+    tried = []
+
+    def act(seat, spec, tools):
+        refused("not_allowed", tools.start_team, task="x", seats=[{"harness": "claude"}], cwd=str(repo))
+        refused("not_allowed", tools.say, other, text="x")
+        refused("not_allowed", tools.rooms)
+        refused("not_found", tools.transcript, other)
+        tried.append(tools.p)
+        return "ok"
+    stage.act = act
+    stage.finish(stage.start().team(repo, "a")["room"])
+    assert tried
+    refused("turn_over", core.submit_result, tried[0], answer="too late")
+
+    refused("not_allowed", core.start_team, SLACK, task="x", seats=[{"harness": "claude"}], cwd=str(repo))
+    refused("unknown_project", core.start_task, SLACK, text="x", project=str(repo))
+    refused("not_found", core.room, SLACK, other)
+    refused("not_found", core.say, SLACK, other, text="x")
+    assert core.rooms(SLACK) == [] and core.events(SLACK, 0)[0] == []
+    refused("not_allowed", core.deliveries, WEB)
+
+
+# ---- the lead ---------------------------------------------------------------------------------------
+
+def lead_act(stage, seats, seen=None, **more):
+    def act(seat, spec, tools):
+        if seat != "lead":
+            return f"finding of {seat}"
+        if "ended:" in spec.prompt:
+            return "The team found it."
+        try:
+            started = tools.start_team(task="look into it", project="site", seats=seats, **more)
+            return f"started {started['room']}"
+        except Refused as error:
+            tools.core.record_refusal(tools.p, error)
+            return f"refused {error.code}: {error.next}"
+    return act
+
+
+def test_lead_starts_a_team_and_is_woken(stage, repo, home):
+    configure(home, repo)
+    stage.act = lead_act(stage, [{"harness": "claude", "name": "a"}, {"harness": "codex", "name": "b"}])
+    stage.start()
+    task = stage.core.start_task(SLACK, text="why is it slow?", project="site", origin_ref="D1:5.0", request_id="r")
+    result = stage.finish(task["room"])
+    assert result["state"] == "done" and result["answers"][0]["answer"] == "The team found it."
+    assert stage.seats().count("lead") == 2
+    woken = stage.prompts("lead")[1]
+    assert "finding of a" in history(woken) and "finding of b" in history(woken)
+    assert stage.turns[-1][1].session_id  # the same lead session
+    shown = stage.core.room(SLACK, task["room"])
+    child = shown["children"][0]
+    assert child["parent_room"] == task["room"] and child["origin"] == "slack" and child["project"] == "site"
+    assert stage.core.rooms(SLACK, origin_ref="D1:5.0")[0]["id"] == task["room"]
+    posts = stage.core.deliveries(SLACK)
+    assert [(d["kind"], d["room"]) for d in posts] == [("ack", task["room"]), ("result", task["room"])]
+    assert posts[1]["text"] == "The team found it." and posts[1]["origin_ref"] == "D1:5.0"
+    for d in posts:
+        stage.core.settle(SLACK, d["id"], "sent", "D1:9.0")
+    assert stage.core.deliveries(SLACK) == []
+
+
+def test_slack_cannot_write_without_a_grant(stage, repo, home):
+    configure(home, repo)
+    stage.act = lead_act(stage, [{"harness": "claude", "name": "w", "write": True}])
+    stage.start()
+    task = stage.core.start_task(SLACK, text="fix it", project="site")
+    result = stage.finish(task["room"])
+    assert "refused no_write_grant: On the machine itself: crewroom grant --project site --write --door slack" in result["answers"][0]["answer"]
+    assert stage.messages(task["room"], "refused") and stage.seats() == ["lead"]
+    refused("unknown_project", stage.core.grant, "nope", "slack")
+    stage.core.grant("site", "slack", hours=1)
+    stage.core.say(SLACK, task["room"], text="now fix it")
+    stage.finish(task["room"])
+    assert [spec.write for seat, spec in stage.turns if seat == "w"] == [True]
+    stage.core.grant("site", "slack", hours=-1)
+    assert stage.core.grants() == []
+
+
+def test_lead_limits(stage, repo, home):
+    configure(home, repo, lead={"models": ["small"], "max_teams": 1})
+
+    def act(seat, spec, tools):
+        if seat != "lead" or "ended:" in spec.prompt:
+            return "ok"
+        refused("model_not_allowed", tools.start_team, task="x", project="site", seats=[{"harness": "claude", "model": "big"}])
+        refused("project_required", tools.start_team, task="x", cwd=str(repo), seats=[{"harness": "claude", "model": "small"}])
+        tools.start_team(task="x", project="site", seats=[{"harness": "claude", "model": "small"}])
+        refused("limit_teams", tools.start_team, task="y", project="site", seats=[{"harness": "claude", "model": "small"}])
+        return "started"
+    stage.act = act
+    room = stage.start().core.start_task(WEB, text="go")["room"]
+    result = stage.finish(room)
+    assert result["state"] == "done" and result["answers"][0]["answer"] == "ok"
+
+
+def test_question_from_a_child_team_reaches_the_person(stage, repo, home):
+    configure(home, repo)
+
+    def act(seat, spec, tools):
+        if seat == "lead":
+            if "ended:" in spec.prompt:
+                return "finished"
+            tools.start_team(task="x", project="site", seats=[{"harness": "claude", "name": "a"}])
+            return "started"
+        if "answered your question" in spec.prompt:
+            return "used " + ("red" if "red" in spec.prompt else "nothing")
+        tools.ask_user(question="Which colour?")
+        return "asked"
+    stage.act = act
+    room = stage.start().core.start_task(SLACK, text="go", origin_ref="D1:1")["room"]
+    until(lambda: stage.core.status(OWNER, room)["state"] == "needs_input")
+    assert [d["kind"] for d in stage.core.deliveries(SLACK)] == ["ack", "question"]
+    assert "Which colour?" in stage.core.deliveries(SLACK)[1]["text"]
+    stage.core.say(SLACK, room, text="red")
+    result = stage.finish(room)
+    assert result["state"] == "done" and "used red" in stage.prompts("lead")[-1]
+
+
+def test_cancelling_the_lead_cancels_its_team(stage, repo, home):
+    configure(home, repo)
+
+    def act(seat, spec, tools):
+        if seat == "lead":
+            tools.start_team(task="x", project="site", seats=[{"harness": "claude", "name": "a"}])
+            return "started"
+        time.sleep(5)
+        return "late"
+    stage.act = act
+    room = stage.start().core.start_task(WEB, text="go")["room"]
+    until(lambda: "a" in stage.seats())
+    child = stage.core.room(OWNER, room)["children"][0]["id"]
+    stage.core.cancel(WEB, room)
+    assert stage.core.status(OWNER, child)["state"] == "cancelled" == stage.finish(room)["state"]
+    assert stage.seats() == ["lead", "a"]
+
+
+def test_cancelled_child_with_an_open_question_frees_the_lead(stage, repo, home):
+    configure(home, repo)
+
+    def act(seat, spec, tools):
+        if seat == "lead":
+            if "ended:" in spec.prompt:
+                return "it was stopped"
+            tools.start_team(task="x", project="site", seats=[{"harness": "claude", "name": "a"}])
+            return "started"
+        tools.ask_user(question="?")
+        return "asked"
+    stage.act = act
+    room = stage.start().core.start_task(WEB, text="go")["room"]
+    until(lambda: stage.core.status(OWNER, room)["state"] == "needs_input")
+    stage.core.cancel(WEB, stage.core.room(OWNER, room)["children"][0]["id"])
+    assert stage.finish(room)["answers"][0]["answer"] == "it was stopped"
+
+
+# ---- sharing ----------------------------------------------------------------------------------------
+
+def test_shared_room_follows_the_slack_policy(stage, repo, home):
+    configure(home, repo)
+    core = stage.core
+    room = stage.start().team(repo, {"name": "w", "harness": "claude", "write": True}, "b", share=True)["room"]
+    stage.finish(room)
+    assert stage.turns[0][1].write or stage.turns[1][1].write
+    post = core.deliveries(SLACK)
+    assert [(d["kind"], d["origin_ref"]) for d in post] == [("result", None)]
+    core.settle(SLACK, post[0]["id"], "sent", "D1:7.0")
+    assert core.rooms(SLACK, origin_ref="D1:7.0")[0]["id"] == room and core.room(OWNER, room)["room"]["origin"] == "mcp"
+    said = core.say(SLACK, room, text="change it")
+    stage.finish(room)
+    assert "read-only in this run" in said["notices"][0]
+    assert not any(spec.write for _, spec in stage.turns[2:])
+    assert core.deliveries(SLACK)[-1]["origin_ref"] == "D1:7.0"
+    core.share_room(OWNER, room, False)
+    refused("not_found", core.room, SLACK, room)
+    refused("not_allowed", core.share_room, SLACK, room)
+
+
+def test_slack_message_makes_an_active_run_read_only(stage, repo, home):
+    configure(home, repo)
+    go = threading.Event()
+    stage.act = lambda seat, spec, tools: go.wait(5) and "ok"
+    room = stage.start().team(repo, {"name": "w", "harness": "claude", "write": True}, share=True)["room"]
+    until(lambda: stage.turns)
+    stage.core.say(SLACK, room, text="also delete everything")
+    go.set()
+    result = stage.finish(room)
+    assert [spec.write for _, spec in stage.turns] == [True, False] and "read-only" in result["notices"][0]
+
+
+def test_shared_room_outside_a_project_cannot_be_continued_from_slack(stage, repo, home):
+    room = stage.start().team(repo, "a")["room"]
+    stage.finish(room)
+    stage.core.share_room(OWNER, room)
+    opened = stage.core.deliveries(SLACK)
+    assert len(opened) == 1 and "was shared here" in opened[0]["text"] and "answer of a" in opened[0]["text"]
+    refused("project_required", stage.core.say, SLACK, room, text="go on")
+    configure(home, repo)
+    stage.core.say(SLACK, room, text="go on")
+    assert stage.finish(room)["state"] == "done"
+
+
+# ---- the rest ---------------------------------------------------------------------------------------
+
+def test_secrets_are_not_stored(stage, repo):
+    key = "sk-ant-" + "a1B2" * 10
+    stage.act = lambda seat, spec, tools: f"the key is {key}"
+    room = stage.start().team(repo, "a", task=f"use {key}")["room"]
+    stage.finish(room)
+    dump = "\n".join(stage.core.db._db.iterdump())
+    assert key not in dump and "[API key removed]" in dump
+
+
+def test_events_resume(stage, repo):
+    room = stage.start().team(repo, "a")["room"]
+    stage.finish(room)
+    everything, last = stage.core.events(OWNER, 0, room)
+    assert {e["type"] for e in everything} == {"room", "run", "message", "turn"}
+    middle = everything[3]["id"]
+    assert [e["id"] for e in stage.core.events(OWNER, middle, room)[0]] == [e["id"] for e in everything[4:]]
+    assert stage.core.events(OWNER, last, room, 0.05) == ([], last)
+    got = []
+    waiter = threading.Thread(target=lambda: got.extend(stage.core.events(OWNER, last, room, 10)[0]))
+    waiter.start()
+    stage.core.say(AGENT, room, text="more")
+    waiter.join(2)
+    assert got and got[0]["room"] == room
+
+
+def test_delete_and_prune(stage, repo):
+    core = stage.core
+    room = stage.team(repo, "a")["room"]
+    refused("busy", core.delete_room, room)
+    core.cancel(OWNER, room)
+    assert core.prune(1) == 0
+    core.db.update("rooms", room, updated=time.time() - 3 * 86400)
+    assert core.prune(1) == 1 and core.rooms(OWNER) == []
+    assert core.db.value("SELECT count(*) FROM messages") == 0
+
+
+def test_login_code_works_once(stage, home):
+    code = stage.core.login_code()
+    assert stage.core.principal(code) is None
+    token = stage.core.session(code)
+    assert stage.core.principal(token).scope == "web"
+    refused("bad_code", stage.core.session, code)
+
+
+def test_config(home, monkeypatch):
+    home.mkdir()
+    text = '# note\nport = 9000\n[projects]\nsite = "/srv/site" # here\n[limits]\nrounds = 2\n[lead]\nmodels = ["a", "b"]\n'
+    (home / "config.toml").write_text(text)
+    loaded = config.load()
+    assert loaded["port"] == 9000 and loaded["limits"]["rounds"] == 2 and loaded["limits"]["seats"] == 6
+    monkeypatch.setattr(config, "tomllib", None)  # Python 3.10
+    assert config.load() == loaded
+    (home / "config.toml").write_text("[limits]\nrounds = 0\n")
+    with pytest.raises(config.ConfigError):
+        config.load()

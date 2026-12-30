@@ -1,0 +1,135 @@
+"""SQLite: schema, migrations and short transactions behind one lock.
+
+`changed` is notified after every commit, so whoever waits for news wakes at once.
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+
+MIGRATIONS = ["""
+CREATE TABLE rooms (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, cwd TEXT NOT NULL, project TEXT, parent_room TEXT,
+  lead INTEGER NOT NULL DEFAULT 0, shared INTEGER NOT NULL DEFAULT 0, origin TEXT NOT NULL, origin_ref TEXT, policy TEXT NOT NULL,
+  created REAL NOT NULL, updated REAL NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX rooms_ref ON rooms(origin_ref);
+CREATE TABLE tokens (
+  hash TEXT PRIMARY KEY, scope TEXT NOT NULL, room TEXT, seat TEXT, turn INTEGER, expires REAL);
+CREATE TABLE grants (
+  project TEXT NOT NULL, door TEXT NOT NULL, write INTEGER NOT NULL, expires REAL NOT NULL,
+  PRIMARY KEY (project, door));
+CREATE TABLE seats (
+  room TEXT NOT NULL, position INTEGER NOT NULL, name TEXT NOT NULL, harness TEXT NOT NULL,
+  model TEXT, effort TEXT, role TEXT, account TEXT, write INTEGER NOT NULL DEFAULT 0,
+  web INTEGER NOT NULL DEFAULT 0, session_id TEXT, session_key TEXT, cli_version TEXT,
+  last_seq_seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room, name));
+CREATE TABLE runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, parent_run INTEGER, ask TEXT NOT NULL,
+  mode TEXT NOT NULL, rounds INTEGER NOT NULL, round INTEGER NOT NULL DEFAULT 1, base_seq INTEGER NOT NULL,
+  seats TEXT NOT NULL, synthesize INTEGER NOT NULL DEFAULT 0, policy TEXT NOT NULL, state TEXT NOT NULL,
+  started REAL NOT NULL, deadline REAL NOT NULL, ended REAL, tree_before TEXT, tree_after TEXT, error TEXT);
+CREATE INDEX runs_room ON runs(room);
+CREATE INDEX runs_state ON runs(state);
+CREATE TABLE turns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run INTEGER NOT NULL, room TEXT NOT NULL, seat TEXT NOT NULL,
+  kind TEXT NOT NULL, round INTEGER NOT NULL, depth INTEGER NOT NULL DEFAULT 0, parent_turn INTEGER,
+  seqs TEXT NOT NULL DEFAULT '[]', state TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 1, note TEXT,
+  input_from_seq INTEGER, input_to_seq INTEGER NOT NULL, pid INTEGER, pid_started REAL, session_id TEXT,
+  tree TEXT, submitted TEXT, model TEXT, usage TEXT, error TEXT, started REAL, ended REAL);
+CREATE INDEX turns_run ON turns(run);
+CREATE INDEX turns_state ON turns(state);
+CREATE TABLE messages (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, turn INTEGER, sender TEXT NOT NULL,
+  recipients TEXT NOT NULL, kind TEXT NOT NULL, reply_to INTEGER, ref_run INTEGER, text TEXT NOT NULL,
+  summary TEXT, changed INTEGER, at REAL NOT NULL);
+CREATE INDEX messages_room ON messages(room, seq);
+CREATE TABLE events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, type TEXT NOT NULL,
+  data TEXT NOT NULL, at REAL NOT NULL);
+CREATE INDEX events_room ON events(room, id);
+CREATE TABLE requests (
+  source TEXT NOT NULL, external_id TEXT NOT NULL, result TEXT NOT NULL, at REAL NOT NULL,
+  PRIMARY KEY (source, external_id));
+CREATE TABLE deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, kind TEXT NOT NULL,
+  text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+  remote_id TEXT, error TEXT, at REAL NOT NULL);
+"""]
+
+
+class DB:
+    def __init__(self, path: Path | str):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
+        self._lock = threading.RLock()
+        self.changed = threading.Condition(self._lock)
+        self._depth = 0
+        self.commits = 0
+        self._db = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=NORMAL")
+        with self.tx():
+            version = self.value("PRAGMA user_version")
+            if version > len(MIGRATIONS):
+                raise RuntimeError("the database was written by a newer version of Crewroom")
+            for number, script in enumerate(MIGRATIONS[version:], version + 1):
+                for statement in script.split(";"):
+                    if statement.strip():
+                        self._db.execute(statement)
+                self._db.execute(f"PRAGMA user_version={number}")
+
+    @contextmanager
+    def tx(self):
+        """One transaction. An inner one joins the outer one."""
+        with self._lock:
+            if self._depth:
+                yield self
+                return
+            self._db.execute("BEGIN IMMEDIATE")
+            self._depth = 1
+            try:
+                yield self
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+            finally:
+                self._depth = 0
+            self.commits += 1
+            self.changed.notify_all()
+
+    def run(self, sql: str, *args) -> sqlite3.Cursor:
+        with self._lock:
+            return self._db.execute(sql, args)
+
+    def all(self, sql: str, *args) -> list[dict]:
+        with self._lock:
+            return [dict(row) for row in self._db.execute(sql, args)]
+
+    def one(self, sql: str, *args) -> dict | None:
+        rows = self.all(sql, *args)
+        return rows[0] if rows else None
+
+    def value(self, sql: str, *args):
+        with self._lock:
+            row = self._db.execute(sql, args).fetchone()
+            return row[0] if row else None
+
+    def insert(self, table: str, **values) -> int:
+        with self.tx():
+            names = ", ".join(values)
+            marks = ", ".join("?" * len(values))
+            return self.run(f"INSERT INTO {table} ({names}) VALUES ({marks})", *values.values()).lastrowid
+
+    def update(self, table: str, row_id, **values) -> None:
+        with self.tx():
+            self.run(f"UPDATE {table} SET {', '.join(f'{k}=?' for k in values)} WHERE id=?", *values.values(), row_id)
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()

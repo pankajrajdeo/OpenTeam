@@ -1,0 +1,129 @@
+"""A core with a scheduler and an in-process stand-in for the CLIs, for tests."""
+import re
+import subprocess
+import threading
+import time
+import uuid
+
+from crewroom.adapters import Invalid, TurnResult
+from crewroom.core import OWNER, Core, Principal, Refused
+from crewroom.db import DB
+from crewroom.scheduler import Scheduler
+
+AGENT = Principal("owner", via="mcp")
+WEB, SLACK = Principal("web"), Principal("slack")
+
+
+class FakeAdapters:
+    @staticmethod
+    def available():
+        ok = {"path": "/x", "version": "1.0", "ok": True, "reason": None}
+        return {"claude": ok, "codex": ok, "antigravity": {**ok, "ok": False, "reason": "not found"}}
+
+    @staticmethod
+    def list_models(harness, refresh=False):
+        return [{"id": "small", "name": "Small", "efforts": ["low"]}]
+
+    @staticmethod
+    def validate(harness, model, effort):
+        if model not in (None, "small", "big"):
+            raise Invalid("invalid_model", f"no model {model}", ["small", "big"])
+
+    @staticmethod
+    def capabilities(harness):
+        return {"read_only": "reads", "shell_when_read_only": False, "seat_tools": True}
+
+
+class Tools:
+    """What a CLI can do during its turn: the core operations its token allows."""
+
+    def __init__(self, core, token):
+        self.core, self.p = core, core.principal(token)
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: getattr(self.core, name)(self.p, *args, **kwargs)
+
+
+class Stage:
+    def __init__(self, path):
+        self.core = Core(DB(path / "crewroom.db"), FakeAdapters())
+        self.turns = []          # (seat, spec) in the order they ran
+        self.act = lambda seat, spec, tools: f"answer of {seat}"
+        self.scheduler = None
+
+    def start(self):
+        self.scheduler = Scheduler(self.core, "http://x/mcp", self._run)
+        self.scheduler.start()
+        return self
+
+    def _run(self, spec, *, on_start, on_session, cancel):
+        tools = Tools(self.core, spec.token)
+        self.turns.append((tools.p.seat, spec))
+        on_start(1, 1.0)
+        session = spec.session_id or str(uuid.uuid4())
+        on_session(session)
+        box = []
+
+        def think():
+            try:
+                box.append(self.act(tools.p.seat, spec, tools))
+            except Refused as error:
+                box.append(TurnResult("failed", error=f"refused {error.code}"))
+        thread = threading.Thread(target=think, daemon=True)
+        thread.start()
+        end = time.monotonic() + spec.timeout_s
+        while thread.is_alive():
+            thread.join(0.01)
+            if cancel.is_set():
+                return TurnResult("cancelled", error="cancelled")
+            if time.monotonic() > end:
+                return TurnResult("timeout", error="too slow")
+        result = box[0]
+        if isinstance(result, str):
+            result = TurnResult("done", result, usage={"input": 10, "output": 2, "cost_usd": 0.01, "cumulative": {"n": len(self.turns)}})
+        if result.session_id is None and result.status != "session_lost":
+            result.session_id = session
+        return result
+
+    def team(self, cwd, *names, p=AGENT, **more):
+        seats = [{"name": n, "harness": "claude", "model": "small"} if isinstance(n, str) else n for n in names]
+        return self.core.start_team(p, task=more.pop("task", "the task"), seats=seats, cwd=str(cwd), **more)
+
+    def finish(self, room, seconds=10):
+        self.core.wait(OWNER, room, seconds)
+        result = self.core.result(OWNER, room)
+        assert result["state"] not in ("queued", "running"), result
+        return result
+
+    def seats(self):
+        return [seat for seat, _ in self.turns]
+
+    def prompts(self, seat):
+        return [spec.prompt for name, spec in self.turns if name == seat]
+
+    def messages(self, room, kind=None):
+        return [m for m in self.core.room(OWNER, room)["messages"] if kind in (None, m["kind"])]
+
+    def stop(self):
+        if self.scheduler:
+            self.scheduler.stop(5)
+
+
+def history(prompt):
+    """What a prompt shows from others: only the framed blocks."""
+    return "\n".join(body for _, body in re.findall(r"<<<(\w+)\n(.*?)\n\1>>>", prompt, re.S))
+
+
+def until(check, seconds=10):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        value = check()
+        if value:
+            return value
+        time.sleep(0.01)
+    raise AssertionError("it did not happen in time")
+
+
+def git(folder, *args):
+    subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True,
+                   capture_output=True)

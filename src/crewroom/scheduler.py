@@ -1,0 +1,98 @@
+"""Runs queued turns. All decisions are in core.py; this owns the threads.
+
+The dispatcher sleeps until something is committed. Each turn has one thread, which blocks in
+runner.run_turn. At a clean stop the CLIs are ended and their turns are put back or marked lost.
+"""
+from __future__ import annotations
+
+import logging
+import shutil
+import threading
+import time
+
+from . import config
+from .core import Core
+
+log = logging.getLogger("crewroom")
+MARKER = "crewroom"  # CREWROOM_CHILD=crewroom is in the environment of every CLI that a turn starts
+TICK_S = 1.0
+
+
+class Scheduler:
+    def __init__(self, core: Core, mcp_url: str, run_turn=None, kill_orphan=None):
+        if run_turn is None:
+            from . import runner
+            run_turn, kill_orphan = runner.run_turn, runner.kill_orphan
+        self.core, self.mcp_url, self.run_turn = core, mcp_url, run_turn
+        self.kill_orphan = kill_orphan or (lambda *_: False)
+        self.beat = time.monotonic()
+        self.stopping = threading.Event()
+        self.threads: list[threading.Thread] = []
+        self.main = threading.Thread(target=self._loop, name="scheduler", daemon=True)
+
+    def start(self) -> None:
+        self.core.recover(lambda pid, started: self.kill_orphan(pid, started, MARKER))
+        shutil.rmtree(config.home() / "run", ignore_errors=True)  # turn folders of a crashed daemon; they may hold a token
+        self.main.start()
+
+    def stop(self, seconds: float = 15) -> None:
+        self.stopping.set()
+        self.core.closing = True
+        with self.core.db.changed:
+            for signal in list(self.core.signals.values()):
+                signal.set()
+            self.core.db.changed.notify_all()
+        end = time.monotonic() + seconds
+        for thread in [self.main, *self.threads]:
+            if thread.is_alive():
+                thread.join(max(0.1, end - time.monotonic()))
+
+    def _loop(self) -> None:
+        db = self.core.db
+        while not self.stopping.is_set():
+            seen = db.commits
+            try:
+                while not self.stopping.is_set() and (turn := self._take()):
+                    self.threads = [t for t in self.threads if t.is_alive()]
+                    self.threads.append(threading.Thread(target=self._work, args=turn, name=f"turn-{turn[0]}", daemon=True))
+                    self.threads[-1].start()
+                self.core.expire()
+                self.beat = time.monotonic()
+            except Exception:
+                log.exception("the scheduler failed; it goes on")
+                self.stopping.wait(TICK_S)
+            with db.changed:
+                if db.commits == seen and not self.stopping.is_set():
+                    db.changed.wait(TICK_S)
+
+    def _take(self) -> tuple[int, threading.Event] | None:
+        with self.core.db.changed:  # the signal exists before anyone can cancel the claimed turn
+            turn_id = None if self.stopping.is_set() else self.core.claim()
+            if turn_id is None:
+                return None
+            cancel = self.core.signals[turn_id] = threading.Event()
+            return turn_id, cancel
+
+    def _work(self, turn_id: int, cancel: threading.Event) -> None:
+        core = self.core
+        try:
+            from .adapters import TurnResult, TurnSpec
+            try:
+                spec = TurnSpec(**core.prepare(turn_id), mcp_url=self.mcp_url)
+                result = self.run_turn(spec, on_start=lambda pid, at: core.started(turn_id, pid, at),
+                                       on_session=lambda sid: core.session_named(turn_id, sid), cancel=cancel)
+            except Exception as error:
+                log.exception("turn %s failed inside Crewroom", turn_id)
+                result = TurnResult("failed", error=f"internal error: {type(error).__name__}: {error}")
+            now_tree = core.turn_tree(turn_id)
+            if self.stopping.is_set() and result.status == "cancelled":
+                core.interrupted(turn_id, now_tree, clean=True)
+            else:
+                core.finish_turn(turn_id, result, now_tree)
+        except Exception:
+            log.exception("turn %s could not be saved", turn_id)  # it stays `running`: the next start recovers it
+        finally:
+            with core.db.changed:
+                core.signals.pop(turn_id, None)
+                core.db.commits += 1  # its seat is free now
+                core.db.changed.notify_all()
