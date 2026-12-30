@@ -360,6 +360,13 @@ def _read(call, ident):
     if not path or not path.is_file():
         raise refuse("not_found", "This file is not here any more.", 404)
     name = row["name"].partition("-")[2] if row["source"] == "agent" else row["name"]
-    return Download(path, row["kind"] if row["kind"] in PICTURES else "application/octet-stream", name,
-                    inline=row["kind"] in PICTURES and "download" not in call.args)
+    pdf = row["kind"] == "application/pdf" and _starts(path, b"%PDF-")
+    shown = (row["kind"] in PICTURES or pdf) and "download" not in call.args
+    return Download(path, row["kind"] if row["kind"] in PICTURES or pdf else "application/octet-stream", name, inline=shown,
+                    framed=pdf and shown)
+
+
+def _starts(path: Path, mark: bytes) -> bool:
+    with open(path, "rb") as file:
+        return file.read(len(mark)) == mark
 

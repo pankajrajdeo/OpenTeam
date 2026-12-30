@@ -15,6 +15,7 @@ class Download(NamedTuple):
     kind: str
     name: str
     inline: bool = False
+    framed: bool = False   # a PDF that the page shows in a frame
 
 
 @dataclass
