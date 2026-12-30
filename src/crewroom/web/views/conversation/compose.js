@@ -1,27 +1,27 @@
-// The message box: what is written, files that go with it, where and how the crew works on it.
+// The message box: what is written, the files that go with it, where and how the crew works on it, and sending. Its parts are in composer/.
 import { $, h, icon } from '../../parts/element.js';
-import { clock, label, list } from '../../parts/words.js';
-import { face } from '../../parts/face.js';
-import { cancel, close, dialog } from '../../parts/dialog.js';
-import { form } from '../../parts/field.js';
-import { pick } from '../../parts/menu.js';
+import { label, list } from '../../parts/words.js';
+import { tone } from '../../parts/face.js';
 import { drafts, store } from '../../app/store.js';
-import { app, ready } from '../../app/state.js';
+import { app, named, ready } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
-import { leadRoom, mentioned, people, projectRoom, questions, rooms, seatOf } from './talk.js';
-import { addProject, allowChanges, branches, branchesNow, endChanges } from '../project/projects.js';
+import { NAMED, approvals, leadRoom, mentioned, people, projectRoom, questions, rooms, seatOf, working } from './talk.js';
+import { running, stop } from '../head.js';
 import { remember, toRemember } from '../settings/memory.js';
-import { engine } from '../settings/fields.js';
-import { drawTell, interrupting, told } from './interrupt.js';
-import { changesPanel } from '../panel/changes.js';
 import { thumb, upload } from '../panel/viewer.js';
 import { drawLink, linked, readAgain } from './links.js';
+import { leadWords, pickMember, pickWay, pickWhen, put, together, toggle } from './composer/choosers.js';
+import { goes, sentence } from './composer/goes.js';
+import { drawGround } from './composer/ground.js';
+import { shutList } from './composer/lists.js';
+import { drawTiles } from './composer/tiles.js';
 
-const MOST = 10;          // files of one message
+export const MOST = 10;   // files of one message
 const PATIENCE = 60000;   // so long a message may be on its way. Sent again it has the same number, so it cannot start twice.
+const touch = matchMedia('(pointer: coarse)');
 
-/* ---------- what is chosen for the next conversation ---------- */
+/* ---------- what is chosen ---------- */
 
 const saved = store.read('choices', (c) => c && typeof c === 'object', {});
 export const choice = { project: saved.project ?? store.get('project') ?? null, access: saved.access ?? 'ask', lead: saved.lead ?? null, web: saved.web === true, copy: false, branch: null };
@@ -33,6 +33,14 @@ export function choose(change) {
   hooks.redraw();
 }
 hooks.choose = (project) => choose({ project });
+
+// For the message that is being written, in each conversation: the way its members work together, and whether it interrupts them.
+const ways = new Map();
+export function mine() {
+  const key = app.id ?? '';
+  if (!ways.has(key)) ways.set(key, { way: null, now: false });
+  return ways.get(key);
+}
 
 // Nothing chosen yet: the first project.
 export const projectNow = () => choice.project ?? app.me?.projects[0]?.name ?? '';
@@ -48,160 +56,33 @@ export function setting() {
   return { room, project, access: project ? access : 'read', web: app.id ? Boolean(rooms().some((r) => r.room.web)) : choice.web };
 }
 
-/* ---------- the choices below the text ---------- */
-
-const ACCESS = { read: ['lock', 'Read only'], ask: ['hand', 'Ask me first'], write: ['edit', 'Changes allowed'] };
-
-function chip(id, glyph, words, open, about) {
-  let button = $(id);
-  if (!button) { button = h('button', { type: 'button', id, class: 'chip', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }); $('chips').append(button); }
-  button.hidden = false;
-  button.onclick = () => open(button);
-  if (button.dataset.words !== words) { button.dataset.words = words; button.replaceChildren(icon(glyph), h('span', {}, words), icon('chevron')); }
-  button.setAttribute('aria-label', `${about}: ${words}`);
-  button.title = about;
-}
-
-function pickProject(button) {
-  if (app.id) {
-    const { room } = setting();
-    return pick(button, 'Project', [{ heading: 'A conversation stays in its project' }, { title: 'See what changed in the files', icon: 'edit', off: !room?.project, act: () => changesPanel(room.id) },
-      { title: 'New conversation in another project', icon: 'plus', act: () => { location.hash = 'new'; } }]);
-  }
-  pick(button, 'Project', [
-    ...(app.me?.projects ?? []).map((p) => ({ title: p.name, about: p.blocked ? 'macOS does not let Crewroom read it' : p.folder, checked: p.name === projectNow(), act: () => choose({ project: p.name }) })),
-    { title: 'No project', about: 'The crew answers but reads no files', checked: !projectNow(), act: () => choose({ project: '' }) },
-    app.me?.device ? null : { title: 'Add a project…', icon: 'plus', act: () => addProject((name) => choose({ project: name })) },
-  ]);
-}
-
-const changedWords = (n) => (n ? ` ${n} ${n === 1 ? 'file is' : 'files are'} changed and not committed.` : '');
-
-function pickPlace(button) {
-  if (app.id) {
-    const { room } = setting();
-    return pick(button, 'Work in', [
-      { heading: room.copy ? `Separate copy, made from ${room.base}` : 'The project’s own folder' },
-      { title: 'See what changed', icon: 'edit', act: () => changesPanel(room.id) },
-      room.copy && !room.copy_gone ? { title: 'Save on the branch', about: `Commits everything in the copy on ${room.branch}`, icon: 'done', act: () => copyWork(room, 'save') } : null,
-      room.copy && !room.copy_gone ? { title: 'Remove the copy', about: 'The branch and what is saved on it stay', icon: 'close', act: () => copyWork(room, 'remove') } : null,
-    ]);
-  }
-  pick(button, 'Work in', branches(projectNow(), true).then(places, (error) => [{ heading: error.message }]));
-}
-
-function places(found) {
-  const now = found.current ?? 'the current state';
-  return [
-    { title: 'This folder', about: found.git ? `On ${now}.${changedWords(found.changed)}` : 'It is not a git repository, so there are no separate copies.', checked: !choice.copy, act: () => choose({ copy: false, branch: null }) },
-    ...(found.git ? [
-      { title: 'A separate copy', about: `A new branch from ${now}. Your folder stays as it is.`, checked: choice.copy && !choice.branch, act: () => choose({ copy: true, branch: null }) },
-      found.branches.length > 1 ? { heading: 'A separate copy of another branch' } : null,
-      ...found.branches.filter((b) => b !== found.current).slice(0, 40).map((b) => ({ title: b, checked: choice.copy && choice.branch === b, act: () => choose({ copy: true, branch: b }) })),
-    ] : []),
-  ];
-}
-
-function copyWork(room, what) {
-  const error = 'The branch keeps what is saved on it.';
-  dialog(what === 'save' ? 'Save the work on its branch?' : 'Remove the separate copy?', form(async (data) => {
-    await api(`/api/rooms/${encodeURIComponent(room.id)}/copy`, { do: what, message: data.get('message')?.trim() || undefined });
-    close();
-    hooks.refresh();
-  }, what === 'save' ? h('p', {}, `All changes in the copy are committed on ${room.branch}. Nothing is sent anywhere.`) : h('p', {}, `The copied folder is deleted. ${error} You cannot go on in this conversation afterwards.`),
-  what === 'save' ? h('label', { class: 'f' }, 'Message of the commit (optional)', h('input', { name: 'message', maxlength: 200, autocomplete: 'off' })) : '',
-  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: what === 'save' ? 'b main' : 'b main bad' }, what === 'save' ? 'Save on the branch' : 'Remove the copy'))));
-}
-
-function pickAccess(button) {
-  const { project, access } = setting();
-  const set = async (value) => {
-    if (!app.id) return choose({ access: value });
-    fail('');
-    try { await api(`/api/conversations/${encodeURIComponent(app.id)}/access`, { access: value }); } catch (error) { fail(error.message); }
-    hooks.refresh();
-  };
-  const asks = app.me?.asks ?? [];
-  pick(button, 'What the crew may do', [
-    { title: 'Read only', about: 'Reads the project and changes nothing.', icon: 'lock', checked: access === 'read', act: () => set('read') },
-    { title: 'Ask me first', about: asks.length ? `${list(asks.map(label))} ${asks.length > 1 ? 'wait' : 'waits'} for your yes before each change and command. Others only read.` : 'No agent on this computer can wait for a yes.', icon: 'hand', off: !asks.length, checked: access === 'ask', act: () => set('ask') },
-    project.write ? { title: `Changes allowed${project.until ? ` until ${clock.format(project.until * 1000)}` : ''}`, about: 'Codex works without asking, in its sandbox. Claude changes files of the project without asking, and asks before commands.', icon: 'edit', checked: access === 'write', act: () => set('write') }
-      : app.me?.device ? null : { title: 'Allow changes without asking…', about: 'For some hours. Claude still asks before it runs a command.', icon: 'edit', act: () => allowChanges(project.name, () => set('write')) },
-    project.write && project.until && !app.me?.device ? { title: 'End that permission now', icon: 'close', act: () => endChanges(project.name) } : null,
-  ]);
-}
-
-const leadWords = (lead) => (lead ? [label(lead.harness), lead.model].filter(Boolean).join(' ') : 'Usual lead');
-
-function pickLead(button) {
-  const usual = app.me?.lead;
-  const { lead } = choice;
-  pick(button, 'Who leads', [
-    { heading: 'Who leads this conversation' },
-    { title: 'Usual lead', about: usual ? `${label(usual)}, as chosen in the settings` : 'Crewroom chooses one that is ready', checked: !lead, act: () => choose({ lead: null }) },
-    ...ready().map((n) => ({ title: label(n), face: face(n), checked: lead?.harness === n && !lead.model && !lead.effort, act: () => choose({ lead: { harness: n } }) })),
-    lead?.model || lead?.effort ? { title: leadWords(lead), about: lead.effort ? `${lead.effort} effort` : '', checked: true } : null,
-    { title: 'Choose a model and effort…', icon: 'settings', act: () => {
-      const fields = engine(lead ?? { harness: ready()[0] });
-      dialog('Who leads this conversation', form(async (data) => {
-        choose({ lead: Object.fromEntries([...data].filter(([, v]) => v)) });
-        close();
-      }, h('p', {}, 'The lead reads your messages and answers, or forms a team.'), ...fields.all, h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Use this'))));
-    } },
-  ]);
-}
-
-async function setWeb() {
-  const on = !setting().web;
-  if (!app.id) return choose({ web: on });
-  fail('');
-  try { await api(`/api/conversations/${encodeURIComponent(app.id)}/web`, { on }); } catch (error) { fail(error.message); }
-  hooks.refresh();
-}
-
-// On or off, without a menu.
-function webChip(on) {
-  let button = $('chip-web');
-  if (!button) { button = h('button', { type: 'button', id: 'chip-web', class: 'chip', onclick: setWeb }, icon('web'), h('span', {}, 'Web')); $('chips').append(button); }
-  button.classList.toggle('picked', on);
-  button.setAttribute('aria-pressed', on);
-  button.title = on ? 'The crew may read the web in this conversation. An address can carry out what an agent has read.' : 'The crew does not read the web. Press to allow it in this conversation.';
-}
-
-function drawChips() {
-  const { room, project, access, web } = setting();
-  const fresh = !app.id;
-  chip('chip-project', 'folder', (fresh ? project?.name : room?.project) ?? 'No project', pickProject, 'Project');
-  if (project) {
-    const git = fresh ? branchesNow(project.name) : null;
-    if (fresh && !git) branches(project.name).then(() => drawChips());
-    chip('chip-place', 'branch', fresh ? choice.copy ? `Copy of ${choice.branch ?? git?.current ?? 'it'}` : git?.current ? `This folder (${git.current})` : 'This folder'
-      : room.copy ? `Copy (${room.branch.replace(/^crewroom\//, '')})` : 'This folder', pickPlace, 'Work in');
-    if (linked()?.copy) $('chip-place').hidden = true;
-    chip('chip-access', ACCESS[access][0], ACCESS[access][1], pickAccess, 'What the crew may do');
-    $('chip-access').classList.toggle('on', access === 'write');
-  } else for (const id of ['chip-place', 'chip-access']) if ($(id)) $(id).hidden = true;
-  webChip(web);
-  if (fresh && ready().length) chip('chip-lead', 'say', leadWords(choice.lead), pickLead, 'Who leads'); else if ($('chip-lead')) $('chip-lead').hidden = true;
-}
+// A lead that was chosen before and is no longer there.
+const leadNow = () => (typeof choice.lead === 'string' && app.me && ![...named().map((m) => m.name), ...ready()].includes(choice.lead) ? null : choice.lead);
 
 /* ---------- files that go with the message ---------- */
 
 const waiting = new Map();      // conversation: its files that are not sent yet
 const files = () => waiting.get(app.id ?? '') ?? [];
 
+// A message that failed brings its files back in a new list, so the list is looked up here.
+function leave(key, one) {
+  waiting.set(key, (waiting.get(key) ?? []).filter((f) => f !== one));
+  drawFiles();
+  drawBox();
+  $('text').focus();
+}
+
 export function attach(chosen) {
   const key = app.id ?? '';
-  const mine = waiting.get(key) ?? [];
-  waiting.set(key, mine);
+  const list = waiting.get(key) ?? [];
+  waiting.set(key, list);
   fail('');
   for (const file of chosen) {
-    if (mine.length >= MOST) { fail(`One message can bring ${MOST} files.`); break; }
+    if (list.length >= MOST) { fail(`One message can bring ${MOST} files.`); break; }
     const one = { row: null, failed: false };
-    const drop = () => { mine.splice(mine.indexOf(one), 1); drawFiles(); drawBox(); $('text').focus(); };
-    one.el = thumb(file, { onRemove: drop, remove: drop });
+    one.el = thumb(file, { onRemove: () => leave(key, one) });
     one.done = upload(file, (part) => one.el.progress?.(part)).then((row) => { one.row = row; one.el.done?.(row); }, (error) => { one.failed = true; one.el.fail?.(error.message); }).then(() => drawBox());
-    mine.push(one);
+    list.push(one);
   }
   drawFiles();
   drawBox();
@@ -210,72 +91,185 @@ export function attach(chosen) {
 // The files of a message that was taken back, into the box again.
 export function bring(rows) {
   const key = app.id ?? '';
-  const mine = waiting.get(key) ?? [];
-  waiting.set(key, mine);
-  for (const row of rows.slice(0, MOST - mine.length)) {
+  const list = waiting.get(key) ?? [];
+  waiting.set(key, list);
+  for (const row of rows.slice(0, MOST - list.length)) {
     const one = { row, failed: false, done: Promise.resolve() };
-    const drop = () => { mine.splice(mine.indexOf(one), 1); drawFiles(); drawBox(); $('text').focus(); };
-    one.el = thumb(row, { onRemove: drop });
-    mine.push(one);
+    one.el = thumb(row, { onRemove: () => leave(key, one) });
+    list.push(one);
   }
   drawFiles();
 }
 
-export function drawFiles() {
+function drawFiles() {
   $('attached').hidden = !files().length;
   $('attached').replaceChildren(...files().map((f) => h('li', {}, f.el)));
 }
 
-/* ---------- where the message goes ---------- */
+/* ---------- who gets the message ---------- */
 
-// To the open question, unless it names someone else.
-function target() {
-  const names = mentioned($('text').value);
-  const [question] = questions();
-  if (question && (!names.length || (names.length === 1 && names[0] === question.sender.toLowerCase()))) return { question };
-  return { to: names.includes('crew') ? ['crew'] : names };
+export const addressed = () => goes({ names: mentioned($('text').value), question: questions()[0], people: people(), way: mine().way });
+
+// The work that "Stop" ends. While a member waits for the person, there is nothing to stop in a hurry: Plus has it.
+export const stoppable = () => (app.view === 'talk' ? running() : []).map((r) => ({ room: r.room.id, run: r.runs.at(-1).id, waits: r.runs.at(-1).state === 'needs_input', names: [...new Set(r.turns.filter((t) => t.state === 'running').map((t) => label(t.seat)))] }));
+
+// Seats that get a message without a name: the lead, or everyone of the team this conversation is with.
+const usual = () => (!app.id || leadRoom()?.room.lead ? ['lead'] : (rooms()[0]?.seats ?? []).map((s) => s.name));
+const seats = (to) => (to.question ? [to.question.sender] : to.team ? to.team.members.map((m) => m.name) : to.to.length ? to.to.map((n) => (n === 'crew' ? 'lead' : n)) : usual()).map((n) => n.toLowerCase());
+
+function crew(to) {
+  const gets = new Set(seats(to).map((n) => (n === 'lead' ? 'crew' : n)));
+  const at = (name) => working().find((w) => (w.turn.seat === 'lead' ? 'crew' : w.turn.seat.toLowerCase()) === name);
+  const asks = new Set([...questions().map((q) => q.sender), ...approvals().map((a) => a.seat)].map((n) => (n === 'lead' ? 'crew' : n.toLowerCase())));
+  const all = people().filter((p) => !p.team);
+  const own = all.filter((p) => p.name !== 'crew' && (named().length ? named().some((m) => m.name === p.name) : !p.seat));
+  const here = all.filter((p) => p.name !== 'crew' && !own.includes(p) && (gets.has(p.name.toLowerCase()) || rooms().some((r) => !r.room.lead && seatOf(r, p.name))));
+  if (own.length + here.length < 2) return [];
+  return [all.find((p) => p.name === 'crew'), ...own, ...here].map((p) => {
+    const name = p.name.toLowerCase();
+    const work = at(name);
+    const state = name === 'crew' ? null : app.me?.harnesses[p.harness];
+    return { name: p.name, title: label(p.name), look: name === 'crew' ? 'crew' : `m${tone(p.name)}`, about: p.about, on: gets.has(name), work: !!work, asks: asks.has(name),
+      away: state && !state.ok ? state.reason ?? 'not found' : '', seat: work?.turn.seat, room: work?.room.room.id, run: work?.turn.run, with: work ? [...new Set(working().filter((w) => w.turn.run === work.turn.run).map((w) => label(w.turn.seat)))] : [] };
+  });
 }
 
-function hint(goes, team) {
-  const { project, access } = setting();
-  if (app.dictating) return 'Press Enter when you are done, or Escape to discard.';
-  if (!app.me) return '';
-  const to = goes ? `To ${goes}. ` : '';
-  if (project?.blocked) return `macOS does not let Crewroom read ${project.name}. Run crewroom doctor on this computer.`;
-  if (!project) return `${to}${app.id ? '' : 'Without a project, the crew reads no files.'}`;
-  if (access === 'read' && team?.members?.some((m) => m.part === 'works')) return `${to}It only proposes changes, because this conversation is read only.`;
-  return to + { read: `Nothing in ${project.name} is changed.`, ask: `You are asked before anything in ${project.name} is changed.`, write: `Codex may change files in ${project.name} without asking.` }[access];
+function press(member, tile, e) {
+  if (member.away) return;
+  if (member.work || member.asks) { pickMember(member, tile); return; }
+  // Whoever gets it anyway and alone needs no name.
+  if (member.on && !addressed().to.length && seats(addressed()).length === 1) $('text').focus(); else toggle(member.name);
+  if (!e.detail) tile.focus();         // with the keyboard one goes on to the next
+}
+
+/* ---------- drawing ---------- */
+
+// One line: the whole sentence, or its short form.
+function fit(line, says) {
+  const words = line.querySelector('span');
+  if (!says || !words) return;
+  words.textContent = says.words;
+  if (says.short !== says.words && words.offsetHeight > 24) words.textContent = says.short;
+  // Beside the tiles it comes after them. Without room there it has a row above them, and comes first, for Tab too.
+  const tiles = $('tiles');
+  const above = !tiles.hidden && Math.abs(line.offsetTop - tiles.offsetTop) > 20;
+  if (above === (line.nextElementSibling === tiles)) return;
+  const had = document.activeElement === line;
+  if (above) tiles.before(line); else tiles.after(line);
+  if (had) line.focus();
+}
+
+// The sentence is a button where the way or the moment can be changed. The same sentence stays as it is.
+function drawLine(says) {
+  const old = $('line');
+  const key = says ? [says.words, says.kind].join('|') : '';
+  if ((old.dataset.key ?? '') === key) { fit(old, says); return; }
+  const menu = { way: pickWay, when: pickWhen }[says?.kind];
+  const line = menu ? h('button', { type: 'button', id: 'line', class: 'says', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => menu(line) }, h('span', {}, says.words), icon('chevron', 's'))
+    : h('p', { id: 'line', class: `says ${says?.kind ?? ''}`, hidden: !says }, says?.kind === 'warn' ? icon('warn', 's') : '', h('span', {}, says?.words));
+  line.dataset.key = key;
+  const had = document.activeElement === old;
+  old.replaceWith(line);
+  fit(line, says);
+  if (had) (menu ? line : $('text')).focus();
+}
+
+// The names in the text in the colour of their member. A name is Latin even in Arabic text, so it does not decide the direction.
+function drawText() {
+  const { value } = $('text');
+  const known = new Map(people().map((p) => [p.name.toLowerCase(), p]));
+  const out = [];
+  let at = 0;
+  for (const m of value.matchAll(NAMED)) {
+    const who = known.get(m[1].toLowerCase());
+    if (!who) continue;
+    out.push(value.slice(at, m.index), h('mark', { class: who.team || who.name === 'crew' ? '' : `m${tone(who.name)}` }, m[0]));
+    at = m.index + m[0].length;
+  }
+  $('mirror').replaceChildren(...out, `${value.slice(at)}\n`);
+  $('text').dir = $('mirror').dir = value ? (/^[^A-Za-z]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(value.replace(/@[\w-]+/g, '')) ? 'rtl' : 'ltr') : 'auto';
+}
+
+// On a narrow box a text of several lines gets the whole width, and goes back when it is short again.
+// Plus stands below the text then, so Tab comes to it after the text.
+let wide = 0;
+function tall(length) {
+  wide = length;
+  $('write').classList.toggle('tall', !!length);
+  if (length) $('mic').before($('plus')); else $('write').prepend($('plus'));
+}
+function shape() {
+  const text = $('text');
+  if (!CSS.supports('field-sizing', 'content')) { text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px`; }
+  if (wide && text.value.length < wide && !text.value.includes('\n')) tall(0);
+  if (!wide && text.value && $('write').clientWidth < 560 && text.clientHeight > 60) tall(text.value.length);
+}
+
+let can = false;         // whether the arrow sends now
+let stops = null;        // since when the same place is "Stop"
+function drawSend(full, whole) {
+  const busy = app.sending.has(app.id ?? '');
+  const work = stoppable().filter((s) => !s.waits);
+  const mode = app.dictating ? 'done' : work.length && !full && !busy && app.online && !addressed().question && !approvals().length ? 'stop' : 'up';
+  can = mode === 'up' && whole && !busy;
+  if (mode !== 'stop') stops = null; else stops ??= performance.now();
+  const button = $('send');
+  const words = { done: 'Finish dictation', up: 'Send', stop: work.length > 1 ? 'Stop all work here' : `Stop ${list(work[0]?.names.length ? work[0].names : ['the work'])}` }[mode];
+  button.className = `slot send ${mode}${can || mode === 'done' ? ' on' : ''}`;
+  button.setAttribute('aria-label', words);
+  button.title = touch.matches ? words : `${words}${{ done: ' (Enter)', up: ' (Enter)', stop: '' }[mode]}`;
+  button.setAttribute('aria-disabled', String(mode === 'up' && !can));
+  busy ? button.setAttribute('aria-busy', 'true') : button.removeAttribute('aria-busy');
+  const sign = busy ? 'ring' : mode;
+  if (button.dataset.sign !== sign) { button.dataset.sign = sign; button.replaceChildren(busy ? h('span', { class: 'ring', 'aria-hidden': 'true' }) : icon(mode)); }
+}
+
+// "Stop" comes up under the hand that has just sent, so for a moment it does nothing.
+export function pressSend(e) {
+  if (!stops) return send();
+  if (e.detail > 1 || performance.now() - stops < 700) return undefined;
+  for (const s of stoppable().filter((x) => !x.waits)) stop(s.room, s.run);
+  return undefined;
 }
 
 export function drawBox() {
   const text = $('text').value;
-  const { question, to } = target();
-  const inTalk = !!app.id;
-  drawChips();
-  $('text-label').textContent = question ? `Your answer to ${label(question.sender)}` : 'Message';
-  $('text').placeholder = question ? question.options?.length ? 'Choose above, or write your answer' : 'Your answer' : inTalk ? 'Write a message' : 'Write a task, or @ to ask someone';
-  const goes = question ? label(question.sender) : to.length ? list(to.map(label)) : leadRoom()?.room.lead || !inTalk ? 'the crew' : list((rooms()[0]?.seats ?? []).map((s) => label(s.name)));
-  const busy = files().some((f) => !f.row && !f.failed);
+  const to = addressed();
+  const question = to.question;
+  const { project, access } = setting();
+  const attached = files();
+  const full = !!(text.trim() || attached.some((f) => f.row));
+  const uploading = attached.filter((f) => !f.row && !f.failed).length;
   const reading = linked()?.reading;
+  const whole = !!app.me && !!app.online && full && !uploading && !reading && (!app.id || !!app.talk);
+  const members = app.me ? crew(to) : [];
+  $('composer').classList.toggle('talks', !!app.dictating);
+  $('text-label').textContent = question ? `Your answer to ${label(question.sender)}` : 'Message';
+  $('text').placeholder = app.dictating ? 'Your words appear here' : question ? question.options?.length ? 'Or write your answer' : 'Your answer' : app.id ? 'Write a message' : 'Describe the work';
+  $('plus').hidden = $('mic').hidden = !!app.dictating;
+  $('plus').disabled = $('mic').disabled = !app.me;
+  $('voice-cancel').hidden = $('meter').hidden = !app.dictating;
   drawLink();
-  // Until the state is here one can write, and choose nothing yet.
-  $('chips').hidden = $('clip').hidden = !!app.dictating || !app.me;
-  $('mic').hidden = !app.me;
-  $('send').textContent = busy ? 'Uploading…' : reading ? 'Reading…' : question ? 'Send answer' : 'Send';
-  $('send').disabled = !app.me || app.sending.has(app.id ?? '') || !!app.dictating || busy || reading || !(text.trim() || files().some((f) => f.row)) || !app.online || (inTalk && !app.talk);
-  $('hint').textContent = drawTell(question, to ?? []) ?? hint(goes, to?.length === 1 ? people().find((p) => p.name.toLowerCase() === to[0])?.team : undefined);
+  drawText();
+  drawTiles(members, press, () => put('@'));
+  drawLine(sentence({ goes: to, full, offline: app.online === false, voice: app.dictating?.state, touch: touch.matches, blocked: project?.blocked && project.name, uploading, reading, failed: attached.filter((f) => f.failed).length,
+    busy: app.id ? [...new Set(working().map((w) => w.turn.seat))] : [], gets: seats(to), now: mine().now, reads: access === 'read', choice: together(), lead: app.id ? '' : leadWords(leadNow()) }));
+  drawGround();
+  shape();
+  drawSend(full, whole);
 }
+new ResizeObserver(() => drawBox()).observe($('crew-row'));
 
 export function typed() {
-  const { value } = $('text');
-  drafts.set(app.id, value);
-  if (!CSS.supports('field-sizing', 'content')) { $('text').style.height = 'auto'; $('text').style.height = `${$('text').scrollHeight}px`; }
+  drafts.set(app.id, $('text').value);
   drawBox();
 }
 
 // What is kept for the conversation that opens now.
 export function openDraft() {
   $('text').value = drafts.get(app.id);
+  tall(0);
+  shutList();
   drawFiles();
   fail('');
   typed();
@@ -284,38 +278,6 @@ export function openDraft() {
 export function fail(message) {
   $('error').textContent = message;
   $('error').hidden = !message;
-}
-
-/* ---------- names after @ ---------- */
-
-export const menu = { at: 0, found: [], from: -1 };
-
-export function suggest() {
-  const box = $('text');
-  const m = box.value.slice(0, box.selectionStart).match(/(?:^|[\s(])@([\w-]*)$/);
-  menu.found = m && !app.dictating ? people().filter((p) => p.name.toLowerCase().startsWith(m[1].toLowerCase())) : [];
-  const from = m ? box.selectionStart - m[1].length - 1 : -1;
-  if (from !== menu.from || menu.at >= menu.found.length) menu.at = 0;
-  menu.from = from;
-  if (from === menu.closed) menu.found = [];
-  $('mentions').hidden = !menu.found.length;
-  if (!menu.found.length) { box.removeAttribute('aria-activedescendant'); box.removeAttribute('aria-controls'); return; }
-  $('mentions').replaceChildren(...menu.found.map((p, i) => h('li', { id: `mention-${i}`, role: 'option', 'aria-selected': String(i === menu.at), onpointerdown: (e) => { e.preventDefault(); take(i); } }, face(p.name), h('span', {}, label(p.name)), h('span', {}, p.about))));
-  box.setAttribute('aria-controls', 'mentions');
-  box.setAttribute('aria-activedescendant', `mention-${menu.at}`);
-  $(`mention-${menu.at}`).scrollIntoView({ block: 'nearest' });
-}
-
-export function take(i) {
-  $('text').setRangeText(`@${menu.found[i].name} `, menu.from, $('text').selectionStart, 'end');
-  typed();
-  suggest();
-}
-
-export function mention(name) {
-  const box = $('text');
-  if (!mentioned(box.value).includes(name.toLowerCase())) box.setRangeText(`@${name} `, 0, 0, 'preserve');
-  write(box.value);
 }
 
 export function write(text) {
@@ -335,7 +297,7 @@ export async function send(option, other) {
   const text = own ? $('text').value.trim() || (sent.length ? `Look at the attached ${sent.length > 1 ? 'files' : 'file'}.` : '') : option;
   const { id } = app;
   const key = id ?? '';
-  if (!text || app.sending.has(key) || (own && $('send').disabled)) return;
+  if (!text || app.sending.has(key) || (own && !can)) return;
   const fact = own && !sent.length && toRemember(text);
   if (fact) {
     $('text').value = '';
@@ -343,21 +305,22 @@ export async function send(option, other) {
     try { await remember(fact, setting().project?.name); fail(''); } catch (error) { if (!$('text').value) $('text').value = text; typed(); fail(error.message); }
     return;
   }
-  const { question, to } = own ? target() : { question: questions()[0] };
+  const { question, to, way } = own ? addressed() : { question: questions()[0] };
   if (!own && !question) return;
   const ids = sent.length ? sent.map((f) => f.row.id) : undefined;
   const { project, access, web } = setting();
-  const fresh = id ? {} : { web: web || undefined, project: project?.name, access: project ? access : undefined, place: project && choice.copy ? { branch: choice.branch ?? undefined } : undefined, lead: !to?.length || to[0] === 'crew' ? choice.lead ?? undefined : undefined };
+  const fresh = id ? {} : { web: web || undefined, project: project?.name, access: project ? access : undefined, place: project && choice.copy ? { branch: choice.branch ?? undefined } : undefined, lead: !to?.length || to[0] === 'crew' || way ? leadNow() ?? undefined : undefined };
   const link = id ? null : linked();
   if (link?.copy) fresh.place = undefined;
   if (link?.textOnly) fresh.project = fresh.access = fresh.place = undefined;
   // The same message sent again keeps its number, so it cannot start twice.
-  const now = !question && interrupting(other) ? true : undefined;
-  const sign = JSON.stringify([id, fresh, text, ids, question?.seq, now, link?.id]);
+  const now = !question && id && working().length && mine().now !== !!other ? true : undefined;
+  const sign = JSON.stringify([id, fresh, text, ids, question?.seq, way, now, link?.id]);
   if (app.sent?.sign !== sign) app.sent = { sign, request_id: crypto.randomUUID(), ref: `web:${crypto.randomUUID()}` };
   const { request_id, ref } = app.sent;
   app.sending.set(key, { text, files: sent.map((f) => f.row) });
   app.pinned = true;
+  const chosen = mine();
   const name = leadRoom()?.room.name ?? 'this conversation';
   let done;
   try {
@@ -366,15 +329,16 @@ export async function send(option, other) {
     hooks.redraw();
     done = question
       ? await api(`/api/rooms/${encodeURIComponent(question.room.room.id)}/say`, { text, files: ids, to: seatOf(question.room, question.sender) ? [question.sender] : undefined, request_id }, { patience: PATIENCE })
-      : await api(link ? '/api/link/start' : '/api/thread', { link: link?.id, origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, request_id, now, ...fresh }, { patience: PATIENCE });
+      : await api(link ? '/api/link/start' : '/api/thread', { link: link?.id, origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, way: way ?? undefined, request_id, now, ...fresh }, { patience: PATIENCE });
     app.sent = null;
-    told();
+    Object.assign(chosen, { way: null, now: false });
   } catch (error) {
     app.sending.delete(key);
     const old = link && ['link_gone', 'changed'].includes(error.code);
     if (sent.length) waiting.set(key, [...sent, ...waiting.get(key) ?? []]);
     if (app.id === id) {
-      if (own && !$('text').value) $('text').value = text;
+      // What was typed in the meantime stays below it.
+      if (own) $('text').value = [text, $('text').value].filter(Boolean).join('\n\n');
       drawFiles();
       if (old) readAgain();
       typed();

@@ -1,0 +1,49 @@
+// What the message box stands on: the project, the branch when it is not the usual one, and what the crew may do.
+import { $, h, icon } from '../../../parts/element.js';
+import { app } from '../../../app/state.js';
+import { branches, branchesNow } from '../../project/projects.js';
+import { choice, setting } from '../compose.js';
+import { linked } from '../links.js';
+import { ACCESS } from './choosers.js';
+
+let asked = '';      // the conversation and the project whose branch was looked up
+
+// Each has the icon that it has everywhere, and says in full what the few words mean.
+function put(id, about, parts, full) {
+  const el = $(id);
+  const key = `${full}|${parts.join()}`;
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.replaceChildren(...parts.map(([sign, words]) => h('span', { class: `on-${sign}` }, icon(sign, 's'), h('span', { class: 'cut' }, words))), icon('chevron', 's'));
+  el.setAttribute('aria-label', `${about}: ${full}`);
+  el.title = full;
+}
+
+// Where in the project, when it is not simply its folder on the usual branch.
+function branch(room, name) {
+  if (!name) return null;
+  if (app.id ? room.copy : choice.copy || linked()?.copy) {
+    const from = !app.id && choice.copy && choice.branch;
+    return ['sheets', from ? `Copy of ${from}` : 'Separate copy', from ? `a separate copy of ${from}` : room?.branch ? `a separate copy on ${room.branch}` : 'a separate copy'];
+  }
+  if (asked !== `${app.id} ${name}`) {
+    asked = `${app.id} ${name}`;
+    branches(name, true).then(drawGround);
+  }
+  const { current, usual } = branchesNow(name) ?? {};
+  return current && usual && current !== usual ? ['branch', current, current] : null;
+}
+
+export function drawGround() {
+  const { room, project, access, web } = setting();
+  const name = app.id ? room?.project : project?.name;
+  $('ground').hidden = !app.me || !!app.dictating || (app.id && !app.talk);
+  put('place', 'Where the crew works', [['folder', name || 'No project']], name || 'No project');
+  const at = branch(room, name);
+  const hides = !at && document.activeElement === $('branch');
+  $('branch').hidden = !at;
+  if (hides) $('place').focus();
+  if (at) put('branch', 'Branch', [at.slice(0, 2)], at[2]);
+  const [words, sign] = name ? ACCESS[access] : ['Only talks', 'say'];
+  put('access', 'What the crew may do', [[sign, words], ...(web ? [['web', 'Web']] : [])], `${words}${web ? ', reads the web' : ''}`);
+}

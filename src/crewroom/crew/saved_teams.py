@@ -6,6 +6,7 @@ turns, so a run goes on after a restart in any phase. No model decides who comes
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -206,9 +207,23 @@ class SavedTeams:
 
     # ---- starting one ---------------------------------------------------------------------------
 
+    def unsaved(self, names: list[str], way: str) -> dict:
+        """The members named in one message as a team that is not saved. The order of the names says who does what."""
+        first, last = {"relay": (["plans", "works"] if len(names) > 2 else ["works"], "checks"), "review": (["works"], "checks"),
+                       "deliberation": ([], "checks")}.get(way) or (None, None)
+        if last is None or len(names) < 2:
+            raise refuse("invalid", "A way of working together needs at least two members and is one of these.", allowed=("relay", "review", "deliberation"))
+        parts = first + [last] * (len(names) - len(first))
+        members = self._members([{"member": n, "part": part} if self.core._member(n) else {"harness": n, "name": n, "part": part}
+                                 for n, part in zip(names, parts)], "", None, way)
+        called = [_title(m.get("member") or m["name"]) for m in members]
+        spec = {"way": way, "rounds": 2 if way == "review" else None, "members": members, "ask_me": {"plan": False, "result": False}, "limits": {}}
+        # The same members in the same way go on in their room, as a saved team does.
+        return {"name": f"{', '.join(called[:-1])} and {called[-1]}", **spec, "version": hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:32]}
+
     def ready(self, name, write: bool) -> tuple[list[dict], dict]:
-        """The seats for a room, and what it keeps of the team. With `write` the working member may change files."""
-        team = self.find(name)
+        """The seats for a room, and what it keeps of the team (a saved one by its name, or an unsaved one). With `write` the working member may change files."""
+        team = name if isinstance(name, dict) else self.find(name)
         if not team:
             raise refuse("not_found", f"There is no team {name!r}.", 404, allowed=self.names())
         seats, there = [], toolbox.known()
@@ -229,14 +244,14 @@ class SavedTeams:
     def worker(seats: list[dict], flow: dict) -> dict | None:
         return next((s for s in seats if flow["parts"].get(s["name"]) == "works"), None)
 
-    def run_in_thread(self, p, name: str, *, text: str, origin_ref: str, project=None, request_id=None, files=None, access=None, place=None,
-                      lead=None) -> dict:
+    def run_in_thread(self, p, name, *, text: str, origin_ref: str, project=None, request_id=None, files=None, access=None, place=None,
+                      lead=None, now=False, web=False) -> dict:
         """The person named a team. It starts at once in its own way; a team of several gets a lead, which only sums up."""
         core = self.core
         lead_room, rooms = core._thread(p.scope, origin_ref)
         around = ([lead_room] if lead_room else []) + rooms
         project = project or next((r["project"] for r in around if r["project"]), None)
-        team = self.find(name)
+        team = name if isinstance(name, dict) else self.find(name)
         if team["way"] == "share":
             return self.share(p, name, text=text, project=project, lead_room=lead_room, lead=lead, origin_ref=origin_ref, request_id=request_id,
                               files=files, access=access, place=place, around=around)
@@ -244,10 +259,10 @@ class SavedTeams:
         if core._seen(p, request_id):
             return core._once(p, request_id, dict)
         if mine and core._active(mine["id"]):
-            return core.say(p, mine["id"], text=text, request_id=request_id, files=files, access=access)
+            return core.say(p, mine["id"], text=text, request_id=request_id, files=files, access=access, now=now)
         several = len(team["members"]) > 1
         if mine:
-            under = (lambda: self._parent(p, lead_room, text, core.files.check(files), name)) if several and lead_room else None
+            under = (lambda: self._parent(p, lead_room, text, core.files.check(files), team["name"])) if several and lead_room else None
             done = core.say(p, mine["id"], text=text, request_id=request_id, files=files, access=access, under=under)
             return {**done, "room": lead_room["id"], "team_room": mine["id"]} if under else done
         rows = core.files.check(files)
@@ -269,7 +284,7 @@ class SavedTeams:
             head = {**head, "write": True}          # for what the person asks afterwards
         write = any(s["write"] for s in seats)
         rules = {"door": p.scope, "write": write, **({"ask": True} if write and policy.get("ask") else {})}
-        shared = dict(access=access, branch=where["branch"], base=where["base"])
+        shared = dict(access=access, branch=where["branch"], base=where["base"], web=web and p.scope not in CHATS)
         said, title = text + core.conversations.earlier(around), re.sub(rf"@{re.escape(flow['team'])}(?![\w-])[:,]?\s*", "", text, count=1, flags=re.I) or text
 
         def action():
@@ -560,8 +575,8 @@ class SavedTeams:
                     if not self.asked(run, ask["seq"]):
                         continue
                     self.core._message(run["room"], run["id"], "crewroom", "notice", "Nobody answered within four hours.", reply_to=ask["seq"])
-                    run["flow"].update(ask=None, end=f"The team stopped, because this was not answered within four hours. To go on, write to "
-                                                     f"@{run['flow']['team']} here again. Its members still know what they did.")
+                    run["flow"].update(ask=None, end="The team stopped, because this was not answered within four hours. To go on, write to "
+                                                     f"{'' if ' ' in run['flow']['team'] else '@'}{run['flow']['team']} here again. The members still know what they did.")
                     self._stop(run)
 
     # ---- a message of the person while the team works -------------------------------------------------

@@ -117,13 +117,16 @@ def is_copy(folder: str) -> bool:
 
 
 def branches(folder: str) -> dict:
-    """The branches of a project, the latest first; empty when it is no git repository."""
+    """The branches of a project, the latest first, and the one it usually is on; empty when it is no git repository."""
     listed = git(folder, "for-each-ref", "--sort=-committerdate", "--count=200", "--format=%(refname:short)", "refs/heads")
     if listed.returncode:
-        return {"git": False, "current": None, "branches": [], "changed": 0}
+        return {"git": False, "current": None, "usual": None, "branches": [], "changed": 0}
     now = git(folder, "branch", "--show-current").stdout.strip()
     changed = git(folder, "status", "--porcelain", "-z", "--no-renames").stdout
-    return {"git": True, "current": now or None, "branches": listed.stdout.split(), "changed": len(changed.strip("\0").split("\0")) if changed else 0}
+    names = listed.stdout.split()
+    remote = git(folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").stdout.strip().removeprefix("origin/")
+    usual = next((b for b in (remote, "main", "master") if b in names), names[0] if len(names) == 1 else None)
+    return {"git": True, "current": now or None, "usual": usual, "branches": names, "changed": len(changed.strip("\0").split("\0")) if changed else 0}
 
 
 def make_copy(folder: str, base: str | None, title: str, start: str | None = None, name: str | None = None) -> tuple[str, str, str]:
