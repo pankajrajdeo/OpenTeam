@@ -1,4 +1,5 @@
-"""The Microsoft Teams process, a preview: one linked person in the one-to-one chat with the bot; a client of the local /api.
+"""The Microsoft Teams process, a preview: one linked person in the one-to-one chat with the bot, and the channels and
+group chats of teams_places.py; a client of the local /api.
 
 Teams delivers over sockets that Microsoft's SDK opens from here. The SDK runs in a thread of its own and only fills a
 queue; one thread does all the work, so messages are handled in order. Teams keeps nothing for later: what is sent while
@@ -16,7 +17,9 @@ import threading
 import time
 import urllib.parse
 
-from . import door
+from . import deskdoor, door
+from .project_channel import ProjectChannel
+from .teams_places import Places
 
 log = logging.getLogger("crewroom.teams")
 
@@ -66,12 +69,12 @@ _load, _save, _only_one = _store.load, _store.save, _store.only_one
 
 # ---- text ----------------------------------------------------------------------------------------------------
 
-def _plain(activity):
+def _plain(activity, bot="@crew"):
     """What the person typed. A mention of the bot is `@crew`; one of a person must not be taken for a member's name."""
     text, me = activity.text or "", getattr(activity.recipient, "id", None)
     for entity in activity.entities or []:
         if entity.type == "mention" and entity.text and entity.mentioned.id == me:
-            text = text.replace(entity.text, "@crew")
+            text = text.replace(entity.text, bot)
     text = re.sub(r"<at[^>]*>.*?</at>", "(a person)", text, flags=re.S)
     text = re.sub(r"<quoted [^>]*/>", "", text)
     return text.replace("&nbsp;", " ").replace("\xa0", " ").strip()
@@ -149,7 +152,7 @@ def _later(e):
     if status is None:                     # the network, or no token for the bot (a plain ValueError)
         near = isinstance(e, (Offline, OSError)) or type(e).__module__.partition(".")[0] in ("httpx", "httpx2", "httpcore", "httpcore2")
         return 15 if near else 60 if type(e) is ValueError else None
-    if status not in (401, 408, 429) and status < 500:
+    if status not in (401, 408, 412, 429) and status < 500:
         return None
     wait = str((getattr(e.response, "headers", None) or {}).get("Retry-After", ""))
     return int(wait) if wait.isdigit() else 60
@@ -170,6 +173,7 @@ class Connection:
         self.up, self.over = threading.Event(), threading.Event()
         self.app = self.loop = self.problem = None
         self.ready = set()
+        self.missed = True                 # something may have been written while no socket was open
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
@@ -199,10 +203,12 @@ class Connection:
         def lost(event):
             self.ready.discard(event.geo)
             self.up.clear()
+            self.missed = True
             self.problem = _reason(event.error) if event.error else "The connection to Microsoft was lost."
             if event.terminal:             # the SDK does not try this one again
                 self.loop.create_task(app.stop())
         app.on_message(hear)
+        app.on_conversation_update(hear)
         app.socket_mode.events.on("ready", ready)
         app.socket_mode.events.on("disconnected", lost)
         self.app = app
@@ -223,29 +229,38 @@ class Connection:
         finally:
             call.cancel()
 
-    def send(self, chat, text, service_url, thread=None, replace=None, attachments=None):
+    def send(self, chat, text, service_url, thread=None, replace=None, attachments=None, entities=None):
         """Post a message, or replace one of ours. Returns its id."""
         def make():
             message = self.sdk[2](text=text, text_format="extendedmarkdown", id=replace,
-                                  **({"attachments": attachments} if attachments else {}))
+                                  **({"attachments": attachments} if attachments else {}), **({"entities": entities} if entities else {}))
             if thread and not replace:
                 return self.app.reply(chat, thread, message, service_url=service_url)
             return self.app.send(chat, message, service_url=service_url)
         return self._call(make).id
 
+    def team(self, ident, service_url):
+        """(what a team is, its channels)"""
+        async def ask():
+            teams = self.app.api.clone(service_url=service_url).teams
+            return await teams.get_by_id(ident), await teams.get_conversations(ident)
+        return self._call(ask)
+
 
 # ---- the bot -------------------------------------------------------------------------------------------------
 
-class Bot(door.Bot):
+class Bot(Places, ProjectChannel, door.Bot):
     """A chat with threads has one conversation per thread, as in Slack. Threads in one-to-one chats are a preview of
     their own that many accounts do not have: there the chat is one conversation, `current`, until a new one starts.
     `flat` in the saved state says so: "absent" when messages name no thread, "refused" when Teams took no reply in one."""
-    name, help, store = "teams", HELP, _store
+    name, help, store, called = "teams", HELP, _store, "@Crewroom"
     most_upload = INLINE
     edit_every = property(lambda self: EDIT_EVERY)
 
     def __init__(self, connection=None):
+        super().__init__()
         self.connection = connection
+        self.desk = deskdoor.Link(self)    # channel agents
         self.inbox = queue.Queue()
         self.quiet_until = 0.0
 
@@ -262,9 +277,13 @@ class Bot(door.Bot):
             activity = self.inbox.get(timeout=TICK if wait is None else wait)
         if not _load().get("on"):
             return
+        with contextlib.suppress(door.Down):
+            self.catch_up()                # before anything newer
         if activity is not None:
             try:
                 self.handle(activity)
+            except door.Down:              # a channel agent has to get it
+                self.inbox.put(activity)
             except Exception as e:         # one odd message does not end the process
                 log.warning("a message was not understood: %s", _reason(e))
         if not self.connection.up.is_set() or time.time() < self.quiet_until:
@@ -272,6 +291,8 @@ class Bot(door.Bot):
         try:
             self.progress()
             self.deliver()
+            self.desk.deliver()
+            self.look_around()
         except door.Down as e:
             log.warning("the daemon does not answer: %s", e)
         except Exception as e:
@@ -282,6 +303,11 @@ class Bot(door.Bot):
 
     def handle(self, activity):
         s, data, seen = _load(), activity.channel_data, activity.id
+        if str(activity.service_url).startswith("https://"):
+            if activity.type == "conversationUpdate":
+                return self.moved(s, activity)
+            if activity.conversation.conversation_type in ("channel", "groupChat"):
+                return self.in_place(s, activity)
         tenants = {t for t in (activity.conversation.tenant_id, data and data.tenant and data.tenant.id) if t}
         user, chat = activity.from_.aad_object_id, data and data.chat and data.chat.id or activity.conversation.id
         if (not s.get("on") or not user or not seen or tenants != {s.get("tenant_id")} or seen in s.get("seen", [])
@@ -385,10 +411,19 @@ class Bot(door.Bot):
     def began(self, channel, thread):
         _save(current=thread)
 
+    def typed(self, activity, bot):
+        return _plain(activity, bot)
+
     # ---- outgoing
 
+    def drawn(self, card):
+        return adaptive({**card, "text": re.sub(r"^\*([^*\n]+)\*", r"\1", card["text"])})
+
     def post(self, channel, thread, text, attachments=None):
-        text, where = self.checked(text), _load()["link"]["service_url"]
+        text, place = self.checked(text), self.place_of(channel)
+        if place:
+            return self.post_here(place, channel, thread, text, attachments)
+        where = _load()["link"]["service_url"]
         more = {"attachments": attachments} if attachments else {}
         sent = refused = None
         if thread and not _load().get("flat"):
@@ -407,13 +442,27 @@ class Bot(door.Bot):
         _save(posts=dict(list(posts.items())[-300:]))
         return sent
 
+    def place_of(self, channel):
+        """What is known of a channel or group chat; None for the one-to-one chat."""
+        s = _load()
+        if channel == (s.get("link") or {}).get("channel"):
+            return None
+        found = (s.get("places") or {}).get(channel)
+        if not found:
+            raise door.Refused("Crewroom is not in that channel any more.")
+        return found
+
     def edit(self, channel, ts, text):
-        self.connection.send(channel, self.checked(text), _load()["link"]["service_url"], replace=ts)
+        self.connection.send(channel, self.checked(text), (self.place_of(channel) or _load()["link"])["service_url"], replace=ts)
 
     def post_card(self, channel, thread, card):
-        return self.post(channel, thread, "", attachments=adaptive(card))
+        place = self.place_of(channel)
+        return self.card_here(place, channel, thread, card) if place else self.post(channel, thread, "", attachments=adaptive(card))
 
     def edit_card(self, channel, ts, card):
+        place = self.place_of(channel)
+        if place:
+            return self.change_here(place, channel, ts, card)
         self.connection.send(channel, "", _load()["link"]["service_url"], replace=ts, attachments=adaptive(card))
 
     def upload_file(self, channel, thread, name, kind, data):
@@ -433,7 +482,8 @@ class Bot(door.Bot):
         return _reason(e)
 
     def known(self, channel):
-        return channel == _load()["link"]["channel"]
+        s = _load()
+        return channel == s["link"]["channel"] or channel in (s.get("channels") or {})
 
     def post_delivery(self, d, channel, thread):
         text = door.flat_tables(self.wording(d, thread, "Reply to answer."))
@@ -525,7 +575,8 @@ def connect(client_id, tenant_id, client_secret, sdk=None):
         connection.stop()
     code, waiting = door.new_code()
     same = all(s.get(k) == values[k] for k in ("client_id", "tenant_id"))
-    _save(**values, on=True, code=waiting, problem=None, link=s.get("link") if same else None)
+    _save(**values, on=True, code=waiting, problem=None, link=s.get("link") if same else None,
+          **({} if same else {"channels": {}, "places": {}, "in_teams": {}, "people": {}, "desk_at": {}}))
     return {"code": code}
 
 

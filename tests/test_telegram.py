@@ -2,14 +2,13 @@
 import logging
 import socket
 import stat
-import threading
 import time
 import urllib.error
 
 import pytest
 from fake_api import FakeApi
 from fake_telegram import BOT, TOKEN, USER, FakeTelegram
-from stage import until
+from stage import running, until
 
 from crewroom.channels import door, telegram
 from crewroom.system import redact
@@ -377,17 +376,16 @@ def test_connect_saves_nothing_that_does_not_work(world):
 def test_run_answers_stops_and_one_at_a_time(world, monkeypatch):
     fake, api, _ = world
     monkeypatch.setattr(telegram, "TICK", 0.02)
-    thread = threading.Thread(target=telegram.run, daemon=True)
-    thread.start()
-    until(lambda: telegram.link_status()["running"])
-    with pytest.raises(SystemExit, match="already running"):
-        telegram.run()
-    fake.write("a task")
-    until(lambda: api.bodies("/thread"))
-    api.set("r1", "done", "result", "The answer.")
-    until(lambda: "The answer." in fake.from_bot())
-    telegram.off()
-    time.sleep(0.3)
-    polls = sum(m == "getUpdates" for m, _ in fake.calls)
-    time.sleep(0.2)
-    assert sum(m == "getUpdates" for m, _ in fake.calls) == polls
+    with running(telegram):
+        until(lambda: telegram.link_status()["running"])
+        with pytest.raises(SystemExit, match="already running"):
+            telegram.run()
+        fake.write("a task")
+        until(lambda: api.bodies("/thread"))
+        api.set("r1", "done", "result", "The answer.")
+        until(lambda: "The answer." in fake.from_bot())
+        telegram.off()
+        time.sleep(0.3)
+        polls = sum(m == "getUpdates" for m, _ in fake.calls)
+        time.sleep(0.2)
+        assert sum(m == "getUpdates" for m, _ in fake.calls) == polls
