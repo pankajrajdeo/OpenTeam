@@ -8,7 +8,9 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 from ..projects import folders as projects
@@ -22,11 +24,19 @@ EVERY = ("hours", "day", "weekdays", "week", "once")
 LATE = 12 * 3600          # a time that was missed by more than this is left out
 FAILURES = 3
 OPEN_CHECKS = 3           # per conversation
+IN_A_ROW = 6              # check-backs without a word of the person
 BUSY_S = 300              # try again after this when too much runs already
 STARTING_S = 600          # a start that never finished
 SHOWN = 8                 # runs of the history
 BAD = ("failed", "timeout", "lost")
 BUSY = ("limit_active", "limit_hour", "limit_day")
+QUOTA = re.compile(r"(^|: )quota:")
+
+
+def person_spoke(core, rooms: list[str]) -> float:
+    """When a person last said something in these rooms. What a routine posts in their name does not count."""
+    return core.db.value("SELECT max(m.at) FROM messages m LEFT JOIN runs r ON r.id=m.run WHERE m.sender='human' "
+                         f"AND coalesce(json_extract(r.policy, '$.auto'), 0)=0 AND m.room IN ({','.join('?' * len(rooms))})", *rooms) or 0
 
 
 def _refuse(code: str, message: str, status: int = 400, **more):
@@ -110,6 +120,37 @@ class Routines:
     def __init__(self, core):
         self.core, self.db = core, core.db
         self.clock = time.time
+        self._marks = threading.local()
+
+    # ---- runs that nobody asked for just now ---------------------------------------------------
+
+    @contextmanager
+    def by_itself(self, **marks):
+        """What this thread begins meanwhile carries these marks in its policy."""
+        self._marks.now = marks
+        try:
+            yield
+        finally:
+            self._marks.now = {}
+
+    def marked(self, policy: dict) -> dict:
+        """The policy of a run that begins now. One that starts by itself has a ceiling for the day."""
+        policy = {**policy, **getattr(self._marks, "now", {})}
+        if policy.get("auto"):
+            self.room_today()
+        return policy
+
+    def full_today(self) -> int | None:
+        """The ceiling, when as many runs have started by themselves in the last 24 hours."""
+        most = config.load()["limits"]["auto_per_day"]
+        found = self.db.value("SELECT count(*) FROM runs WHERE started>? AND json_extract(policy, '$.auto')=1", time.time() - 86400)
+        return most if found >= most else None
+
+    def room_today(self) -> None:
+        most = self.full_today()
+        if most:
+            raise _refuse("limit_day", f"{most} runs began by themselves today. The rest wait.", 429,
+                          next="Raise limits.auto_per_day in the config if that is too few.")
 
     # ---- what the person does ------------------------------------------------------------------
 
@@ -213,7 +254,7 @@ class Routines:
             if self._going(row):
                 raise _refuse("busy", "Its last run is still going. Wait for it, or stop it in its conversation.", 409)
             entry = self.db.insert("routine_runs", routine=ident, due=now, at=now, state="starting")
-        done = self._start(row, entry, now)
+        done = self._start(row, entry, now, auto=False)        # the person asked for this one
         if not done:
             found = self.db.one("SELECT error FROM routine_runs WHERE id=?", entry)
             raise _refuse("not_started", (found or {}).get("error") or "Too much is running already. Try again in a few minutes.", 409)
@@ -249,7 +290,7 @@ class Routines:
             schedule = json.loads(row["schedule"])
             latest = latest_due(schedule, row["next"], now)
             after = following(schedule, now, latest)
-            if now - latest > LATE:
+            if now - max(latest, row["retry"] or 0) > LATE:
                 self.db.update("routines", ident, next=after, retry=None,
                                note="A run was left out: this computer was asleep or Crewroom was off for more than 12 hours.")
                 return
@@ -263,15 +304,18 @@ class Routines:
             entry = self.db.insert("routine_runs", routine=ident, due=latest, at=now, state="starting")
         self._start(row, entry, latest)
 
-    def _start(self, row: dict, entry: int, due: float) -> dict | None:
+    def _start(self, row: dict, entry: int, due: float, auto: bool = True) -> dict | None:
         from ..engine.core import Principal, Refused
         web = Principal("web")  # a routine has the rights of the page, never more
         ref = f"web:routine-{row['id']}" if row["same"] else f"web:routine-{row['id']}-{int(due)}"
         try:
-            done = self.core.say_in_thread(web, origin_ref=ref, text=row["text"], to=[row["target"]] if row["target"] else None,
-                                           project=row["project"], access=row["access"] if row["project"] else None,
-                                           place={"branch": None} if row["place"] == "copy" else None,
-                                           request_id=f"routine:{row['id']}:{entry}:{int(due)}")
+            if auto:
+                self.room_today()           # before a separate copy is made for nothing
+            with self.by_itself(**({"auto": True} if auto else {})):
+                done = self.core.say_in_thread(web, origin_ref=ref, text=row["text"], to=[row["target"]] if row["target"] else None,
+                                               project=row["project"], access=row["access"] if row["project"] else None,
+                                               place={"branch": None} if row["place"] == "copy" else None,
+                                               request_id=f"routine:{row['id']}:{entry}:{int(due)}")
         except Exception as error:
             if not isinstance(error, Refused):
                 log.exception("routine %s did not start", row["id"])
@@ -315,6 +359,8 @@ class Routines:
             with self.db.tx():
                 if self.db.value("SELECT state FROM routine_runs WHERE id=?", row["id"]) != row["state"]:
                     continue
+                if state in BAD and QUOTA.search(error or ""):
+                    state = "limit"         # it starts again at its next time, and counts for nothing
                 self.db.update("routine_runs", row["id"], state=state or "deleted", error=error and error[:500])
                 if state in BAD:
                     self._failed(row["routine"], row["room"] or "")
@@ -342,6 +388,11 @@ class Routines:
             same = next((c for c in waiting if (c["room"], c["seat"], c["note"]) == (turn["room"], turn["seat"], note)), None)
             if same:
                 return {"set": True, "at": _time(same["at"]), "next": "That was set already. Finish your turn."}
+            done = self.db.value("SELECT count(*) FROM checks WHERE state IN ('done','open') AND about IS NULL AND created>? "
+                                 f"AND room IN ({','.join('?' * len(family))})", person_spoke(self.core, family), *family)
+            if done >= IN_A_ROW:
+                raise _refuse("limit_chain", f"This conversation has looked again {IN_A_ROW} times in a row without the person.", 429,
+                              next="Finish now: say what you were waiting for, what you saw last, and what the person should do.")
             if len(waiting) >= OPEN_CHECKS:
                 raise _refuse("limit_checks", f"This conversation has {OPEN_CHECKS} check-backs waiting already.", 429,
                               next="Finish without one, and say what is left to check.")
@@ -349,7 +400,7 @@ class Routines:
             at = now + minutes * 60
             self.db.insert("checks", room=turn["room"], seat=turn["seat"], note=note, at=at, door=run["policy"]["door"],
                            write=int(bool(seat["write"] and run["policy"]["write"])), ask=int(bool(run["policy"].get("ask"))),
-                           state="open", created=now)
+                           state="open", created=time.time())      # compared with the messages' times
             self.core._message(turn["room"], turn["run"], "crewroom", "notice",
                                f"{_who(turn['seat'])} will look at this again at {_time(at)}: {note}", ["human"], turn=turn["id"])
         return {"set": True, "at": _time(at), "next": "Finish your turn. You are woken then, with your note."}
@@ -372,7 +423,7 @@ class Routines:
 
     def _check(self, row: dict, now: float) -> None:
         from ..engine.core import Refused
-        if now - row["at"] > LATE:
+        if now - (row["retry"] or row["at"]) > LATE:      # one that waits for room was not missed
             return self._drop(row, "missed", "this computer was asleep or Crewroom was off for more than 12 hours")
         if any(self.core._active(one) for one in self.core.family(row["room"])):
             return None     # it waits for the work that is under way

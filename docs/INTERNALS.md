@@ -267,6 +267,8 @@ On the page:
 
 `crew/routines.py` owns `routines`, `routine_runs` and `checks`. A thread of the scheduler calls `core.routines.tick()` every second; tests set `core.routines.clock`. The next time is claimed in one transaction before anything starts. A routine starts through `core.say_in_thread` as `Principal("web")` with access `read` or `ask`, never `write`; its conversation is `web:routine-ID` or `web:routine-ID-TIME`. A check-back (seat tool `check_back`) continues its room through `core.wake`, with no more rights than the run that set it had and the room has now; it waits while the conversation is at work.
 
+**What starts by itself.** A run that a routine or a check-back starts has `policy.auto`; `core._begin` asks `routines.marked` and refuses with `limit_day` when `limits.auto_per_day` (60) of them began within 24 hours. Both callers try again in 5 minutes, and a check-back that waits like this is not counted as missed. A conversation may look again 6 times in a row without a word of the person (`limit_chain`); `person_spoke` leaves out what a routine posts in the person's name, and the pull-request watcher counts the same way. A routine run that ends at a used-up limit is `limit` in the history and no failure.
+
 | Route | Purpose |
 |---|---|
 | `GET /api/routines` | `{routines, checks, targets}`; `targets()` says who besides the crew a routine can be for |

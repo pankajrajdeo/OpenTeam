@@ -864,6 +864,7 @@ class Core:
             raise Refused("limit_hour", f"{limits['runs_per_hour']} runs were started within the last hour.", 429)
         if parent_run:
             policy = self._under(policy, self._run(parent_run)["policy"])
+        policy = self.routines.marked(policy)      # refused when too many started by themselves today
         door = policy["door"]
         if door in CHATS and parent_run is None:
             most = config.load()[door]["runs_per_day"]
@@ -1077,7 +1078,7 @@ class Core:
                     policy = self._policy(door, project, "ask" if ask else room["access"])
                 if not policy.get("ask") and self._loose(door, [seat]):
                     policy["write"] = False
-            run = self._begin(room["id"], "crewroom", ask_text, [seat["name"]], "parallel", policy, now_tree,
+            run = self._begin(room["id"], "crewroom", ask_text, [seat["name"]], "parallel", {**policy, "auto": True}, now_tree,
                               notices=self._change_notice(room, now_tree))
             self.db.update("checks", check["id"], state="done")
             if about:

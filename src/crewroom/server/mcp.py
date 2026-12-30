@@ -164,7 +164,8 @@ PROPOSE_CHECK = _tool("propose_check", "Propose a command that checks this proje
                       name=_s("One or two words, such as Tests. `setup` for the setup."), command=_s("The command, run in the project folder."))
 CHECK_BACK = _tool(
     "check_back", "Look at this again later: once, after the given time, this conversation goes on with your note. For something that "
-    "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them.",
+    "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them. "
+    "Not for waiting on something you can be told about: when a task ends you are woken anyway.",
     ["in_minutes", "note"], IN_ROOM, in_minutes=_n("From 5 to 1440."), note=_s("What to check, understandable on its own."))
 SUMMARY = _s("At most three sentences that can be read on a phone.")
 QUIET = _b("True when there is nothing new and nothing for the person to read or do. The page then folds this work away with others like it.")

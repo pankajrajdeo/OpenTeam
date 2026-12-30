@@ -7,6 +7,7 @@ import pytest
 from stage import SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
+from crewroom.agents.adapters import TurnResult
 from crewroom.engine import interrupt
 from crewroom.engine.core import OWNER, Refused
 from crewroom.system import routes
@@ -166,6 +167,16 @@ def test_three_failures_pause_a_routine_and_say_so(stage):
     assert one(stage)["paused"] is None and one(stage)["next"] == at(2026, 3, 6, 9, 0)
 
 
+def test_a_used_up_limit_is_no_failure_of_the_routine(stage):
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.act = lambda *_: TurnResult("quota", error="usage limit reached")
+    stage.start()
+    add(stage)
+    for day in (2, 3, 4):
+        found = run_due(stage, clock, at(2026, 3, day, 9, 0))
+    assert found["paused"] is None and [r["state"] for r in found["history"]] == ["limit"] * 3
+
+
 def test_once_runs_one_time(stage):
     clock = Clock(stage, at(2026, 3, 2, 8, 0))
     stage.start()
@@ -181,6 +192,45 @@ def test_only_the_person_makes_routines(stage):
 
 
 # ---- check-backs ------------------------------------------------------------------------------------
+
+def test_a_conversation_wakes_itself_only_six_times_without_the_person(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    refusals = []
+
+    def act(seat, spec, tools):
+        try:
+            tools.core.routines.check_back(tools.p, in_minutes=5, note="the job")
+        except Refused as error:
+            refusals.append(error.code)
+        return "Not there yet."
+    stage.act = act
+    stage.start()
+    room = stage.core.start_task(WEB, text="Start the job.", project="site")["room"]
+
+    def go_on():
+        stage.finish(room)
+        while stage.core.routines.checks():
+            clock.now += 301
+            stage.core.routines.tick()
+            stage.finish(room)
+    go_on()
+    assert len(stage.turns) == 7 and refusals == ["limit_chain"]
+    stage.core.say(WEB, room, text="Go on looking.")
+    go_on()
+    assert len(stage.turns) == 14
+
+
+def test_the_run_over_the_days_ceiling_waits_and_is_not_lost(stage, home):
+    (home / "config.toml").write_text("[limits]\nauto_per_day = 1\n")
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.start()
+    add(stage, same=True)
+    assert run_due(stage, clock, at(2026, 3, 2, 9, 0))["history"][0]["state"] == "done"
+    found = run_due(stage, clock, at(2026, 3, 3, 9, 0))
+    assert len(found["history"]) == 1 and len(stage.turns) == 1 and found["next"] == at(2026, 3, 3, 9, 0)
+    stage.core.db.run("UPDATE runs SET started=started-90000")       # a day later there is room again
+    assert len(run_due(stage, clock, at(2026, 3, 3, 9, 6))["history"]) == 2
 
 def test_a_member_checks_back_once(stage, repo, home):
     configure(home, repo)
