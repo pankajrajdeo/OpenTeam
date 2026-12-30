@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import __version__, approvals, config, files, mcp, memory, projects, routes, skills, steps, voice  # noqa: F401  the last ones add routes
+from . import __version__, approvals, config, files, mcp, memory, preview, projects, routes, skills, steps, voice  # noqa: F401  the last ones add routes
 from .core import WEB_SESSION_S, Core, Principal, Refused, open_core
 from .scheduler import Scheduler
 
@@ -31,6 +31,10 @@ POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src '
           "font-src 'self'; manifest-src 'self'; frame-src 'self' blob:; "
           "worker-src 'self'; base-uri 'none'; "
           "form-action 'self'; frame-ancestors 'none'")
+# web/frame.html: what runs there may be written by an agent. It reaches no server, ours included.
+FRAME_POLICY = ("sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
+                "img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; "
+                "base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 
 
 class Server(ThreadingHTTPServer):
@@ -71,12 +75,16 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- answers
 
-    def _send(self, status: int, body, kind="application/json", cookie: str | None = None, keep: bool = False):
+    def _send(self, status: int, body, kind="application/json", cookie: str | None = None, keep: bool = False,
+              more: dict | None = None):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Content-Security-Policy", POLICY)
+        more = more or {}
+        self.send_header("Content-Security-Policy", more.pop("Content-Security-Policy", POLICY))
+        for name, value in more.items():
+            self.send_header(name, value)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy", "microphone=(self), camera=(), geolocation=()")
@@ -117,6 +125,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _answer(self, found):
         """What a function of routes.TABLE returned: a file, or something for JSON."""
+        if isinstance(found, preview.Bytes):                # a picture out of a document
+            return self._send(200, found.data, found.kind)
         if not isinstance(found, routes.Download):
             return self._send(200, found)
         size = found.path.stat().st_size
@@ -125,7 +135,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(size))
         name = quote(found.name)
         self.send_header("Content-Disposition", f"{'inline' if found.inline else 'attachment'}; filename*=UTF-8''{name}")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+        # A sandbox stops the PDF viewer of a browser; a PDF runs no script of ours, and only the page may frame it.
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'"
+                         if found.framed else "default-src 'none'; style-src 'unsafe-inline'; sandbox")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
@@ -180,7 +192,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self):
         url = urlsplit(self.path)
-        query = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        query = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
         core, path = self.server.core, url.path
 
         def number(name: str, default):
@@ -289,9 +301,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self, path: str):
         file = WEB / ("index.html" if path == "/" else unquote(path).lstrip("/"))
-        if file.parent not in (WEB, WEB / "fonts") or file.suffix not in TYPES or not file.is_file():
+        if file.parent not in (WEB, WEB / "fonts", WEB / "vendor") or file.suffix not in TYPES or not file.is_file():
             raise Refused("not_found", "No such page.", 404)
-        self._send(200, file.read_bytes(), TYPES[file.suffix])
+        more = {}
+        # The frame for diagrams and previews: sandboxed, so it has no origin of its own and no way to /api. Its two
+        # scripts are public code, and without an origin it may only load them when they say anyone may.
+        if file.name == "frame.html":
+            more = {"Content-Security-Policy": FRAME_POLICY, "X-DNS-Prefetch-Control": "off"}
+        elif file.name == "frame.js" or file.name.startswith("mermaid-"):
+            more = {"Cross-Origin-Resource-Policy": "cross-origin"}
+        self._send(200, file.read_bytes(), TYPES[file.suffix], keep=file.parent.name == "vendor", more=more)
 
     def _stream(self, p: Principal, after: int | None, room: str | None):
         core = self.server.core

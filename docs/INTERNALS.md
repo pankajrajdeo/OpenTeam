@@ -10,6 +10,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `prompts.py`, `instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
 | `adapters.py` | One class per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
 | `runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
+| `preview.py` | What the page shows of a file (see Files on the page) |
 | `redact.py` | Secret patterns, used before storage and before anything is posted out |
 | `server.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
 | `mcp.py` | Tool definitions and JSON-RPC, over `core` |
@@ -181,3 +182,26 @@ A turn keeps its `pid` until its process has ended, also when it is cancelled, a
 `install.daemon_python()` is `venv/bin/crewroomd`, the copy of the interpreter that launchd starts. `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
 
 `mcp.py` checks the types of all arguments against the tool schemas, so `"false"` is refused and never read as true.
+
+## Files on the page
+
+`preview.py` turns a file into data for the viewer and never into HTML. Two routes, both for `owner` and `web`:
+
+| Route | Answer |
+|---|---|
+| `GET /api/files/ID/preview[?sheet=N&from=ROW]` | a file of a message |
+| `GET /api/rooms/ID/file?path=P&preview[&sheet=N&from=ROW]` | a file in the folder of a conversation; `path` is relative, absolute, or a bare name that only one file has |
+| the same without `preview`, or with `&download` | the file itself; only pictures and PDF are shown in place |
+| either preview with `&part=NAME` | a picture inside a document or notebook |
+
+`kind` is `table` (`header`, `rows`, `from`, `total`, `counted`, `types`, `columns_cut`; a workbook also `sheets`, `sheet`, `letters`, `first`, `spans`), `text`, `code` or `markdown` (`text`, `language`, `cut`), `document` (`blocks`), `slides`, `image`, `pdf` or `none` (`why`). A file of the folder also has `path`, `masked` (secrets were removed from what is shown) and `held` (it is not sent as a file). Hidden files, names that `files.SECRET` matches and links that lead outside the folder are refused.
+
+A PDF is the one download without the CSP `sandbox` (`routes.Download.framed`): the browser's PDF viewer needs that, and only the page may frame it.
+
+On the page:
+
+- `text.js`: `markdown(text, context)` and `update(box, text, { live, ...context })` for text that is still being written (blocks that did not change keep their elements; new ones get the class `fresh`). The context is `{ open(path, line), picture(target, words), root, stamp }`.
+- `viewer.js`: `openFile({id, files?} | {room, path, line})`, `fileCards(files, {room})`, `fileContext(room, files, {root})`, `thumb(file, {onRemove})` with `.progress()`, `.done()`, `.fail()`, and `upload(file, onProgress)`.
+- `diagram.js` with `frame.html` and `frame.js`: Mermaid, SVG and HTML previews run in `<iframe sandbox="allow-scripts">`, which has no origin, under a CSP of its own with `connect-src 'none'`. They get their text by `postMessage`. Its two scripts carry `Cross-Origin-Resource-Policy: cross-origin`, because a frame without an origin could not load them otherwise.
+- `vendor/`: Temml (formulas) and Mermaid, the only third-party JavaScript, pinned in `vendor/README.md`.
+
