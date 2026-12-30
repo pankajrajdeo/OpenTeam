@@ -267,8 +267,10 @@ class Routines:
                     values["seen"] = None       # the next look only remembers how it is
                 if any(old[k] != values[k] for k in ("target", "project", "place", "same")):
                     values["room"] = None       # another conversation from now on
-                if old["paused"] in goals.WAITS + ("done",) and not until:
-                    values.update(paused=None)
+                # Taking the goal away frees it, and another end takes a finished one up again.
+                reopened = until and old["paused"] == "done" and any(json.loads(old["until"])[k] != until[k] for k in ("done_when", "most"))
+                if reopened or old["paused"] in goals.WAITS + ("done",) and not until:
+                    values.update(paused=None, next=following(schedule, now))
                 self.db.update("routines", id, **values)
         return {"id": id}
 
