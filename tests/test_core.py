@@ -324,6 +324,13 @@ def test_timeout(stage, repo, home):
     assert result["state"] == "timeout" and "a" in result["error"] and len(stage.turns) == 1
 
 
+def test_time_asleep_does_not_count(stage, repo):
+    stage.team(repo, "a")
+    before = stage.core.db.value("SELECT deadline FROM runs")
+    stage.core.slept(100)
+    assert stage.core.db.value("SELECT deadline FROM runs") == before + 100
+
+
 def test_crash_recovery_rules(stage, repo):
     """Turns left `running` by a daemon that was killed."""
     core, killed = stage.core, []
@@ -342,6 +349,7 @@ def test_crash_recovery_rules(stage, repo):
     core.signals.clear()
     core.finish_turn(turns["b"][0], TurnResult("done", "b is ready"), {})
     core.db.update("turns", turns["t"][0], attempt=2)
+    core.db.run("UPDATE runs SET deadline=1")  # the machine was off for a long time
     core.submit_result(core.principal(turns["h"][1]), answer="handed in before the crash")
     (repo / "half.py").write_text("x")
 

@@ -8,11 +8,13 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import secrets
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -111,6 +113,20 @@ def tree_changes(cwd: str, before: dict, after: dict) -> list[str]:
         names.update(filter(None, (between or "").split("\0")))
         names.add(f"(HEAD moved from {before['head'][:9] or 'nothing'} to {after['head'][:9]})")
     return sorted(names)
+
+
+def _files(cwd: str, most: int = 300) -> list[str]:
+    listed = _git(cwd, "ls-files", "-co", "--exclude-standard")
+    if listed is not None:
+        files = listed.splitlines()
+    else:
+        files = []
+        for folder, folders, names in os.walk(cwd):
+            folders[:] = sorted(f for f in folders if not f.startswith("."))
+            files += [os.path.relpath(os.path.join(folder, n), cwd) for n in sorted(names) if not n.startswith(".")]
+            if len(files) > 10 * most:
+                break
+    return files[:most] + ([f"... and {len(files) - most} more"] if len(files) > most else [])
 
 
 def _names(items: list[str], most: int = 30) -> str:
@@ -449,9 +465,11 @@ class Core:
             self._message(run["room"], run["id"], "crewroom", "refused",
                           f"No further turn for {seat}: this run has used its {most} turns.")
             return False
+        if input_to is None:  # what the current round was given
+            input_to = self.db.value("SELECT max(input_to_seq) FROM turns WHERE run=? AND kind='round'", run["id"])
         turn = self.db.insert("turns", run=run["id"], room=run["room"], seat=seat, kind=kind, round=run["round"],
                               depth=depth, parent_turn=parent, seqs=json.dumps(list(seqs)), state="queued",
-                              input_to_seq=input_to if input_to is not None else run["base_seq"])
+                              input_to_seq=input_to or run["base_seq"])
         self._turn_state(turn, "queued")
         return True
 
@@ -1066,8 +1084,7 @@ class Core:
         before = tree(room["cwd"]) if write else None
         files = []
         if seat["harness"] == "antigravity" and not write and not room["lead"]:  # it has no way to list a folder
-            files = (_git(room["cwd"], "ls-files") or "").splitlines()
-            files = files[:300] + ([f"... and {len(files) - 300} more"] if len(files) > 300 else [])
+            files = _files(room["cwd"])
         token = "crw_" + secrets.token_urlsafe(32)
         with self.db.tx():
             key = self._session_key(room, seat)
@@ -1102,7 +1119,7 @@ class Core:
             self.db.run("DELETE FROM tokens WHERE turn=?", turn_id)
             self.db.insert("tokens", hash=_hash(token), scope="lead" if room["lead"] else "seat", room=room["id"],
                            seat=seat["name"], turn=turn_id)
-            self.db.update("turns", turn_id, input_from_seq=start, session_id=session,
+            self.db.update("turns", turn_id, input_from_seq=start, session_id=session, model=seat["model"],
                            tree=json.dumps(before) if before is not None else None)
         prompt = prompts.build(
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
@@ -1169,7 +1186,7 @@ class Core:
             if turn["state"] != "running":  # cancelled or timed out meanwhile: the answer comes too late
                 self.db.update("turns", turn_id, usage=usage)
                 return
-            self.db.update("turns", turn_id, usage=usage, model=result.model_used)
+            self.db.update("turns", turn_id, usage=usage, model=result.model_used or turn["model"])
             if result.session_id and result.session_id != turn["session_id"]:
                 self.session_named(turn_id, result.session_id)
             submitted = json.loads(turn["submitted"] or "null")
@@ -1249,12 +1266,17 @@ class Core:
 
     def recover(self, kill_orphan) -> None:
         """After a crash: stop what is left of the old processes, then settle every running turn."""
-        for turn in self.db.all("SELECT * FROM turns WHERE state='running'"):
-            stopped = bool(turn["pid"]) and kill_orphan(turn["pid"], turn["pid_started"])
-            log.info("recovering turn %s of %s (process stopped: %s)", turn["id"], turn["room"], stopped)
-            self.interrupted(turn["id"], self.turn_tree(turn["id"]), clean=False)
+        turns = self.db.all("SELECT * FROM turns WHERE state='running'")
+        with ThreadPoolExecutor(8) as pool:  # each may take seconds to end, and the clients wait
+            stopped = list(pool.map(lambda t: bool(t["pid"]) and kill_orphan(t["pid"], t["pid_started"]), turns))
         with self.db.tx():
             self.db.run("DELETE FROM tokens WHERE turn IS NOT NULL")
+            self.db.run(f"UPDATE runs SET deadline=max(deadline,?) WHERE state IN {ACTIVE}",
+                        time.time() + config.load()["limits"]["minutes"] * 60)  # the time away does not count
+        for turn, done in zip(turns, stopped):
+            log.info("recovering turn %s of %s (process stopped: %s)", turn["id"], turn["room"], done)
+            self.interrupted(turn["id"], self.turn_tree(turn["id"]), clean=False)
+        with self.db.tx():
             for run in self.db.all(f"SELECT id FROM runs WHERE state IN {ACTIVE}"):
                 self.advance(run["id"])
 
@@ -1330,15 +1352,22 @@ class Core:
         parents = {t["seat"]: t["id"] for t in turns}
         return any([self._queue(run, seat, "followup", seqs, DEPTH, parents.get(seat)) for seat, seqs in replies.items()])
 
+    def slept(self, seconds: float) -> None:
+        """The machine was asleep: that time does not count for any run."""
+        with self.db.tx():
+            self.db.run(f"UPDATE runs SET deadline=deadline+? WHERE state IN {ACTIVE}", seconds)
+
     def expire(self) -> None:
         """End runs that are over their time. A running turn has its own, equal limit; this is the net below."""
         rows = self.db.all(f"SELECT id FROM runs r WHERE state IN {LIVE} AND deadline<? AND NOT EXISTS (SELECT 1 FROM runs c "
                            f"WHERE c.parent_run=r.id AND c.state IN {ACTIVE})", time.time())
         for row in rows:
+            turns = self.db.all(f"SELECT * FROM turns WHERE run=? AND state IN {LIVE}", row["id"])
+            if any(t["id"] in self.signals for t in turns):
+                continue
             with self.db.tx():
-                for turn in self.db.all(f"SELECT * FROM turns WHERE run=? AND state IN {LIVE}", row["id"]):
-                    if turn["id"] not in self.signals:
-                        self._fail({**turn, "tree": None}, "timeout", "the time of this run was used up", {})
+                for turn in turns:
+                    self._fail({**turn, "tree": None}, "timeout", "the time of this run was used up", {})
                 self.advance(row["id"])
 
     def _short(self, room: dict, run: dict) -> str:

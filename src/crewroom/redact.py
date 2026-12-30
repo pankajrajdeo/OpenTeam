@@ -16,7 +16,7 @@ _PATTERNS = [
     ("Hugging Face token", r"\bhf_[A-Za-z0-9]{30,}"),
     ("package token", r"\b(?:npm_[A-Za-z0-9]{36}|pypi-[A-Za-z0-9_\-]{40,})"),
     ("payment key", r"\b[rs]k_live_[A-Za-z0-9]{20,}"),
-    ("signed token", r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),
+    ("signed token", r"\beyJ[A-Za-z0-9_\-]{6,}\.eyJ[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]{10,}"),
     ("crewroom token", r"\bcrw_[A-Za-z0-9_\-]{30,}"),
 ]
 _RULES = [(name, re.compile(pattern, re.S)) for name, pattern in _PATTERNS]

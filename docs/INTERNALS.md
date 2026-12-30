@@ -87,7 +87,7 @@ Event types: `message`, `turn`, `run`, `room`, `notice`. `data` for a message is
 A message row: `{seq, room, run, turn, sender, recipients, kind, reply_to, text, summary?, at}`.
 A delivery: `{id, room, run, origin_ref, kind: "ack"|"question"|"result"|"failure", text, state}`.
 
-The `slack` scope sees only rooms with origin `slack` and rooms set to report there.
+The `slack` scope sees only rooms with origin `slack` and shared rooms.
 
 The web page is three files in `web/`, served without sign-in: `/` (index.html), `/app.css` and `/app.js`. `tests/dev_server.py` stands in for the routes above with sample rooms.
 
@@ -128,18 +128,10 @@ An event, in `/api/events` and in the database: `{id, room, run, type, data, at}
 
 A write from the web page or Slack needs a grant for that project and door. `say` while a run is active adds the message to that run instead of refusing. Errors use 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit.
 
-When a delivery of a room with `origin_ref` `slack` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room.
+**Sharing.** A room has a `shared` flag, set with `share: true` in `start_team` and `team_say` (owner only) or `core.share_room(principal, room, on)`. Shared rooms are visible to the `slack` scope and create deliveries for results, questions and failures. When a delivery of a room without `origin_ref` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room; the origin stays. Sharing an existing room queues one delivery that opens its thread.
+
+**Whose rules apply.** Each run stores its door (`owner`, `web`, `slack`) and whether it may write. A message from a door with fewer rights, or an answer from there, puts the rest of that run under the rules of that door. From Slack, a room whose folder is not a configured project is refused.
+
+**Turns.** A `round` turn gets the transcript since the seat's `last_seq_seen` up to its `input_to_seq` and moves that mark when its answer is saved. `handoff`, `followup` and `inbox` turns get only the entries listed in `seqs` and do not move it; `digest` is the closing turn of `synthesize`. A turn token works only while its turn runs. The bridge passes the client's folder and a request id in `params._meta` as `crewroom/cwd` and `crewroom/request_id`.
 
 A lead also has `ask_user` and `submit_result`. A question asked in a child room is copied to its lead's room, and an answer in either place closes both.
-
-## To finish during integration (remove this section when done)
-
-DESIGN.md section 10 gained "Who does what" and "Pick up work from elsewhere" after the parts were started. Required, and small:
-
-1. **Sharing.** A `shared` flag on rooms, set with `share: true` in `start_team` and `team_say` (owner scope only) and by `core.share_room(principal, room, on)`; command `crewroom share ROOM [--off]`. Shared rooms are visible to the `slack` scope and create deliveries for results, questions and failures. Unshared rooms from other doors stay invisible to it.
-2. **Thread of a shared room.** Its first delivery has no `origin_ref`. The Slack process creates a thread and settles the delivery with `remote_id`; the core stores it as the room's Slack thread, so that later deliveries and `GET /api/rooms?origin_ref=` find it. The room keeps its original origin.
-3. **Policy.** A run asked for through the `slack` scope in a shared room follows the Slack policy (read-only without a grant), whatever the room was started with. If the room's folder is not a configured project, refuse and say how to add it.
-4. **Slack display.** The progress message names the project and each seat (harness, model, state), child rooms included. A `rooms` command lists recent and waiting rooms that the scope may see.
-5. **Lead instructions.** Pass a request aimed at one member on with `team_say(to=...)`. A reply says who found what and where they disagreed.
-
-Tests: 1, 2 and 3 in the core; a shared room continued from the fake Slack client.

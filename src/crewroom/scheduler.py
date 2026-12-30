@@ -49,6 +49,7 @@ class Scheduler:
 
     def _loop(self) -> None:
         db = self.core.db
+        ahead = time.time() - time.monotonic()  # grows when the machine sleeps
         while not self.stopping.is_set():
             seen = db.commits
             try:
@@ -56,6 +57,9 @@ class Scheduler:
                     self.threads = [t for t in self.threads if t.is_alive()]
                     self.threads.append(threading.Thread(target=self._work, args=turn, name=f"turn-{turn[0]}", daemon=True))
                     self.threads[-1].start()
+                slept, ahead = time.time() - time.monotonic() - ahead, time.time() - time.monotonic()
+                if slept > 5:
+                    self.core.slept(slept)
                 self.core.expire()
                 self.beat = time.monotonic()
             except Exception:
