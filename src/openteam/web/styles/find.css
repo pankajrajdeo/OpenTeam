@@ -9,7 +9,7 @@
 .palette h3 { padding: var(--s12) var(--s8) var(--s4); color: var(--quiet); font-size: var(--t13); font-weight: 500; }
 .palette > p { padding: var(--s16); }
 .go { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s12); min-height: 40px; padding: 6px var(--s8); border-radius: var(--r-in); line-height: 1.4; cursor: pointer; }
-.go > svg { color: var(--quiet); } .go .what { display: grid; min-width: 0; } .go small { color: var(--quiet); font-size: var(--t13); }
+.go > svg { color: var(--quiet); } .go .what { display: grid; min-width: 0; } .go .what > span { color: inherit; font-size: var(--t14); } .go small { color: var(--quiet); font-size: var(--t13); }
 .go[aria-selected="true"] { background: var(--chosen); }
 
 .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s24); margin: var(--s16) 0; }

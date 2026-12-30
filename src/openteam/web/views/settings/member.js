@@ -7,7 +7,7 @@ import { cancel, close, dialog } from '../../parts/dialog.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { accountField, engine, extras, helpers, skills } from './fields.js';
-import { undo } from './page.js';
+import { toUndo, undo } from './page.js';
 
 // At once and with "Undo": nothing is lost, and what the member said stays.
 async function remove(member) {
@@ -26,7 +26,7 @@ export function editMember(member) {
   const accounts = () => account.replaceChildren(accountField(picked.harness.value, picked.harness.value === member?.harness ? member.account : null, picked.forLogin));
   const [may, own, reach] = [helpers(member?.sub), skills(member?.skills), extras(member)];
   const gone = member ? button('Remove', async () => {
-    try { await remove(member); close(); } catch (error) { said.textContent = error.message; }
+    try { await remove(member); close(); toUndo(); } catch (error) { said.textContent = error.message; }
   }, { class: 'plain bad first' }) : '';
   const said = h('p', { class: 'error', role: 'alert' });
   dialog(member ? `Change ${label(member.name)}` : 'New member', form(async (data) => {

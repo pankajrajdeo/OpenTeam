@@ -94,8 +94,11 @@ export function undo(saying, work) {
   const shut = () => { if (back !== box) return; back = null; clearTimeout(timer); redraw(); };
   back = box;
   clearTimeout(timer);
+  queueMicrotask(toUndo);
   timer = setTimeout(function later() { if (box.matches(':hover, :focus-within')) timer = setTimeout(later, 4000); else shut(); }, 15000);
   redraw();
 }
+// Where the focus goes when what was pressed is gone.
+export const toUndo = () => { if (!document.activeElement || document.activeElement === document.body) back?.querySelector('button')?.focus(); };
 export const dropUndo = () => { back = null; clearTimeout(timer); };
 export const scrollUp = () => { $('settings').scrollTop = 0; };

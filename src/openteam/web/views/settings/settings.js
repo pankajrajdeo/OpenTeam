@@ -12,6 +12,7 @@ const body = $('settings-body');
 const find = $('settings-find');
 const ready = {};                    // id: the module of a page that was opened
 let open = { key: '' };              // { key, id, me }: what is shown
+let drawn = false;                   // the first view after loading does not take the focus
 
 const at = () => { const now = place(); return PAGES[now.page] ? now : { page: 'crew', of: null, do: null }; };
 export const sectionName = () => { const now = at(); return ready[now.page]?.title?.(now) ?? PAGES[now.page].title; };
@@ -71,16 +72,18 @@ export function drawSettings() {
   view.hidden = app.view !== 'settings';
   $('scroll').hidden = ['settings', 'project'].includes(app.view);
   $('dock').hidden = $('scroll').hidden || (!!app.id && !app.talk && app.talkError?.status === 404);      // no box for a conversation that is not there
-  if (view.hidden) { open = { key: '' }; find.value = ''; return; }
+  if (view.hidden) { open = { key: '' }; find.value = ''; drawn = true; return; }
   const now = at();
   drawMenu(now);
+  const free = drawn && document.activeElement === document.body;
+  drawn = true;
   if (!app.me) { open = { key: '' }; repaint(body, [app.stateError ? failed(app.stateError, () => hooks.reload()) : bones('Loading the settings')]); return; }
   const key = address(now.page, { ...(now.of && { of: now.of }), ...(now.do && { do: now.do }) });
   if (key === open.key) {
     if (find.value.trim() || (ready[now.page]?.live && open.me !== app.me)) { open.me = app.me; paint(); }
     return;
   }
-  const lost = body.contains(document.activeElement);
+  const lost = free || body.contains(document.activeElement);
   const before = open.key;
   open = { key, id: now.page, me: app.me };
   if (find.value.trim() && before) { find.value = ''; drawMenu(now); }

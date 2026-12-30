@@ -95,6 +95,7 @@ async function look() {
 function take(i) {
   if (!i) return;
   box.close();
+  document.activeElement?.blur();      // the view that opens takes the focus
   i.act();
 }
 
