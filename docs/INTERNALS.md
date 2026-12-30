@@ -285,11 +285,11 @@ On the page:
 | `GET /api/routines` | `{routines, checks, targets}`; `targets()` says who besides the crew a routine can be for |
 | `POST /api/routines` | Make or change one (`id`); the page only |
 | `POST /api/routines/NAME_OR_ID/run\|pause\|resume\|delete`, `POST /api/checks/ID/cancel` | The page and the owner, on this computer |
-| `GET /api/search?q=` | `[{room, name, seq, sender, at, line: [[text, hit]]}]`, newest first |
+| `GET /api/search?q=` | one entry for each conversation, the best first: `[{room, name, title: [[text, hit]], archived, messages, seq, sender, at, line: [[text, hit]]}]`. `messages` is how many fit (0: only the title, and `line` is how it began); `seq` is null in an empty conversation |
 
 `GET /api/conversations/ID` has `checks`, `GET /api/state` has `routines_stuck`, and an event of type `room` with state `routine` means both may have changed. The page opens a hit as `#room=ID&at=SEQ`.
 
-`projects/search.py` keeps the FTS5 table `search` (rowid is `messages.seq`) with two triggers, and indexes older messages in the background (setting `search`). Without FTS5 it compares with `LIKE`.
+`projects/search.py` keeps the FTS5 table `search` (rowid is `messages.seq`) with two triggers, and indexes older messages in the background (setting `search`). It covers the titles and everything said except Crewroom's own notices, archived conversations too. Words that contain the one looked for, or are only like it (one wrong letter from 5 letters on, two from 8), are found in the list of all words of the index (`search_terms`) and count less. At least half of the words must be somewhere in the conversation. Without FTS5 it compares with `LIKE`.
 
 `say` and `say_in_thread` take `now`. Then the running turn of each addressed member ends as `interrupted` (only the turn, not the run) and a new turn of the same kind is queued, with the message in `turns.told`; the session goes on and the note says that the last step may be half done. An interrupted turn does not count for the rounds or the result of its run. A queued turn gets the message with it, and a turn whose answer is handed in already is left alone.
 
