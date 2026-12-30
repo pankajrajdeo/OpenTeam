@@ -26,7 +26,7 @@ const everybody = () => [...new Set([...named().map((m) => m.name), ...ready()])
 function changeCrew(project, crew, again) {
   const lead = h('select', { name: 'lead' }, h('option', { value: '' }, 'The usual lead'), everybody().map((n) => h('option', { value: n }, label(n))));
   lead.value = crew.lead ?? '';
-  const people = h('textarea', { name: 'people', rows: 3, dir: 'auto', placeholder: 'Mara, runs the shop' }, crew.people.map((p) => [p.name, p.about].filter(Boolean).join(', ')).join('\n'));
+  const people = h('textarea', { name: 'people', rows: 3, dir: 'auto', placeholder: 'Mara, runs the shop…' }, crew.people.map((p) => [p.name, p.about].filter(Boolean).join(', ')).join('\n'));
   dialog(`Who works on ${project}`, form(async (data) => {
     await api(`/api/projects/${encodeURIComponent(project)}/crew`, { lead: data.get('lead') || null, members: data.getAll('member'), plan_first: crew.plan_first,
       people: data.get('people').split('\n').filter((l) => l.trim()).map((l) => { const [name, ...about] = l.split(','); return { name: name.trim(), about: about.join(',').trim() }; }) });

@@ -44,7 +44,7 @@ export function draw(box, found, again, project) {
   };
   const list = () => { const el = h('ul', { class: 'rows' }); el.update = () => keyed(el, lines.map((l, i) => ({ key: `${l}${lines.indexOf(l) === i ? '' : i}`, sign: '', make: () => line(l) }))); return el; };
   const adding = () => {
-    const input = h('input', { name: 'text', maxlength: 400, required: true, autocomplete: 'off', dir: 'auto', 'aria-label': 'Something to remember', placeholder: 'Prices are kept in cents' });
+    const input = h('input', { name: 'text', maxlength: 400, required: true, autocomplete: 'off', dir: 'auto', 'aria-label': 'Something to remember', placeholder: 'Prices are kept in cents…' });
     return h('div', { class: 'add-line' }, form(async () => { await api('/api/memory/add', { project, text: input.value }); input.value = ''; await after(); input.focus(); }, input, submit('Add')));
   };
   keyed(box, [
