@@ -271,7 +271,8 @@ class Reading:
                     for row in rows:
                         if row["room"] not in known:
                             room = self.db.one("SELECT * FROM rooms WHERE id=?", row["room"])
-                            known[row["room"]] = bool(room) and self.core._visible(p, room) and room_id in (None, row["room"])
+                            known[row["room"]] = (self.core._visible(p, room) and room_id in (None, row["room"]) if room
+                                                  else not row["room"] and not room_id and p.scope not in CHATS)      # of a project: a task without a conversation
                     out = [{**r, "data": json.loads(r["data"])} for r in rows if known[r["room"]]]
                     if out:
                         return out, after

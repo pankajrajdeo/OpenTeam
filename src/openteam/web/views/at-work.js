@@ -40,6 +40,7 @@ function section(title) {
 function draw() {
   const box = $('at-work-body');
   const kinds = found ? { yours: found.filter(waitsForPerson), runs: found.filter((r) => !waitsForPerson(r)) } : {};
+  const held = box.contains(document.activeElement);
   const parts = [];
   if (problem) parts.push({ key: 'problem', sign: problem.message, make: () => failed(problem, read) });
   if (!found && !problem) parts.push({ key: 'bones', sign: '', make: () => bones('Looking at what goes on', 5) });
@@ -47,6 +48,7 @@ function draw() {
   for (const [key, title] of [['yours', 'Waits for people'], ['runs', 'Works on its own']]) if (kinds[key]?.length) parts.push({ key, sign: '', make: () => section(title) });
   keyed(box, parts);
   for (const key of ['yours', 'runs']) box.kept.get(key)?.el.update(kinds[key]);
+  if (held && !box.contains(document.activeElement)) $('title').focus();       // the row with "Stop" is gone
 }
 
 export function drawAtWork() {
