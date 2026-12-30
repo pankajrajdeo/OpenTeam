@@ -1,5 +1,5 @@
 // The open conversation: its rooms, runs, turns, steps and questions, and what the events change in it.
-import { app, label, named, ready } from './ui.js';
+import { app, label, list, named, ready } from './ui.js';
 
 export const ACTIVE = ['queued', 'running', 'needs_input'];
 export const WORDS = { needs_input: 'Waiting for you', running: 'Working', queued: 'Starting', failed: 'Failed', timeout: 'Ran out of time', cancelled: 'Stopped', partial: 'Partly done', done: 'Done', idle: '' };
@@ -64,10 +64,18 @@ export function take(type, event) {
   return type === 'step' ? 'live' : 'ask';
 }
 
-// Everyone who can be asked by name: the lead, the named members, the coding agents themselves and the seats already here.
+// What the team of a run does now, or null: { plan, work, check, repair, open, settle } are its phases.
+const PHASES = { plan: 'writing the plan', work: 'doing the work', check: 'checking the work', open: 'answering', settle: 'checking the others' };
+export function phase(run) {
+  const { team } = run ?? {};
+  return team?.phase === 'repair' ? team.rounds && team.repairs ? `repairing, ${team.repairs} of ${team.rounds}` : 'repairing' : PHASES[team?.phase] ?? null;
+}
+
+// Everyone who can be asked by name: the lead, the named members, the saved teams, the coding agents themselves and the seats already here.
 export function people() {
   const out = new Map([['crew', { name: 'crew', harness: 'crew', about: 'Decides who does what' }]]);
   for (const m of named()) out.set(m.name, { ...m, about: [label(m.harness), m.role].filter(Boolean).join(' · ') });
+  for (const t of app.me?.teams ?? []) out.set(t.name, { name: t.name, harness: 'team', team: t, about: ['Team', t.about ?? list(t.members.map((m) => label(m.name)))].join(' · ') });
   for (const name of ready()) if (!out.has(name)) out.set(name, { name, harness: name, about: 'Answers directly' });
   for (const room of rooms()) for (const s of room.seats) if (!room.room.lead && !out.has(s.name)) out.set(s.name, { name: s.name, harness: s.harness, about: [label(s.harness), s.role].filter(Boolean).join(' · ') });
   return [...out.values()];

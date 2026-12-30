@@ -1,7 +1,7 @@
 // The Crewroom page. What agents write reaches the page only through text.js, never as HTML.
 import { h } from './text.js';
 import { $, ago, api, app, cancel, close, dialog, face, form, hooks, icon, label, lasted, list, named, ready, store, tokens } from './ui.js';
-import { WORDS, active, approvals, leadRoom, people, projectRoom, questions, rooms, seatOf, take as takeNews } from './talk.js';
+import { WORDS, active, approvals, leadRoom, people, phase, projectRoom, questions, rooms, seatOf, take as takeNews } from './talk.js';
 import { drawSettings } from './settings.js';
 import { bottom, drawLive, drawLog } from './log.js';
 import { attach, drawBox, drawFiles, fail, mention, menu, send, setting, suggest, take, typed, write } from './compose.js';
@@ -12,6 +12,7 @@ import './projects.js';
 import './usage.js';
 import './phone.js';
 import './channels.js';
+import './teams.js';
 
 const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'step', 'approval', 'text'];
 const touch = matchMedia('(pointer: coarse)');
@@ -126,8 +127,9 @@ function drawWorking() {
     const busy = inside.flatMap((r) => (r.turns ?? []).filter((t) => t.run === active(r).id && t.state === 'running').map((t) => ({ name: t.seat, harness: seatOf(r, t.seat)?.harness })));
     const who = busy.length ? busy : room.seats.slice(0, 1);
     const names = list([...new Set(busy.map((b) => label(b.name)))]);
+    const does = inside.map((r) => phase(active(r))).find(Boolean) ?? 'working';
     rows.push(h('li', {}, h('span', { class: 'faces' }, who.slice(0, 4).map((b) => face(b.name, b.harness, busy.length ? 'busy' : ''))),
-      h('span', {}, approvals().some((a) => inside.includes(a.home)) ? 'Waits for your yes · ' : busy.length ? `${names} ${busy.length > 1 ? 'are' : 'is'} working · ` : 'Starting · ', h('time', { 'data-since': run.started ?? Date.now() / 1000 }, lasted(run.started ?? Date.now() / 1000))),
+      h('span', {}, approvals().some((a) => inside.includes(a.home)) ? 'Waits for your yes · ' : busy.length ? `${names} ${busy.length > 1 ? 'are' : 'is'} ${does} · ` : 'Starting · ', h('time', { 'data-since': run.started ?? Date.now() / 1000 }, lasted(run.started ?? Date.now() / 1000))),
       h('button', { type: 'button', onclick: (e) => stop(room.room.id, run.id, e.currentTarget) }, rooms().filter(active).length > inside.length ? `Stop ${names || label(room.seats[0]?.name)}` : 'Stop')));
   }
   const focused = $('working').contains(document.activeElement);
