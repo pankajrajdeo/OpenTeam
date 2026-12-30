@@ -288,8 +288,9 @@ def _choose(call):
     """The system's own dialog, on the screen of this computer."""
     if sys.platform != "darwin":
         raise refuse("not_available", "Type the path of the folder. The dialog is available on macOS only.")
+    asks = "Which folder holds the skill?" if call.args.get("for") == "skill" else "Which folder may the crew work in?"
     done = subprocess.run(["/usr/bin/osascript", "-e", 'tell application "System Events" to activate', "-e",
-                           'POSIX path of (choose folder with prompt "Which folder may the crew work in?")'],
+                           f'POSIX path of (choose folder with prompt "{asks}")'],
                           capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
     return {"folder": done.stdout.strip().rstrip("/") or None}
 
