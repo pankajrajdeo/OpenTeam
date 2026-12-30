@@ -123,7 +123,7 @@ def tell_now(core, p, seq: int) -> dict:
             _unqueue(core, busy, seq)
             if not tell(core, run, list(dict.fromkeys(t["seat"] for t in busy)), seq, stop, now=True):
                 raise Refused("limit_turns", "This work has used all its turns.", 429, next="The member reads your message after its step.")
-    core._halt(stop)
+    core.work.halt(stop)
     return {"stopped": len(stop)}
 
 
@@ -150,5 +150,5 @@ def note(core, turn: dict, now_tree: dict | None) -> str:
         parts.append("The step you were on may be half done. Look at what is there before you go on, do not do again what is "
                      "finished, and do not start over.")
         if before["tree"] and now_tree:
-            parts.append(core._changes_of(before, now_tree))
+            parts.append(core.turns.changes_of(before, now_tree))
     return "\n\n".join(parts)

@@ -142,7 +142,7 @@ class Recall:
                 shared = self.core.tasks.count(room["id"])
                 work.append({**line, "since": run["started"], **({"tasks": shared} if shared else {}), **({"questions": asks} if asks else {}), **({"approvals": waits} if waits else {})})
             elif len(lately) < 10:
-                lately.append({**line, "at": run["ended"] or run["started"], "result": _short(search.plain(self.core._short(room, run)), 400)})
+                lately.append({**line, "at": run["ended"] or run["started"], "result": _short(search.plain(self.core.reading.short(room, run)), 400)})
         private = p.scope in ("owner", "web")
         return {"project": project, "at_work": work, "finished_lately": lately, "remembered": self.core.memory.read(project),
                 **({"proposals": sum(w["project"] == project for w in self.core.memory.proposals())} if private else {})}

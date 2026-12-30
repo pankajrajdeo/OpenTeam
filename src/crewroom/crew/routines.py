@@ -372,7 +372,7 @@ class Routines:
         if any(self.core._active(one) for one in self.core.family(row["room"])):
             return None     # it waits for the work that is under way
         try:
-            self.core.wake(row)
+            self.core.work.wake(row)
         except Refused as error:
             if error.code in BUSY:
                 self.db.update("checks", row["id"], retry=now + BUSY_S)

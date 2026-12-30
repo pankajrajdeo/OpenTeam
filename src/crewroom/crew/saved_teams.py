@@ -108,7 +108,7 @@ class SavedTeams:
                 "ask_me": {"plan": bool(ask_me.get("plan")), "result": bool(ask_me.get("result")) and way != "share"},
                 "limits": {} if way == "share" else limits}
         with self.db.tx():
-            self.core._name_free(name, team=old and old["name"])
+            self.core.crew.name_free(name, team=old and old["name"])
             values = {"name": name, "about": about, "spec": json.dumps(spec), "version": uuid.uuid4().hex}
             if old:
                 self.db.run(f"UPDATE saved_teams SET {', '.join(f'{k}=?' for k in values)} WHERE name=?", *values.values(), old["name"])
@@ -261,16 +261,16 @@ class SavedTeams:
             notices = [f"{worker['name']} is read-only in this run: {held}"]
         # The person put the team together, so what a lead may choose by itself is no limit for it.
         seats = core._roster(OWNER, seats, load()["limits"])
-        where = core._workplace(p, project, around, place, text)
+        where = core.work.workplace(p, project, around, place, text)
         before = projects.tree(where["cwd"]) if project else {}
-        origin, thread, talk = core._place(p.scope, origin_ref)
-        head = None if lead_room or not several else core._lead_seat(lead, project)
+        origin, thread, talk = core.conversations.place(p.scope, origin_ref)
+        head = None if lead_room or not several else core.crew.lead_seat(lead, project)
         if head and policy["write"] and not core._held_back(p.scope, policy, head) and project:
             head = {**head, "write": True}          # for what the person asks afterwards
         write = any(s["write"] for s in seats)
         rules = {"door": p.scope, "write": write, **({"ask": True} if write and policy.get("ask") else {})}
         shared = dict(access=access, branch=where["branch"], base=where["base"])
-        said, title = text + core._earlier(around), re.sub(rf"@{re.escape(flow['team'])}(?![\w-])[:,]?\s*", "", text, count=1, flags=re.I) or text
+        said, title = text + core.conversations.earlier(around), re.sub(rf"@{re.escape(flow['team'])}(?![\w-])[:,]?\s*", "", text, count=1, flags=re.I) or text
 
         def action():
             top = lead_room
@@ -382,7 +382,7 @@ class SavedTeams:
                 turn = last[bad[0]]
                 state = turn["state"] if turn["state"] in ("lost", "timeout") else "failed"
                 self._save(run)
-                return self.core._finish(run, state, f"{bad[0]}: {turn['error']}", now_tree)
+                return self.core.runs.finish(run, state, f"{bad[0]}: {turn['error']}", now_tree)
             if phase == "plan" and flow["ask_me"]["plan"] and not any(t[0] == "plan" for t in flow["todo"]):
                 return self._ask(run, "plan", f"{_title(seats[0])} has written the plan. “Go” starts the work and “Stop” ends it. Anything else you "
                                  "write changes the plan, and you see it again.", who=seats[0])
@@ -469,7 +469,7 @@ class SavedTeams:
         said = " ".join(filter(None, [findings.tally(self.core, run["id"]), left]))
         if said:
             self.core._message(run["room"], run["id"], "crewroom", "notice", said)
-        return self.core._end(run, now_tree, left)
+        return self.core.runs.end(run, now_tree, left)
 
     def _stop(self, run: dict, now_tree: dict | None = None) -> None:
         """The person ended it, or never answered. A lead that has said nothing yet is not woken for that."""
@@ -478,9 +478,9 @@ class SavedTeams:
         self._save(run)
         parent = core._run(run["parent_run"]) if run["parent_run"] else None
         silent = bool(parent) and not self.db.one("SELECT 1 FROM turns WHERE run=?", parent["id"])
-        core._finish(run, "cancelled", None, now_tree, wake=not silent)
+        core.runs.finish(run, "cancelled", None, now_tree, wake=not silent)
         if silent and not self.db.one("SELECT 1 FROM runs WHERE parent_run=? AND state IN ('queued','running','needs_input')", parent["id"]):
-            core._finish(core._run(parent["id"]), "cancelled", None, None)
+            core.runs.finish(core._run(parent["id"]), "cancelled", None, None)
 
     # ---- what the person is asked -----------------------------------------------------------------
 

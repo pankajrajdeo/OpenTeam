@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from stage import Stage, git, until
 
-from crewroom.engine.core import _hash
+from crewroom.engine.sessions import _hash
 from crewroom.engine.db import DB
 from crewroom.server.http import Server
 from crewroom.system.callers import OWNER

@@ -162,7 +162,7 @@ class PullWatch:
         return sum(c["created"] > max(said, asked) and not json.loads(c["about"]).get("person") for c in done)
 
     def _insert(self, row: dict, turn: dict, about: dict, at: float, write: bool = True, ask: bool = False) -> int:
-        """A wake is a row in `checks`, so `core.wake` starts it: never with more rights than the member had."""
+        """A wake is a row in `checks`, so `core.work.wake` starts it: never with more rights than the member had."""
         policy = self.core._run(turn["run"])["policy"]
         return self.db.insert("checks", room=turn["room"], seat=turn["seat"], note=f"Pull request #{row['number']}", at=at, door=policy["door"],
                               write=int(bool(write and policy["write"])), ask=int(bool(ask or policy.get("ask"))), state="open", created=self.clock(), about=json.dumps({"pull": row["id"], **about}))
@@ -275,7 +275,7 @@ class PullWatch:
         about = {"head": head, **ids, "person": True, "why": what == "why"}
         check = self._insert(row, turn, about, now + 3600, write=what != "why", ask=bool(p.device))       # the clock does not take it meanwhile
         try:
-            run = self.core.wake(self.db.one("SELECT * FROM checks WHERE id=?", check))
+            run = self.core.work.wake(self.db.one("SELECT * FROM checks WHERE id=?", check))
         except Exception:
             self.db.run("DELETE FROM checks WHERE id=?", check)
             raise

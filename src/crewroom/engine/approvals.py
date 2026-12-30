@@ -136,7 +136,7 @@ class Approvals:
         row = self.db.one("SELECT * FROM approvals WHERE id=?", ident)
         self.core._event("approval", row["room"], row["run"], self.shown(row))
         if row["state"] == "pending":
-            self.core.notify_chat(row)
+            self.core.posts.notify_chat(row)
 
     def of_room(self, room: str) -> list[dict]:
         return [self.shown(r) for r in self.db.all("SELECT * FROM approvals WHERE room=? ORDER BY id DESC LIMIT 200", room)][::-1]

@@ -70,7 +70,7 @@ def ask(core, p, ident: str, to: str, run: int) -> dict:
     if last and last["steps"] is None and _working(core, last):
         raise projects.refuse("busy", "The changes are being put in order already.", 409, next="Wait for it, or stop the work.")
     before = core.db.value("SELECT max(seq) FROM messages") or 0
-    core.say_in_thread(p, origin_ref=core._ref(room), text="Put these changes in an order to read.", to=["crew" if to == "lead" else to])
+    core.say_in_thread(p, origin_ref=core.conversations.ref(room), text="Put these changes in an order to read.", to=["crew" if to == "lead" else to])
     family = core.family(ident)
     marks = ",".join("?" * len(family))
     seq = core.db.value(f"SELECT max(seq) FROM messages WHERE kind='ask' AND seq>? AND room IN ({marks})", before, *family)

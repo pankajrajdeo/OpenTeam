@@ -468,7 +468,7 @@ def shown(core, room: dict, run_id: int = 0) -> dict:
         return out
     out["top"] = top = git(room["cwd"], "rev-parse", "--show-toplevel").stdout.strip()
     if run_id:
-        run = core._pick(room["id"], run_id)
+        run = core.reading.pick(room["id"], run_id)
         found = of_run(room["cwd"], run)
         out["undo"] = bool(found["saved"] and found["names"] and run["state"] not in ("queued", "running", "needs_input"))
     else:
@@ -485,7 +485,7 @@ def _changes(call, ident):
     asked = str(call.args.get("run") or "")
     run = int(asked) if asked.isdigit() else 0
     if asked:
-        core._pick(ident, run)
+        core.reading.pick(ident, run)
     out = shown(core, core._room(call.p, ident), run)
     top = out.pop("top", None)
     if not top:
@@ -520,7 +520,7 @@ def _seen(call, ident):
 def _undo(call, ident):
     """Take back what one run changed. Refused for a file that was changed again after it."""
     core, room = call.core, call.core._room(call.p, ident)
-    run = core._pick(ident, int(call.args.get("run") or 0))
+    run = core.reading.pick(ident, int(call.args.get("run") or 0))
     if run["state"] in ("queued", "running", "needs_input") or core.writing(room["cwd"]):
         raise refuse("busy", "The crew is still at work in this folder.", 409, next="Wait for it to finish, or stop it.")
     done = take_back(room["cwd"], run)

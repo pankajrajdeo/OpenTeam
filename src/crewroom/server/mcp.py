@@ -8,7 +8,9 @@ from .. import __version__
 from ..agents import adapters
 from ..crew import desk, findings as notes, orders
 from ..engine import prompts
-from ..engine.core import MODES, WAIT_S, Core
+from ..engine.core import Core
+from ..engine.reading import WAIT_S
+from ..engine.runs import MODES
 from ..system.callers import Principal, Refused
 
 log = logging.getLogger("crewroom")

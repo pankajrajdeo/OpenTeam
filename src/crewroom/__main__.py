@@ -254,8 +254,9 @@ def grant(args):
 
 def share(args):
     from .engine import core
+    from .system.callers import OWNER
 
-    done = core.open_core().share_room(core.OWNER, args.room, not args.off, args.door)
+    done = core.open_core().share_room(OWNER, args.room, not args.off, args.door)
     print(f"{args.room} is " + ("no longer shared" if args.off else f"shared with {done['door'].capitalize()}"))
 
 

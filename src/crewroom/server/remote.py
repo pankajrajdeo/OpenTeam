@@ -20,7 +20,7 @@ import time
 from http.client import HTTPSConnection
 from urllib.parse import urlsplit
 
-from ..engine.core import WEB_SESSION_S, _hash
+from ..engine.sessions import WEB_SESSION_S, _hash
 from ..system import config
 from ..system.callers import Principal, Refused
 from ..system.routes import route
