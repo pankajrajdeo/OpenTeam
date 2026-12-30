@@ -4,7 +4,7 @@
 .composer { position: relative; min-width: 0; }
 
 /* The crew. What does not fit beside it stands above it. */
-.crew-row { display: flex; flex-wrap: wrap-reverse; align-items: flex-start; gap: 0 var(--s8); padding: 0 var(--s12); }
+.crew-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 var(--s8); padding: 0 var(--s12); }
 .tiles { display: flex; flex: none; gap: var(--s4); height: var(--stand); }
 .tile { position: relative; display: flex; justify-content: center; gap: 6px; flex: none; min-width: 32px; height: 40px; padding: 0 var(--s8); border: 0; border-radius: var(--r) var(--r) 0 0; background: var(--hover); color: var(--text); font-size: var(--t13); font-weight: 600; line-height: var(--sit); white-space: nowrap; cursor: pointer; touch-action: manipulation; transform: translateY(calc(var(--stand) - var(--sit))); transition: transform var(--quick) var(--ease); }
 .tile::after { content: ""; position: absolute; inset: -8px -2px 0; }
