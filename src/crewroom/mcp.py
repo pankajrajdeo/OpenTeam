@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 
-from . import __version__, adapters, desk, prompts
+from . import __version__, adapters, desk, findings as notes, prompts
 from .core import MODES, WAIT_S, Core, Principal, Refused
 
 log = logging.getLogger("crewroom")
@@ -136,10 +136,18 @@ CHECK_BACK = _tool(
     ["in_minutes", "note"], IN_ROOM, in_minutes=_n("From 5 to 1440."), note=_s("What to check, understandable on its own."))
 SUMMARY = _s("At most three sentences that can be read on a phone.")
 QUIET = _b("True when there is nothing new and nothing for the person to read or do. The page then folds this work away with others like it.")
+POINT = {"type": "object", "required": ["title"], "additionalProperties": False, "properties": {
+    "title": _s("The problem in one line, at most 120 characters."), "file": _s("Path in the working folder."), "line": _n("First line, as it is in the file now."),
+    "end": _n("Last line, if there are several."), "why": _s("What goes wrong and how you know."), "fix": _s("The smallest repair."),
+    "weight": _s("must be repaired, or should.", enum=["must", "should"])}}
+SETTLED = {"type": "object", "required": ["id", "state"], "additionalProperties": False, "properties": {
+    "id": _n("The number of your finding."), "state": _s("repaired, or still there.", enum=["repaired", "still"]), "note": _s("In a sentence, how you know.")}}
 SUBMIT = _tool(
     "submit_result", "Hand in your complete answer. Call it once, at the end of your turn; an answer that is not handed in is lost.",
     ["answer"], IN_ROOM, answer=_s("The complete answer: result first, then its evidence, then what is uncertain."), summary=SUMMARY,
-    findings=_s("What you found when you checked the work: some if anything must be repaired, else none.", enum=["none", "some"]), quiet=QUIET)
+    findings=_s("What you found when you checked the work: some if anything must be repaired, else none.", enum=["none", "some"]), quiet=QUIET,
+    points={"type": "array", "items": POINT, "description": "Each problem that you found, so that the person can act on it at its line. At most 20."},
+    settled={"type": "array", "items": SETTLED, "description": "After a repair: each finding that you reported, by its number."})
 LEAD_SUBMIT = _tool(
     "submit_result", "Hand in your reply to the person when the request is settled. Not in a turn in which you started or "
     "continued a team: end that turn with one short sentence.",
@@ -166,7 +174,7 @@ def tools(core: Core, p: Principal) -> list[dict]:
     turn = core._turn(p) if p.scope in ("seat", "lead") else None
     checks = p.scope == "seat" and core.teams.checking(turn)
     hidden = [] if turn and core.unasked(turn["run"]) else ["quiet"]      # only where Crewroom itself started the work
-    submit = _without(SUBMIT, *hidden, *([] if checks else ["findings"]))
+    submit = _without(SUBMIT, *hidden, *([] if checks else ["findings", "points"]), *([] if checks and notes.to_settle(core, turn) else ["settled"]))
     if checks:
         submit = {**submit, "inputSchema": {**submit["inputSchema"], "required": ["answer", "findings"]}}
     swap = {SUBMIT["name"]: submit} if p.scope == "seat" else {SUBMIT["name"]: _without(LEAD_SUBMIT, *hidden)} if p.scope == "lead" else {}

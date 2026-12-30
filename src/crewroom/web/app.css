@@ -178,6 +178,7 @@ label.field > * { font-weight: 400; font-size: 1rem; width: 100%; }
 .fold { margin-top: 6px; }
 .fold button, .unfold { min-height: 28px; padding: 2px 0; border: 0; background: none; color: var(--accent); }
 .unfold:hover:enabled { background: none; text-decoration: underline; }
+.line .unfold + .unfold { margin-left: 14px; }
 .lead-in { padding: clamp(24px, 12vh, 120px) 0 24px; }
 .lead-in h2 { font-size: 1.5rem; letter-spacing: -.015em; }
 .lead-in > p { max-width: 58ch; margin-top: 8px; color: var(--muted); }

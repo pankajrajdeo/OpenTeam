@@ -21,6 +21,18 @@
 .remark-box .words { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* The panel keeps a margin below; without the negative place the changes would show through under the foot. */
+.finding { display: grid; gap: 8px; width: 100%; }
+.finding .one { display: grid; gap: 6px; justify-items: start; padding-left: 10px; border-left: 2px solid var(--wait); }
+.finding .one.done { border-color: var(--line); }
+.finding-title { font-weight: 600; overflow-wrap: anywhere; }
+.finding .words { overflow-wrap: anywhere; }
+.finding .still { color: var(--wait); }
+.asking { display: grid; gap: 8px; justify-items: start; width: 100%; }
+.asking textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--control); border-radius: 9px; background: var(--raised); resize: vertical; }
+.elsewhere:empty { display: none; }
+.elsewhere { display: grid; gap: 16px; }
+.quote { margin: 4px 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); font-size: .75rem; }
+
 .remarks-foot { position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); display: grid; gap: 8px; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
 .remarks-foot .row { align-items: center; justify-content: flex-end; }
 .remarks-foot p { overflow-wrap: anywhere; }

@@ -94,7 +94,8 @@ const endLine = (run) => {
   const bad = !['done', 'cancelled'].includes(run.state);
   const words = bad ? `${WORDS[run.state] ?? run.state}. ${(run.error ?? '').replace(/^[a-z][\w-]*(?=: )/, label)}` : `${run.state === 'cancelled' ? 'Stopped' : 'Done'}${run.started ? ` after ${lasted(run.started, run.ended)}` : ''}`;
   return h('li', { class: `line${bad ? ' failed' : ''}` }, h('p', {}, words,
-    run.edits ? h('button', { type: 'button', class: 'unfold', onclick: () => changesPanel(run.home.room.id, run.id) }, icon('edit'), `See ${run.edits === 1 ? 'the changed file' : `${run.edits} changed files`}`) : ''));
+    run.edits ? h('button', { type: 'button', class: 'unfold', onclick: () => changesPanel(run.home.room.id, run.id) }, icon('edit'), `See ${run.edits === 1 ? 'the changed file' : `${run.edits} changed files`}`) : '',
+    run.findings ? h('button', { type: 'button', class: 'unfold', onclick: () => changesPanel(run.home.room.id) }, `See ${run.findings === 1 ? 'the finding' : `${run.findings} findings`}`) : ''));
 };
 
 const at = (t) => (new Date(t * 1000).toDateString() === new Date().toDateString() ? clock.format(t * 1000) : `${date.format(t * 1000)}, ${clock.format(t * 1000)}`);
@@ -171,7 +172,7 @@ export function drawLog() {
     const run = ends.get(m.seq);
     if (run) {
       const long = run.started && run.ended - run.started >= 10;
-      if (run.state !== 'done' || run.edits || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}`, () => endLine(run), run.id); before = null; }
+      if (run.state !== 'done' || run.edits || run.findings || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}/${run.findings}`, () => endLine(run), run.id); before = null; }
     }
   }
   quiet(Infinity);

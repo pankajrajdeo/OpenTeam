@@ -1,7 +1,7 @@
 // What a run or a separate copy changed in the files: the diff, remarks on its lines, the files marked as seen, and the
 // panel at the side that shows them.
 import { h } from './text.js';
-import { $, api, app, hooks, icon, label, store, visible } from './ui.js';
+import { $, api, app, cancel, close, dialog, form, hooks, icon, label, list, store, visible } from './ui.js';
 import { homeOf, leadRoom, rooms } from './talk.js';
 import { openFile } from './viewer.js';
 
@@ -196,10 +196,23 @@ function picking(diff, path, view) {
   });
 }
 
-// The remarks that wait stand below their lines.
+// The remarks that wait and the findings stand below their lines.
 function standing(diff, path, view) {
   diff.querySelectorAll('tr.remarked').forEach((row) => row.remove());
   const lost = [];
+  const places = new Map();      // row: the findings below it
+  const elsewhere = [];
+  for (const f of view.findings.filter((x) => x.path === path)) {
+    const at = f.at == null ? -1 : diff.lines.findIndex((l) => l.kind !== 'cut' && l.now === f.at);
+    if (at < 0) { elsewhere.push(f); continue; }
+    let last = at;
+    for (let n = f.at + 1; n <= f.at + f.end - f.line; n++) { const next = diff.lines.findIndex((l) => l.kind !== 'cut' && l.now === n); if (next < 0) break; last = next; }
+    const row = diff.lines[last].row;
+    places.set(row, [...places.get(row) ?? [], f]);
+  }
+  const below = (content) => h('tr', { class: 'remarked' }, h('td', { colspan: 3 }, h('div', { class: 'remark-box' }, content)));
+  for (const [row, found] of places) row.after(below(findingCards(found)(view)));
+  lost.push(...elsewhere.map((f) => below(findingCards([f], meant)(view))));
   for (const r of remarksOf(view.roomId).filter((x) => x.path === path)) {
     const at = find(diff.lines, r);
     const note = h('div', { class: 'remark-box' }, h('p', { class: 'remark-title' }, `Your remark on ${spoken(r)}${at < 0 ? '. The lines have changed since.' : ''}`), h('p', { class: 'words' }, r.words),
@@ -209,6 +222,73 @@ function standing(diff, path, view) {
   }
   diff.querySelector('tbody').prepend(...lost);
 }
+
+/* ---------- what a checking member found ---------- */
+
+const OPEN = ['open', 'still'];
+const where = (f) => (f.line ? `${f.path}:${f.line}` : f.path ?? '');
+// A member's words go along as a report to check, never as if the person had said them.
+const quoted = (f) => [f.title, f.why, f.fix && `Smallest repair: ${f.fix}`].filter(Boolean).join('\n').replace(/^/gm, '> ');
+
+export function tally(found) {
+  const count = (...states) => found.filter((f) => states.includes(f.state)).length;
+  const parts = [[count('repaired'), 'repaired'], [count('dismissed'), 'not a problem'], [count(...OPEN), 'left']].filter(([n]) => n).map(([n, words]) => `${n} ${words}`);
+  return `${found.length} ${found.length === 1 ? 'finding' : 'findings'}: ${parts.join(', ')}`;
+}
+
+function setAside(f, view) {
+  const why = h('input', { name: 'note', maxlength: 500, autocomplete: 'off' });
+  dialog('Not a problem?', form(async () => {
+    Object.assign(f, await api(`/api/findings/${f.id}/dismiss`, { note: why.value.trim() || undefined }));
+    close();
+    view.notes();
+  }, h('p', {}, `“${f.title}” is set aside. The member that checks is told, so that it does not report it again.`), h('label', { class: 'field' }, 'Why (optional)', why),
+  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Set it aside'))));
+}
+
+function findingView(f, view) {
+  const head = [h('p', { class: 'finding-title' }, f.title), f.weight === 'should' && OPEN.includes(f.state) ? h('p', { class: 'note' }, 'Should be repaired, not urgent.') : ''];
+  if (f.state === 'repaired') return h('div', { class: 'one done' }, head, h('p', { class: 'note' }, h('span', { class: 'plus' }, 'Repaired'), f.note ? `. ${f.note}` : ''));
+  if (f.state === 'dismissed') return h('div', { class: 'one done' }, head, h('p', { class: 'note' }, f.note ? `Not a problem: ${f.note}` : 'Not a problem, as you decided.'));
+  const said = h('p', { class: 'note', role: 'status', hidden: true });
+  const say = (words, bad) => { said.className = bad ? 'error' : 'note'; said.textContent = words; said.hidden = false; };
+  const send = async (button, text, to) => {
+    button.disabled = true;
+    said.hidden = true;
+    try { await tell(text, to); say(`Sent to ${label(to)}.`); return true; } catch (problem) { say(problem.message, true); button.disabled = false; return false; }
+  };
+  const question = h('textarea', { rows: 2, maxlength: 2000, 'aria-label': `Your question to ${label(f.seat)}`, placeholder: `Your question to ${label(f.seat)}` });
+  const asking = h('div', { class: 'asking', hidden: true }, question,
+    h('button', { type: 'button', class: 'primary', onclick: async (e) => {
+      const button = e.currentTarget;
+      if (question.value.trim() && await send(button, `About your finding${f.path ? ` at \`${where(f)}\`` : ''}:\n\n${quoted(f)}\n\n${question.value.trim()}`, f.seat)) { asking.hidden = true; question.value = ''; button.disabled = false; }
+    } }, 'Send question'));
+  return h('div', { class: 'one' }, head,
+    f.why ? h('p', { class: 'words' }, f.why) : '', f.fix ? h('p', { class: 'words' }, h('span', { class: 'note' }, 'Smallest repair: '), f.fix) : '',
+    f.state === 'still' ? h('p', { class: 'still' }, `Still there after the repair${f.note ? `: ${f.note}` : '.'}`) : '',
+    h('div', { class: 'row wrap' },
+      h('button', { type: 'button', onclick: (e) => send(e.currentTarget, `Repair what ${label(f.seat)} found${f.path ? ` at \`${where(f)}\`` : ''}. Check it first; these are its words:\n\n${quoted(f)}`, changer()) }, 'Repair'),
+      h('button', { type: 'button', onclick: () => setAside(f, view) }, 'Not a problem…'),
+      h('button', { type: 'button', class: 'quiet', 'aria-expanded': 'false', onclick: (e) => { asking.hidden = !asking.hidden; e.currentTarget.setAttribute('aria-expanded', String(!asking.hidden)); if (!asking.hidden) question.focus(); } }, 'Ask')),
+    asking, said);
+}
+
+// Those at the same place stand together, under the names of all who found them. That two say it proves nothing.
+function findingCards(found, extra = () => '') {
+  return (view) => {
+    const places = new Map();
+    for (const f of found) {
+      const key = f.line ? `${f.path}:${f.line}-${f.end}` : f.id;
+      places.set(key, [...places.get(key) ?? [], f]);
+    }
+    return [...places.values()].map((group) => h('div', { class: 'finding', role: 'group', 'aria-label': `Finding: ${group[0].title}` },
+      h('p', { class: 'remark-title' }, `${list([...new Set(group.map((f) => label(f.seat)))])} found this`), extra(group[0]), group.map((f) => findingView(f, view))));
+  };
+}
+
+// Where a finding cannot stand at its line, say where it was meant.
+const meant = (f) => (f.quote == null ? h('p', { class: 'note' }, f.path ? `${f.path}: no such line in the files.` : 'No place in the files was named.')
+  : h('div', {}, h('p', { class: 'note' }, f.at == null ? 'The lines have changed. They were:' : `At ${f.path}, line ${f.at}:`), h('pre', { class: 'quote', tabindex: '0' }, h('code', {}, visible(f.quote)))));
 
 /* ---------- what changed in the files ---------- */
 
@@ -233,13 +313,14 @@ function fileView(f, i, count, view) {
       picking(diff, f.name, view);
       standing(diff, f.name, view);
     }
-    body.append(diff ?? h('p', { class: 'note' }, 'Not shown: it is not a text file, or too long.'), f.gone ? '' : h('button', { type: 'button', class: 'unfold', onclick: () => openFile({ room: view.roomId, path: f.name }) }, 'Open the file'));
+    body.append(diff ?? h('div', {}, h('p', { class: 'note' }, 'Not shown: it is not a text file, or too long.'), findingCards(found(), meant)(view)), f.gone ? '' : h('button', { type: 'button', class: 'unfold', onclick: () => openFile({ room: view.roomId, path: f.name }) }, 'Open the file'));
   };
   const show = (on) => {
     body.hidden = !on;
     toggle.setAttribute('aria-expanded', String(on));
     if (on) fill();
   };
+  const found = () => view.findings.filter((x) => x.path === f.name);
   const toggle = h('button', { type: 'button', class: 'name', onclick: () => { show(!open()); opened.set(key, open()); } }, icon('chevron'), h('span', { class: 'mono' }, f.name),
     f.new ? h('span', { class: 'tag' }, 'new') : f.gone ? h('span', { class: 'tag' }, 'deleted') : '', plusMinus(f));
   const box = h('input', { type: 'checkbox', checked: f.seen, 'aria-label': `Seen: ${f.name}` });
@@ -253,7 +334,7 @@ function fileView(f, i, count, view) {
     try { await api(`/api/rooms/${encodeURIComponent(view.roomId)}/seen`, { path: f.name, hash: f.hash, on }); } catch (problem) { view.fail(problem.message); box.checked = f.seen = !on; show(on); view.count(); }
   });
   const el = h('section', { class: 'file', 'aria-label': f.name }, h('div', { class: 'file-head' }, toggle, h('label', { class: 'seen-box' }, box, 'Seen')), body);
-  show(opened.get(key) ?? (!f.seen && (count < 6 || i < 2)));
+  show(opened.get(key) ?? (!f.seen && (count < 6 || i < 2 || found().some((x) => OPEN.includes(x.state)))));
   return { el, redraw: () => { if (diff) standing(diff, f.name, view); } };
 }
 
@@ -279,8 +360,17 @@ export function changesPanel(roomId, run) {
     const seen = h('span', {});
     const foot = h('div', { class: 'remarks-foot', hidden: true });
     let to = changer(run);
+    const elsewhere = h('div', { class: 'elsewhere' });
+    const tallied = h('p', { class: 'note' });
+    const drawFound = () => {
+      tallied.hidden = !view.findings.length;
+      if (view.findings.length) tallied.textContent = tally(view.findings);
+      elsewhere.replaceChildren(...findingCards(view.findings.filter((x) => !found.files.some((f) => f.name === x.path)), meant)(view));
+    };
     const view = {
       roomId,
+      findings: found.findings ?? [],
+      notes: () => { files.forEach((f) => f.redraw()); drawFound(); },
       to: () => to,
       fail: (words) => { error.className = 'error'; error.textContent = words; error.hidden = !words; },
       count: () => { seen.textContent = ` · ${found.files.filter((f) => f.seen).length} of ${found.files.length} ${found.files.length === 1 ? 'file' : 'files'} seen`; },
@@ -313,11 +403,12 @@ export function changesPanel(roomId, run) {
     const at = box.scrollTop;
     const files = found.files.map((f, i) => fileView(f, i, found.files.length, view));
     view.count();
+    drawFound();
     drawFoot();
     box.classList.add('changes');
     box.replaceChildren(
       h('p', { class: 'note' }, !found.git ? 'This folder is not a git repository, so changes cannot be shown.' : found.files.length ? [found.copy ? `Separate copy on ${found.branch}, since it was made from ${found.base}` : run ? 'Changed by this work' : `Not committed yet, on ${found.branch ?? 'no branch'}`, seen] : 'No files are changed.'),
-      h('div', { class: 'row wrap' }, undo, save), error, ...parts(roomId, { ...found, run: run ?? null }),
+      tallied, h('div', { class: 'row wrap' }, undo, save), error, ...parts(roomId, { ...found, run: run ?? null }), elsewhere,
       files.length ? h('p', { class: 'note' }, 'Press a line number to remark on it.', h('span', { class: 'keys' }, ' Keys: j and k for files, v for seen.')) : '',
       ...files.map((f) => f.el),
       found.cut ? h('p', { class: 'note' }, 'There is more than can be shown here.') : '', foot);

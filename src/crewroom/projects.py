@@ -317,6 +317,7 @@ def take_back(cwd: str, run: dict) -> dict:
 def _changes(call, ident):
     """Of one run (`run`): the files it changed, compared with the commit it began from. Else: everything not committed, or for a
     separate copy everything since it was made."""
+    from . import findings          # it builds on this module
     core = call.core
     room = core._room(call.p, ident)
     here = branches(room["cwd"]) if Path(room["cwd"]).is_dir() else {"git": False, "current": None}
@@ -325,6 +326,8 @@ def _changes(call, ident):
         return out
     top = git(room["cwd"], "rev-parse", "--show-toplevel").stdout.strip()
     seen = {(r["path"], r["hash"]) for r in core.db.all("SELECT path, hash FROM seen WHERE room=?", ident)}
+
+    out["findings"] = findings.listed(core, ident, top)
 
     def marked(files: list[dict]) -> list[dict]:
         return [{**f, "hash": (h := mark(top, f)), "seen": (f["name"], h) in seen} for f in files]

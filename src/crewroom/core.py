@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import config, interrupt, projects, prompts
+from . import config, findings as notes, interrupt, projects, prompts
 from .accounts import Accounts
 from .config import CHATS
 from .approvals import Approvals
@@ -335,7 +335,7 @@ class Core:
                 raise Refused("busy", "A run is active in this room.", 409, next="Cancel it first.")
             for one in ids:
                 self.files.drop(one)
-                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "seen"):
+                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "seen", "findings"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM rooms WHERE id=?", one)
                 self.db.run("DELETE FROM rooms WHERE id=?", one)
@@ -1487,7 +1487,8 @@ class Core:
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
                                                "started", "ended", "error")}, "team": self.teams.shown(json.loads(r["flow"] or "null")),
-                          "quiet": self._quiet(r, turns)} for r in runs],
+                          "quiet": self._quiet(r, turns),
+                          "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
                                                 "error", "started", "ended")},
                            "usage": json.loads(t["usage"] or "{}"),
@@ -1806,9 +1807,18 @@ class Core:
                     or self.db.one("SELECT 1 FROM steps WHERE run=? AND kind='edit' AND state='done'", run["id"])
                     or self.db.one("SELECT 1 FROM runs WHERE parent_run=?", run["id"]))
 
-    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None) -> dict:
+    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None, points=None, settled=None) -> dict:
         self._allow(p, "seat", "lead")
         answer, summary = _unwrap(_text(answer, "answer"), summary)
+        handed = {}
+        turn = self._turn(p)
+        if self.teams.checking(turn):               # reads files, so before the transaction
+            if points:
+                if findings == "none":
+                    raise Refused("invalid", "`points` go with `findings` \"some\".")
+                handed["points"] = notes.points(self.db.value("SELECT cwd FROM rooms WHERE id=?", turn["room"]), points)
+            if settled:
+                handed["settled"] = notes.settled(self, turn, settled)
         with self.db.tx():
             turn = self._turn(p)
             if self.teams.checking(turn) and findings not in ("none", "some"):
@@ -1816,7 +1826,7 @@ class Core:
                               next="Call submit_result again with your whole answer and `findings`.")
             self.db.update("turns", turn["id"], submitted=json.dumps({
                 "answer": redact(answer), "summary": redact(str(summary))[:1000] if summary else None, "findings": findings,
-                **({"quiet": True} if quiet is True and self.unasked(turn["run"]) else {})}))
+                **({"quiet": True} if quiet is True and self.unasked(turn["run"]) else {}), **handed}))
         return {"accepted": True, "next": "End your turn now with one short sentence."}
 
     # ---- the life of a turn, called by the scheduler ----------------------------------------------
@@ -2059,6 +2069,8 @@ class Core:
             whole = gist({"text": whole, "summary": answer["summary"]}) + "\n\n(shortened)"
         if not self._messages("turn=? AND kind='question'", turn["id"]):  # one that asked has nothing to report yet
             self._speak(room, run, turn["seat"], whole, to[0] if to else None)
+        if answer.get("findings"):
+            notes.record(self, turn, answer)
         if denied:
             self._notice(turn, f"{turn['seat']} was denied: {_names(sorted(set(denied)))}.")
         self._turn_state(turn["id"], "done", error=None)

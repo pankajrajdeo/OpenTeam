@@ -139,6 +139,12 @@ ALTER TABLE rooms ADD COLUMN team TEXT;
 ALTER TABLE runs ADD COLUMN flow TEXT;
 """, """
 CREATE TABLE seen (room TEXT NOT NULL, path TEXT NOT NULL, hash TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (room, path, hash));
+""", """
+CREATE TABLE findings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, turn INTEGER NOT NULL, seat TEXT NOT NULL,
+  path TEXT, line INTEGER, end INTEGER, quote TEXT, title TEXT NOT NULL, why TEXT NOT NULL, fix TEXT NOT NULL, weight TEXT NOT NULL,
+  state TEXT NOT NULL, note TEXT, by TEXT, at REAL NOT NULL);
+CREATE INDEX findings_room ON findings(room);
 """]
 
 class DB:

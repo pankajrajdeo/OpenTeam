@@ -133,6 +133,11 @@ CHECKED = ("Hand it in with `submit_result` and its field `findings`: \"some\" i
 
 def _phase(stage: dict, write: bool) -> str:
     """What a member of a saved team does in this turn."""
+    own, so_far = _does(stage, write), stage.get("findings")
+    return f"{own}\n\n{so_far}" if own and so_far else own
+
+
+def _does(stage: dict, write: bool) -> str:
     phase, builder = stage["phase"], " and ".join(stage["works"])
     if phase == "plan":
         return ("Write the plan, and nothing else: in this turn nobody changes a file. Look at the files first. Say what will be done and in which order, "
