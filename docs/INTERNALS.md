@@ -181,3 +181,11 @@ A turn keeps its `pid` until its process has ended, also when it is cancelled, a
 `install.daemon_python()` is `venv/bin/crewroomd`, the copy of the interpreter that launchd starts. `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
 
 `mcp.py` checks the types of all arguments against the tool schemas, so `"false"` is refused and never read as true.
+
+## Phone access (`remote.py`, `qr.py`)
+
+- A second listener (`PhoneServer`, `[remote] port`) with its own `Host`, `Origin` and identity checks. `Door`, started by the daemon, opens and closes it as `~/.crewroom/remote.json` says.
+- A phone's session is in the table `devices`, not in `tokens`. Its principal is `Principal("web", device=ID)`, and `state` has `device`.
+- A phone may POST only what `PHONE_POSTS` names; any other route that changes something is refused without being listed. `here=True` closes a route to phones for GET too. Core refuses it more than one-time approvals and more than read access.
+- `notify(core, "waiting" | "ended", room)` tells the paired phones and sets what `GET /api/notice` returns. `Door` calls it from the events table, outside every transaction.
+- On the page, `here-only` hides an element on a phone. `hooks.stream(source)` and `hooks.reconnect()` are for the live stream.
