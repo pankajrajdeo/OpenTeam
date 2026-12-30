@@ -161,7 +161,7 @@ def test_a_conversation(service, monkeypatch):
         before = len(api.posts)
         service.push("a file", attachments=[{"contentType": "application/vnd.microsoft.teams.file.download.info", "name": "a.txt"}])
         bot.step(5)
-        assert any("text only" in body["text"] for _, _, body in service.posts) and len(api.posts) == before
+        assert any("not kept by Microsoft 365" in body.get("text", "") for _, _, body in service.posts) and len(api.posts) == before
     finally:
         bot.connection.stop()
         api.close()
@@ -193,3 +193,19 @@ def test_the_sdk_loads_no_env_file_of_the_folder(tmp_path):
                           cwd=tmp_path, capture_output=True, text=True, timeout=60,
                           env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": os.path.dirname(os.path.dirname(teams.__file__))})
     assert done.stdout.strip() == "None", done.stderr
+
+
+def test_a_card_and_a_picture_as_the_sdk_sends_them(service):
+    connection = connect()
+    try:
+        assert connection.up.wait(10)
+        card = {"text": "**lead** asks", "code": "make", "foot": None, "buttons": [("Allow once", "a:1:1", "primary")]}
+        sent = connection.send(CHAT, "", SERVICE, attachments=teams.adaptive(card))
+        connection.send(CHAT, "", SERVICE, replace=sent, attachments=teams.adaptive({**card, "buttons": []}))
+        connection.send(CHAT, "", SERVICE, attachments=[{"content_type": "image/png", "content_url": "data:image/png;base64,AA==", "name": "a.png"}])
+        first, edited, picture = (body["attachments"][0] for _, _, body in service.posts[-3:])
+        assert first["contentType"] == "application/vnd.microsoft.card.adaptive"
+        assert first["content"]["actions"][0]["data"] == {"crewroom": "a:1:1"} and "actions" not in edited["content"]
+        assert picture["contentUrl"].startswith("data:image/png")
+    finally:
+        connection.stop()

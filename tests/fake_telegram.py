@@ -1,4 +1,5 @@
 """A stand-in for Telegram's Bot API, over HTTP, for one private chat. The test plays the person."""
+import email
 import json
 import re
 import threading
@@ -46,6 +47,7 @@ class FakeTelegram:
         self.messages, self.updates, self.calls, self.fail, self.reactions = [], [], [], [], []
         self.number, self.update, self.commands, self.webhook, self.me = 0, 900, None, "", {}
         self.broken_html = False
+        self.files, self.sent_files, self.toasts = {}, [], []
         self.lock = threading.Lock()
         fake = self
 
@@ -53,8 +55,24 @@ class FakeTelegram:
             def log_message(self, *args):
                 pass
 
+            def do_GET(self):           # a file of the person
+                data = fake.files.get(self.path.partition(f"/file/bot{TOKEN}/")[2])
+                self.send_response(200 if data is not None else 404)
+                self.send_header("Content-Length", str(len(data or b"")))
+                self.end_headers()
+                self.wfile.write(data or b"")
+
             def do_POST(self):
-                params = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                if "multipart" in self.headers["Content-Type"]:
+                    form = email.message_from_bytes(b"Content-Type: " + self.headers["Content-Type"].encode() + b"\r\n\r\n" + body)
+                    params = {}
+                    for part in form.get_payload():
+                        name = part.get_param("name", header="content-disposition")
+                        value = part.get_payload(decode=True)
+                        params[name] = (part.get_filename(), value) if part.get_filename() else value.decode()
+                else:
+                    params = json.loads(body)
                 _, bot, method = self.path.split("/")
                 status, reply = fake.handle(bot[3:], method, params)
                 if status is None:        # done, but the answer never arrives
@@ -87,6 +105,37 @@ class FakeTelegram:
                 message["reply_to_message"] = {"message_id": reply}
             self.updates.append({"update_id": self.update, "message": message})
             return self.number
+
+    def attach(self, ident, data):
+        self.files[ident] = data
+        return {"file_id": ident, "file_size": len(data)}
+
+    def press(self, message, data, user=USER):
+        """A person presses a button under a message of the bot."""
+        with self.lock:
+            self.update += 1
+            self.updates.append({"update_id": self.update, "callback_query": {
+                "id": f"cb{self.update}", "from": {"id": user}, "data": data,
+                "message": {"message_id": message.id, "chat": {"id": USER, "type": "private"}}}})
+
+    def do_getFile(self, params):
+        return [{"file_path": params["file_id"]}]
+
+    def do_answerCallbackQuery(self, params):
+        self.toasts.append(params.get("text"))
+        return [True]
+
+    def _file(self, params, field):
+        self.number += 1
+        name, data = params[field]
+        self.sent_files.append((field, name, data, params.get("reply_parameters")))
+        return [{"message_id": self.number}]
+
+    def do_sendPhoto(self, params):
+        return self._file(params, "photo")
+
+    def do_sendDocument(self, params):
+        return self._file(params, "document")
 
     def from_bot(self):
         return [m.text for m in self.messages]
@@ -143,8 +192,13 @@ class FakeTelegram:
             return error
         self.number += 1
         root = (params.get("reply_parameters") or {}).get("message_id")
-        self.messages.append(Message(id=self.number, text=text, sent=params["text"], reply=root, chat=params["chat_id"]))
+        self.messages.append(Message(id=self.number, text=text, sent=params["text"], reply=root, chat=params["chat_id"],
+                                     buttons=self._buttons(params)))
         return [{"message_id": self.number}]
+
+    @staticmethod
+    def _buttons(params):
+        return {b["text"]: b["callback_data"] for row in (params.get("reply_markup") or {}).get("inline_keyboard", []) for b in row}
 
     def do_editMessageText(self, params):
         text, error = self._text(params)
@@ -155,5 +209,5 @@ class FakeTelegram:
             return "message to edit not found"
         if found.text == text:
             return "message is not modified"
-        found.text = text
+        found.text, found.buttons = text, self._buttons(params)
         return [True]

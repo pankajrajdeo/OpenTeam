@@ -11,6 +11,7 @@ import './crew.js';
 import './projects.js';
 import './usage.js';
 import './phone.js';
+import './channels.js';
 
 const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'step', 'approval', 'text'];
 const touch = matchMedia('(pointer: coarse)');

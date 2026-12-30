@@ -6,6 +6,10 @@ You write to a bot in Slack, on any device. The bot runs on your own computer, s
 
 You need a Slack workspace where you may add an app. In a company workspace an administrator may have to approve it.
 
+**On the page** (easiest): on the computer, open Settings, **Chat apps**. The Slack card has three steps: **Create the Slack app** (a link with everything filled in), two fields for the tokens (steps 3 and 4 below say where they are), and a code to send to Crewroom in Slack. If the Slack package is missing, the card offers to install it. **Disconnect** forgets the tokens.
+
+**In a terminal**, the same:
+
 1. On your computer, run `crewroom slack setup`. It prints a link and waits.
 2. Open the link, choose the workspace, and press **Next** and **Create**. This makes a private app called Crewroom with only the permissions it needs.
 3. On the app's page, open **Basic Information**, scroll to **App-Level Tokens** and press **Generate Token and Scopes**. Give it any name, add the scope `connections:write`, press **Generate**, and copy the token that starts with `xapp-`.
@@ -29,16 +33,22 @@ The bot answers "Linked". From now on it listens only to you.
 
 Members answer under their own names, and you see what they ask each other.
 
+### Files and tables
+
+Attach a file to your message and the crew reads it (up to 50 MB, 10 per message). Pictures and files that members show are posted in the thread. Tables in answers are Slack tables.
+
 ### A channel for a project
 
 1. Make a **private** channel and invite the bot: `/invite @Crewroom`.
-2. Send `project my-app` in it.
+2. On the page, Settings, **Chat apps**, choose the channel's project. Or send `project my-app` in the channel.
+
+A channel is **Read only** unless you choose **Ask me first** for it on the page, which needs **Decide from here**.
 
 Now write `@crew ...` or `@codex ...` there. Everything else in the channel is talk between people, and the crew stays out of it. Everyone in the channel can read what is posted; only you can give work.
 
 To carry on with a room that you started on the computer, run `crewroom share ROOM` there. It gets its own thread in Slack, and your replies continue it if its folder is one of the projects below. Other rooms stay invisible to Slack. If you use [Teams](TEAMS.md) too, add `--door slack`; a room can be in one of them only.
 
-Eyes on your message mean that it was received. One message shows who is working and is updated in place. The answer comes as a new message, so your phone notifies you.
+Eyes on your message mean that it was received.
 
 Projects are folders that you name in `~/.crewroom/config.toml`:
 
@@ -47,9 +57,23 @@ Projects are folders that you name in `~/.crewroom/config.toml`:
 my-app = "/path/to/my-app"
 ```
 
+## What you see while they work
+
+One message shows who is working, the plan as a checklist (☐ to do, ☑ done) and the last three steps in plain words, with a count of the earlier ones. It is changed in place, at most every 3 seconds. At the end it becomes one line such as "12 steps · 2 files changed · 1 min 20 s". The answer comes as a new message, so your phone notifies you.
+
+When a member asks you something and offers choices, they are buttons. You can also reply in your own words.
+
+## Saying yes from here
+
+On the computer, open the page, Settings, **Chat apps**, and turn on **Decide from here** for Slack. It is off until you do. With it on, the crew may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.
+
+A command that is too long to show whole (more than 2,500 characters or 40 lines), or that holds something that looks like a password, has no **Allow once** button: open the page to read all of it. Characters that hide or reorder text are written out, for example ⟨U+202E⟩.
+
+With it off, you are only told that something waits, with the page's address.
+
 ## What it may do
 
-- Agents only read. To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door slack --expires 8h`. Nothing sent in Slack can do that. Only `@codex` can then make changes, because it works in a sandbox.
+- Agents only read, unless you turned on **Decide from here** (above). To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door slack --expires 8h`. Nothing sent in Slack can do that. Only `@codex` can then make changes, because it works in a sandbox.
 - `[slack] runs_per_day` in the config limits the runs per day.
 - Passwords and keys are removed from replies, and a post that still seems to contain one is held back. This finds common kinds of secret, not all of them.
 - Replies are stored in Slack, where workspace administrators may be able to read them. They can quote your project files.
@@ -57,6 +81,7 @@ my-app = "/path/to/my-app"
 
 ## If something is wrong
 
+- **An app made with an earlier version** has no buttons and no files. At api.slack.com/apps open it, choose **App Manifest**, replace it with the one the Chat apps card shows, save, reinstall the app, and connect again.
 - `crewroom slack status` shows whether it is on, linked and running. `crewroom doctor` checks the rest.
 - **No eyes on your message**: the computer is asleep or offline, or a channel message named nobody. The bot reads what it missed when it is back (up to the last 100 messages and their threads).
 - **The code has expired, or you want to link another person**: run `crewroom slack setup` again and press Enter twice to keep the tokens.

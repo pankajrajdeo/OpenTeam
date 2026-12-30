@@ -14,6 +14,8 @@ You write to a bot in a one-to-one chat in Teams, on any device. The bot runs on
 
 Microsoft's SDK brings about 30 other packages. They go into Crewroom's own folder.
 
+You can also do step 3 on the page: Settings, **Chat apps**, Teams. It offers to install the SDK, takes the three values, checks them and shows the code.
+
 1. Install Microsoft's Teams command line. It needs Node.js 22.12 or later. Sign in with your work or school account:
 
    ```sh
@@ -47,7 +49,9 @@ The bot answers "Linked". From now on it listens only to you, in this one-to-one
 | `stop` | Stops the work of this conversation. |
 | `status`, `rooms`, `projects`, `help` | What is running, recent rooms, the projects you can name, this list and the limits. |
 
-Type the names as plain words; Teams does not suggest them. The bot has one name in Teams, so a member's name stands in bold above what it says. It reads text only.
+Type the names as plain words; Teams does not suggest them. The bot has one name in Teams, so a member's name stands in bold above what it says.
+
+**Files.** A file that you attach is fetched from Microsoft 365 and given to the crew (this needs an app whose manifest has `supportsFiles`; we have not tried it in a real organisation). A picture pasted into the message is not read: attach it as a file. A picture up to 1 MB that a member shows appears in the chat; other files stay on the page, and the bot says so.
 
 **Where one conversation ends.** [Threads in one-to-one chats](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/agent-chat-threads) are another preview of Microsoft, and many accounts do not have them.
 
@@ -55,8 +59,6 @@ Type the names as plain words; Teams does not suggest them. The bot has one name
 - Without threads, the whole chat is one conversation. `project NAME`, or a message that begins with `my-app:`, starts a new one. To go on with an older one, quote one of the bot's messages in it.
 
 Crewroom notices which kind of chat you have.
-
-One message shows who is working and is updated in place. The answer comes as a new message, so your phone notifies you.
 
 To carry on with a room that you started on the computer, run `crewroom share ROOM --door teams` there. A room can be in Slack or in Teams, not in both: `crewroom share ROOM --off` takes it out of one, and then it can go to the other. Teams never sees the rooms of Slack, nor Slack those of Teams, and neither sees a room that is not shared.
 
@@ -67,9 +69,23 @@ Projects are folders that you name in `~/.crewroom/config.toml`:
 my-app = "/path/to/my-app"
 ```
 
+## What you see while they work
+
+One message shows who is working, the plan as a checklist (☐ to do, ☑ done) and the last three steps in plain words, with a count of the earlier ones. It is changed in place, at most every 3 seconds. At the end it becomes one line such as "12 steps · 2 files changed · 1 min 20 s". The answer comes as a new message, so your phone notifies you.
+
+When a member asks you something and offers choices, they are buttons. You can also reply in your own words.
+
+## Saying yes from here
+
+On the computer, open the page, Settings, **Chat apps**, and turn on **Decide from here** for Teams. It is off until you do. With it on, the crew may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.
+
+A command that is too long to show whole (more than 2,500 characters or 40 lines), or that holds something that looks like a password, has no **Allow once** button: open the page to read all of it. Characters that hide or reorder text are written out, for example ⟨U+202E⟩.
+
+With it off, you are only told that something waits, with the page's address.
+
 ## What it may do
 
-- Agents only read. To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door teams --expires 8h`. Nothing sent in Teams can do that, and a grant for Slack does not count here. Only `@codex` can then make changes, because it works in a sandbox.
+- Agents only read, unless you turned on **Decide from here** (above). To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door teams --expires 8h`. Nothing sent in Teams can do that, and a grant for Slack does not count here. Only `@codex` can then make changes, because it works in a sandbox.
 - No member reads the web for work from Teams.
 - `[teams] runs_per_day` in the config limits the runs per day.
 - Passwords and keys are removed from replies, and a post that still seems to contain one is held back. This finds common kinds of secret, not all of them.

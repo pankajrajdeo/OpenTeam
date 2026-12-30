@@ -16,7 +16,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `server.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
 | `mcp.py` | Tool definitions and JSON-RPC, over `core` |
 | `bridge.py` | `crewroom stdio` |
-| `door.py` | What the chat apps share: the client of `/api/*`, saved state and link codes, commands and names, progress and deliveries |
+| `door.py` | What the chat apps share: the client of `/api/*`, saved state and link codes, commands and names, progress, cards, files and deliveries |
+| `channels.py` | The routes behind Settings > Chat apps (page only, on this computer) |
 | `slack.py`, `teams.py`, `telegram.py` | The process of each chat app. HTTP clients of `/api/*` only |
 | `install.py`, `__main__.py` | launchd, client registration, doctor, command line |
 | `config.py` | `config.toml`, defaults, paths |
@@ -99,7 +100,7 @@ Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and o
 Event types: `message`, `turn`, `run`, `room`, `notice`. `data` for a message is the message row; for a turn `{turn, seat, state, model, usage, error}`; for a run `{run, state, summary?, question?}`.
 
 A message row: `{seq, room, run, turn, sender, recipients, kind, reply_to, text, summary?, at}`. A question that was copied to the lead's room has the original as `reply_to` and the child run as `ref_run`.
-A delivery: `{id, room, run, origin_ref, kind: "ack"|"said"|"question"|"result"|"failure", sender, harness, text, state}`. `said` is a member of a team speaking under its own name (`sender`); a team that the lead started from a chat app speaks in the lead's thread. `result` is the lead's reply, or the end of a team's work that was stopped or went wrong in part.
+A delivery: `{id, room, run, origin_ref, kind: "ack"|"said"|"question"|"result"|"failure"|"approval", sender, harness, text, state, about}`. `said` is a member of a team speaking under its own name (`sender`); a team that the lead started from a chat app speaks in the lead's thread. `result` is the lead's reply, or the end of a team's work that was stopped or went wrong in part.
 
 The `slack`, `teams` and `telegram` scopes (`config.CHATS`) each see only the rooms with their own origin and the rooms shared with them. Everything else is `not_found`.
 
@@ -114,6 +115,13 @@ The web page is the files in `web/`, served without sign-in: `app.js` (state, dr
 An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `identity(entry)` and the sign-in attributes beside them. `limits` returns `{plan, windows: [{name, used, resets_at}]}` from a command of the CLI that calls no model. Whoever reads an adapter's event stream calls `accounts.seen(core, harness, spec.account, event)`; `core.finish_turn` calls `accounts.turned`, which marks a limit that was hit, notes the login in the turn's usage (`login`) and reads the limits again after five minutes at the soonest. The newest record of each login is in the settings table as `limits:HARNESS:LOGIN`.
 
 `GET /api/usage` (also from a paired phone) gives limits and use, without folders or addresses. Every route under `/api/logins` is for the page on this computer.
+## Chat apps from the page
+
+`channels.py`, all scope `web` and `here`: `GET /api/channels` (state of each app, never a token), `POST /api/channels/APP/connect|code|start|disconnect|decide|install`, `GET /api/channels/slack/channels`, `POST /api/channels/slack/channels/ID` `{project, access: read|ask}`. `connect` calls `slack.connect(app_token, bot_token)`, `teams.connect(client_id, tenant_id, client_secret)` or `telegram.connect(token)`, which the command line uses too. A job is started or stopped only by the installed Crewroom (`channels.installed()`); elsewhere the page names the command. `install` runs pip for `install.SDKS`, after the click only.
+
+`core.set_decide_from(principal, door, on)` keeps the setting `decide_from`; `GET /api/state` names it. A chat app may pass `access` `read` or `ask` to `/api/thread`, which never gives more than a grant or a yes does, and a team of a read-only chat conversation cannot write. `GET /api/files/ID` also serves the chat apps, for files of rooms they see.
+
+**Cards and progress** (`door.py`). A delivery of kind `approval` (`about` is its id) becomes a card when `decide_from` names the app, else a line with the page address. A `question` with options gets buttons. `cards` in `APP.json` maps `a:ID` or `q:SEQ` to the posted message; each step brings them up to date and removes the buttons. A button sends the same key with a choice; only the linked person's press counts, and the state is checked again. A card that was cut has no allow button. The progress message is built from the `steps`, latest `plan` and `approvals` of `GET /api/rooms/ID`.
 
 ## Slack process
 

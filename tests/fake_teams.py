@@ -56,12 +56,35 @@ class FakeTeams:
         """A person's message as the activity the SDK hands over. It is not delivered yet."""
         seq = self.stamp()
         data = Obj(tenant=Obj(id=tenant), chat=Obj(id=chat), reply_chain=Obj(id=thread or seq) if self.threads else None)
-        self.messages.append(Obj(id=seq, text=text, thread=thread, bot=False))
+        self.messages.append(Obj(id=seq, text=text, thread=thread, bot=False, attachments=[]))
         entities = [Obj(type="quotedReply", quoted_reply=Obj(message_id=quote))] if quote else None
         files = [Obj(content_type="text/html"), *(Obj(content_type=f) for f in files)]
         return Obj(**{"type": "message", "id": seq, "text": text, "from_": Obj(id="29:u", aad_object_id=user), "recipient": Obj(id="28:b"),
                       "conversation": Obj(id="a:opaque", tenant_id=tenant, conversation_type=kind), "channel_data": data,
                       "service_url": SERVICE, "entities": entities, "attachments": files, **more})
+
+    def attach(self, name, url):
+        return Obj(content_type="application/vnd.microsoft.teams.file.download.info", name=name, content={"downloadUrl": url})
+
+    def press(self, data, user=USER):
+        """A button of a card: a message without words, with a value."""
+        activity = self.write("", user=user)
+        activity.value, activity.attachments = {"crewroom": data}, []
+        return activity
+
+    def cards(self):
+        """[(message, words, {label: data})] of the cards the bot posted."""
+        def read(block):
+            if block["type"] == "Container":
+                return [word for item in block["items"] for word in read(item)]
+            return ["".join(run["text"] for run in block["inlines"])]
+        out = []
+        for m in self.messages:
+            for a in m.attachments:
+                if a.get("content_type") == "application/vnd.microsoft.card.adaptive":
+                    words = "\n".join(word for block in a["content"]["body"] for word in read(block))
+                    out.append((m, words, {b["title"]: b["data"]["crewroom"] for b in a["content"].get("actions", [])}))
+        return out
 
     def push(self, activity):
         """Over the socket, to every handler of the running app."""
@@ -87,13 +110,13 @@ class FakeTeams:
             raise HTTPStatusError(400, "BadArgument")
         if message.id:
             row = next(m for m in self.messages if m.id == message.id)
-            row.text = message.text
+            row.text, row.attachments = message.text, getattr(message, "attachments", [])
             return Obj(id=row.id)
         if thread and not self.threads:
             raise HTTPStatusError(400, "Reply chains is not allowed in this thread type.")
         if thread and thread not in [m.id for m in self.messages if not m.thread]:
             raise HTTPStatusError(404, "Message does not exist in the thread.")
-        row = Obj(id=self.stamp(), text=message.text, thread=thread, bot=True)
+        row = Obj(id=self.stamp(), text=message.text, thread=thread, bot=True, attachments=getattr(message, "attachments", []))
         self.messages.append(row)
         if failure == "lost":              # done, but the answer never arrives
             raise ReadTimeout()

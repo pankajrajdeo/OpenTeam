@@ -704,6 +704,8 @@ class Core:
         door = self._door(p)
         write = any(s["write"] for s in roster)
         asks = p.scope == "lead" and bool(self._run(self._turn(p)["run"])["policy"].get("ask"))
+        if write and door in CHATS and here and here["access"] == "read":
+            raise Refused("read_only", "This conversation is read only, so no team member may change files.", 403)
         if write and asks:
             mute = next((s["name"] for s in roster if s["write"] and not self._can_ask(s["harness"])), None)
             if mute:
@@ -866,7 +868,10 @@ class Core:
         self._readable(room["cwd"])
         now_tree = tree(room["cwd"])
         if access is not None:
-            self.set_access(p, room_id, access)
+            if p.scope not in CHATS:
+                self.set_access(p, room_id, access)
+            elif access in ("read", "ask"):      # the choice of a channel: it never gives more than a grant or a yes does
+                self.db.update("rooms", room_id, access=access)
             room = self._room(p, room_id)
 
         def action():
@@ -896,7 +901,9 @@ class Core:
             if parent:
                 self._team_budget(parent)
             notices = self._change_notice(room, now_tree)
-            policy = self._policy(door, project, (room["access"] if door not in CHATS else None) or self._usual_access(door, project), bool(p.device))
+            chosen = room["access"] if door not in CHATS or room["access"] == "read" or (
+                room["access"] == "ask" and door in self._setting("decide_from", [])) else None
+            policy = self._policy(door, project, chosen or self._usual_access(door, project), bool(p.device))
             asked = [s for s in self._seats(room_id) if s["name"] in seats]
             writer = next((s for s in asked if s["write"]), None)
             mute = writer and policy.get("ask") and not self._can_ask(writer["harness"])
@@ -991,6 +998,16 @@ class Core:
             if lead is not False:
                 self._set("lead", (self._member(lead) or {"name": lead})["name"] if lead else None)
         return {"lead": self._setting("lead"), "off": self._setting("off", [])}
+
+    def set_decide_from(self, p: Principal, door: str, on: bool) -> list[str]:
+        """From which chat apps the person may answer what waits for a yes. Off unless switched on here."""
+        self._allow(p, "owner", "web")
+        if door not in CHATS or not isinstance(on, bool):
+            raise Refused("invalid", "Name a chat app and say on or off.", allowed=CHATS)
+        with self.db.tx():
+            chosen = sorted((set(self._setting("decide_from", [])) - {door}) | ({door} if on else set()))
+            self._set("decide_from", chosen)
+        return chosen
 
     def set_access(self, p: Principal, room_id: str, access) -> dict:
         """What the crew may do from now on in the conversation of this room. Work that is under way loses rights at once and gains none."""
@@ -1482,7 +1499,7 @@ class Core:
                              for n, f in loaded["projects"].items()],
                 "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off"))}
                               for name, s in self._agents().items()},
-                "members": self.members(), "lead": self._setting("lead"),
+                "members": self.members(), "lead": self._setting("lead"), "decide_from": self._setting("decide_from", []),
                 "limits": loaded["limits"], "asks": [n for n in self._agents() if self._can_ask(n)], "device": p.device,
                 "approvals": len(self.approvals.pending()), "proposals": len(self._setting("proposals", [])),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM runs WHERE started>?", day),

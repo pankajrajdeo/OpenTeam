@@ -351,11 +351,13 @@ class Files:
                     folder.rmdir()
 
 
-@route("GET", r"/api/files/(f-[0-9a-f]+)", "owner", "web")
+@route("GET", r"/api/files/(f-[0-9a-f]+)", "owner", "web", *config.CHATS)
 def _read(call, ident):
     row = call.core.db.one("SELECT * FROM files WHERE id=?", ident)
     if row and row["room"]:
         call.core._room(call.p, row["room"])
+    elif call.p.scope in config.CHATS:      # an upload that no conversation took yet is not theirs to see
+        row = None
     path = row and call.core.files.path(row)
     if not path or not path.is_file():
         raise refuse("not_found", "This file is not here any more.", 404)
