@@ -17,10 +17,10 @@ The first public version.
 - A conversation shows what became of its pull request: checks, comments, conflicts, and the one next step. You can ask for a repair there, or let the crew go on by itself when a check fails or somebody comments.
 - Paste the address of a GitHub issue or pull request into a new conversation, and what stands there goes along. A pull request opens in a separate copy, where nothing is changed without your yes, and you can send what the crew found as one review.
 - A question about a command says when it sends something out of this computer.
-- Saved teams: members, a way of working (build and review, one after another, check each other, each alone), where it asks you, and limits. Started with `@name`, by the lead, or with `crewroom team run`.
+- Saved teams: members, a way of working (build and review, one after another, check each other, each alone), where it asks you, and limits. Started with `@name`, by the lead, or with `openteam team run`.
 - Slack, Teams and Telegram are connected on the page. In them: live progress with the plan and the last steps, choices and (if you switch it on) approvals as buttons, files both ways.
 - Reached from any MCP client, from a local web page, and from Slack or Telegram (Microsoft Teams as a preview).
 - Agents are read-only unless one is given write access. Work from Slack and the web page needs a grant made on the computer, and only an agent with an operating system sandbox may write for it.
 - GitHub Copilot CLI is there as an **experiment**: it was written from its documentation and never tried with the real program.
-- `crewroom doctor` says when an installed CLI is newer than the version that was tried: claude 2.1.311, codex 0.180.0, antigravity 1.6.6.
+- `openteam doctor` says when an installed CLI is newer than the version that was tried: claude 2.1.311, codex 0.180.0, antigravity 1.6.6.
 - Needs Python 3.11 or later, and macOS. On Linux the tests pass, but you start the daemon yourself.

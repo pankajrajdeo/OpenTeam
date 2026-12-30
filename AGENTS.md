@@ -1,6 +1,6 @@
-# Working on Crewroom
+# Working on OpenTeam
 
-Crewroom is a team environment in which people and agents work together on a project. The agents are the coding CLIs that are installed on the computer, with the person's own logins. It is one local daemon (Python, standard library only) and one page (plain HTML, CSS and JavaScript, no build step).
+OpenTeam is a team environment in which people and agents work together on a project. The agents are the coding CLIs that are installed on the computer, with the person's own logins. It is one local daemon (Python, standard library only) and one page (plain HTML, CSS and JavaScript, no build step).
 
 Read before you change something:
 
@@ -16,11 +16,11 @@ Read before you change something:
 
 ## Layout
 
-The back end is `src/crewroom/`, one package for each concern. `engine/core.py` makes one object for each subject of `engine/`, `crew/`, `projects/` and `agents/` (`core.work`, `core.tasks`, `core.pulls`, …) and hands itself to it. They reach each other through the core: `core.turns.behind(…)`, or `core.say(…)` for the operations that many call, which are listed in `DOORS` in `core.py`. What they share without the core lies at the bottom, in `system/`, and is imported at the top of a file. `channels/` never touches the core: it speaks HTTP.
+The back end is `src/openteam/`, one package for each concern. `engine/core.py` makes one object for each subject of `engine/`, `crew/`, `projects/` and `agents/` (`core.work`, `core.tasks`, `core.pulls`, …) and hands itself to it. They reach each other through the core: `core.turns.behind(…)`, or `core.say(…)` for the operations that many call, which are listed in `DOORS` in `core.py`. What they share without the core lies at the bottom, in `system/`, and is imported at the top of a file. `channels/` never touches the core: it speaks HTTP.
 
 | Package | What it holds |
 |---|---|
-| `server/` | The ways in: `http.py` (page, `/api`, `/mcp`), `mcp.py` (the tools), `bridge.py` (`crewroom stdio`), `remote.py` (phones), `voice.py` |
+| `server/` | The ways in: `http.py` (page, `/api`, `/mcp`), `mcp.py` (the tools), `bridge.py` (`openteam stdio`), `remote.py` (phones), `voice.py` |
 | `channels/` | `slack.py`, `teams.py` (with `teams_places.py` for its channels), `telegram.py`: a separate process each, clients of the local HTTP API. `project_channel.py` is a channel that belongs to a project, `door.py` is what they share, `settings.py` the page's part |
 | `engine/` | `core.py` (the one door: who may do what, the transaction rule, writing rows), and what it does by subject: `work.py` (start, continue, stop), `runs.py`, `turns.py`, `questions.py`, `seat_tools.py`, `conversations.py`, `reading.py`, `posts.py` (to a chat app), `sessions.py` (tokens). `scheduler.py` (threads for turns), `runner.py` (one CLI process from start to end), `prompts.py` with `instructions/`, `db.py`, `approvals.py`, `steps.py` |
 | `crew/` | How members and people work together: `members.py` (the named members, and the check of seats), `tasks.py` (shared work), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `memory.py`, `recall.py`, `skills.py`, `skill_sources.py`, `giving.py`, `desk/` (channel agents) |
@@ -28,7 +28,7 @@ The back end is `src/crewroom/`, one package for each concern. `engine/core.py` 
 | `agents/` | `adapters/` (one file for each CLI: everything the rest knows about it; `base.py` is the contract, `__init__.py` the list), `accounts.py`, `tools.py`, `signin.py`, `bring.py` and `foreign.py` (tool servers) |
 | `system/` | `callers.py` (who calls, and `Refused`), `config.py`, `routes.py`, `redact.py`, `install.py`, `watch.py` |
 
-The front end is `src/crewroom/web/`:
+The front end is `src/openteam/web/`:
 
 | Folder | What it holds |
 |---|---|
@@ -53,12 +53,12 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test,slack,teams]'
 A trial daemon that spends nothing and touches nothing of yours:
 
 ```sh
-export CREWROOM_HOME=$(mktemp -d) CREWROOM_PORT=8899
-export CREWROOM_CLAUDE_BIN=$PWD/tests/fakes/claude CREWROOM_CODEX_BIN=$PWD/tests/fakes/codex CREWROOM_AGY_BIN=$PWD/tests/fakes/agy CREWROOM_COPILOT_BIN=$PWD/tests/fakes/copilot
-.venv/bin/crewroom serve
+export OPENTEAM_HOME=$(mktemp -d) OPENTEAM_PORT=8899
+export OPENTEAM_CLAUDE_BIN=$PWD/tests/fakes/claude OPENTEAM_CODEX_BIN=$PWD/tests/fakes/codex OPENTEAM_AGY_BIN=$PWD/tests/fakes/agy OPENTEAM_COPILOT_BIN=$PWD/tests/fakes/copilot
+.venv/bin/openteam serve
 ```
 
-In a second terminal with the same variables, `.venv/bin/crewroom open` shows the page.
+In a second terminal with the same variables, `.venv/bin/openteam open` shows the page.
 
 ## What must stay true
 
@@ -80,11 +80,11 @@ In a second terminal with the same variables, `.venv/bin/crewroom open` shows th
 
 - Few tests, each worth its time. Add one for a behaviour that a user would notice or a rule that must not break, at the one place where it is decided. Do not test the same thing on two levels, and do not test wording, constants or what the language guarantees. When a new test covers an old one, delete the old one.
 - Wait with `until(...)` or a condition, not with a fixed sleep.
-- Check a change to an adapter or a prompt with the real CLIs, on a daemon with its own `CREWROOM_HOME` and port and with the cheapest models.
+- Check a change to an adapter or a prompt with the real CLIs, on a daemon with its own `OPENTEAM_HOME` and port and with the cheapest models.
 
 ## Do not
 
-- Run `crewroom install` while developing, except with a temporary `HOME`. It registers with your real clients.
+- Run `openteam install` while developing, except with a temporary `HOME`. It registers with your real clients.
 - Stop processes by name. Other sessions of the same CLIs belong to the user.
 - Commit tokens, home paths, session ids, names of people or organisations, or real transcripts that were not cleaned.
 - Add a dependency, a build step or a second way to do the same thing.

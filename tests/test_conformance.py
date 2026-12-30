@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from crewroom.agents import adapters
-from crewroom.agents.adapters import Invalid, TurnSpec
-from crewroom.engine import runner
-from crewroom.system import install
+from openteam.agents import adapters
+from openteam.agents.adapters import Invalid, TurnSpec
+from openteam.engine import runner
+from openteam.system import install
 
 FAKES = Path(__file__).parent / "fakes"
 SID = "11111111-2222-3333-4444-555555555555"
@@ -23,7 +23,7 @@ every = pytest.mark.parametrize("harness", list(adapters.ADAPTERS))
 
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("FAKE_STATE", str(tmp_path))
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "starts.log"))
     monkeypatch.setattr(runner, "GRACE_S", 1.0)
@@ -66,7 +66,7 @@ def test_token_and_prompt_stay_out_of_argv(tmp_path, harness, write, session):
     argv, stdin, env = command(tmp_path, harness, write=write, session_id=session)
     assert "tok-123" not in " ".join(argv) and "secret prompt" not in " ".join(argv)
     assert b"secret prompt" in stdin
-    assert env["CREWROOM_CHILD"] == "crewroom" and env["CREWROOM_TOKEN"] == "tok-123"
+    assert env["OPENTEAM_CHILD"] == "openteam" and env["OPENTEAM_TOKEN"] == "tok-123"
 
 
 @every
@@ -194,8 +194,8 @@ def test_accounts(tmp_path, harness):
 @every
 def test_registration_and_sign_in(harness):
     a = adapters.get(harness)
-    ours = a.registration("crewroom", ["/bin/python", "/bin/crewroom", "stdio"], ["CREWROOM_PORT=1"])
-    assert ours.add[-3:] == ["/bin/python", "/bin/crewroom", "stdio"] and {"crewroom", "CREWROOM_PORT=1"} <= set(ours.add)
-    assert "crewroom" in ours.remove and (ours.listed or "crewroom" in ours.check)
+    ours = a.registration("openteam", ["/bin/python", "/bin/openteam", "stdio"], ["OPENTEAM_PORT=1"])
+    assert ours.add[-3:] == ["/bin/python", "/bin/openteam", "stdio"] and {"openteam", "OPENTEAM_PORT=1"} <= set(ours.add)
+    assert "openteam" in ours.remove and (ours.listed or "openteam" in ours.check)
     good, text, fix = install._signed_in(harness, None)
     assert good is (True if a.login_check else None) and harness in text and a.login in fix

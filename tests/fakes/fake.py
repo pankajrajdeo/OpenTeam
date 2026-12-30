@@ -259,7 +259,7 @@ def codex_app(argv):
     assert "plugins" in switched_off, argv
     reply(read_event())
     assert read_event()["method"] == "initialized"
-    foreign = os.environ.get("FAKE_FOREIGN", "node_repl,crewroom").split(",")
+    foreign = os.environ.get("FAKE_FOREIGN", "node_repl,openteam").split(",")
     first = read_event()
     if first["method"] == "thread/turns/list":
         return reply(first, data=[{"id": "turn-1", "startedAt": int(time.time())}, {"id": "turn-0", "startedAt": 1}], nextCursor=None)
@@ -289,7 +289,7 @@ def codex_app(argv):
     turn = read_event()
     prompt = turn["params"]["input"][0]["text"]
     log("codex", prompt)
-    session, found, answer, work = act("codex", prompt, thread, room.get("url"), os.environ.get("CREWROOM_TOKEN"))
+    session, found, answer, work = act("codex", prompt, thread, room.get("url"), os.environ.get("OPENTEAM_TOKEN"))
     emit(method="mcpServer/startupStatus/updated", params={"name": "room", "status": "failed" if "nomcp" in found else "ready"})
     reply(turn, turn={"id": "turn-1"})
     work()
@@ -405,7 +405,7 @@ def claude(argv):
         if not resumed:
             emit(type="result", subtype="error_during_execution", is_error=True, errors=[f"No message found with message.uuid of: {mark}"])
             sys.exit(1)
-    session, found, answer, work = act("claude", prompt, resumed, url, os.environ.get("CREWROOM_TOKEN"))
+    session, found, answer, work = act("claude", prompt, resumed, url, os.environ.get("OPENTEAM_TOKEN"))
     if resumed and "lost" in found:
         message = f"No conversation found with session ID: {resumed}"
         print(message, file=sys.stderr)
@@ -482,7 +482,7 @@ def codex(argv):
     log("codex", prompt)
     url = next((json.loads(a.split("=", 1)[1]) for a in argv if a.startswith("mcp_servers.room.url=")), None)
     resumed = argv[-2] if "resume" in argv else None
-    session, found, answer, work = act("codex", prompt, resumed, url, os.environ.get("CREWROOM_TOKEN"))
+    session, found, answer, work = act("codex", prompt, resumed, url, os.environ.get("OPENTEAM_TOKEN"))
     if resumed and "lost" in found:
         sys.exit(f"Error: thread/resume failed: no rollout found for thread id {resumed} (code -32600)")
     if "nomcp" in found:

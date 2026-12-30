@@ -1,4 +1,4 @@
-# Talk to Crewroom from Telegram
+# Talk to OpenTeam from Telegram
 
 You write to your own bot in Telegram, on a phone or a computer. The bot runs on your computer and asks Telegram for new messages, so it needs no public address and no extra package.
 
@@ -7,8 +7,8 @@ You write to your own bot in Telegram, on a phone or a computer. The bot runs on
 On the computer you can do all of this on the page: Settings, **Chat apps**, Telegram. Or in a terminal:
 
 1. In Telegram, open a chat with **@BotFather** (it has a blue check mark), send `/newbot`, and choose a name and a username that ends in `bot`. BotFather shows a **token**. Treat it like a password.
-2. On your computer, run `crewroom telegram setup` and paste the token. It stays hidden while you paste. Crewroom checks it, saves it for your user only, and shows a link and a code.
-3. Run `crewroom telegram on`.
+2. On your computer, run `openteam telegram setup` and paste the token. It stays hidden while you paste. OpenTeam checks it, saves it for your user only, and shows a link and a code.
+3. Run `openteam telegram on`.
 4. Within ten minutes, open the link and press **Start**. Or send your bot `link` and the code.
 5. The bot answers "Linked". Send it a task.
 
@@ -30,7 +30,7 @@ The bot's messages quote the message that began their conversation. Eyes on your
 
 **Files.** Send a photo or a document, with a caption saying what to do; the crew reads it (Telegram hands a bot files up to 20 MB). Pictures and files that members show are sent to the chat (up to 50 MB).
 
-To carry on with a room that you started on the computer, run `crewroom share ROOM --door telegram` there. A room can be in one chat app at a time.
+To carry on with a room that you started on the computer, run `openteam share ROOM --door telegram` there. A room can be in one chat app at a time.
 
 ## What you see while they work
 
@@ -48,24 +48,24 @@ With it off, you are only told that something waits, with the page's address.
 
 ## If the computer sleeps
 
-Telegram keeps what you send for 24 hours. Messages sent while your computer is asleep or offline are handled when it is back. After 24 hours they are lost; send them again. Messages sent while Telegram is turned off with `crewroom telegram off` are never run.
+Telegram keeps what you send for 24 hours. Messages sent while your computer is asleep or offline are handled when it is back. After 24 hours they are lost; send them again. Messages sent while Telegram is turned off with `openteam telegram off` are never run.
 
 ## What is private and what is not
 
 - **Chats with a bot are not end-to-end encrypted.** Your messages and the replies pass through Telegram's servers and are stored there. Telegram's secret chats cannot be used with bots.
 - Replies can quote your project files. **Do not use this for work, patient or other confidential data unless your organisation allows Telegram for it.**
-- Anybody who has the token can read what you send to the bot and write as the bot. If it may have leaked, send `/revoke` to @BotFather and run `crewroom telegram setup` with the new one.
+- Anybody who has the token can read what you send to the bot and write as the bot. If it may have leaked, send `/revoke` to @BotFather and run `openteam telegram setup` with the new one.
 - Anybody who takes over your Telegram account can give your crew work. Turn on two-step verification in Telegram.
 - Passwords and keys are removed from replies, and a post that still seems to contain one is held back. This finds common kinds of secret, not all of them.
 
 ## What it may do
 
-Agents only read, unless you turned on **Decide from here** (above). To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door telegram --expires 8h`. Nothing sent in Telegram can do that. Only `@codex` can then make changes, because it works in a sandbox. `[telegram] runs_per_day` in the config limits the runs per day.
+Agents only read, unless you turned on **Decide from here** (above). To let them change files in one project for a while, run this on the computer: `openteam grant --project my-app --write --door telegram --expires 8h`. Nothing sent in Telegram can do that. Only `@codex` can then make changes, because it works in a sandbox. `[telegram] runs_per_day` in the config limits the runs per day.
 
 ## If something is wrong
 
-- `crewroom telegram status` shows whether it is on, linked and running, and the last problem. `crewroom doctor` checks the rest.
+- `openteam telegram status` shows whether it is on, linked and running, and the last problem. `openteam doctor` checks the rest.
 - **"Another program is reading this bot's messages"**: one bot serves one computer. Stop the other program, or make a second bot.
 - **No answer**: the computer is asleep or offline, or the message is from another Telegram account than the linked one.
-- **The code has expired, or you want to link another account**: run `crewroom telegram setup` again and press Enter to keep the token.
-- **Remove it**: `crewroom telegram off`, then send `/deletebot` to @BotFather.
+- **The code has expired, or you want to link another account**: run `openteam telegram setup` again and press Enter to keep the token.
+- **Remove it**: `openteam telegram off`, then send `/deletebot` to @BotFather.

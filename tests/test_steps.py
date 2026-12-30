@@ -7,13 +7,13 @@ import pytest
 from stage import SLACK, WEB, Stage, until
 from test_server import Client, site  # noqa: F401  the server inside the test
 
-from crewroom.engine import steps
-from crewroom.system.callers import OWNER
+from openteam.engine import steps
+from openteam.system.callers import OWNER
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     return tmp_path / "home"
 
 

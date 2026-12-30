@@ -7,10 +7,10 @@ import pytest
 from stage import WEB, Stage, git
 from test_server import site  # noqa: F401  the server inside the test
 
-from crewroom.crew import tasks
-from crewroom.projects import folders as projects
-from crewroom.system import config
-from crewroom.system.callers import OWNER, Refused
+from openteam.crew import tasks
+from openteam.projects import folders as projects
+from openteam.system import config
+from openteam.system.callers import OWNER, Refused
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +27,7 @@ def user(tmp_path, monkeypatch):
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir(exist_ok=True)
     return tmp_path / "home"
 
@@ -87,7 +87,7 @@ def run(stage, repo, act, **more):
 
 
 def route(stage, method, path, args):
-    from crewroom.system import routes
+    from openteam.system import routes
     function, _, _, groups = routes.find(method, path)
     return function(routes.Call(None, stage.core, WEB, args), *groups)
 
@@ -145,7 +145,7 @@ def test_a_separate_copy_leaves_the_project_alone_and_the_whole_conversation_wor
     site.core.say(WEB, room, text="again")
     site.finish(room)
     assert folders[0] == folders[1] != str(repo)
-    assert Path(folders[0]).is_relative_to(home / "copies") and says(folders[0], "branch", "--show-current").startswith("crewroom/fix-the-thing-")
+    assert Path(folders[0]).is_relative_to(home / "copies") and says(folders[0], "branch", "--show-current").startswith("openteam/fix-the-thing-")
     assert (repo / "a.py").read_text() == "one\n" and says(repo, "status", "--porcelain") == ""
 
 

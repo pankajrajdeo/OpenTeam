@@ -4,17 +4,17 @@ import json
 import pytest
 from stage import AGENT, WEB, Stage
 
-from crewroom.agents import adapters
-from crewroom.agents.adapters import Invalid, TurnSpec, check_sub
-from crewroom.engine import runner
-from crewroom.server import mcp
+from openteam.agents import adapters
+from openteam.agents.adapters import Invalid, TurnSpec, check_sub
+from openteam.engine import runner
+from openteam.server import mcp
 
 can = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.subs])
 
 
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(runner, "GRACE_S", 1.0)
     (tmp_path / "work").mkdir()
 
@@ -75,7 +75,7 @@ def test_claude_gets_one_type_that_reads(tmp_path, rights):
     [kind] = json.loads(argv[argv.index("--agents") + 1]).items()
     assert kind[0] == "helper" and kind[1]["tools"] == ["Read", "Glob", "Grep"] and kind[1]["model"] == "haiku"
     shut = argv[argv.index("--disallowedTools") + 1].split(",")
-    assert {"mcp__crewroom", "Agent(general-purpose)", "Agent(Explore)"} <= set(shut)
+    assert {"mcp__openteam", "Agent(general-purpose)", "Agent(Explore)"} <= set(shut)
     assert (env["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"], env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"]) == ("1", "4")
     assert (env["CLAUDE_CODE_SUBAGENT_MODEL"], env["CLAUDE_CODE_SUBAGENT_MODEL_FORCE"]) == ("haiku", "1")
 

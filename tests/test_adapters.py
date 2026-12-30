@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from crewroom.agents import adapters
-from crewroom.agents.adapters import Invalid, TurnSpec
+from openteam.agents import adapters
+from openteam.agents.adapters import Invalid, TurnSpec
 
 SID = "11111111-2222-3333-4444-555555555555"
 URL = "http://127.0.0.1:1/mcp"
@@ -11,7 +11,7 @@ URL = "http://127.0.0.1:1/mcp"
 
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
 
 
 def build(tmp_path, harness, **kw):
@@ -51,7 +51,7 @@ def test_antigravity_rules(tmp_path):
     argv, _, _ = build(tmp_path, "antigravity")
     rules = json.loads(argv[argv.index("--settings") + 1])["permissions"]
     assert {"write_file(*)", "command(*)"} <= set(rules["deny"])
-    assert argv[argv.index("--agent") + 1] == "crewroom-reader"
+    assert argv[argv.index("--agent") + 1] == "openteam-reader"
     assert argv[argv.index("--mode") + 1] == "accept-edits"  # the default mode reads files anywhere
     assert f"read_file({tmp_path.resolve()})" in rules["allow"] and "read_file(*)" not in rules["allow"]
     config = tmp_path / "run" / ".agents" / "mcp_config.json"
@@ -64,7 +64,7 @@ def test_antigravity_write_is_explicit(tmp_path):
 
 
 def test_env_from_the_config(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path))
     monkeypatch.setenv("SSL_CERT_FILE", "/from/the/shell")
     assert "SSL_CERT_FILE" not in adapters.clean_env()
     (tmp_path / "config.toml").write_text('[env]\nSSL_CERT_FILE = "/named/by/the/owner"\n')
@@ -104,7 +104,7 @@ def test_copilot_read_only(tmp_path, session):
     assert given["--deny-tool"] == "shell,write,memory,url" and given["--allow-tool"] == "room"
     assert not [a for a in argv if a.startswith(("--allow-all", "--yolo", "--trust", "--add-dir"))] and "--disallow-temp-dir" in argv
     server = json.loads(given["--additional-mcp-config"])["mcpServers"]["room"]
-    assert server["url"] == URL and server["headers"] == {"Authorization": "Bearer ${CREWROOM_TOKEN}"}
+    assert server["url"] == URL and server["headers"] == {"Authorization": "Bearer ${OPENTEAM_TOKEN}"}
     assert given.get("--resume") == session
     assert env["COPILOT_HOME"] == str(tmp_path / "home" / "copilot")  # nothing of the user's own settings
 

@@ -7,10 +7,10 @@ import sys
 import pytest
 from stage import AGENT, SLACK, WEB, Stage
 
-from crewroom.agents import adapters, bring, tools
-from crewroom.agents.adapters import TurnSpec
-from crewroom.engine import runner
-from crewroom.system.callers import Refused
+from openteam.agents import adapters, bring, tools
+from openteam.agents.adapters import TurnSpec
+from openteam.engine import runner
+from openteam.system.callers import Refused
 
 SERVER = '''import sys, json
 for line in sys.stdin:
@@ -23,7 +23,7 @@ for line in sys.stdin:
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(runner, "GRACE_S", 1.0)
     (tmp_path / "work").mkdir()
     (tmp_path / "home").mkdir()
@@ -105,7 +105,7 @@ def others(tmp_path, monkeypatch):
     (tmp_path / "server.py").write_text(SERVER)
     (user / ".claude.json").write_text(json.dumps({"mcpServers": {
         "Issue Tracker": {"command": sys.executable, "args": [str(tmp_path / "server.py"), "--api-key", "s3cret-arg"], "env": {"KEY": "s3cret-env"}},
-        "docs": {"type": "http", "url": "https://docs.example/mcp?token=s3cret-url"}, "crewroom": {"command": "crewroom"}, "old": {"type": "sse", "url": "https://old.example/sse"}},
+        "docs": {"type": "http", "url": "https://docs.example/mcp?token=s3cret-url"}, "openteam": {"command": "openteam"}, "old": {"type": "sse", "url": "https://old.example/sse"}},
         "projects": {str(tmp_path / "work"): {"mcpServers": {"near": {"command": "near", "env": {"TOKEN": "${NEAR_TOKEN}"}}}}}}))
     (user / ".codex" / "config.toml").write_text('[mcp_servers.docs-again]\nurl = "https://docs.example/mcp?token=s3cret-url"\nhttp_headers = { X-Key = "s3cret-head" }\n')
     (tmp_path / "work" / ".mcp.json").write_text('{"mcpServers": {"shared": {"type": "http", "url": "https://shared.example/mcp", "headers": {"A": "Bearer ${HOME_KEY}"}}}}')
@@ -218,7 +218,7 @@ def test_a_new_one_is_tried_before_it_is_kept(tmp_path, home):
 
 
 def test_a_program_gets_a_few_variables_and_its_own_keys(tmp_path, monkeypatch):
-    """Neither the keys of a login nor the token of the turn, whoever starts it: Crewroom to try it, or the CLI of a member."""
+    """Neither the keys of a login nor the token of the turn, whoever starts it: OpenTeam to try it, or the CLI of a member."""
     monkeypatch.setenv("SOME_OTHER_SECRET", "s3cret")
     seen, server = tmp_path / "seen", tmp_path / "server.py"
     server.write_text(f"import os\nopen({str(seen)!r}, 'w').write(chr(10).join(os.environ))\n" + SERVER)
@@ -227,7 +227,7 @@ def test_a_program_gets_a_few_variables_and_its_own_keys(tmp_path, monkeypatch):
     for tried in (True, False):
         if not tried:
             seen.unlink()
-            subprocess.run([entry["command"], *entry["args"]], env={**os.environ, **entry["env"], "CREWROOM_TOKEN": "t"}, stdin=subprocess.DEVNULL, check=True)
+            subprocess.run([entry["command"], *entry["args"]], env={**os.environ, **entry["env"], "OPENTEAM_TOKEN": "t"}, stdin=subprocess.DEVNULL, check=True)
         got = set(seen.read_text().split())
         assert {"KEY", "PATH", "HOME"} <= got <= {*tools.PASSED, "KEY", "__CF_USER_TEXT_ENCODING"}
 

@@ -8,16 +8,16 @@ from pathlib import Path
 import pytest
 from stage import AGENT, OWNER, WEB, Stage, git, until
 
-from crewroom.agents.adapters import TurnResult
-from crewroom.engine import backs
-from crewroom.projects import states
-from crewroom.system.callers import Refused
-from crewroom.system.config import home as own_home
+from openteam.agents.adapters import TurnResult
+from openteam.engine import backs
+from openteam.projects import states
+from openteam.system.callers import Refused
+from openteam.system.config import home as own_home
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("HOME", str(tmp_path / "user"))
     (tmp_path / "home").mkdir()
     (tmp_path / "user").mkdir()
@@ -46,7 +46,7 @@ class Folder:
 
     def save(self):
         self.count += 1
-        return states.save(str(self.repo), f"refs/crewroom/t/{self.count}", "t")[0]
+        return states.save(str(self.repo), f"refs/openteam/t/{self.count}", "t")[0]
 
     def line(self, number, text):
         lines = (self.repo / "a.py").read_text().splitlines()
@@ -304,8 +304,8 @@ def test_a_deleted_conversation_takes_along_what_was_set_aside(stage, repo):
     core.backs.go(WEB, room, seq=answers(stage, room)[0]["seq"], what="both")
     with pytest.raises(Refused, match="The person went back"):
         core.status(OWNER, later)
-    assert git(repo, "for-each-ref", "refs/crewroom/e/") and core.db.one("SELECT 1 FROM main.rooms WHERE id=?", later)
+    assert git(repo, "for-each-ref", "refs/openteam/e/") and core.db.one("SELECT 1 FROM main.rooms WHERE id=?", later)
     core.forget(WEB, room)
     for table in ("main.rooms", "main.messages", "main.turns", "main.runs", "main.tasks", "seats", "edits", "backs", "deliveries", "steps", "checks"):
         assert core.db.value(f"SELECT count(*) FROM {table}") == 0, table
-    assert git(repo, "for-each-ref", "refs/crewroom/") == "" and not core.search.find(WEB, "SECRET")
+    assert git(repo, "for-each-ref", "refs/openteam/") == "" and not core.search.find(WEB, "SECRET")

@@ -9,11 +9,11 @@ from stage import WEB, FakeAdapters, git, until
 from test_core import home, refused, repo, stage  # noqa: F401  fixtures
 from test_pulls import KEY, PHONE, cwd, hub, ready, send, work  # noqa: F401  fixtures
 
-from crewroom.engine.core import Core
-from crewroom.engine.db import DB
-from crewroom.projects.pullwatch import PullWatch
-from crewroom.server import remote
-from crewroom.system.callers import OWNER
+from openteam.engine.core import Core
+from openteam.engine.db import DB
+from openteam.projects.pullwatch import PullWatch
+from openteam.server import remote
+from openteam.system.callers import OWNER
 
 look_again = PullWatch.tick
 
@@ -167,7 +167,7 @@ def test_whose_comments_count(case):
     case.core.routines.tick()
     found = case.watch.show(WEB, case.id)
     assert len(found["comments"]) == 3 and not any(c["counts"] for c in found["comments"]) and case.shown()["comments_new"] == 0 and len(case.stage.turns) == 1
-    case.core.db.update("pulls", case.id, sent=json.dumps(["R1", "77"]))    # a review that Crewroom sent
+    case.core.db.update("pulls", case.id, sent=json.dumps(["R1", "77"]))    # a review that OpenTeam sent
     case.now(reviews=[{**comment("R1", "From here", "sam", "OWNER"), "submittedAt": iso(time.time())}],
              remarks=[{"id": 6, "user": {"login": "sam"}, "author_association": "OWNER", "body": "From here", "path": "a.py", "line": 1, "pull_request_review_id": 77, "created_at": iso(time.time())}])
     case.core.routines.tick()
@@ -182,8 +182,8 @@ def test_whose_comments_count(case):
 def test_a_restart_between_reading_and_waking_loses_nothing(case, home):
     case.auto()
     case.hub.pull(41, headRefOid=case.sent["head"], isDraft=True, statusCheckRollup=[check("a")], comments=[], updatedAt=iso(time.time()))
-    case.watch.look(case.core.db.one("SELECT * FROM pulls"))                # read, and then Crewroom ends
-    again = Core(DB(home / "crewroom.db"), FakeAdapters())
+    case.watch.look(case.core.db.one("SELECT * FROM pulls"))                # read, and then OpenTeam ends
+    again = Core(DB(home / "openteam.db"), FakeAdapters())
     look_again(again.pull_watch)
     assert json.loads(again.db.value("SELECT about FROM checks WHERE state='open'"))["checks"] == [1]
     assert "FAILED CHECK" in case.turns(2).prompt

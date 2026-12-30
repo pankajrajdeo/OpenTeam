@@ -6,13 +6,13 @@ import threading
 import time
 import uuid
 
-from crewroom.agents import adapters
-from crewroom.agents.adapters import Invalid, TurnResult
-from crewroom.engine.core import Core
-from crewroom.engine.db import DB
-from crewroom.engine.scheduler import Scheduler
-from crewroom.server import mcp
-from crewroom.system.callers import OWNER, Principal, Refused
+from openteam.agents import adapters
+from openteam.agents.adapters import Invalid, TurnResult
+from openteam.engine.core import Core
+from openteam.engine.db import DB
+from openteam.engine.scheduler import Scheduler
+from openteam.server import mcp
+from openteam.system.callers import OWNER, Principal, Refused
 
 AGENT = Principal("owner", via="mcp")
 WEB, SLACK, TEAMS, TELEGRAM = (Principal(scope) for scope in ("web", "slack", "teams", "telegram"))
@@ -73,7 +73,7 @@ class Tools:
 
 class Stage:
     def __init__(self, path):
-        self.core = Core(DB(path / "crewroom.db"), FakeAdapters())
+        self.core = Core(DB(path / "openteam.db"), FakeAdapters())
         self.turns = []          # (seat, spec) in the order they ran
         self.act = lambda seat, spec, tools: f"answer of {seat}"
         self.scheduler = None

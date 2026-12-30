@@ -8,7 +8,7 @@ The page is plain HTML, CSS and JavaScript modules, without a framework, a build
 
 People and agents work together on a project. The page shows who works on what, what waits for a person, and what came out of it. Every view answers three questions within a few seconds: where am I, what is going on, what is wanted from me.
 
-- The work comes first. No welcome screen, no figures for show, no text about how Crewroom is built.
+- The work comes first. No welcome screen, no figures for show, no text about how OpenTeam is built.
 - One view has one main action. It is the only filled button.
 - At a point of decision at most four choices are in sight. More are grouped, with a sensible one chosen beforehand.
 - The same thing has the same word, icon and place everywhere, also on the phone and in the chat apps.
@@ -108,7 +108,7 @@ People and agents work together on a project. The page shows who works on what, 
 3. No script error, no failed request, no sideways scrolling; `axe` reports nothing.
 4. Contrast measured for every new pair of colours.
 5. Clicked twice quickly, closed while opening, reloaded in the middle, opened in two tabs.
-6. The words read aloud once: does a person who has never seen Crewroom understand them?
+6. The words read aloud once: does a person who has never seen OpenTeam understand them?
 7. Written down: what was looked at, what was not.
 
 ## Where the skills disagree
