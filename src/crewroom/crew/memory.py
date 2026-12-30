@@ -35,6 +35,7 @@ TIDY = ("Tidy what the crew remembers about this project. Its lines are above, u
         "- Take out what the files say anyway, what was only true for one task, and what is no longer true. Check it in the files before you do.\n"
         "- Keep every decision with its reason. Keep the date at the end of a line; a line that you join gets the latest date of its parts.\n"
         "- One line is one fact that can be understood alone, beginning with \"- \". Add nothing that is not there now.\n"
+        "- Newer work does not make an older decision wrong. Take a line out as contradicted only when a newer line or the files say the opposite.\n"
         "Then call `remember_rewrite` once with the whole new text and, in `why`, what you changed. The person sees the difference and decides. "
         "If nothing needs a change, do not call it. End with `submit_result`: what you propose, in one or two sentences.")
 
