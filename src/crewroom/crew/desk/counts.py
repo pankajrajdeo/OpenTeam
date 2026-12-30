@@ -11,7 +11,7 @@ from .text import OPEN
 
 DAY = 86_400
 ENDS = {"alone": "answered alone", "sent": "sent as drafted", "changed": "changed by the team", "own_words": "answered by the team in its own words",
-        "team": "answered by a teammate in the channel", "sorted": "sorted", "dropped": "dropped", "nobody": "nobody decided",
+        "team": "answered by a teammate in the channel", "sorted": "sorted", "dropped": "dropped", "nobody": "left undecided",
         "failed": "could not be posted", "over_limit": "over the limit", "open": "still open"}
 DECIDED = ("sent", "changed", "own_words", "dropped")
 

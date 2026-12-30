@@ -28,7 +28,9 @@ class Gaps:
             return
         found = max(alike, key=lambda a: a[0])[1]
         if found["state"] != "not_a_gap":
-            self.db.update("desk_gaps", found["id"], questions=json.dumps([*json.loads(found["questions"]), q["id"]][-200:]), last=self.now(),
+            # the agent's few words say it better than a whole question
+            topic = redact(line(missing, 90)) if missing and len(missing) < len(found["topic"]) else found["topic"]
+            self.db.update("desk_gaps", found["id"], topic=topic, questions=json.dumps([*json.loads(found["questions"]), q["id"]][-200:]), last=self.now(),
                            state="open", begun=None if found["state"] == "written" else found["begun"])
 
     def gaps(self, agent) -> list[dict]:
@@ -49,7 +51,7 @@ class Gaps:
             raise refuse("This is not on the list any more.", "not_found", 404)
         if word == "begun":
             return self.db.update("desk_gaps", ident, begun=self.now())
-        if word in ("written", "not_a_gap"):
+        if word in ("written", "not_a_gap", "open"):      # open: the person took it back
             return self.db.update("desk_gaps", ident, state=word)
         with self.db.tx():
             into = self.db.one("SELECT * FROM desk_gaps WHERE id=? AND agent=? AND id!=?", other, found["agent"], ident)

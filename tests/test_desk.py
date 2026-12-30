@@ -207,7 +207,7 @@ def test_the_counts_say_what_was_done_and_go_to_the_team_once_a_week(world):
     world.desk.now = lambda: max(monday, time.time() + 25 * 3600)
     world.step()
     world.step()
-    assert [t for t in world.posted(CORE)[before:] if "Last 7 days" in t] == [f"*Helper*: Last 7 days: {counted.format('1 nobody decided')}\n"
+    assert [t for t in world.posted(CORE)[before:] if "Last 7 days" in t] == [f"*Helper*: Last 7 days: {counted.format('1 left undecided')}\n"
         "Asked more than once and not in the sources: Can I get a refund for an open box."]
 
 

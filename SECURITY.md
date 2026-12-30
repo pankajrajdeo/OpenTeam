@@ -68,7 +68,7 @@ An agent, or whoever made a repository, can write programs into its `.git/config
 
 ## Channel agents
 
-A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in front of an agent. It runs Claude Code read-only (as above, with no web) in a private copy of the named sources, with one tool, `submit_answer`. Code checks each quoted passage. An answer is posted without a person only when you chose that, and such a run sees only sources marked as public. It is held back for a person when it names a link, a web or mail address or an @name that is not in the sources it cites. After `fix: …` the new draft always comes back to you, and what you wrote there is not in any later prompt for the person who asked.
+A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in front of an agent. It runs Claude Code read-only (as above, with no web) in a private copy of the named sources, with one tool, `submit_answer`. Code checks each quoted passage, and a second run without access to any file checks each sentence against them before an answer goes out without a person (it can be switched off). An answer is posted without a person only when you chose that, and such a run sees only sources marked as public. It is held back for a person when it names a link, a web or mail address or an @name that is not in the sources it cites. After `fix: …` the new draft always comes back to you, and what you wrote there is not in any later prompt for the person who asked.
 
 **Not protected:** the check proves that a quoted passage exists, not that the answer follows from it. A wrong answer with a true quote can be posted, also with a telephone number that is in no source.
 

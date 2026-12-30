@@ -33,12 +33,14 @@ class Answers:
         cited = self.cited(sources)
         if not cited or len(cited) < sum(s["ok"] for s in sources):
             return None
-        old = [a["at"] for a in saved if a["id"] in cited and (a["at"] if a["checked"] is None else a["checked"]) < self.now() - STALE_DAYS * 86400]
-        return min(old, default=None)
+        return min((a["at"] for a in saved if a["id"] in cited and self.old(a)), default=None)
+
+    def old(self, answer) -> bool:
+        return (answer["at"] if answer["checked"] is None else answer["checked"]) < self.now() - STALE_DAYS * 86400
 
     def learned(self, agent) -> list[dict]:
         rows = self.db.all("SELECT id, question, text, by_who, at, used, checked FROM desk_answers WHERE agent=? ORDER BY at DESC", agent["id"])
-        return [{**a, "until": max(a["at"], a["checked"] or 0) + agent["keep_days"] * 86400} for a in rows]
+        return [{**a, "until": max(a["at"], a["checked"] or 0) + agent["keep_days"] * 86400, "old": self.old(a)} for a in rows]
 
     def edit_answer(self, ident, text):
         """An edit on the page, or an empty text to forget it."""

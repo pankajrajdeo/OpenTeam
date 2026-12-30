@@ -160,7 +160,7 @@ class Run:
         """What the second look decides. Only a clear yes lets the answer out without a person."""
         if handed and handed.get("sure") is True and agent["review"] == "sure":
             return self.alone(agent, q)
-        why = (f"A second look did not finish. {problem}" if not handed else "A second look found this without a source: "
+        why = (f"A second look did not finish. {problem}" if not handed else "A second look stopped it: "
                f"{line(redact(str(handed.get('unsure_why') or 'it did not say what')), 600)}")
         if not q["channel"]:
             return self.set(q, state="tried", why=why, would=FIRST)
