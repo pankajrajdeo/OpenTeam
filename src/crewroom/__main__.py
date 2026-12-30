@@ -61,22 +61,13 @@ def clock(at) -> str:
 # ---- commands ------------------------------------------------------------------------------------------------
 
 def rotate_logs() -> None:
-    """launchd appends to the same files for ever. Keep one older copy; truncating keeps its handle good."""
-    for log in (config.home() / "logs").glob("*.log"):
+    """What launchd captures (*.out.log) grows for ever; the daemon's own log rotates itself. Keep one
+    older copy. Truncating keeps launchd's open handle good."""
+    for log in (config.home() / "logs").glob("*.out.log"):
         try:
             if log.stat().st_size > LOG_LIMIT:
                 shutil.copyfile(log, log.with_suffix(".log.1"))
                 os.truncate(log, 0)
-        except OSError:
-            pass
-
-
-def drop_old_rundirs() -> None:
-    """A crash can leave a turn's private folder behind, with its seat token in it."""
-    for folder in (config.home() / "run").glob("*"):
-        try:
-            if time.time() - folder.stat().st_mtime > 86400:
-                shutil.rmtree(folder, ignore_errors=True)
         except OSError:
             pass
 
@@ -87,7 +78,6 @@ def serve(args):
     def keep_small():
         while True:
             rotate_logs()
-            drop_old_rundirs()
             time.sleep(3600)
 
     threading.Thread(target=keep_small, daemon=True).start()

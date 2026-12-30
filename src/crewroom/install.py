@@ -124,7 +124,7 @@ def search_path() -> str:
 
 def job(label: str) -> dict:
     name = label.rsplit(".", 1)[1]
-    log = str(config.home() / "logs" / f"{name}.log")
+    log = str(config.home() / "logs" / f"{name}.out.log")  # crashes; daemon.log is the daemon's own
     env = {"PATH": search_path(), "CREWROOM_HOME": str(config.home())}
     if os.environ.get("CREWROOM_PORT"):
         env["CREWROOM_PORT"] = os.environ["CREWROOM_PORT"]
@@ -383,7 +383,7 @@ def checks():
     state = health()
     yield ((True, f"the daemon answers at {config.url()}", "") if state is not None
            else (False, f"the daemon does not answer at {config.url()}",
-                 f"run `crewroom install`, then look at {config.home() / 'logs' / 'daemon.log'}"))
+                 f"run `crewroom install`, then look in {config.home() / 'logs'}"))
     if plist_path(DAEMON).exists():
         done = _launchctl("print", f"gui/{os.getuid()}/{DAEMON}")
         if done is not None:
