@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ..engine.approvals import guarded
+from ..system.callers import _text
 from ..system.redact import redact
 from ..system.routes import route
 from . import folders as projects, github
@@ -216,7 +217,7 @@ class Pulls:
                "this conversation read it. First line: `Title: ` and at most 70 characters that say what is different now. Then an empty line and the text: why it "
                "was needed, what changed in behaviour, how it was checked with the real result, and what is open. Say \"not checked\" where nothing was checked. "
                "No praise, no list of files, under 200 words, Markdown. Your whole answer is that title and text; nothing is sent before the person has read it.")
-        before, seat = _tree(room["cwd"]), turn["seat"]
+        before, seat = projects.tree(room["cwd"]), turn["seat"]
 
         def action():
             return {"run": self.core._begin(turn["room"], "crewroom", ask, [seat], "parallel", {"door": "web", "write": False}, before), "seat": seat}
@@ -250,7 +251,6 @@ class Pulls:
              request_id=None) -> dict:
         """Commit what is open, send the branch, and open the pull request. `head` and `tree` are what the person looked at; `pull` is
         the number of the open one that only gets new commits."""
-        from ..engine.core import _text
         self.core._allow(p, "web")
         if p.device:
             raise refuse("only_here", "Pull requests are opened on the computer that Crewroom runs on.", 403)
@@ -358,11 +358,6 @@ def told():
         yield
     except github.Trouble as error:
         raise refuse(f"gh_{error.kind}", error.message, {"offline": 503, "not_found": 404}.get(error.kind, 409), next=error.next or None) from None
-
-
-def _tree(cwd: str) -> dict:
-    from ..engine.core import tree
-    return tree(cwd)
 
 
 def _secret(text: str) -> str | None:

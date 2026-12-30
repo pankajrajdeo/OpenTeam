@@ -12,6 +12,7 @@ import time
 
 from ..engine import prompts
 from ..projects import folders as projects
+from ..system.callers import _text
 from ..system.routes import route
 
 STEPS = 10
@@ -46,11 +47,6 @@ def parts(top: str, file: dict) -> list[dict]:
 def state(files: list[dict]) -> str:
     """One name for the state of the files that an order was made for."""
     return hashlib.sha256(json.dumps(sorted((f["name"], p["hash"]) for f in files for p in f["parts"])).encode()).hexdigest()[:16]
-
-
-def _text(value, name: str) -> str:
-    from ..engine.core import _text as text  # core imports this module
-    return text(value, name)
 
 
 def _working(core, row: dict) -> bool:

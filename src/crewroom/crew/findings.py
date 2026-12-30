@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ..engine import prompts
 from ..projects import folders as projects
+from ..system.callers import Refused
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -22,7 +23,6 @@ OPEN = ("open", "still")
 
 
 def _refuse(message: str, **more):
-    from ..engine.core import Refused
     return Refused("invalid", message, **more)
 
 

@@ -8,8 +8,8 @@ from test_approvals import refused
 from test_server import Client, site  # noqa: F401  the server inside the test
 
 from crewroom.crew import memory
-from crewroom.engine.core import OWNER, Refused
 from crewroom.system import config
+from crewroom.system.callers import OWNER, Refused
 
 TODAY = time.strftime('%Y-%m-%d')
 

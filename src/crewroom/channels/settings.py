@@ -14,6 +14,7 @@ from pathlib import Path
 
 from ..agents import adapters
 from ..system import config, install
+from ..system.callers import Refused
 from ..system.routes import route
 from . import door
 
@@ -31,7 +32,6 @@ def app(name):
 
 
 def refuse(message, code="invalid", status=400):
-    from ..engine.core import Refused
     return Refused(code, message, status)
 
 

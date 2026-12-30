@@ -9,9 +9,9 @@ from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtu
 
 from crewroom.agents.adapters import TurnResult
 from crewroom.crew import tasks
-from crewroom.engine.core import Principal, Refused
 from crewroom.projects import folders as projects
 from crewroom.system import config
+from crewroom.system.callers import Principal, Refused
 
 
 def mine(spec):

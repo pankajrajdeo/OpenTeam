@@ -10,7 +10,7 @@ from stage import AGENT, SLACK, WEB, Stage
 from crewroom.agents import adapters, tools
 from crewroom.agents.adapters import TurnSpec
 from crewroom.engine import runner
-from crewroom.engine.core import Refused
+from crewroom.system.callers import Refused
 
 SERVER = '''import sys, json
 for line in sys.stdin:

@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from ..system import config
+from ..system.callers import Refused
 from ..system.routes import route
 
 PER_MEMBER = 20
@@ -66,7 +67,6 @@ class Skills:
 
     @staticmethod
     def check(names, cwd: str | None = None) -> list[str]:
-        from ..engine.core import Refused
         if not isinstance(names, list) or len(names) > PER_MEMBER:
             raise Refused("invalid", f"`skills` must be a list of at most {PER_MEMBER} names.")
         known = find(cwd)

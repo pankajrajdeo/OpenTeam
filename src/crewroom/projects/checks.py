@@ -13,7 +13,9 @@ import time
 from pathlib import Path
 
 from ..agents import adapters
+from ..engine.runner import _kill_group, _start_time
 from ..system import config
+from ..system.callers import _text
 from ..system.redact import redact
 from ..system.routes import route
 from . import folders as projects
@@ -75,7 +77,6 @@ class ProjectChecks:
 
     def propose(self, p, *, name=None, command=None) -> dict:
         """The tool propose_check. It only makes a suggestion that the person sees; it runs and saves nothing."""
-        from ..engine.core import _text
         self.core._allow(p, "seat", "lead")
         name, command = " ".join(_text(name, "name").split())[:40], _command(redact(_text(command, "command")))
         turn = self.core._turn(p)
@@ -202,7 +203,6 @@ class ProjectChecks:
             self._tell(room["id"])
 
     def _one(self, room: dict, kind: str, name: str, command: str, tree: str | None, stop: threading.Event) -> int:
-        from ..engine.runner import _kill_group, _start_time
         run = (self.core._latest(room["id"]) or {}).get("id")
         row = self.db.insert("check_runs", room=room["id"], run=run, kind=kind, name=name, command=command, tree=tree, state="running",
                              started=time.time())

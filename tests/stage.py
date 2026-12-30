@@ -7,10 +7,11 @@ import uuid
 
 from crewroom.agents import adapters
 from crewroom.agents.adapters import Invalid, TurnResult
-from crewroom.engine.core import OWNER, Core, Principal, Refused
+from crewroom.engine.core import Core
 from crewroom.engine.db import DB
 from crewroom.engine.scheduler import Scheduler
 from crewroom.server import mcp
+from crewroom.system.callers import OWNER, Principal, Refused
 
 AGENT = Principal("owner", via="mcp")
 WEB, SLACK, TEAMS, TELEGRAM = (Principal(scope) for scope in ("web", "slack", "teams", "telegram"))

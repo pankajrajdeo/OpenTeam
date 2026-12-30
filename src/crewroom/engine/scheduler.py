@@ -10,7 +10,9 @@ import shutil
 import threading
 import time
 
+from ..agents.adapters import TurnResult, TurnSpec
 from ..system import config
+from . import runner
 from .core import Core
 
 log = logging.getLogger("crewroom")
@@ -22,7 +24,6 @@ PULLS_S = 5.0
 class Scheduler:
     def __init__(self, core: Core, mcp_url: str, run_turn=None, kill_orphan=None):
         if run_turn is None:
-            from . import runner
             run_turn, kill_orphan = runner.run_turn, runner.kill_orphan
         self.core, self.mcp_url, self.run_turn = core, mcp_url, run_turn
         self.kill_orphan = kill_orphan or (lambda *_: False)
@@ -132,7 +133,6 @@ class Scheduler:
     def _work(self, turn_id: int, cancel: threading.Event) -> None:
         core = self.core
         try:
-            from ..agents.adapters import TurnResult, TurnSpec
             try:
                 spec = TurnSpec(**core.prepare(turn_id), mcp_url=self.mcp_url)
                 result = self.run_turn(spec, on_start=lambda pid, at: core.started(turn_id, pid, at),

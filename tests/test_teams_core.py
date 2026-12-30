@@ -9,9 +9,9 @@ from test_teams import link_up, new_bot, send
 
 from crewroom.channels import teams
 from crewroom.engine import core as core_module
-from crewroom.engine.core import OWNER
 from crewroom.engine.scheduler import Scheduler
 from crewroom.server.http import Server
+from crewroom.system.callers import OWNER
 
 FAKES = Path(__file__).parent / "fakes"
 

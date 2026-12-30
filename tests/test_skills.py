@@ -3,7 +3,7 @@ import pytest
 from stage import WEB, Stage
 
 from crewroom.crew import skills
-from crewroom.engine.core import OWNER, Refused
+from crewroom.system.callers import OWNER, Refused
 
 
 @pytest.fixture(autouse=True)

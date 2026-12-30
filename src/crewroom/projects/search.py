@@ -97,7 +97,7 @@ class Search:
 
     def ranked(self, wanted: list[str], most: int = 200) -> list[dict]:
         """Entries with any of the words, the best first. For agents, who can try other words (recall.py)."""
-        columns = f"m.seq, m.room, m.run, m.sender, m.text, m.at FROM messages m"
+        columns = "m.seq, m.room, m.run, m.sender, m.text, m.at FROM messages m"
         rows = []
         if self.fts:
             rows = self.db.all(f"SELECT {columns} JOIN search ON search.rowid=m.seq WHERE search MATCH ? AND {NOT_A_COPY} ORDER BY bm25(search), m.seq DESC LIMIT ?",

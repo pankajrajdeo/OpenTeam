@@ -10,6 +10,7 @@ import logging
 import re
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 from ..engine import prompts
@@ -417,7 +418,6 @@ def _address(url) -> str | None:
 
 
 def _time(text) -> float:
-    from datetime import datetime
     try:
         return datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp()
     except ValueError:

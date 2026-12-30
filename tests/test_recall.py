@@ -6,8 +6,8 @@ from stage import SLACK, WEB, until
 from test_approvals import refused
 from test_memory import home, stage  # noqa: F401
 
-from crewroom.engine.core import OWNER
 from crewroom.server import mcp
+from crewroom.system.callers import OWNER
 
 
 def look(stage, words, p, project, ref, answer="done"):

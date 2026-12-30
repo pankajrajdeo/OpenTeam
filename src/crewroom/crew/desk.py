@@ -27,6 +27,7 @@ from ..agents.adapters import TurnSpec
 from ..engine import prompts
 from ..projects import files
 from ..system import config
+from ..system.callers import Refused
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -72,7 +73,6 @@ ADDRESS = re.compile(r"""[a-z][a-z0-9+.\-]*://[^\s<>|"'`)\]]+ | [^\s<>|"'`()\[\]
 
 
 def refuse(message, code="invalid", status=400):
-    from ..engine.core import Refused
     return Refused(code, message, status)
 
 

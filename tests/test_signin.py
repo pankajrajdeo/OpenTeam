@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from crewroom.agents import signin, tools
-from crewroom.engine.core import Refused
+from crewroom.system.callers import Refused
 
 
 class Service(ThreadingHTTPServer):

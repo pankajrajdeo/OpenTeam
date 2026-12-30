@@ -11,9 +11,11 @@ from stage import AGENT, SLACK, TEAMS, TELEGRAM, WEB, Stage, Tools, git, history
 
 from crewroom.agents import adapters
 from crewroom.agents.adapters import TurnResult
-from crewroom.engine import core, db
-from crewroom.engine.core import OWNER, Core, Refused
+from crewroom.engine import db
+from crewroom.engine.core import Core
+from crewroom.projects import folders
 from crewroom.system import config
+from crewroom.system.callers import OWNER, Refused
 
 
 @pytest.fixture
@@ -591,22 +593,22 @@ def test_folders(stage, repo, home, monkeypatch, tmp_path):
 
 def test_a_folder_that_the_system_blocks_is_refused_at_once(stage, repo, monkeypatch):
     """macOS lets an open() of a protected folder hang until the user answers its prompt."""
-    answer, real = threading.Event(), core.os.scandir
+    answer, real = threading.Event(), folders.os.scandir
 
     def hangs(folder):
         answer.wait(10)
         return real(folder)
-    monkeypatch.setattr(core.os, "scandir", hangs)
-    monkeypatch.setattr(core.blocked, "__defaults__", (0.1,))
+    monkeypatch.setattr(folders.os, "scandir", hangs)
+    monkeypatch.setattr(folders.blocked, "__defaults__", (0.1,))
     problem = refused("folder_blocked", stage.team, repo, "a")
     assert "crewroomd" in problem.message and "Allow" in problem.next
     refused("folder_blocked", stage.team, repo, "a")
     answer.set()
-    until(lambda: core.blocked(str(repo)) is None)
+    until(lambda: folders.blocked(str(repo)) is None)
 
     def denied(folder):
         raise PermissionError(1, "Operation not permitted")
-    monkeypatch.setattr(core.os, "scandir", denied)
+    monkeypatch.setattr(folders.os, "scandir", denied)
     assert "Operation not permitted" in refused("folder_blocked", stage.team, repo, "a").message
 
 

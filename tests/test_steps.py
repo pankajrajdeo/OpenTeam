@@ -8,7 +8,7 @@ from stage import SLACK, WEB, Stage, until
 from test_server import Client, site  # noqa: F401  the server inside the test
 
 from crewroom.engine import steps
-from crewroom.engine.core import OWNER
+from crewroom.system.callers import OWNER
 
 
 @pytest.fixture

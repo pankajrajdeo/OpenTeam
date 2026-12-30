@@ -8,7 +8,8 @@ from .. import __version__
 from ..agents import adapters
 from ..crew import desk, findings as notes, orders
 from ..engine import prompts
-from ..engine.core import MODES, WAIT_S, Core, Principal, Refused
+from ..engine.core import MODES, WAIT_S, Core
+from ..system.callers import Principal, Refused
 
 log = logging.getLogger("crewroom")
 MAX_WAIT_S = 300

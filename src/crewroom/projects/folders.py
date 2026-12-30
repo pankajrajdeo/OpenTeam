@@ -8,10 +8,12 @@ import secrets
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 from ..system import config
+from ..system.callers import OWNER, Refused
 from ..system.routes import route
 
 MAX_DIFF = 400_000
@@ -19,7 +21,6 @@ NAME = re.compile(r"[A-Za-z0-9][\w.\-]{0,47}")
 
 
 def refuse(code: str, message: str, status: int = 400, **more):
-    from ..engine.core import Refused
     return Refused(code, message, status, **more)
 
 
@@ -260,16 +261,11 @@ def save(name, folder, was=None) -> dict:
 def _save(call):
     path = Path(str(call.args.get("folder") or "")).expanduser()
     if path.is_absolute():
-        call.core._folder(_owner(), str(path), None)      # the same rules as for any working folder
+        call.core._folder(OWNER, str(path), None)      # the same rules as for any working folder
     was, made = call.args.get("was"), save(call.args.get("name") or path.name, path, call.args.get("was"))
     if was and was != made["name"]:
         call.core.tasks.moved(was, made["name"])
     return made
-
-
-def _owner():
-    from ..engine.core import OWNER
-    return OWNER
 
 
 @route("POST", "/api/projects/([^/]+)/delete", "owner", "web", here=True)
@@ -311,6 +307,100 @@ def _branches(call, name):
     return branches(folder)
 
 
+# ---- the state of a folder -------------------------------------------------------------------------------------
+
+def _git(cwd: str, *args) -> str | None:
+    done = git(cwd, *args, timeout=15)
+    return done.stdout if done.returncode == 0 else None
+
+
+def tree(cwd: str) -> dict:
+    """HEAD and the state of every changed file; empty outside a git repository."""
+    # every new file by its name: a folder as one entry would hide edits inside it, and undo would put back the whole folder
+    status = _git(cwd, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+    if status is None:
+        return {}
+    top = (_git(cwd, "rev-parse", "--show-toplevel") or cwd).strip()
+    files = {}
+    for line in filter(None, status.split("\0")):
+        try:
+            info = (Path(top) / line[3:]).stat()
+            files[line[3:]] = f"{line[:2]} {info.st_size} {info.st_mtime_ns}"
+        except OSError:
+            files[line[3:]] = line[:2]
+    return {"head": (_git(cwd, "rev-parse", "HEAD") or "").strip(), "files": files}
+
+
+def tree_changes(cwd: str, before: dict, after: dict) -> list[str]:
+    """Names of the files that differ between two states, commits included."""
+    if not before or not after or before == after:
+        return []
+    names = {n for n in before["files"].keys() | after["files"].keys()
+             if before["files"].get(n) != after["files"].get(n)}
+    if before["head"] != after["head"]:
+        between = _git(cwd, "diff", "--name-only", "-z", before["head"], after["head"], "--") if before["head"] else None
+        names.update(filter(None, (between or "").split("\0")))
+        names.add(f"(HEAD moved from {before['head'][:9] or 'nothing'} to {after['head'][:9]})")
+    return sorted(names)
+
+
+_probes: dict[str, tuple[threading.Thread, list]] = {}
+
+
+def blocked(folder: str, seconds: float = 3) -> str | None:
+    """Why this process cannot read a folder, or None. While macOS shows its permission prompt, opening a folder
+    such as Desktop does not return at all, so a thread tries it; one that still waits is asked again."""
+    thread, found = _probes.get(folder) or (None, [])
+    if not thread or not thread.is_alive():
+        found = []
+
+        def probe():
+            try:
+                with os.scandir(folder) as entries:
+                    next(entries, None)
+                found.append(None)
+            except OSError as error:
+                found.append(error)
+        thread = threading.Thread(target=probe, daemon=True)
+        _probes[folder] = thread, found
+        thread.start()
+    thread.join(seconds)
+    if not found:
+        return (f"The system does not let Crewroom read {folder} yet. macOS is probably showing a prompt about "
+                "`crewroomd` on the computer's screen.")
+    return f"Crewroom may not read {folder}: {found[0].strerror}." if found[0] else None
+
+
+BLOCKED_NEXT = ("The user has to click Allow on that prompt, or switch the folder on for crewroomd in System Settings > "
+                "Privacy & Security > Files and Folders. Then try again. Do not work around it.")
+
+
+def _files(cwd: str, most: int = 300) -> list[str]:
+    listed = _git(cwd, "ls-files", "-co", "--exclude-standard")
+    if listed is not None:
+        files = listed.splitlines()
+    else:
+        files = []
+        for folder, folders, names in os.walk(cwd):
+            folders[:] = sorted(f for f in folders if not f.startswith("."))
+            files += [os.path.relpath(os.path.join(folder, n), cwd) for n in sorted(names) if not n.startswith(".")]
+            if len(files) > 10 * most:
+                break
+    return files[:most] + ([f"... and {len(files) - most} more"] if len(files) > most else [])
+
+
+def _names(items: list[str], most: int = 30) -> str:
+    return ", ".join(items[:most]) + (f" and {len(items) - most} more" if len(items) > most else "")
+
+
+def _same(a: Path, b: Path) -> bool:
+    """The same folder, whatever the spelling: macOS ignores letter case and has aliases such as /System/Volumes/Data."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 # ---- what changed ----------------------------------------------------------------------------------------------
 
 def diff(folder: str, base: str, names: list[str] | None = None) -> dict:
@@ -346,13 +436,11 @@ def diff(folder: str, base: str, names: list[str] | None = None) -> dict:
 
 
 def changed(cwd: str, before: dict, after: dict) -> list[str]:
-    from ..engine.core import tree_changes
     return [n for n in tree_changes(cwd, before, after) if not n.startswith("(HEAD moved")]
 
 
 def of_run(cwd: str, run: dict, now: dict | None = None) -> dict:
     """The files that a run changed, with their patches; `saved` is the state from before it, if there is one."""
-    from ..engine.core import tree
     before = json.loads(run["tree_before"] or "{}")
     names = changed(cwd, before, json.loads(run["tree_after"]) if run["tree_after"] and now is None else now or tree(cwd))
     saved = git(cwd, "rev-parse", "--verify", "-q", f"refs/crewroom/{run['id']}").stdout.strip()
@@ -361,7 +449,6 @@ def of_run(cwd: str, run: dict, now: dict | None = None) -> dict:
 
 def take_back(cwd: str, run: dict) -> dict:
     """Undo what a run changed. Refused for a file that was changed again after it."""
-    from ..engine.core import tree
     before, after = json.loads(run["tree_before"] or "{}"), json.loads(run["tree_after"] or "{}")
     names, now = changed(cwd, before, after), tree(cwd)
     left = changed(cwd, before, now)

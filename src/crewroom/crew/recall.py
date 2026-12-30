@@ -8,8 +8,10 @@ from __future__ import annotations
 import time
 
 from ..engine import prompts
+from ..engine.db import ACTIVE
 from ..projects import search
 from ..system import config
+from ..system.callers import Refused, _int
 from ..system.routes import route
 
 MOST = 8             # hits
@@ -57,7 +59,6 @@ class Recall:
         return project is None or self.core._project(room) == project
 
     def recall(self, p, *, query=None, room=None, seq=None, project=None, folder=None) -> dict:
-        from ..engine.core import UNTRUSTED, Refused, _int
         self.core._allow(p, "owner", "web", "lead", "seat")
         door, project, own = self._asker(p, project, folder if query and not room else None)
         if room or seq:
@@ -68,7 +69,7 @@ class Recall:
                 raise Refused("not_found", "There is no such entry that you can read.", 404)
             text = entry["text"]
             return {"room": room, "seq": seq, "by": entry["sender"], "at": _day(entry["at"]),
-                    "text": text[:FULL] + (f"\n[cut after {FULL} of {len(text)} characters]" if len(text) > FULL else ""), "warning": UNTRUSTED}
+                    "text": text[:FULL] + (f"\n[cut after {FULL} of {len(text)} characters]" if len(text) > FULL else ""), "warning": prompts.UNTRUSTED}
         wanted = [w for w in search.words(str(query or "")[:300]) if len(w) > 1]
         if not wanted:
             raise Refused("invalid", "Give a few words to look for in `query`.")
@@ -90,12 +91,11 @@ class Recall:
             for name in [project] if project else [None, *config.load()["projects"]]:
                 lines += [{"project": name, "line": line} for line in self.core.memory.read(name).splitlines()
                           if any(search.fold(w) in search.fold(line) for w in wanted)]
-        return {"found": hits, **({"remembered": lines[:20]} if lines else {}), "warning": UNTRUSTED,
+        return {"found": hits, **({"remembered": lines[:20]} if lines else {}), "warning": prompts.UNTRUSTED,
                 "next": "Read one in full with its `room` and `seq`." if hits else "Nothing fits. Try other words, or go on without it."}
 
     def _ended(self, message: dict, p) -> bool:
         """Answers of a run that goes on are not shown: members of a team answer independently."""
-        from ..engine.core import ACTIVE
         if p.scope in ("owner", "web") or message["sender"] == "human":
             return True
         return self.db.value("SELECT state FROM runs WHERE id=?", message["run"]) not in ACTIVE
@@ -120,7 +120,6 @@ class Recall:
 
     def overview(self, p, project=None, folder=None) -> dict:
         """Where a project stands: who is at work, what waits for the person, what was finished."""
-        from ..engine.core import ACTIVE, Refused
         self.core._allow(p, "owner", "web", "lead", *config.CHATS)
         door, project, own = self._asker(p, None if p.scope == "lead" else project, folder)
         if not project:

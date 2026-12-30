@@ -11,6 +11,8 @@ import json
 import time
 from pathlib import Path
 
+from ..system.callers import Refused
+from ..system.config import CHATS
 from ..system.redact import marked, redact
 from ..system.routes import route
 from .acts import sends_out
@@ -91,7 +93,6 @@ class Approvals:
     # ---- answered by the person
 
     def decide(self, p, ident: int, allow, scope=None, note=None, edited=None) -> dict:
-        from .core import CHATS, Refused
         # Not the owner's token: a coding agent that is connected as a client works with it, and it could say yes to itself.
         self.core._allow(p, "web", *CHATS)
         if not isinstance(allow, bool):
@@ -162,7 +163,6 @@ def _list(call):
 @route("GET", r"/api/approvals/(\d+)/original", "web", here=True)
 def _original(call, ident):
     """All of an action of which the card shows only a part: each text in pieces, [text, is it a secret]."""
-    from .core import Refused
     found = call.core.approvals.originals.get(int(ident))
     if not found:
         raise Refused("not_found", "This action does not wait any more.", 404)

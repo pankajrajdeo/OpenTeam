@@ -21,6 +21,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from ..system import config
+from ..system.callers import Refused
 from ..system.routes import route
 
 log = logging.getLogger("crewroom")
@@ -37,7 +38,6 @@ ESCAPES = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-
 
 
 def refuse(code: str, message: str, status: int = 400, **more):
-    from ..engine.core import Refused
     return Refused(code, message, status, **more)
 
 

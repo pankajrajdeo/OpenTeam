@@ -13,10 +13,10 @@ import pytest
 from stage import Stage, until
 
 from crewroom.engine import approvals
-from crewroom.engine.core import Principal, Refused
 from crewroom.server import qr, remote
 from crewroom.server.http import Server
 from crewroom.system import routes
+from crewroom.system.callers import Principal, Refused
 
 NAME = "mac.tail0000.ts.net"
 ME = "person@example.com"

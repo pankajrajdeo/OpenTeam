@@ -8,10 +8,9 @@ from stage import WEB, Stage, git
 from test_server import site  # noqa: F401  the server inside the test
 
 from crewroom.crew import tasks
-from crewroom.engine import core
-from crewroom.engine.core import OWNER, Refused
 from crewroom.projects import folders as projects
 from crewroom.system import config
+from crewroom.system.callers import OWNER, Refused
 
 
 @pytest.fixture(autouse=True)
@@ -199,7 +198,7 @@ def test_no_program_that_a_repository_names_is_run(repo, tmp_path, monkeypatch):
         os.utime(Path(folder) / name, (1, 1)), os.utime(repo / name, (1, 1))
     (Path(folder) / "two.md").write_text("two\n")
     (Path(folder) / "three.dat").write_text("two\n")
-    assert core.tree(folder)["files"].keys() == {"two.md", "three.dat"} and len(projects.diff(folder, base)["files"]) == 2
+    assert projects.tree(folder)["files"].keys() == {"two.md", "three.dat"} and len(projects.diff(folder, base)["files"]) == 2
     assert tasks.commit(folder, "Work") is None
     (repo / "two.md").write_text("three\n")
     assert tasks.commit(str(repo), "Meanwhile") is None

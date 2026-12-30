@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -18,6 +19,7 @@ import urllib.request
 
 from .. import __version__
 from ..system import config
+from ..system.callers import Refused
 from ..system.routes import route
 from . import signin
 
@@ -31,7 +33,6 @@ ONLY = "import os, sys; keep = sys.argv[1].split(','); os.execvpe(sys.argv[2], s
 
 
 def _refuse(code: str, message: str, status: int = 400, **more):
-    from ..engine.core import Refused
     return Refused(code, message, status, **more)
 
 
@@ -178,7 +179,6 @@ def _over_pipe(entry: dict) -> list[dict]:
 
 
 def _end(proc) -> None:
-    import signal
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):

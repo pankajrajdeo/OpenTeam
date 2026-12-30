@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import time
 
+from ..projects.folders import tree
 from ..system import config
+from ..system.callers import Refused
 from ..system.routes import route
 
 TAKEN_BACK = "Taken back before anyone read it."
@@ -59,14 +61,12 @@ def withdrawn(core, room: str) -> set[int]:
 
 
 def _already(seat: str):
-    from .core import Refused
     name = "The lead" if seat == "lead" else seat[:1].upper() + seat[1:]
     return Refused("too_late", f"{name} has read this already.", 409)
 
 
 def _waiting(core, p, seq: int):
     """The message, its run, the queued turns that hold it, and whether a member has read it. The caller holds the transaction."""
-    from .core import Refused
     found = core._messages("seq=?", seq)
     message = found[0] if found else None
     if not message or message["sender"] != "human" or message["kind"] != "ask" or not message.get("run"):
@@ -97,7 +97,6 @@ def _unqueue(core, turns: list[dict], seq: int) -> None:
 
 def take_back(core, p, seq: int) -> dict:
     """Remove a message from what the members will read. Only while none of them has."""
-    from .core import tree
     seq_room = core.db.value("SELECT room FROM messages WHERE seq=?", seq)
     now_tree = tree(core._room(p, seq_room)["cwd"]) if seq_room else None      # git, so before the transaction
     with core.db.tx():
@@ -115,7 +114,6 @@ def take_back(core, p, seq: int) -> dict:
 
 def tell_now(core, p, seq: int) -> dict:
     """What "Interrupt and tell" does, for a message that was sent to wait."""
-    from .core import Refused
     stop: list[int] = []
     with core.db.tx():
         _, run, unread, _ = _waiting(core, p, seq)

@@ -19,8 +19,10 @@ from pathlib import Path
 
 from ..engine import interrupt
 from ..projects import folders as projects
+from ..projects.folders import tree
 from ..projects.links import REVIEW, strange
 from ..system import config
+from ..system.callers import OWNER, Principal, Refused, _text
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -39,7 +41,6 @@ RESULT_CHARS = 1_500
 
 
 def refuse(code: str, message: str, status: int = 400, **more):
-    from ..engine.core import Refused
     return Refused(code, message, status, **more)
 
 
@@ -232,7 +233,6 @@ class Tasks:
         return f"\n\nFor a person: {', '.join(str(r['number']) for r in mine)}. When it is done, write `done {mine[0]['number']}: what came out`." if mine else ""
 
     def _checked(self, raw: dict, number: int, room: dict, policy: dict) -> dict:
-        from ..engine.core import _text
         extra = set(raw) - {"title", "text", "for", "after", "write"}
         if extra:
             raise refuse("invalid", f"Unknown field of a task: {', '.join(sorted(extra))}.", allowed=("title", "text", "for", "after", "write"))
@@ -321,7 +321,6 @@ class Tasks:
             else:
                 crew = {"id": None, "crew": None, "project": project}
                 kind, who, _ = ("crew", None, None) if not name or str(name).lower() in ("crew", "lead") else self._for_whom(name, crew)
-                from ..engine.core import _text
                 row = {"number": number, "title": redact(_text(title, "title")).split("\n")[0][:120], "text": redact(str(text or "").strip())[:20_000] or None, "kind": kind,
                        "who": who, "seat": None, "after": "[]", "write": 0}
             ident = self.db.insert("tasks", **row, project=project, room=room and room["id"], run=active["id"] if room and active else None, state="open", told=1,
@@ -499,7 +498,6 @@ class Tasks:
         core, state = self.core, projects.branches(room["cwd"])
         if not state["git"] or projects.git(room["cwd"], "rev-parse", "--verify", "-q", "HEAD").returncode:
             return room                      # no repository: the members change the folder itself, one after the other
-        from ..engine.core import tree
         folder, branch, base = projects.make_copy(room["cwd"], None, room["name"])
         left = f" {state['changed']} changed {'file' if state['changed'] == 1 else 'files'} in the project's folder {'is' if state['changed'] == 1 else 'are'} not committed and not part of it." if state["changed"] else ""
         with self.db.tx():
@@ -525,7 +523,6 @@ class Tasks:
         return None, {"cwd": folder, "branch": branch, "base": base}
 
     def _begin(self, room: dict, run: dict, task: dict) -> None:
-        from ..engine.core import OWNER, Refused, tree
         core, policy = self.core, run["policy"]
         write = bool(task["write"] and policy["write"])
         apart = write and projects.is_copy(room["cwd"])
@@ -625,7 +622,6 @@ class Tasks:
                 self.db.changed.notify_all()
 
     def _repair(self, task: dict, child: dict, names: list[str]) -> None:
-        from ..engine.core import Principal, tree
         core, run = self.core, self.core._latest(task["room"])
         rules = core._latest(child["id"])["policy"]
         rules = core._under(rules, self._policy(Principal(rules["door"]), child))      # as far as it is allowed now

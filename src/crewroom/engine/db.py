@@ -10,6 +10,11 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
+# the states of a run that is not over, and of one that is at work
+ACTIVE = ("queued", "running", "needs_input")
+LIVE = "('queued','running')"
+TEAM_RUNS = "WHERE parent_run=? AND room NOT IN (SELECT child_room FROM tasks WHERE child_room IS NOT NULL)"   # the tasks of the list are no teams
+
 MIGRATIONS = ["""
 CREATE TABLE rooms (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, cwd TEXT NOT NULL, project TEXT, parent_room TEXT,

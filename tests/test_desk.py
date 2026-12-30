@@ -13,8 +13,9 @@ from slack_sdk.web import WebClient
 
 from crewroom.channels import slack, telegram
 from crewroom.crew import desk as desks
-from crewroom.engine.core import Principal, Refused, open_core
+from crewroom.engine.core import open_core
 from crewroom.server.http import Server
+from crewroom.system.callers import Principal, Refused
 
 OPEN, CORE, ASKER, OTHER = "C0OPEN", "G0CORE", "U9", "U8"
 WEB = Principal("web")

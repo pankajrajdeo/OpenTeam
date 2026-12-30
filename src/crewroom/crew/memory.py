@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ..engine import prompts
 from ..system import config
+from ..system.callers import Principal, Refused, _text
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -38,7 +39,6 @@ TIDY = ("Tidy what the crew remembers about this project. Its lines are above, u
 
 
 def _refuse(code, message, status=400, **more):
-    from ..engine.core import Refused
     return Refused(code, message, status, **more)
 
 
@@ -111,7 +111,6 @@ class Memory:
 
     def add(self, project: str | None, text, by: str = "you", replaces: str | None = None, room=None, action="added") -> dict:
         """One line: what the person said themselves, or a proposal that they accepted."""
-        from ..engine.core import _text
         line = " ".join(_text(text, "text").split())
         if len(line) > MAX_LINE:
             raise _refuse("too_long", f"One thing to remember may have {MAX_LINE} characters; this has {len(line)}.")
@@ -146,7 +145,6 @@ class Memory:
 
     def propose(self, p, *, text=None, why=None, replaces=None, project=None, folder=None) -> dict:
         """The tool `remember`, for members and for the person's own coding agent. Nothing counts before the person has said yes."""
-        from ..engine.core import _text
         self.core._allow(p, "seat", "lead", "owner")
         said = " ".join(_text(text, "text").split())
         why = " ".join(str(why or "").split())[:200]
@@ -179,7 +177,6 @@ class Memory:
 
     def rewrite(self, p, *, text=None, why=None) -> dict:
         """The tool of a tidying run: a whole new text, which waits for the person like any other proposal."""
-        from ..engine.core import _text
         self.core._allow(p, "lead", "seat")
         turn = self.core._turn(p)
         project = self.core._run(turn["run"])["policy"].get("tidy")
@@ -311,7 +308,6 @@ class Memory:
 
     def tidy(self, project: str) -> dict:
         """A read-only run of the lead that may propose a shorter text."""
-        from ..engine.core import Principal
         if not self.read(project):
             raise _refuse("nothing", "Nothing is remembered about this project yet.")
         with self.db.tx():
@@ -410,7 +406,6 @@ def _erase(call):
 
 @route("POST", "/api/memory/tidy", "owner", "web")
 def _tidy(call):
-    from ..engine.core import _text
     project = _text(_project(call), "project")
     if "weekly" in call.args:
         return call.core.memory.weekly(project, call.args["weekly"] is True)
@@ -419,7 +414,6 @@ def _tidy(call):
 
 @route("POST", "/api/memory/inside", "web", here=True)
 def _inside(call):
-    from ..engine.core import _text
     project = _text(_project(call), "project")
     if "take" in call.args:
         return call.core.memory.take_over(project, call.args["take"] is True)
@@ -428,7 +422,6 @@ def _inside(call):
 
 @route("GET", "/api/memory/found", "web", here=True)
 def _found(call):
-    from ..engine.core import _text
     return {"found": call.core.memory.found(_text(_project(call), "project"))}
 
 

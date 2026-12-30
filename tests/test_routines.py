@@ -8,8 +8,8 @@ from stage import SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
 from crewroom.engine import interrupt
-from crewroom.engine.core import OWNER, Refused
 from crewroom.system import routes
+from crewroom.system.callers import OWNER, Refused
 
 
 def at(*when):

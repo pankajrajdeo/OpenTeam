@@ -14,6 +14,7 @@ import uuid
 from ..agents import tools as toolbox
 from ..engine import prompts
 from ..projects import folders as projects
+from ..system.callers import OWNER, Refused, _int, _text
 from ..system.config import CHATS, load
 from ..system.redact import redact
 from ..system.routes import route
@@ -32,7 +33,6 @@ OPTIONS = {"plan": ["Go", "Stop"], "limit": ["Go on", "Stop and report"], "resul
 
 
 def refuse(code: str, message: str, status: int = 400, **more):
-    from ..engine.core import Refused
     return Refused(code, message, status, **more)
 
 
@@ -84,7 +84,6 @@ class SavedTeams:
         return out
 
     def save(self, p, *, name=None, about=None, members=None, way="parallel", rounds=2, ask_me=None, limits=None, was=None) -> dict:
-        from ..engine.core import _int, _text
         self.core._allow(p, "owner", "web")
         name = _text(name, "name")
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_\-]{0,23}", name):
@@ -141,7 +140,6 @@ class SavedTeams:
 
     def _members(self, raw, team: str, old: dict | None, way: str) -> list[dict]:
         """Check who is in a team. A named member stays a reference, so that a later change of it counts here too."""
-        from ..engine.core import OWNER
         if not isinstance(raw, list) or not raw or not all(isinstance(m, dict) for m in raw):
             raise refuse("invalid", "A team needs at least one member.")
         named = {m["name"].lower() for m in self.core.members()}
@@ -261,9 +259,10 @@ class SavedTeams:
         if held:
             worker["write"] = False
             notices = [f"{worker['name']} is read-only in this run: {held}"]
-        seats = core._roster(core_owner(), seats, load()["limits"])
+        # The person put the team together, so what a lead may choose by itself is no limit for it.
+        seats = core._roster(OWNER, seats, load()["limits"])
         where = core._workplace(p, project, around, place, text)
-        before = projects_tree(where["cwd"]) if project else {}
+        before = projects.tree(where["cwd"]) if project else {}
         origin, thread, talk = core._place(p.scope, origin_ref)
         head = None if lead_room or not several else core._lead_seat(lead, project)
         if head and policy["write"] and not core._held_back(p.scope, policy, head) and project:
@@ -455,7 +454,7 @@ class SavedTeams:
         flow, left = run["flow"], self._left(run["flow"])
         room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
         if flow["ask_me"]["result"] and not flow.get("kept") and any(t["tree"] for t in turns):
-            now_tree = now_tree or projects_tree(room["cwd"])     # missing only after a restart
+            now_tree = now_tree or projects.tree(room["cwd"])     # missing only after a restart
             names = projects.changed(room["cwd"], json.loads(run["tree_before"] or "{}"), now_tree)
             if names or not now_tree:
                 words = f"The team changed {_files(names)}." if names else "The team worked in the files. What changed cannot be shown, because this is not a git repository."
@@ -600,7 +599,7 @@ class SavedTeams:
     @staticmethod
     def _changes(run: dict, cwd: str) -> str:
         """The changed files as text: every file by name, and the lines as far as they fit."""
-        now = projects_tree(cwd)
+        now = projects.tree(cwd)
         if not now or not json.loads(run["tree_before"] or "{}"):
             return "Not known, because the folder is not a git repository. Open the files that the answer names."
         found = projects.of_run(cwd, run, now)
@@ -632,17 +631,6 @@ class SavedTeams:
     @staticmethod
     def shown(flow: dict | None) -> dict | None:
         return flow and {"team": flow["team"], "way": flow["way"], "phase": (flow["now"] or [None])[0], "repairs": flow["repairs"], "rounds": flow["rounds"]}
-
-
-def core_owner():
-    """A saved team was put together by the person, so what a lead may choose by itself is no limit for it."""
-    from ..engine.core import OWNER
-    return OWNER
-
-
-def projects_tree(cwd: str) -> dict:
-    from ..engine.core import tree
-    return tree(cwd)
 
 
 @route("GET", "/api/teams", "owner", "web")
