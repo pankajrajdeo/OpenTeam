@@ -8,10 +8,11 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from crewroom import preview
-from crewroom.server import WEB, Server
 from stage import Stage
 from test_server import Client
+
+from crewroom.projects import preview
+from crewroom.server.http import WEB, Server
 
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x02\x00\x00\x00\x03\x08\x02\x00\x00\x00\x00\x00\x00\x00")
 MAIN = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
@@ -225,19 +226,19 @@ def test_the_frame_for_diagrams_and_previews_cannot_reach_the_server(site):
     policy = reply.getheader("Content-Security-Policy")
     assert status == 200 and "sandbox allow-scripts;" in policy and "allow-same-origin" not in policy
     assert "default-src 'none'" in policy and "connect-src 'none'" in policy and "form-action 'none'" in policy and "http" not in policy
-    assert "setAttribute('sandbox', 'allow-scripts')" in (WEB / "diagram.js").read_text()
+    assert "setAttribute('sandbox', 'allow-scripts')" in (WEB / "parts" / "diagram.js").read_text()
     # Without an origin of its own, anything it still sent would arrive as "null" and without the cookie.
     for path in ("/api/state", f"/api/rooms/{site.room}/file?path=src/price.py"):
         assert site.owner.call("GET", path, Origin="null")[1]["error"]["code"] == "bad_origin"
         assert client.call("GET", path)[0] == 401
-    for name in ("frame.js", "vendor/mermaid-13.0.0.min.js"):
+    for name in ("frame.js", "assets/vendor/mermaid-13.0.0.min.js"):
         status, _, reply = client.call("GET", "/" + name)
         assert status == 200 and reply.getheader("Cross-Origin-Resource-Policy") == "cross-origin"
-    assert client.call("GET", "/vendor/README.md")[0] == 404 and client.call("GET", "/vendor/../server.py")[0] == 404
+    assert client.call("GET", "/assets/vendor/README.md")[0] == 404 and client.call("GET", "/assets/../../server/http.py")[0] == 404
 
 
 def test_the_third_party_files_are_the_ones_written_down():
-    listed = [line.split("`") for line in (WEB / "vendor" / "README.md").read_text().splitlines() if line.startswith("| `")]
+    listed = [line.split("`") for line in (WEB / "assets" / "vendor" / "README.md").read_text().splitlines() if line.startswith("| `")]
     assert len(listed) == 4
     for row in listed:
-        assert hashlib.sha256((WEB / "vendor" / row[1]).read_bytes()).hexdigest() == row[5]
+        assert hashlib.sha256((WEB / "assets" / "vendor" / row[1]).read_bytes()).hexdigest() == row[5]

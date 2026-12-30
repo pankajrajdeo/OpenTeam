@@ -3,15 +3,15 @@ import threading
 from pathlib import Path
 
 import pytest
-
-from crewroom import core as core_module
-from crewroom import teams
-from crewroom.core import OWNER
-from crewroom.scheduler import Scheduler
-from crewroom.server import Server
 from fake_teams import FakeTeams
 from stage import until
 from test_teams import link_up, new_bot, send
+
+from crewroom.channels import teams
+from crewroom.engine import core as core_module
+from crewroom.engine.core import OWNER
+from crewroom.engine.scheduler import Scheduler
+from crewroom.server.http import Server
 
 FAKES = Path(__file__).parent / "fakes"
 

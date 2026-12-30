@@ -1,7 +1,8 @@
 """The terminal view of a conversation."""
-from crewroom import watch
 from stage import WEB
 from test_core import configure, home, repo, stage  # noqa: F401  fixtures
+
+from crewroom.system import watch
 
 
 def test_every_sub_agent_is_seen_below_the_one_that_started_it(stage, repo, home):

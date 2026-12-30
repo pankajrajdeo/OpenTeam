@@ -2,11 +2,11 @@
 import threading
 
 import pytest
-
-from crewroom import approvals
-from crewroom.core import OWNER, Core, Principal, Refused
-from crewroom.db import DB
 from stage import SLACK, WEB, FakeAdapters, Stage, git, until
+
+from crewroom.engine import approvals
+from crewroom.engine.core import OWNER, Core, Principal, Refused
+from crewroom.engine.db import DB
 
 
 @pytest.fixture

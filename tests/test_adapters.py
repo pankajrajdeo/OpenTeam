@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from crewroom import adapters
-from crewroom.adapters import Invalid, TurnSpec
+from crewroom.agents import adapters
+from crewroom.agents.adapters import Invalid, TurnSpec
 
 SID = "11111111-2222-3333-4444-555555555555"
 URL = "http://127.0.0.1:1/mcp"

@@ -1,9 +1,12 @@
 """Reading in order: the member only sorts parts of the diff, so nothing can be hidden or made up by an order."""
 import pytest
-from crewroom import mcp, orders, projects
-from crewroom.core import OWNER, Refused
 from stage import WEB, git
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+
+from crewroom.crew import orders
+from crewroom.engine.core import OWNER, Refused
+from crewroom.projects import folders as projects
+from crewroom.server import mcp
 
 LINES = "".join(f"line {i}\n" for i in range(40))
 

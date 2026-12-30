@@ -1,10 +1,12 @@
 """Findings: what a checker found stands at its line, is repaired or set aside, and is settled by its number."""
 import pytest
-from crewroom import findings, mcp
-from crewroom.core import OWNER
 from stage import SLACK, WEB, Stage, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 from test_saved_teams import ended, save, start
+
+from crewroom.crew import findings
+from crewroom.engine.core import OWNER
+from crewroom.server import mcp
 
 POINT = {"title": "The total is rounded twice", "file": "price.py", "line": 2, "end": 3, "why": "Two roundings add up.", "fix": "Round once.", "weight": "must"}
 CODE = "def total(lines):\n    subtotal = [round(p * n, 2) for p, n in lines]\n    return round(sum(subtotal), 2)\n"

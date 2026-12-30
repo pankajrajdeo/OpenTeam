@@ -3,11 +3,12 @@ import json
 import sys
 
 import pytest
-
-from crewroom import adapters, runner, tools
-from crewroom.adapters import TurnSpec
-from crewroom.core import Refused
 from stage import AGENT, SLACK, WEB, Stage
+
+from crewroom.agents import adapters, tools
+from crewroom.agents.adapters import TurnSpec
+from crewroom.engine import runner
+from crewroom.engine.core import Refused
 
 SERVER = '''import sys, json
 for line in sys.stdin:

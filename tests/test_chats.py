@@ -13,19 +13,16 @@ from functools import partial
 import pytest
 
 pytest.importorskip("slack_sdk")
+from fake_slack import CHANNEL, TEAM, USER, FakeSlack
+from fake_teams import APP, CHAT, SERVICE, TENANT, USER as TEAMS_USER, FakeTeams
+from fake_telegram import BOT, TOKEN, USER as TELEGRAM_USER, FakeTelegram
 from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.web import WebClient
-
-from crewroom import channels, door, slack, teams, telegram
-from crewroom.core import OWNER
-from crewroom.server import Server
-from fake_slack import CHANNEL, TEAM, USER, FakeSlack
-from fake_teams import APP, CHAT, SERVICE, TENANT
-from fake_teams import USER as TEAMS_USER
-from fake_teams import FakeTeams
-from fake_telegram import BOT, TOKEN, FakeTelegram
-from fake_telegram import USER as TELEGRAM_USER
 from stage import WEB, Stage, until
+
+from crewroom.channels import door, settings as channels, slack, teams, telegram
+from crewroom.engine.core import OWNER
+from crewroom.server.http import Server
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + b"\0\0\0\x02\0\0\0\x02" + b"\x08\x06\0\0\0" + b"0" * 40
 
@@ -471,8 +468,8 @@ def test_only_the_page_on_this_computer_may_connect_or_switch(stage, page):
                            ("/api/channels/telegram/connect", {"token": TOKEN}), ("/api/channels/slack/install", {})):
             assert call(stage, path, body, token)[0] == 403, path
     assert stage.core._setting("decide_from", []) == []
-    from crewroom import routes
-    assert all(here for method, pattern, scopes, here, fn in routes.TABLE if fn.__module__ == "crewroom.channels")
+    from crewroom.system import routes
+    assert all(here for method, pattern, scopes, here, fn in routes.TABLE if fn.__module__ == "crewroom.channels.settings")
 
 
 def test_support_is_installed_only_after_the_click(stage, page, monkeypatch):

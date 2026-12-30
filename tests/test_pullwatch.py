@@ -5,13 +5,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from crewroom import remote
-from crewroom.core import OWNER, Core
-from crewroom.db import DB
-from crewroom.pullwatch import PullWatch
 from stage import WEB, FakeAdapters, git, until
 from test_core import home, refused, repo, stage  # noqa: F401  fixtures
 from test_pulls import KEY, PHONE, cwd, hub, ready, send, work  # noqa: F401  fixtures
+
+from crewroom.engine.core import OWNER, Core
+from crewroom.engine.db import DB
+from crewroom.projects.pullwatch import PullWatch
+from crewroom.server import remote
 
 look_again = PullWatch.tick
 

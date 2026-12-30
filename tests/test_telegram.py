@@ -7,11 +7,12 @@ import time
 import urllib.error
 
 import pytest
-
-from crewroom import door, redact, telegram
 from fake_api import FakeApi
 from fake_telegram import BOT, TOKEN, USER, FakeTelegram
 from stage import until
+
+from crewroom.channels import door, telegram
+from crewroom.system import redact
 
 SECRET = "sk-ant-" + "a1B2" * 10
 CHAT = str(USER)

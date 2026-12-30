@@ -8,11 +8,11 @@ import time
 from pathlib import Path
 
 import pytest
-
-from crewroom import door, teams
 from fake_api import FakeApi
 from fake_teams import APP, CHAT, SERVICE, TENANT, USER, FakeTeams, HTTPStatusError, NegotiateError
 from stage import until
+
+from crewroom.channels import door, teams
 
 SECRET = "sk-ant-" + "a1B2" * 10
 

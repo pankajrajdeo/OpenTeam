@@ -12,18 +12,18 @@ import time
 import pytest
 
 pytest.importorskip("microsoft_teams.apps")
+import fake_teams
 import httpx2
 import jwt
-from microsoft_teams.apps import App
-from microsoft_teams.apps.socket_mode.negotiate import NegotiateError
-from websockets.sync.server import serve
-
-import fake_teams
-from crewroom import teams
 from fake_api import FakeApi
 from fake_teams import APP, CHAT, SERVICE, TENANT, USER
+from microsoft_teams.apps import App
+from microsoft_teams.apps.socket_mode.negotiate import NegotiateError
 from stage import until
 from test_teams import link_up
+from websockets.sync.server import serve
+
+from crewroom.channels import teams
 
 END = "\x1e"
 
@@ -189,9 +189,9 @@ def test_it_comes_back_after_the_socket_closes(service):
 def test_the_sdk_loads_no_env_file_of_the_folder(tmp_path):
     import subprocess
     (tmp_path / ".env").write_text("CREWROOM_TOKEN=planted\n")
-    done = subprocess.run([sys.executable, "-c", "import os; from crewroom import teams; teams._sdk(); print(os.environ.get('CREWROOM_TOKEN'))"],
+    done = subprocess.run([sys.executable, "-c", "import os; from crewroom.channels import teams; teams._sdk(); print(os.environ.get('CREWROOM_TOKEN'))"],
                           cwd=tmp_path, capture_output=True, text=True, timeout=60,
-                          env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": os.path.dirname(os.path.dirname(teams.__file__))})
+                          env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": os.path.dirname(os.path.dirname(os.path.dirname(teams.__file__)))})
     assert done.stdout.strip() == "None", done.stderr
 
 

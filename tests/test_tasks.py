@@ -4,11 +4,14 @@ import threading
 from pathlib import Path
 
 import pytest
-from crewroom import config, projects, tasks
-from crewroom.adapters import TurnResult
-from crewroom.core import Refused
 from stage import SLACK, WEB, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+
+from crewroom.agents.adapters import TurnResult
+from crewroom.crew import tasks
+from crewroom.engine.core import Refused
+from crewroom.projects import folders as projects
+from crewroom.system import config
 
 
 def mine(spec):

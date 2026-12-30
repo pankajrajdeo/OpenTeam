@@ -2,10 +2,11 @@
 from pathlib import Path
 
 import pytest
-from crewroom.core import OWNER, Principal
 from stage import AGENT, SLACK, WEB, git
 from test_core import home, refused, repo, stage  # noqa: F401  fixtures
 from test_pulls import KEY, PHONE, ask, cwd, hub, ready, send, work  # noqa: F401  fixtures
+
+from crewroom.engine.core import OWNER, Principal
 
 ISSUE, PULL = "https://github.com/acme/shop/issues/12", "https://github.com/acme/shop/pull/9"
 

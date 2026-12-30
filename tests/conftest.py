@@ -3,7 +3,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from crewroom.adapters import ADAPTERS
+from crewroom.agents.adapters import ADAPTERS
 
 for name in list(os.environ):
     if name.startswith(("CREWROOM_", "FAKE_")):

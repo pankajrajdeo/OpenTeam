@@ -10,10 +10,12 @@ import time
 from pathlib import Path
 
 import pytest
-from crewroom import qr, remote, routes
-from crewroom.core import Principal, Refused
-from crewroom.server import Server
 from stage import Stage, until
+
+from crewroom.engine.core import Principal, Refused
+from crewroom.server import qr, remote
+from crewroom.server.http import Server
+from crewroom.system import routes
 
 NAME = "mac.tail0000.ts.net"
 ME = "person@example.com"
@@ -169,9 +171,9 @@ def test_an_unpaired_phone_sees_only_the_page_for_the_code(site):
     stranger = Client(site.port)
     status, page, _ = stranger.call("GET", "/")
     assert status == 200 and b"Pair this phone" in page
-    for path in ("/pair.js", "/app.css", "/manifest.webmanifest", "/sw.js", "/icon-180.png"):
+    for path in ("/views/pair.js", "/styles/app.css", "/manifest.webmanifest", "/sw.js", "/assets/icon-180.png"):
         assert stranger.call("GET", path)[0] == 200, path
-    for path in ("/app.js", "/index.html", "/api/state", "/api/events", "/api/notice"):
+    for path in ("/app/app.js", "/index.html", "/api/state", "/api/events", "/api/notice"):
         assert stranger.call("GET", path)[0] == 401, path
     assert b'id="composer"' in paired(site).call("GET", "/")[1]
 

@@ -4,12 +4,15 @@ import threading
 import time
 
 import pytest
-from crewroom import core as core_module
-from crewroom import mcp, projects, saved_teams
-from crewroom.adapters import TurnResult
-from crewroom.core import OWNER, Refused
 from stage import AGENT, SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+
+from crewroom.agents.adapters import TurnResult
+from crewroom.crew import saved_teams
+from crewroom.engine import core as core_module
+from crewroom.engine.core import OWNER, Refused
+from crewroom.projects import folders as projects
+from crewroom.server import mcp
 
 BUILD = [{"harness": "codex", "part": "works"}, {"harness": "claude", "model": "big", "part": "checks"}]
 

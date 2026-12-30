@@ -5,11 +5,12 @@ import subprocess
 import threading
 
 import pytest
-from crewroom import github, projects
-from crewroom.core import OWNER, Principal
 from stage import AGENT, SLACK, WEB, git
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 from test_server import Client, site  # noqa: F401
+
+from crewroom.engine.core import OWNER, Principal
+from crewroom.projects import folders as projects, github
 
 PHONE = Principal("web", device=1)
 KEY = "ghp_" + "a1B2" * 9
@@ -237,7 +238,7 @@ def test_who_may_do_it(ready):
         refused("not_allowed", ready.core.pulls.preview, p, room)
         refused("not_allowed", ready.core.pulls.write, p, room)
     refused("only_here", send, ready, room, seen, PHONE)
-    from crewroom import mcp
+    from crewroom.server import mcp
     assert not re.search("pull|push", " ".join(mcp.TOOLS))
     assert ready.hub.branches() == ["main"]
 

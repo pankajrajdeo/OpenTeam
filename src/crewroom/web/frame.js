@@ -7,7 +7,7 @@
   const mermaidLoaded = () => new Promise((resolve, reject) => {
     if (window.mermaid) { resolve(); return; }
     const script = document.createElement('script');
-    script.src = 'vendor/mermaid-13.0.0.min.js';
+    script.src = '/assets/vendor/mermaid-13.0.0.min.js';
     script.onload = resolve;
     script.onerror = () => reject(new Error('The diagram library did not load.'));
     document.head.append(script);

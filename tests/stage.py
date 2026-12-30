@@ -5,11 +5,12 @@ import threading
 import time
 import uuid
 
-from crewroom import adapters, mcp
-from crewroom.adapters import Invalid, TurnResult
-from crewroom.core import OWNER, Core, Principal, Refused
-from crewroom.db import DB
-from crewroom.scheduler import Scheduler
+from crewroom.agents import adapters
+from crewroom.agents.adapters import Invalid, TurnResult
+from crewroom.engine.core import OWNER, Core, Principal, Refused
+from crewroom.engine.db import DB
+from crewroom.engine.scheduler import Scheduler
+from crewroom.server import mcp
 
 AGENT = Principal("owner", via="mcp")
 WEB, SLACK, TEAMS, TELEGRAM = (Principal(scope) for scope in ("web", "slack", "teams", "telegram"))

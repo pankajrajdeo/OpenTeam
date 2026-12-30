@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from crewroom import config, install
 from crewroom.__main__ import hours, main, parser
+from crewroom.system import config, install
 
 
 @pytest.fixture
@@ -77,7 +77,7 @@ def test_install_twice_then_uninstall(home, tmp_path):
 
 
 def test_install_does_not_interrupt_working_agents(home, tmp_path):
-    from crewroom import db
+    from crewroom.engine import db
     store = db.DB(home / ".crewroom" / "crewroom.db")
     store.insert("turns", run=1, room="r", seat="a", kind="round", round=1, state="running", input_to_seq=1)
     with pytest.raises(install.InstallError, match="at work"):
@@ -128,7 +128,7 @@ def test_an_old_python_is_told_so():
 @pytest.mark.parametrize("name", config.CHATS)
 def test_a_chat_app_has_a_job_and_a_line_in_doctor(home, tmp_path, monkeypatch, name):
     said = lambda: [(ok, text) for ok, text, _ in install._chat_checks(name)]
-    app, title = importlib.import_module(f"crewroom.{name}"), name.capitalize()
+    app, title = importlib.import_module(f"crewroom.channels.{name}"), name.capitalize()
     monkeypatch.setattr(install, "ensure_sdk", lambda *a, **k: None)
     assert said() == [(None, f"{title} is not set up")]
     app._save(client_secret="s", bot_token="s", token="s")

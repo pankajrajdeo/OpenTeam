@@ -3,11 +3,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
-from crewroom import config
-from crewroom.core import OWNER, Refused
 from stage import WEB, Stage, git
 from test_server import site  # noqa: F401  the server inside the test
+
+from crewroom.engine.core import OWNER, Refused
+from crewroom.system import config
 
 
 @pytest.fixture(autouse=True)
@@ -84,7 +84,7 @@ def run(stage, repo, act, **more):
 
 
 def route(stage, method, path, args):
-    from crewroom import routes
+    from crewroom.system import routes
     function, _, _, groups = routes.find(method, path)
     return function(routes.Call(None, stage.core, WEB, args), *groups)
 
