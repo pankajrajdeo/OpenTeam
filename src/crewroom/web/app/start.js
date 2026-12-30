@@ -19,6 +19,7 @@ import '../views/panel/details.js';
 import '../views/panel/thread.js';
 import '../views/panel/checks.js';
 import { drawStrip } from '../views/panel/pulls.js';
+import { drawBand } from '../views/crew/band.js';
 import { drawStart } from '../views/conversation/start.js';
 import { drawLive, drawLog } from '../views/conversation/log.js';
 import { drawAsks } from '../views/conversation/asks.js';
@@ -52,6 +53,7 @@ function draw() {
   drawList();
   drawSettings();
   drawProject();
+  drawBand();
   drawStart();
   drawLog();
   jumpTo();

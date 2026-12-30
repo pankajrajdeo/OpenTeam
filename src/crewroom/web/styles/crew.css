@@ -1,0 +1,31 @@
+/* Shared work. The line over the messages, opened into the board; the same board on the page of a project; one task in the dialog. */
+.crewband { flex: none; border-bottom: 1px solid var(--line); }
+.fold { display: flex; align-items: center; gap: var(--s8); width: 100%; min-height: 40px; padding: var(--s4) var(--s24) var(--s4) 22px; border: 0; background: none; text-align: start; cursor: pointer; outline-offset: -2px; }
+.fold > .chev { color: var(--quiet); rotate: -90deg; transition: rotate var(--quick) var(--ease); } .fold[aria-expanded="true"] > .chev { rotate: 0deg; }
+.sum { display: flex; flex: 1; align-items: center; gap: var(--s4) var(--s16); min-width: 0; overflow: hidden; white-space: nowrap; } .sum > * { flex: none; } .sum > .more { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.sum b { font-weight: 600; font-variant-numeric: tabular-nums; } .sum .number { display: none; }
+#crewboard { max-height: min(46dvh, 460px); padding: 0 var(--s24) var(--s12); overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
+#crewboard > .acts { margin-top: var(--s4); margin-left: -10px; }
+
+.board { container: board / inline-size; }
+.board-head, .board-rows > li { display: grid; grid-template-columns: 132px minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.2fr); column-gap: var(--s12); }
+.board-head { color: var(--quiet); font-size: var(--t13); } .board-head > span { padding: var(--s4) var(--s8); } .board-head > :nth-child(3) { border-radius: var(--r) var(--r) 0 0; background: var(--now); color: var(--text); font-weight: 600; }
+.board-rows h3 { display: flex; align-items: center; gap: 10px; min-width: 0; height: 52px; font-weight: 500; } .board-rows h3 > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-rows ul { display: grid; align-content: start; gap: var(--s4); padding: var(--s4) 0; } .board-rows ul.now { padding: var(--s4) var(--s8); background: var(--now); } .board-rows > li:last-child ul.now { border-radius: 0 0 var(--r) var(--r); padding-bottom: var(--s8); }
+.board .taskbar.done { color: var(--quiet); } .board .taskbar.done b { font-weight: 400; }
+.board .linkish { padding-left: 10px; font-size: var(--t13); }
+@container board (max-width: 700px) {
+  .board-head { display: none; }
+  .board-rows > li { position: relative; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--s8) 0 var(--s8) 40px; } .board-rows > li + li { border-top: 1px solid var(--line); }
+  .board-rows h3 { height: 24px; } .board-rows h3 > .face { position: absolute; left: 0; top: var(--s8); }
+  .board-rows ul, .board-rows ul.now { padding: 0; background: none; } .board-rows ul.none { display: none; } .board-rows > li:last-child ul.now { padding: 0; }
+}
+
+.task { display: grid; gap: var(--s12); margin-top: var(--s12); } .task + .acts { margin-top: var(--s24); } dialog .task + form { margin-top: var(--s16); }
+.task-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s12); } .task-state .st { white-space: normal; }
+.task-result { padding: var(--s12); border-radius: var(--r); background: var(--side); } .task-result h3 { margin-bottom: var(--s4); font-size: var(--t13); }
+
+@media (max-width: 860px) { .sum { gap: var(--s12); } .sum .names { display: none; } .sum .number { display: inline; } }
+@media (max-width: 700px) { .fold { padding-left: 14px; padding-right: var(--s16); min-height: 44px; } #crewboard { max-height: 56dvh; padding: 0 var(--s16) var(--s8); } .sum .more { display: none; } }
+@media (hover: hover) and (pointer: fine) { .fold:hover { background: var(--hover); } }
+@media (prefers-reduced-motion: reduce) { .fold > .chev { transition: none; } }
