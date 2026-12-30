@@ -11,7 +11,7 @@ import { addSection, redraw } from './settings.js';
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const OUTCOME = { done: 'Done', failed: 'Failed', timeout: 'Ran out of time', lost: 'Interrupted', cancelled: 'Stopped', deleted: 'Conversation deleted', running: 'Working', starting: 'Starting', looking: 'Looking', nothing: 'Nothing new', limit: 'Left out: the limit was used up' };
 const WAITS = ['reached', 'blocked', 'circles', 'most'];
-const needsYou = (r) => r.paused === 'failures' || WAITS.includes(r.paused);
+export const needsYou = (r) => r.paused === 'failures' || WAITS.includes(r.paused);
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 
 let data = null;
@@ -30,7 +30,7 @@ export function inWords(t) {
 
 const timeOf = (at) => clock.format(new Date(`2001-01-01T${at}`));
 
-function often(w) {
+export function often(w) {
   if (w.every === 'minutes') return `Every ${w.minutes} minutes`;
   if (w.every === 'hours') return w.hours === 1 ? 'Every hour' : `Every ${w.hours} hours`;
   if (w.every === 'once') return `Once, on ${date.format(new Date(`${w.date}T12:00`))} at ${timeOf(w.at)}`;

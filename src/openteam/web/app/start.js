@@ -31,6 +31,7 @@ import { dropDictation } from '../voice/dictate.js';
 import { jumpTo } from '../views/search.js';
 import { drawProject } from '../views/project/project.js';
 import '../views/project/projects.js';
+import { drawAtWork } from '../views/at-work.js';
 import { drawSettings } from '../views/settings/settings.js';
 import '../views/settings/crew.js';
 import '../views/settings/memory.js';
@@ -53,6 +54,7 @@ function draw() {
   drawList();
   drawSettings();
   drawProject();
+  drawAtWork();
   drawBand();
   drawStart();
   drawLog();
@@ -177,8 +179,8 @@ function route(first = false) {
   // After a change of view the focus is on its heading; with a keyboard at hand it is where one writes.
   // Back in the list it is on the conversation that was open.
   if (to.view === 'list' && touch.matches) ([...$('list').querySelectorAll('a.talk')].find((a) => a.dataset.talk === from.id) ?? $('list').querySelector('a.talk'))?.focus({ preventScroll: true });
-  else if (to.view === 'settings' && from.view === 'settings') return;      // it stays in the menu of the settings
-  else if (['settings', 'project'].includes(to.view) || touch.matches) $('title').focus({ preventScroll: true });
+  else if (to.view === from.view && to.project === from.project && ['settings', 'project'].includes(to.view)) return;      // it stays in the menu of the settings, or on the tab
+  else if (['settings', 'project', 'work'].includes(to.view) || touch.matches) $('title').focus({ preventScroll: true });
   else $('text').focus();
 }
 

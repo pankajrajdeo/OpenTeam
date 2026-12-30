@@ -51,7 +51,7 @@
 
 dialog .kind, dialog .flow { display: grid; gap: 14px; margin-top: 4px; }
 dialog .f small { color: var(--quiet); font-size: var(--t13); font-weight: 400; }
-:is(dialog, .team-kit) fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); }
+:is(dialog, .team-kit) fieldset:not(.seg) { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); }
 :is(dialog, .team-kit) legend { padding: 0 4px; font-size: var(--t14); font-weight: 500; }
 dialog details { display: grid; gap: 10px; }
 dialog details > * + * { margin-top: 10px; }

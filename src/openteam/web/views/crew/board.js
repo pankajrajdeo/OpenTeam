@@ -79,4 +79,4 @@ export function counted(tasks, now = () => ({})) {
   return { all: kept.length, done: of('done').length, yours: of('yours').length, failed: of('failed').length, busy: [...new Set(of('doing').map(doer))], others: others.length ? list(others) : '',
     planned: kept.length > 0 && kept.some((t) => t.state === 'planned') };
 }
-export const doneWords = (c) => (c.done === c.all ? c.all === 1 ? 'The task is done' : `All ${c.all} tasks are done` : c.done ? `${c.done} of ${c.all} tasks done` : count(c.all, 'task'));
+export const doneWords = (c) => (c.done === c.all ? c.all === 1 ? 'The task is done' : c.all === 2 ? 'Both tasks are done' : `All ${c.all} tasks are done` : c.done ? `${c.done} of ${c.all} tasks done` : count(c.all, 'task'));

@@ -6,6 +6,5 @@ export const hooks = {
   closePanel() {},
   panels: {},           // kind: (...parts) => opens the panel with the id "kind:part:part", for an address that names it
   panelTabs: [],        // { id, words, count(), open() }: what the panel offers beside what it shows now
-  projectParts: [],     // (project, overview) => an element for the page of a project
   changesParts: [],     // (box, room, changes) fills a box of its own in the panel of changes
 };

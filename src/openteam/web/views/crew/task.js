@@ -45,9 +45,9 @@ function facts(task, all, told) {
   const spent = task.state === 'done' && task.started && task.ended && task.kind === 'member' ? `, took ${lasted(task.started, task.ended)}` : '';
   const talk = task.room ? h('a', { href: hrefOf(task.room), onclick: close }, task.talk ?? 'its conversation') : '';
   return [
-    h('p', { class: 'task-state' }, state(kind === 'waits' ? 'next' : kind, says), h('span', { class: 'quiet' }, `${who}${spent}`)),
+    h('p', { class: 'task-state' }, state(kind === 'waits' ? 'next' : kind, says), task.yours && !task.who ? '' : h('span', { class: 'quiet' }, `${who}${spent}`)),
     task.text ? h('div', { class: 'prose', dir: 'auto' }, markdown(task.text)) : '',
-    task.done_when ? h('p', { class: 'small', dir: 'auto' }, h('b', {}, 'Finished when: '), task.done_when) : '',
+    task.done_when ? h('div', { class: 'prose', dir: 'auto' }, markdown(`**Finished when** ${task.done_when}`)) : '',
     task.after.length && kind !== 'waits' ? h('p', { class: 'small quiet' }, afterWords({ ...task, waits_for: task.after }, all)) : '',
     task.error && kind !== 'done' ? h('p', { class: 'error' }, visible(task.error)) : '',
     task.result ? h('section', { class: 'task-result' }, h('h3', {}, 'What came of it'), h('div', { class: 'prose', dir: 'auto' }, markdown(task.result))) : '',
@@ -57,7 +57,7 @@ function facts(task, all, told) {
 }
 
 // `see` opens the work of a member; `told` says which conversation the task is from.
-export async function openTask(task, all, { done, see, told = false }) {
+export async function openTask(task, all, { done, see, told = false, again = false }) {
   const after = async (work) => { await work; close(); done(); };
   const dropped = task.state === 'dropped';
   const finished = ['done', 'failed', 'stopped'].includes(task.state) || dropped;
@@ -73,12 +73,13 @@ export async function openTask(task, all, { done, see, told = false }) {
   if (task.state === 'planned') return box(h('p', { class: 'quiet small' }, 'To change the plan, write in the message box what should be different.'), foot(shut()));
   if (task.kind === 'person' && !finished) {
     return box(form((data) => after(act(task, { do: 'done', result: data.get('result') })),
-      field(task.who ? `What came of it? ${task.who}’s answer (optional)` : 'What came of it? (optional)', h('textarea', { name: 'result', rows: 3, maxlength: 20000, dir: 'auto' }), task.room ? 'The crew reads it and goes on.' : ''), foot(leave(), cancel(), submit('Mark as done'))));
+      field(task.who ? `${task.who}’s answer, or what came of it (optional)` : 'Your answer, or what came of it (optional)', h('textarea', { name: 'result', rows: 3, maxlength: 20000, dir: 'auto' }), task.room ? 'The crew reads it and goes on.' : ''), foot(leave(), cancel(), submit('Mark as done'))));
   }
   if (finished && (task.kind === 'person' || dropped)) return box(foot(button('Take it up again', (e) => tried(e, act(task, { do: 'open' })), { class: 'first' }), work, shut()));
   const options = await hands(task.project, task.kind === 'crew');
   const who = select('who', options.some(([n]) => n === whom(task)) ? options : [[whom(task), label(whom(task))], ...options], whom(task));
   if (finished) {
+    if (task.state === 'done' && !again) return box(foot(button('Do it again', () => openTask(task, all, { done, see, told, again: true }), { class: 'first' }), work, shut()));
     return box(form((data) => after(act(task, { do: 'again', text: data.get('text'), ...(data.get('who') !== whom(task) && { who: data.get('who') }) })),
       field('What should be different? (optional)', h('textarea', { name: 'text', rows: 2, maxlength: 20000, dir: 'auto' })), field('Who does it', who), foot(task.state === 'done' ? '' : leave(), work, cancel(), submit('Do it again'))));
   }
