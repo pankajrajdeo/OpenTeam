@@ -161,8 +161,6 @@ class Handler(BaseHTTPRequestHandler):
         p = self._principal()
         if path == "/api/state":
             return self._send(200, core.state(p))
-        if path == "/api/models":
-            return self._send(200, core.models(p, query.get("harness"), query.get("refresh") == "1"))
         if path == "/api/rooms":
             return self._send(200, core.rooms(p, number("limit", 50), query.get("origin_ref")))
         if path == "/api/deliveries":

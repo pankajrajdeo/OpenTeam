@@ -133,6 +133,14 @@ def _names(items: list[str], most: int = 30) -> str:
     return ", ".join(items[:most]) + (f" and {len(items) - most} more" if len(items) > most else "")
 
 
+def _same(a: Path, b: Path) -> bool:
+    """The same folder, whatever the spelling: macOS ignores letter case and has aliases such as /System/Volumes/Data."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def _int(value, name: str, low: int, high: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
         raise Refused("invalid", f"{name} must be a whole number from {low} to {high}.")
@@ -342,10 +350,11 @@ class Core:
         if not path.is_absolute() or not path.is_dir():
             raise Refused("bad_folder", f"{cwd} is not an existing absolute folder.")
         path, user = path.resolve(), Path.home().resolve()
-        if path == user or path in user.parents:
+        if any(_same(path.joinpath(*user.parts[i:]), user) for i in range(1, len(user.parts) + 1)):
             raise Refused("bad_folder", f"{path} is too wide: it is, or contains, the home folder.",
                           next="Choose the project's own folder.")
-        if path.is_relative_to(user) and any(x.startswith(".") for x in path.relative_to(user).parts):
+        below = next((i for i, parent in enumerate(path.parents) if _same(parent, user)), -1) + 1
+        if below and any(x.startswith(".") for x in path.parts[-below:]):
             raise Refused("bad_folder", "Hidden folders in the home folder are not allowed.")
         for name, folder in projects.items():
             if not project and Path(str(folder)).expanduser().resolve() == path:
@@ -354,7 +363,8 @@ class Core:
 
     def _roster(self, p: Principal, seats, limits: dict) -> list[dict]:
         if not isinstance(seats, list) or not seats or not all(isinstance(s, dict) for s in seats):
-            raise Refused("invalid", "`seats` must be a list with at least one seat, each with a `harness`.")
+            raise Refused("invalid", "`seats` must be a list with at least one seat, each with a `harness`.",
+                          next='For example seats: [{"harness": "claude"}, {"harness": "codex"}]')
         if len(seats) > limits["seats"]:
             raise Refused("limit_seats", f"{len(seats)} seats; the limit is {limits['seats']}.", 429)
         out, lead = [], config.load()["lead"]
@@ -401,10 +411,17 @@ class Core:
                           next="Give `write` to one seat and let the others review.")
         return out
 
-    def _once(self, p: Principal, request_id, action) -> dict:
+    def _once(self, p: Principal, request_id, action, starts: bool = True) -> dict:
         """Run `action` in one transaction, or return what the same request returned before."""
         source = f"turn:{p.turn}" if p.turn else p.scope
         with self.db.tx():
+            if p.scope == "lead" and starts:  # its calls carry no request id, and its turn may run again after a crash
+                request_id = request_id or secrets.token_hex(8)
+                before = self.db.all("SELECT result FROM requests WHERE source=? AND at<?", source, self._turn(p)["started"])
+                if before:
+                    return {"already_started": [json.loads(row["result"]) for row in before],
+                            "next": "An earlier attempt at this turn did this already, so nothing was started now. "
+                                    "End your turn; you are woken with the result."}
             if request_id:
                 seen = self.db.one("SELECT result FROM requests WHERE source=? AND external_id=?", source, str(request_id))
                 if seen:
@@ -536,10 +553,14 @@ class Core:
         if mode not in MODES:
             raise Refused("invalid", f"No mode {mode!r}.", allowed=MODES)
         if mode == "parallel":
+            if rounds not in (None, 1):
+                raise Refused("invalid", "`rounds` needs mode deliberation; parallel has one round.",
+                              next="Add mode: \"deliberation\", or leave out `rounds`.")
             return mode, 1
-        rounds = _int(rounds if rounds is not None else min(2, limits["rounds"]), "rounds", 1, 100)
-        if rounds > limits["rounds"]:
+        rounds = min(2, limits["rounds"]) if rounds is None else rounds
+        if isinstance(rounds, int) and rounds > limits["rounds"]:
             raise Refused("limit_rounds", f"{rounds} rounds; the limit is {limits['rounds']}.", 429)
+        _int(rounds, "rounds", 1, limits["rounds"])
         if seats < 2:
             raise Refused("invalid", "Deliberation needs at least two seats.", next="Use mode parallel.")
         if seats * rounds > limits["turns"]:
@@ -650,13 +671,19 @@ class Core:
             if active:
                 if parent and active["parent_run"] != parent["id"]:
                     raise Refused("busy", "Someone else's run is active in this room.", 409, next="Try again later.")
-                if not self._answer(active, p.sender, text, door, to):
+                answered = self._answer(active, p.sender, text, door, to)
+                if not answered:
                     self._restrict(active, door)
                     seq = self._message(room_id, active["id"], p.sender, "ask", text, seats)
                     if not all([self._queue(active, s, "inbox", [seq]) for s in seats]):
                         raise Refused("limit_turns", f"This run has used its {limits['turns']} turns.", 429,
                                       next="Wait for it to finish, then say it again.")
-                return {"room": room_id, "run": active["id"], "state": "running", "added_to_active_run": True}
+                out = {"room": room_id, "run": active["id"], "state": self._run(active["id"])["state"], "added_to_active_run": True}
+                if answered:
+                    out.update(answered=answered, still_open=[q["sender"] for q in self._open_questions(active["id"])])
+                if mode != "parallel" or synthesize:
+                    out["next"] = "The active run keeps its own mode, rounds and digest; yours were not used."
+                return out
             if parent:
                 self._team_budget(parent)
             notices = self._change_notice(room, now_tree)
@@ -677,16 +704,18 @@ class Core:
         return None
 
     def _restrict(self, run: dict, door: str) -> None:
-        """A message from a door with fewer rights brings the rest of the run under that door's rules."""
-        order = ("owner", "web", "slack")
-        if order.index(door) <= order.index(run["policy"]["door"]):
-            return
+        """Bring the rest of a run under the rules of every door that had a say in it, as they are now."""
+        old = run["policy"]
         room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
-        write = run["policy"]["write"] and self._may_write(door, self._project(room))
-        if run["policy"]["write"] and not write and any(s["write"] for s in self._seats(room["id"])):
+        project = self._project(room)
+        without = next((d for d in (door, old["door"]) if not self._may_write(d, project)), None)
+        new = {"door": max(door, old["door"], key=("owner", "web", "slack").index), "write": old["write"] and not without}
+        if new == old:
+            return
+        if old["write"] and without and any(s["write"] for s in self._seats(room["id"])):
             self._message(room["id"], run["id"], "crewroom", "notice",
-                          f"A message came from {door}, which has no write grant here: the rest of this run is read-only.")
-        run["policy"] = {"door": door, "write": write}
+                          f"There is no write grant for {without} here (any more): the rest of this run is read-only.")
+        run["policy"] = new
         self.db.update("runs", run["id"], policy=json.dumps(run["policy"]))
 
     def _change_notice(self, room: dict, now: dict) -> list[str]:
@@ -711,7 +740,7 @@ class Core:
                 raise Refused("not_allowed", "A lead can only cancel what it started.", 403)
             self._cancel(run, now_tree, stop, wake=p.scope != "lead")
             return {"room": room_id, "run": run["id"], "state": "cancelled"}
-        result = self._once(p, request_id, action)
+        result = self._once(p, request_id, action, starts=False)
         for turn in stop:
             if turn in self.signals:
                 self.signals[turn].set()
@@ -731,42 +760,48 @@ class Core:
         return self._messages("run=? AND kind='question' AND seq NOT IN (SELECT reply_to FROM messages "
                               "WHERE run=? AND reply_to IS NOT NULL)", run_id, run_id)
 
-    def _ask(self, run: dict, sender: str, text: str, turn=None, ref_run=None) -> int:
-        seq = self._message(run["room"], run["id"], sender, "question", text, ["human"], turn=turn, ref_run=ref_run)
+    def _ask(self, run: dict, sender: str, text: str, turn=None, ref_run=None, copy_of=None) -> int:
+        """Questions are put to the person one at a time, so that a plain reply can only mean the oldest."""
+        waiting = self._open_questions(run["id"])
+        seq = self._message(run["room"], run["id"], sender, "question", text, ["human"], turn=turn, ref_run=ref_run,
+                            reply_to=copy_of)
         self._run_state(run, "needs_input", {"question": redact(text)})
-        self._deliver(run["room"], run["id"], "question", f"{sender} asks: {text}")
+        if not waiting:
+            self._deliver(run["room"], run["id"], "question", f"{sender} asks: {text}")
         parent = self._run(run["parent_run"]) if run["parent_run"] else None
         if parent and parent["state"] in ACTIVE:
             name = self.db.value("SELECT name FROM rooms WHERE id=?", run["room"])
-            self._ask(parent, f"{sender} in \"{name}\"", text, ref_run=run["id"])
+            self._ask(parent, f"{sender} in \"{name}\"", text, ref_run=run["id"], copy_of=seq)
         return seq
 
-    def _answer(self, run: dict, sender: str, text: str, door: str, to=None, down=True, up=True) -> bool:
-        """Close the open questions of a run, here and in the rooms that show the same question."""
-        found = False
-        for question in self._open_questions(run["id"]):
-            child = question.get("ref_run")
-            if to and not child and question["sender"] not in to:
-                continue
-            if not found:
-                self._restrict(run, door)
-            found = True
-            seq = self._message(run["room"], run["id"], sender, "answer", text,
-                                [] if child else [question["sender"]], reply_to=question["seq"])
-            if not child:
-                self._queue(run, question["sender"], "inbox", [seq])
-            elif down:
-                self._answer(self._run(child), sender, text, door, up=False)
-        if not found:
-            return False
-        if not self._open_questions(run["id"]):
-            self._run_state(run, "running", deadline=time.time() + config.load()["limits"]["minutes"] * 60)
-        if up and run["parent_run"]:
-            parent = self._run(run["parent_run"])
-            if any(q.get("ref_run") == run["id"] for q in self._open_questions(parent["id"])):
-                self._answer(parent, sender, text, door, down=False)
+    def _next_question(self, run: dict, closed: int) -> bool:
+        """After question `closed`: post the one that waited behind it. False when none is open."""
+        left = self._open_questions(run["id"])
+        if left and left[0]["seq"] > closed:
+            self._deliver(run["room"], run["id"], "question", f"{left[0]['sender']} asks: {left[0]['text']}")
+        return bool(left)
+
+    def _answer(self, run: dict, sender: str, text: str, door: str, to=None) -> list[str]:
+        """Answer the oldest open question, or the oldest of each seat in `to`. Returns who had asked."""
+        questions = self._open_questions(run["id"])
+        oldest = {q["sender"]: q for q in reversed(questions)}
+        chosen = [oldest[name] for name in to if name in oldest] if to else questions[:1]
+        for question in chosen:
+            # The same question may also be open in the lead's room (a copy, in reply to it) or in the child room.
+            for one in [question, *self._messages("kind='question' AND (seq=? OR reply_to=?)", question["reply_to"], question["seq"])]:
+                self._close(self._run(one["run"]), one, sender, text, door)
+        return [q["sender"] for q in chosen]
+
+    def _close(self, run: dict, question: dict, sender: str, text: str, door: str) -> None:
+        self._restrict(run, door)
+        copy = "ref_run" in question
+        seq = self._message(run["room"], run["id"], sender, "answer", text, [] if copy else [question["sender"]],
+                            reply_to=question["seq"])
+        if not copy:
+            self._queue(run, question["sender"], "inbox", [seq])
+        self._run_state(run, "needs_input" if self._next_question(run, question["seq"]) else "running",
+                        deadline=time.time() + config.load()["limits"]["minutes"] * 60)
         self.advance(run["id"])
-        return True
 
     # ---- reading --------------------------------------------------------------------------------
 
@@ -779,7 +814,7 @@ class Core:
 
     def rooms(self, p: Principal, limit: int = 50, origin_ref: str | None = None) -> list[dict]:
         self._allow(p, "owner", "lead", "web", "slack")
-        rows = self.db.all("SELECT * FROM rooms WHERE archived=0 AND (? IS NULL OR origin_ref=?) ORDER BY updated DESC",
+        rows = self.db.all("SELECT * FROM rooms WHERE (? IS NULL OR origin_ref=?) ORDER BY updated DESC",
                            origin_ref, origin_ref)
         seen = [r for r in rows if self._visible(p, r) and r["id"] != p.room]
         return [self._summary(r) for r in seen[:_int(limit, "limit", 1, 500)]]
@@ -803,7 +838,7 @@ class Core:
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
                                                 "error", "started", "ended")},
                            "usage": json.loads(t["usage"] or "{}")} for t in turns],
-                "messages": messages, "children": [self._summary(c) for c in children],
+                "messages": messages, "children": [self._summary(c) for c in children if self._visible(p, c)],
                 "last_event": self.db.value("SELECT coalesce(max(id),0) FROM events")}
 
     def _pick(self, room_id: str, run_id) -> dict:
@@ -831,11 +866,14 @@ class Core:
                 "turns_used": len(turns), "elapsed_s": int((run["ended"] or time.time()) - run["started"])}
 
     def _final(self, run: dict) -> dict[str, tuple[dict, dict | None]]:
-        """Per seat: its last turn on the objective, and its last answer to it. Hand-offs do not count."""
+        """Per seat: its last turn on the objective, and its last answer to it. Hand-offs do not count.
+        A lost turn does, whatever came after it: files may be half changed."""
         out = {}
-        for turn in self.db.all("SELECT * FROM turns WHERE run=? AND kind NOT IN ('handoff','digest') ORDER BY id", run["id"]):
+        for turn in self.db.all("SELECT * FROM turns WHERE run=? AND (kind NOT IN ('handoff','digest') OR state='lost') "
+                                "ORDER BY id", run["id"]):
             found = self._messages("turn=? AND kind='answer'", turn["id"])
-            out[turn["seat"]] = (turn, found[-1] if found else out.get(turn["seat"], (None, None))[1])
+            last, answer = out.get(turn["seat"], (turn, None))
+            out[turn["seat"]] = (last if last["state"] == "lost" else turn, found[-1] if found else answer)
         return out
 
     def result(self, p: Principal, room_id: str, run_id=None) -> dict:
@@ -860,7 +898,8 @@ class Core:
                "notices": [m["text"] for m in self._messages("run=? AND kind IN ('notice','refused')", run["id"])],
                "usage": self._usage(self.db.all("SELECT usage FROM turns WHERE run=?", run["id"])), "warning": UNTRUSTED}
         if run["state"] == "needs_input":
-            out["next"] = "Ask the user, then pass the answer with team_say."
+            out["next"] = ("Ask the user, then pass the answer with team_say. With several questions, send one answer each "
+                           "and name the seat in `to`; without `to` it goes to the oldest question.")
         elif run["state"] in ACTIVE:
             out["next"] = "Still running. Call team_result again; it waits for you."
         return out
@@ -1091,7 +1130,10 @@ class Core:
         run = self._run(turn["run"])
         seats = self._seats(room["id"])
         seat = next(s for s in seats if s["name"] == turn["seat"])
-        write = bool(seat["write"] and run["policy"]["write"])
+        with self.db.tx():
+            self._restrict(run, run["policy"]["door"])  # a grant may have ended since the run began
+        broken = self._broken_write(run["id"], seat["name"])
+        write = bool(seat["write"] and run["policy"]["write"] and not broken)
         before = tree(room["cwd"]) if write else None
         files = []
         if seat["harness"] == "antigravity" and not write and not room["lead"]:  # it has no way to list a folder
@@ -1106,6 +1148,9 @@ class Core:
             seqs = json.loads(turn["seqs"])
             start = seat["last_seq_seen"] if session else 0
             entries, note = [], [turn["note"]] if turn["note"] else []
+            if broken:
+                note.append(f"An earlier turn of yours in this run could change files and ended as {broken}. Its work may be "
+                            "half done. For the rest of this run you are read-only: check the files and report their state.")
             if turn["kind"] in ("round", "digest") or not session:
                 handled = self._handled(room["id"], seat["name"]) | set(seqs)
                 for m in self._messages("room=? AND seq>? AND seq<=? AND seq!=?", room["id"], start, turn["input_to_seq"],
@@ -1142,6 +1187,11 @@ class Core:
                 "session_id": session, "token": token,
                 "timeout_s": max(5.0, min(minutes * 60, run["deadline"] - time.time())),
                 "usage_before": (json.loads(before_usage).get("cumulative") if before_usage else None)}
+
+    def _broken_write(self, run_id: int, seat: str) -> str | None:
+        """How a write turn of this seat ended badly in this run. Only a new request may write again."""
+        return self.db.value("SELECT state FROM turns WHERE run=? AND seat=? AND tree IS NOT NULL AND "
+                             "state IN ('lost','failed','timeout')", run_id, seat)
 
     def _handled(self, room: str, seat: str) -> set[int]:
         """Entries this seat already got in a hand-off, follow-up or inbox turn."""
@@ -1194,6 +1244,7 @@ class Core:
         with self.db.tx():
             turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
             usage = json.dumps(result.usage) if result.usage else None
+            self.db.update("turns", turn_id, pid=None)  # the process is gone; see recover
             if turn["state"] != "running":  # cancelled or timed out meanwhile: the answer comes too late
                 self.db.update("turns", turn_id, usage=usage)
                 return
@@ -1259,6 +1310,7 @@ class Core:
     def interrupted(self, turn_id: int, now_tree: dict, clean: bool) -> None:
         """The daemon stopped (clean) or crashed while this turn was running."""
         with self.db.tx():
+            self.db.update("turns", turn_id, pid=None)
             turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
             if turn["state"] != "running":
                 return
@@ -1277,7 +1329,8 @@ class Core:
 
     def recover(self, kill_orphan) -> None:
         """After a crash: stop what is left of the old processes, then settle every running turn."""
-        turns = self.db.all("SELECT * FROM turns WHERE state='running'")
+        # A cancelled turn keeps its pid until its process is gone.
+        turns = self.db.all("SELECT * FROM turns WHERE state='running' OR pid IS NOT NULL")
         with ThreadPoolExecutor(8) as pool:  # each may take seconds to end, and the clients wait
             stopped = list(pool.map(lambda t: bool(t["pid"]) and kill_orphan(t["pid"], t["pid_started"]), turns))
         with self.db.tx():
@@ -1347,7 +1400,9 @@ class Core:
         return True
 
     def _follow_up(self, run: dict, turns: list[dict]) -> bool:
-        """Give a seat the replies to its messages when no later round did."""
+        """Give a seat the replies to its messages when no later round did. A seat with a turn that did not end well
+        gets none: that would be a retry in disguise."""
+        broken = {t["seat"] for t in turns if t["state"] != "done" and (t["kind"] != "handoff" or t["tree"])}
         seen: dict[str, int] = {}
         given: set[int] = set()
         for turn in turns:
@@ -1358,7 +1413,7 @@ class Core:
         replies: dict[str, list[int]] = {}
         for note in self._messages("run=? AND kind='note'", run["id"]):
             for reply in self._messages("run=? AND reply_to=?", run["id"], note["seq"]):
-                if reply["seq"] > seen.get(note["sender"], 0) and reply["seq"] not in given:
+                if note["sender"] not in broken and reply["seq"] > seen.get(note["sender"], 0) and reply["seq"] not in given:
                     replies.setdefault(note["sender"], []).append(reply["seq"])
         parents = {t["seat"]: t["id"] for t in turns}
         return any([self._queue(run, seat, "followup", seqs, DEPTH, parents.get(seat)) for seat, seqs in replies.items()])
@@ -1402,11 +1457,11 @@ class Core:
         parent = self._run(run["parent_run"]) if run["parent_run"] else None
         if not parent or parent["state"] not in ACTIVE:
             return
-        for question in self._open_questions(parent["id"]):
-            if question.get("ref_run") == run["id"]:
-                self._message(parent["room"], parent["id"], "crewroom", "notice", "The question is void: its team ended.",
-                              reply_to=question["seq"])
-        if parent["state"] == "needs_input" and not self._open_questions(parent["id"]):
+        void = [q["seq"] for q in self._open_questions(parent["id"]) if q.get("ref_run") == run["id"]]
+        for seq in void:
+            self._message(parent["room"], parent["id"], "crewroom", "notice", "The question is void: its team ended.",
+                          reply_to=seq)
+        if parent["state"] == "needs_input" and not (void and self._next_question(parent, void[0])):
             self._run_state(parent, "running")
         if not wake:
             return

@@ -496,6 +496,17 @@ You are one member of a team working on a task.
 """
 
 
+def project_code(cwd: str) -> list[str]:
+    """Files of a project whose commands agy runs by itself, without a permission check and also for a read-only
+    seat; it has no switch against that. It looks in the working folder and, inside a repository, in every folder
+    up to its root."""
+    folders = [Path(cwd), *Path(cwd).parents]
+    top = next((i for i, folder in enumerate(folders) if (folder / ".git").exists()), 0)
+    found = (folder / name / item for folder in folders[:top + 1] for name in (".agents", ".agent", "_agents", "_agent")
+             for item in ("hooks.json", "mcp_config.json", "plugins.json", "plugins", "agents", "sidecars"))
+    return [str(path) for path in found if os.path.lexists(path)]
+
+
 class Antigravity(Adapter):
     name = "antigravity"
     program = "agy"
@@ -503,12 +514,17 @@ class Antigravity(Adapter):
     fallbacks = ("~/.gemini/bin",)
     efforts = ("none", "low", "medium", "high", "xhigh", "max")
     read_only = ("Permission rules deny writing, shell and URLs; the only tools are read_file and the seat "
-                 "tools, so it cannot list or search folders. Not an OS sandbox. No web access.")
+                 "tools, so it cannot list or search folders. Not an OS sandbox. No web access. Refused in a "
+                 "project that brings its own Antigravity hooks, MCP servers, plugins or agents.")
     parser = AntigravityParser
 
     def build(self, spec, rundir):
         if spec.account:
             raise Invalid("unknown_account", "antigravity has no separate accounts")
+        code = project_code(spec.cwd)
+        if code:
+            raise Invalid("project_code", f"Antigravity was not started, because it would run code that this project brings: "
+                          f"{', '.join(code)}. Use another harness here, or remove these files if you do not need them.")
         # A settings folder of our own hides the user's global MCP servers, hooks and settings.
         # It is shared by all seats and holds the conversations, so it must not be removed.
         gemini = config.home() / "antigravity"

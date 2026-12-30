@@ -63,13 +63,39 @@ def _kill_group(pgid: int, proc: subprocess.Popen | None = None) -> None:
             pass
 
 
+def _left_over(pid: int, pid_started: float) -> bool:
+    """The CLI is gone: does something it started still run? Every turn has its own session and group, whose
+    number is not given to a new process while a member lives. The marker cannot be asked for here: macOS hides
+    the environment of its own programs, such as the shell."""
+    booted = time.time() - time.clock_gettime(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC))
+    if pid_started < booted - 1:
+        return False
+    try:
+        listed = subprocess.run(["ps", "-axo", "pid=,pgid="], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    ours = []
+    for member in (int(p) for p, group in map(str.split, listed.splitlines()) if int(group) == pid):
+        started = _start_time(member)
+        try:
+            ours.append(started is None or (os.getsid(member) == pid and started >= pid_started - 1))
+        except ProcessLookupError:  # it ended just now
+            pass
+    return bool(ours) and all(ours)
+
+
 def kill_orphan(pid: int, pid_started: float, marker: str) -> bool:
     """Stop the group of a turn left behind by a crashed daemon. The pid may since belong to someone
     else, so the start time and a marker in the command line or environment must both match."""
     if not pid or pid <= 1 or not pid_started or not marker:
         return False
     started = _start_time(pid)
-    if started is None or abs(started - float(pid_started)) > 1:
+    if started is None:
+        if not _left_over(pid, float(pid_started)):
+            return False
+        _kill_group(pid)
+        return True
+    if abs(started - float(pid_started)) > 1:
         return False
     try:
         if os.getpgid(pid) != pid:  # we always start a turn as a group leader

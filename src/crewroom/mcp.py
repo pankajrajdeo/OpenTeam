@@ -9,6 +9,9 @@ from .core import MODES, WAIT_S, Core, Principal, Refused
 
 log = logging.getLogger("crewroom")
 MAX_WAIT_S = 300
+PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")  # tools are the same in all of them
+KINDS = {"string": (str, "a text"), "boolean": (bool, "true or false, without quotes"), "integer": (int, "a whole number, without quotes"),
+         "number": ((int, float), "a number, without quotes"), "array": (list, "a list"), "object": (dict, "an object")}
 
 
 def _tool(name: str, description: str, required=(), /, **properties) -> dict:
@@ -31,7 +34,7 @@ def _b(description: str) -> dict:
 ROOM = _s("Room id, such as r-1a2b3c4d.")
 MODE = _s("parallel: independent answers, nobody sees the others. deliberation: an independent first round, then rounds "
           "in which each seat checks and challenges the others. Default parallel.", enum=list(MODES))
-ROUNDS = _n("Most rounds of a deliberation, the first included. Default 2, limit 3. It stops early when nobody changes.")
+ROUNDS = _n("Only with deliberation: most rounds of a deliberation, the first included. Default 2, limit 3. It stops early when nobody changes.")
 SYNTHESIZE = _b("Let the first seat write a digest at the end, with disagreements kept. One more turn. Default false: "
                 "you compare the answers yourself.")
 SHARE = _b("Show this room in the user's Slack too: its results and questions arrive there, and replies continue it. "
@@ -68,7 +71,7 @@ TEAM_SAY = _tool(
     "Continue a saved team, also days later: every seat keeps its CLI session and the room its transcript. Use it for a "
     "follow-up, a correction, or the answer to a question a seat asked the user. During a run the message is added to it.",
     ["room", "text"], room=ROOM, text=_s("The message. The team knows the room's history, but not your conversation."),
-    to={"type": "array", "items": {"type": "string"}, "description": "Seat names. Default: everyone."},
+    to={"type": "array", "items": {"type": "string"}, "description": "Seat names. Default: everyone, or the seat whose question has been open longest."},
     mode=MODE, rounds=ROUNDS, synthesize=SYNTHESIZE, share=SHARE, wait_seconds=WAIT)
 TEAM_STATUS = _tool("team_status", "Who is working, done or stuck in a room, and open questions. Does not wait.", ["room"], room=ROOM)
 TEAM_RESULT = _tool(
@@ -113,9 +116,22 @@ TOOLS = {
 
 
 def initialize(scope: str, params: dict) -> dict:
-    return {"protocolVersion": str(params.get("protocolVersion") or "2025-06-18"), "capabilities": {"tools": {}},
+    wanted = params.get("protocolVersion")
+    return {"protocolVersion": wanted if wanted in PROTOCOLS else PROTOCOLS[0], "capabilities": {"tools": {}},
             "serverInfo": {"name": "crewroom", "version": __version__},
             "instructions": prompts.instructions("server" if scope == "owner" else "seat_server")}
+
+
+def _check(schema: dict, value, name: str) -> None:
+    """Types only; what a value may be is decided in core.py. The text "false" must never count as true."""
+    kind, words = KINDS[schema["type"]]
+    if not isinstance(value, kind) or (isinstance(value, bool) and kind is not bool):
+        raise Refused("invalid", f"{name} must be {words}, not {json.dumps(value)[:80]}.", allowed=[True, False] if kind is bool else None)
+    for key, part in schema.get("properties", {}).items():
+        if value.get(key) is not None:
+            _check(part, value[key], f"{name}.{key}" if name else key)
+    for number, item in enumerate(value if "items" in schema else ()):
+        _check(schema["items"], item, f"{name}[{number}]")
 
 
 def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
@@ -129,8 +145,11 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
             f"unknown argument {', '.join(sorted(unknown))}" if unknown else "",
             f"missing {', '.join(sorted(missing))}" if missing else ""])), allowed=schema["properties"])
     args = {k: v for k, v in args.items() if v is not None}
+    if name == "team_say" and isinstance(args.get("to"), str):
+        args["to"] = [args["to"]]
+    _check(schema, args, "")
     wait = args.pop("wait_seconds", WAIT_S if name == "team_result" and p.scope == "owner" else 0)
-    if isinstance(wait, bool) or not isinstance(wait, (int, float)) or not 0 <= wait <= MAX_WAIT_S:
+    if not 0 <= wait <= MAX_WAIT_S:
         raise Refused("invalid", f"wait_seconds must be from 0 to {MAX_WAIT_S}.")
     room, request_id = args.pop("room", None), meta.get("crewroom/request_id")
     if name == "start_team":
@@ -171,6 +190,8 @@ def handle(core: Core, p: Principal, message) -> dict | None:
         return None
     method, params = message["method"], message.get("params") or {}
     reply = {"jsonrpc": "2.0", "id": message["id"]}
+    if not isinstance(params, dict):
+        return {**reply, "error": {"code": -32602, "message": "params must be an object"}}
     if method == "initialize":
         return {**reply, "result": initialize(p.scope, params)}
     if method == "ping":

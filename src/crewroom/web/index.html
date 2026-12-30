@@ -45,9 +45,10 @@
     <button type="button" id="jump" class="jump" hidden>Jump to latest</button>
     <p id="announce" class="sr" aria-live="polite"></p>
     <form id="composer" class="composer">
-      <p id="question" class="question" hidden><strong id="question-title"></strong></p>
+      <p id="question" class="question" hidden><strong id="question-title"></strong> <span id="question-text"></span></p>
       <label id="text-label" for="text">Task</label>
       <textarea id="text" rows="2" required></textarea>
+      <p id="project-hint" class="note" hidden>Without a project the lead reads no files. Add one under [projects] in config.toml, such as my-app = "~/code/my-app".</p>
       <p id="error" class="error" role="alert" hidden></p>
       <div class="row">
         <label id="project-label" class="project">Project <select id="project"></select></label>

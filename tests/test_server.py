@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 import pytest
-from crewroom.core import _hash
+from crewroom.core import OWNER, _hash
 from crewroom.db import DB
 from crewroom.redact import redact
 from crewroom.server import Server
@@ -170,6 +170,26 @@ def test_mcp_basics(site):
     assert site.owner.tool("team_status", room=first["room"])["state"] == "done"
     assert site.owner.tool("team_cancel", room=first["room"])["error"]["code"] == "idle"
     assert "claude" in site.owner.tool("list_models")
+
+
+def test_argument_types(site):
+    def start(**more):
+        return site.owner.tool("start_team", **{"task": "x", "seats": SEATS, "cwd": site.repo, "dry_run": True, **more})
+    for wrong, name in (({"seats": [{"harness": "claude", "write": "false"}]}, "seats[0].write"), ({"share": "false"}, "share"),
+                        ({"dry_run": "false"}, "dry_run"), ({"synthesize": 0}, "synthesize")):
+        error = start(**wrong)["error"]
+        assert error["message"].startswith(f"{name} must be true or false") and error["allowed"] == [True, False]
+    for wrong in ({"rounds": "2"}, {"wait_seconds": "30"}, {"seats": [{"harness": ["claude"]}]}, {"seats": "claude"}, {"task": 5},
+                  {"seats": [{"harness": "claude", "model": 5}]}, {"seats": ["claude"]}):
+        assert start(**wrong)["error"]["code"] == "invalid", wrong
+    assert site.owner.tool("team_result", room=["a"])["error"]["code"] == "invalid"
+    assert site.core.rooms(OWNER) == [] and start()["seats"][0]["write"] is False
+    for params in ([1], "x"):
+        body = site.owner.call("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params})[1]
+        assert body["error"]["code"] == -32602
+    for asked, given in (("2025-03-26", "2025-03-26"), ("1999-01-01", "2025-11-25")):
+        body = site.owner.call("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": asked}})[1]
+        assert body["result"]["protocolVersion"] == given
 
 
 def test_token_scopes_over_http(site):
@@ -382,6 +402,26 @@ def test_bridge_outlives_the_daemon(daemon):
         reply = bridge.read()
         assert reply["id"] == call and tool_body(reply)["state"] == "done"
         assert len(daemon.client.tool("list_teams")) == 1
+    finally:
+        bridge.close()
+
+
+def test_bridge_always_answers(daemon):
+    (daemon.home / "config.toml").write_text("[projects]\nmy-app = ~/code/my-app\n")
+    bridge = Bridge(daemon)
+    try:
+        assert bridge.ask("initialize", protocolVersion="2025-06-18")["result"]["serverInfo"]["name"] == "crewroom"
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 8
+        reply = bridge.ask("tools/call", name="list_teams", arguments={})
+        assert reply["result"]["isError"] and tool_body(reply)["error"]["code"] == "bad_config"
+        assert "config.toml" in tool_body(reply)["error"]["next"]
+        for method, params in (("tools/call", [1]), ("initialize", "x")):
+            bridge.process.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 9, "method": method, "params": params}) + "\n")
+            bridge.process.stdin.flush()
+            assert bridge.read()["error"]["code"] == -32602
+        bridge.process.stdin.write('{"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": null}\n')
+        bridge.process.stdin.flush()
+        assert bridge.read()["result"]["isError"]
     finally:
         bridge.close()
 

@@ -49,15 +49,27 @@ def _problem(message: dict, code: str, text: str, next_step: str) -> dict:
 def _local(message: dict) -> dict | None:
     """What a client asks at its start, answered here so that it does not drop the server."""
     scope = "seat" if os.environ.get("CREWROOM_TOKEN") else "owner"
-    result = {"initialize": lambda: mcp.initialize(scope, message.get("params") or {}), "ping": dict,
+    result = {"initialize": lambda: mcp.initialize(scope, message["params"]), "ping": dict,
               "tools/list": lambda: {"tools": mcp.TOOLS[scope]}}.get(message["method"])
     return {"jsonrpc": "2.0", "id": message["id"], "result": result()} if result else None
 
 
 def answer(message: dict) -> dict:
+    """Always an answer: a client that gets none hangs or drops the server."""
+    params = message["params"] = message.get("params") or {}
+    if not isinstance(params, dict):
+        return {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "params must be an object"}}
     local = _local(message)
+    try:
+        return _forward(message, params, local)
+    except config.ConfigError as error:
+        return local or _problem(message, "bad_config", str(error), f"Correct {config.path()}, then try again.")
+    except Exception as error:
+        return local or _problem(message, "internal", f"{type(error).__name__}: {error}", "Run `crewroom doctor`.")
+
+
+def _forward(message: dict, params: dict, local: dict | None) -> dict:
     if message["method"] == "tools/call":
-        params = message.setdefault("params", {})
         params["_meta"] = {**(params.get("_meta") or {}), "crewroom/cwd": os.getcwd(),
                            "crewroom/request_id": uuid.uuid4().hex}  # the same for every retry below
     end, pause = None, 0.2

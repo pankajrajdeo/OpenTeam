@@ -33,6 +33,7 @@ This makes a private copy in `~/.crewroom`, starts the daemon with launchd, and 
 The command is `~/.crewroom/venv/bin/crewroom`. To have it on your path:
 
 ```sh
+mkdir -p ~/.local/bin
 ln -s ~/.crewroom/venv/bin/crewroom ~/.local/bin/crewroom
 crewroom doctor
 ```
@@ -101,15 +102,16 @@ The [setup guide](docs/SLACK.md) takes about five minutes. A room that you start
 ## Safety
 
 - **Read-only is the default.** At most one seat of a team may write, in a folder that is always named. The home folder itself and hidden folders in it are refused.
-- **The web page and Slack are read-only** until you allow more, on the computer itself and for a limited time: `crewroom grant --project my-app --write --door slack --expires 8h`. No message can do that.
+- **The web page and Slack are read-only** until you allow more, on the computer itself and for a limited time: `crewroom grant --project my-app --write --door slack --expires 8h`. No message can do that. When the grant ends, the next turn is read-only again, also in a run that began earlier.
 - **Seats cannot start teams** and do not see your other MCP servers. Each has a token that works only during its turn.
 - **Every run is bounded**: 6 seats, 3 rounds, 24 turns and 30 minutes by default. Reaching a limit is reported, never hidden.
 - **The daemon listens on 127.0.0.1 only**, and nothing about your rooms is served without a token.
-- **After a crash**, read-only turns are tried once more. A turn that may have changed files is never repeated: it is marked `lost`, with the files that changed.
+- **After a crash**, read-only turns are tried once more. A turn that may have changed files is never repeated: it is marked `lost`, with the files that changed, and that seat stays read-only until you send a new request.
 
 What it does not protect against:
 
 - Read-only is not equally strict everywhere. Codex runs in an operating system sandbox, but its shell can read any file you can read. Claude Code and Antigravity are limited by tool and permission rules, not by a sandbox. Antigravity cannot list or search folders when read-only.
+- Antigravity runs the hooks and MCP servers that a project brings along (`.agents/hooks.json`, `mcp_config.json`, plugins and agents), even for a read-only seat, and has no switch against it. So Crewroom does not start Antigravity in such a project and says which files are the reason.
 - A seat that may write has a shell. With Claude Code and Antigravity it runs with all your rights; Codex keeps its workspace sandbox.
 - Two rooms that write in the same folder are not kept apart.
 - Text in your files can mislead an agent. Answers from seats are marked as untrusted, but judge them yourself.
@@ -137,7 +139,7 @@ An agent has these tools: `list_models`, `start_team`, `team_say`, `team_status`
 
 ## Configuration
 
-Settings are in `~/.crewroom/config.toml`. None is required, but the web page and Slack need at least one project to work on:
+Settings are in `~/.crewroom/config.toml`. None is required, but a task from the web page or Slack can use only the folders you name here. Without a project the lead can talk, but reads no files:
 
 ```toml
 [projects]

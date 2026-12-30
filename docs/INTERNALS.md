@@ -80,11 +80,10 @@ Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and o
 | `GET /api/rooms?origin_ref=` | Find the room of a Slack thread |
 | `GET /api/events?after=&room=` | Server-sent events; `id:` is the event id, `Last-Event-ID` resumes, a comment line every 15 s |
 | `GET /api/deliveries`, `POST /api/deliveries/ID` `{state, remote_id?, error?}` | The Slack process takes and settles its outgoing posts |
-| `GET /api/models` | Model catalogue |
 
 Event types: `message`, `turn`, `run`, `room`, `notice`. `data` for a message is the message row; for a turn `{turn, seat, state, model, usage, error}`; for a run `{run, state, summary?, question?}`.
 
-A message row: `{seq, room, run, turn, sender, recipients, kind, reply_to, text, summary?, at}`.
+A message row: `{seq, room, run, turn, sender, recipients, kind, reply_to, text, summary?, at}`. A question that was copied to the lead's room has the original as `reply_to` and the child run as `ref_run`.
 A delivery: `{id, room, run, origin_ref, kind: "ack"|"question"|"result"|"failure", text, state}`.
 
 The `slack` scope sees only rooms with origin `slack` and shared rooms.
@@ -130,8 +129,12 @@ A write from the web page or Slack needs a grant for that project and door. `say
 
 **Sharing.** A room has a `shared` flag, set with `share: true` in `start_team` and `team_say` (owner only) or `core.share_room(principal, room, on)`. Shared rooms are visible to the `slack` scope and create deliveries for results, questions and failures. When a delivery of a room without `origin_ref` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room; the origin stays. Sharing an existing room queues one delivery that opens its thread.
 
-**Whose rules apply.** Each run stores its door (`owner`, `web`, `slack`) and whether it may write. A message from a door with fewer rights, or an answer from there, puts the rest of that run under the rules of that door. From Slack, a room whose folder is not a configured project is refused.
+**Whose rules apply.** Each run stores its door (`owner`, `web`, `slack`) and whether it may write. A message or an answer from another door leaves the run only the rights that both doors have, and the run keeps the lower door (`slack` below `web` below `owner`). The grant is checked again before every turn. From Slack, a room whose folder is not a configured project is refused.
 
 **Turns.** A `round` turn gets the transcript since the seat's `last_seq_seen` up to its `input_to_seq` and moves that mark when its answer is saved. `handoff`, `followup` and `inbox` turns get only the entries listed in `seqs` and do not move it; `digest` is the closing turn of `synthesize`. A turn token works only while its turn runs. The bridge passes the client's folder and a request id in `params._meta` as `crewroom/cwd` and `crewroom/request_id`.
 
-A lead also has `ask_user` and `submit_result`. A question asked in a child room is copied to its lead's room, and an answer in either place closes both.
+A lead also has `ask_user` and `submit_result`. A question asked in a child room is copied to its lead's room, and an answer in either place closes both. Without `to` an answer goes to the oldest open question of the run, with `to` to the oldest of each named seat; `say` returns `answered` and `still_open`. A question gets its delivery only when it is the oldest one open.
+
+A turn keeps its `pid` until its process has ended, also when it is cancelled, and `recover` stops every process that still has one. `start_team` and `team_say` of a lead turn that runs again return `already_started` with what the earlier attempt started.
+
+`mcp.py` checks the types of all arguments against the tool schemas, so `"false"` is refused and never read as true.

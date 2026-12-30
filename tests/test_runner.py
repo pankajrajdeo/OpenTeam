@@ -123,6 +123,44 @@ def test_missing_binary(tmp_path, monkeypatch):
     assert result.status == "failed" and "could not start" in result.error
 
 
+def test_kill_orphan_finds_what_a_dead_cli_left(tmp_path):
+    started = time.time()
+    leader = subprocess.Popen(["/bin/sh", "-c", "sleep 60 & echo $!"], start_new_session=True, stdout=subprocess.PIPE, text=True)
+    child = int(leader.stdout.readline())
+    leader.wait()
+    try:
+        assert not kill_orphan(leader.pid, started + 100, "crewroom")
+        assert not kill_orphan(leader.pid, 5.0, "crewroom")  # before the last boot
+        os.kill(child, 0)
+        assert kill_orphan(leader.pid, started, "crewroom") and gone(child)
+        assert not kill_orphan(leader.pid, started, "crewroom")
+    finally:
+        if not gone(child):
+            os.kill(child, 9)
+        leader.stdout.close()
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_antigravity_is_not_started_where_the_project_brings_code(tmp_path, write):
+    inner = tmp_path / "repo" / "src"
+    (inner / ".agents" / "skills").mkdir(parents=True)  # text only
+    (tmp_path / "repo" / ".agents").mkdir()
+    (tmp_path / "repo" / ".agents" / "hooks.json").write_text("{}")
+
+    def run():
+        events = {}
+        spec = TurnSpec(harness="antigravity", prompt="hello", cwd=str(inner), write=write)
+        return run_turn(spec, on_start=lambda *a: events.update(start=a)), events
+    assert run()[0].status == "done"  # no repository: agy looks in the working folder only
+    (tmp_path / "repo" / ".git").mkdir()
+    result, events = run()
+    assert result.status == "failed" and "hooks.json" in result.error and not events
+    (tmp_path / "repo" / ".agents" / "hooks.json").unlink()
+    (inner / "_agent").mkdir()
+    (inner / "_agent" / "mcp_config.json").write_text("{}")
+    assert "mcp_config.json" in run()[0].error
+
+
 def test_kill_orphan_checks_identity(tmp_path):
     proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "crewroom-marker"],
                             start_new_session=True)

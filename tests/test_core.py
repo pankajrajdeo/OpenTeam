@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -7,7 +8,7 @@ import pytest
 from crewroom import config
 from crewroom.adapters import TurnResult
 from crewroom.core import OWNER, Refused
-from stage import AGENT, SLACK, WEB, Stage, git, history, until
+from stage import AGENT, SLACK, WEB, Stage, Tools, git, history, until
 
 
 @pytest.fixture
@@ -158,6 +159,58 @@ def test_ask_user_and_answer(stage, repo):
     assert result["state"] == "done" and result["answers"][0]["answer"] == "done with blue" and len(stage.turns) == 3
     answer = [m for m in stage.messages(room, "answer") if m["sender"] == "human"][0]
     assert answer["recipients"] == ["a"] and answer["reply_to"]
+
+
+def two_questions(seat, spec, tools):
+    if "answered your question" in spec.prompt:
+        return re.search(r"answered your question:\s+(.*)", spec.prompt)[1]
+    if seat == "b":
+        until(lambda: tools.core.db.value("SELECT count(*) FROM messages WHERE kind='question'"))
+    tools.ask_user(question=f"question of {seat}")
+    return "asked"
+
+
+def test_one_reply_answers_one_question(stage, repo):
+    stage.act = two_questions
+    core = stage.core
+    room = stage.start().team(repo, "a", "b", share=True)["room"]
+    until(lambda: len(core.result(OWNER, room)["questions"]) == 2 and not core.signals)
+    assert [d["text"] for d in core.deliveries(SLACK)] == ["a asks: question of a"]  # the other waits its turn
+    said = core.say(AGENT, room, text="yes")
+    assert (said["answered"], said["still_open"], said["state"]) == (["a"], ["b"], "needs_input")
+    assert [d["text"] for d in core.deliveries(SLACK)][1:] == ["b asks: question of b"]
+    core.say(AGENT, room, text="8080")
+    result = stage.finish(room)
+    assert {a["seat"]: a["answer"] for a in result["answers"]} == {"a": "yes", "b": "8080"}
+
+    core.say(AGENT, room, text="again")
+    until(lambda: len(core.result(OWNER, room)["questions"]) == 2 and not core.signals)
+    assert core.say(AGENT, room, text="for b", to=["b"])["still_open"] == ["a"]
+    core.say(AGENT, room, text="for a")
+    assert {a["seat"]: a["answer"] for a in stage.finish(room)["answers"]} == {"a": "for a", "b": "for b"}
+
+
+def test_two_questions_of_a_child_team_are_answered_one_by_one(stage, repo, home):
+    configure(home, repo)
+
+    def act(seat, spec, tools):
+        if seat != "lead":
+            return two_questions(seat, spec, tools)
+        if "ended:" in spec.prompt:
+            return "finished"
+        tools.start_team(task="x", project="site", seats=[{"harness": "claude", "name": n} for n in "ab"])
+        return "started"
+    stage.act = act
+    core = stage.core
+    room = stage.start().core.start_task(SLACK, text="go", origin_ref="D1:1")["room"]
+    until(lambda: len(core.result(OWNER, room)["questions"]) == 2 and not core.signals)
+    child = core.room(OWNER, room)["children"][0]["id"]
+    core.say(SLACK, room, text="first")
+    assert [q["from"] for q in core.result(OWNER, child)["questions"]] == ["b"]
+    assert [d["text"][-13:] for d in core.deliveries(SLACK) if d["kind"] == "question"] == ["question of a", "question of b"]
+    core.say(WEB, child, text="second")  # in the child's own room: closes the copy as well
+    assert stage.finish(room)["state"] == "done"
+    assert {a["seat"]: a["answer"] for a in core.result(OWNER, child)["answers"]} == {"a": "first", "b": "second"}
 
 
 def test_addressing(stage, repo):
@@ -397,6 +450,60 @@ def test_clean_stop_leaves_turns_for_the_next_start(stage, repo, home):
         second.stop()
 
 
+def by_hand(core, *seats):
+    """Claim and prepare the queued turns without a scheduler: {seat: (turn, tools)}."""
+    out = {}
+    while turn := core.claim():
+        core.signals[turn] = threading.Event()
+        token = core.prepare(turn)["token"]
+        core.started(turn, 100 + turn, 5.0)
+        out[core.principal(token).seat] = (turn, Tools(core, token))
+    assert set(out) == set(seats)
+    return out
+
+
+def test_a_lost_write_turn_stays_lost(stage, repo):
+    """The writer asked a teammate before the crash. The reply must not start it again, nor hide the loss."""
+    core = stage.core
+    room = stage.team(repo, {"name": "w", "harness": "claude", "write": True}, "b")["room"]
+    turns = by_hand(core, "w", "b")
+    turns["w"][1].message_teammate(to="b", text="is it safe?")
+    core.signals.clear()
+    core.finish_turn(turns["b"][0], TurnResult("done", "b is ready"), {})
+    core.recover(lambda pid, started: True)
+    stage.start()
+    result = stage.finish(room)
+    assert result["state"] == "lost" and stage.seats() == ["b"]  # only the hand-off
+    assert [(m["seat"], m["state"]) for m in result["not_done"]] == [("w", "lost")]
+    core.say(AGENT, room, text="I checked the files, go on", to=["w"])
+    assert stage.finish(room)["state"] == "done" and stage.turns[-1][1].write
+
+
+def test_after_a_lost_write_turn_the_seat_is_read_only(stage, repo):
+    core = stage.core
+    room = stage.team(repo, {"name": "w", "harness": "claude", "write": True})["room"]
+    turns = by_hand(core, "w")
+    core.say(WEB, room, text="also do this")  # waits for the turn that is about to be lost
+    core.db.run("UPDATE runs SET policy=?", json.dumps({"door": "owner", "write": True}))
+    core.signals.clear()
+    core.recover(lambda pid, started: turns and True)
+    stage.start()
+    assert stage.finish(room)["state"] == "lost"
+    assert [spec.write for _, spec in stage.turns] == [False] and "ended as lost" in stage.prompts("w")[0]
+
+
+def test_a_cancelled_process_is_stopped_after_a_crash(stage, repo):
+    core, killed = stage.core, []
+    room = stage.team(repo, "a", "b")["room"]
+    turns = by_hand(core, "a", "b")
+    core.cancel(OWNER, room)
+    core.finish_turn(turns["b"][0], TurnResult("cancelled"), {})  # b's process has ended, a's has not
+    core.signals.clear()
+    core.recover(lambda pid, started: killed.append(pid) or True)
+    core.recover(lambda pid, started: killed.append(pid) or True)
+    assert killed == [100 + turns["a"][0]] and core.result(OWNER, room)["state"] == "cancelled"
+
+
 # ---- limits and policy ------------------------------------------------------------------------------
 
 def test_limits_are_refused_by_name(stage, repo, home):
@@ -405,6 +512,7 @@ def test_limits_are_refused_by_name(stage, repo, home):
     refused("limit_seats", stage.team, repo, "a", "b", "c")
     refused("limit_rounds", stage.team, repo, "a", "b", mode="deliberation", rounds=4)
     refused("invalid", stage.team, repo, "a", mode="deliberation")
+    assert "deliberation" in refused("invalid", stage.team, repo, "a", "b", rounds=2).next
     refused("one_writer", stage.team, repo, {"harness": "claude", "write": True}, {"harness": "codex", "write": True})
     assert refused("invalid_model", stage.team, repo, {"harness": "claude", "model": "none"}).allowed == ["small", "big"]
     refused("harness_unavailable", stage.team, repo, {"harness": "antigravity"})
@@ -438,6 +546,12 @@ def test_folders(stage, repo, home, monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(user))
     for bad in (user, tmp_path, "/", user / ".hidden", user / ".hidden" / "x", "relative", tmp_path / "missing"):
         refused("bad_folder", stage.team, bad, "a")
+    refused("bad_folder", stage.team, tmp_path.parent, "a")
+    if (tmp_path / "USER").exists():  # letter case does not matter on this disk
+        for bad in (tmp_path / "USER", tmp_path / "USER" / ".hidden", str(tmp_path).upper()):
+            refused("bad_folder", stage.team, bad, "a")
+    (user / "code").mkdir()
+    assert stage.team(user / "code", "a", dry_run=True)["cwd"] == str((user / "code").resolve())
     refused("cwd_required", stage.core.start_team, AGENT, task="x", seats=[{"harness": "claude"}])
 
 
@@ -531,6 +645,52 @@ def test_slack_cannot_write_without_a_grant(stage, repo, home):
     assert [spec.write for seat, spec in stage.turns if seat == "w"] == [True]
     stage.core.grant("site", "slack", hours=-1)
     assert stage.core.grants() == []
+
+
+def test_a_grant_that_ends_makes_the_rest_of_the_run_read_only(stage, repo, home):
+    configure(home, repo)
+    stage.core.grant("site", "slack")
+    lead = lead_act(stage, [{"harness": "claude", "name": "w", "write": True}])
+
+    def act(seat, spec, tools):
+        if seat == "w" and "answered your question" not in spec.prompt:
+            tools.ask_user(question="Which one?")
+        return lead(seat, spec, tools)
+    stage.act = act
+    room = stage.start().core.start_task(SLACK, text="fix it", project="site")["room"]
+    until(lambda: stage.core.status(OWNER, room)["state"] == "needs_input" and not stage.core.signals)
+    stage.core.revoke("site", "slack")
+    stage.core.say(SLACK, room, text="the first one")
+    stage.finish(room)
+    child = stage.core.room(OWNER, room)["children"][0]["id"]
+    assert [spec.write for seat, spec in stage.turns if seat == "w"] == [True, False]
+    assert sum("rest of this run is read-only" in m["text"] for m in stage.messages(child, "notice")) == 1
+
+
+@pytest.mark.parametrize("ending", ["crash", "daemon"])
+def test_a_lead_turn_that_runs_again_starts_no_second_team(stage, repo, home, ending):
+    configure(home, repo)
+    seen = []
+
+    def act(seat, spec, tools):
+        if seat != "lead" or "ended:" in spec.prompt:
+            return "ok"
+        seen.append(tools.start_team(task="x", project="site", seats=[{"harness": "claude", "name": "a"}]))
+        if len(seen) == 1:
+            if ending == "daemon":
+                time.sleep(20)
+            return TurnResult("failed", error="boom")
+        return "started"
+    stage.act = act
+    room = stage.start().core.start_task(WEB, text="go", project="site")["room"]
+    if ending == "daemon":
+        until(lambda: seen)
+        stage.stop()  # the turn is put back with the same attempt number
+        stage.core.closing = False
+        stage.start()
+    assert stage.finish(room)["state"] == "done"
+    assert seen[1]["already_started"][0]["room"] == seen[0]["room"] and len(seen) == 2
+    assert len(stage.core.room(OWNER, room)["children"]) == 1 and stage.seats().count("a") == 1
 
 
 def test_lead_limits(stage, repo, home):
@@ -641,6 +801,32 @@ def test_slack_message_makes_an_active_run_read_only(stage, repo, home):
     go.set()
     result = stage.finish(room)
     assert [spec.write for _, spec in stage.turns] == [True, False] and "read-only" in result["notices"][0]
+
+
+def test_the_rights_of_every_door_must_agree(stage, repo, home):
+    configure(home, repo)
+    stage.core.grant("site", "slack")
+    go = threading.Event()
+    stage.act = lambda seat, spec, tools: go.wait(5) and "ok"
+    room = stage.start().team(repo, {"name": "w", "harness": "claude", "write": True}, share=True)["room"]
+    until(lambda: stage.turns)
+    stage.core.say(SLACK, room, text="allowed")
+    stage.core.say(WEB, room, text="the web page has no grant")
+    go.set()
+    stage.finish(room)
+    assert [spec.write for _, spec in stage.turns] == [True, False]
+    assert stage.core._latest(room)["policy"] == {"door": "slack", "write": False}
+
+
+def test_a_shared_lead_room_does_not_show_its_private_teams(stage, repo, home):
+    configure(home, repo)
+    stage.act = lead_act(stage, [{"harness": "claude", "name": "a"}])
+    room = stage.start().core.start_task(WEB, text="go", project="site")["room"]
+    stage.finish(room)
+    stage.core.share_room(OWNER, room)
+    child = stage.core.room(OWNER, room)["children"][0]["id"]
+    refused("not_found", stage.core.room, SLACK, child)
+    assert stage.core.room(SLACK, room)["children"] == []
 
 
 def test_shared_room_outside_a_project_cannot_be_continued_from_slack(stage, repo, home):

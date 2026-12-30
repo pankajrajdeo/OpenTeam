@@ -14,7 +14,7 @@ MIGRATIONS = ["""
 CREATE TABLE rooms (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, cwd TEXT NOT NULL, project TEXT, parent_room TEXT,
   lead INTEGER NOT NULL DEFAULT 0, shared INTEGER NOT NULL DEFAULT 0, origin TEXT NOT NULL, origin_ref TEXT, policy TEXT NOT NULL,
-  created REAL NOT NULL, updated REAL NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
+  created REAL NOT NULL, updated REAL NOT NULL);
 CREATE INDEX rooms_ref ON rooms(origin_ref);
 CREATE TABLE tokens (
   hash TEXT PRIMARY KEY, scope TEXT NOT NULL, room TEXT, seat TEXT, turn INTEGER, expires REAL);

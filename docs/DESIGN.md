@@ -33,7 +33,7 @@ Slack --(Socket Mode, outbound only)-------------------------+      |
 
 ## 3. Storage (SQLite, WAL)
 
-- `rooms` id, name, cwd, parent_room, origin, origin_ref (for example a Slack thread), policy, created, archived
+- `rooms` id, name, cwd, parent_room, origin, origin_ref (for example a Slack thread), policy, created
 - `tokens` hash, scope, room, seat, limits
 - `projects` come from the config file: a name and a folder
 - `grants` project, door, write, expires. Created only on this machine.
@@ -55,7 +55,7 @@ Turn and run states: `queued`, `running`, `needs_input` (runs only), `done`, `fa
 
 **Tasks without a coding agent** (web, Slack) go to the lead. It answers a small question alone, continues a saved room, or starts a child team with the same `start_team` that any coding agent uses. It never waits: its turn ends, and when the child room finishes the daemon queues a new lead turn carrying the result. Its harness, model and effort, the models it may pick, and its budget are set in the config. Child seats hold seat tokens, so nesting stops at one level by construction.
 
-A person is a participant too: sender `human`. `ask_user` puts a run in `needs_input`, and the answer continues it.
+A person is a participant too: sender `human`. `ask_user` puts a run in `needs_input`, and the answer continues it. Several questions are put one at a time: a reply answers the oldest, unless it names a seat.
 
 Seats never block on each other, so there is no deadlock. `message_teammate` queues a turn for the recipient, and the attributed answer arrives in the asker's next turn. A message to a busy seat waits for its next turn. Recipients are structured seat names: an `@name` in prose routes nothing.
 
@@ -76,9 +76,10 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 ## 6. Reliability
 
 - Turn id and input range are saved before launch. The session id is saved as soon as it streams. A seat's `last_seq_seen` moves only when its answer is committed.
-- After a crash, orphaned process groups are stopped only if pid, start time and command all match.
+- After a crash, orphaned process groups are stopped only if pid, start time and command all match. If the CLI itself is gone and only its children are left, they must be in the turn's own session and group and have started after it, since the last boot.
 - **Read-only turns** are retried (two attempts in total), resuming the session, with a note that the outcome of the earlier attempt is unknown.
-- **Write turns are never retried automatically.** They become `lost`, with the observed `git status` change in the notice, and a person or the lead decides.
+- **Write turns are never retried automatically.** They become `lost`, with the observed `git status` change in the notice, and a person or the lead decides. The run ends `lost` whatever else happens in it, and the seat is read-only until a new run.
+- **A lead turn that runs again** cannot start or continue a team twice: it is told what the earlier attempt started.
 - Seat messages carry an idempotency key, so a retry cannot send them twice.
 - Quota and sign-in errors are final, never retried, and never lead to a different model.
 - launchd restarts a crashed daemon. A frozen one exits by itself only after its own health check has failed for five minutes.
@@ -90,7 +91,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 |---|---|---|
 | Claude Code | tools limited to Read, Glob, Grep; no shell; reads confined to the folder | edit and shell tools |
 | Codex | OS sandbox `read-only`; apps, plugins, web search and user config off | OS sandbox `workspace-write` |
-| Antigravity | see the adapter; the mode is always set explicitly | explicit edit mode |
+| Antigravity | see the adapter; the mode is always set explicitly. Not started, for reading or writing, in a project whose `.agents` folder holds hooks, MCP servers, plugins or agents, because the CLI would run them unasked | explicit edit mode |
 
 - Read-only is the default. At most one write seat per room, always in an explicit folder.
 - A working folder is always explicit. The bridge supplies the client's own folder as the default. The home folder itself, hidden folders in it and the file system root are refused. The web and Slack doors accept only configured project names, never paths.
@@ -121,7 +122,7 @@ One static page served by the daemon, with no build step: rooms, live transcript
 - **Pick up work from elsewhere**: `rooms` lists recent and waiting rooms, those shared to Slack included. A room is shared with `crewroom share ROOM`, or with `share: true` in `start_team` and `team_say`; it then gets its own thread, its results and questions arrive there, and replies continue that same room. Rooms that are not shared are never visible from Slack. Sharing changes only visibility: turns asked for from Slack still follow the Slack policy.
 - **Updates**: an eyes reaction on receipt, one progress message that is edited in place, then the lead's reply, shortened to fit a phone. Questions and failures are posted at once. The full transcript is never copied to Slack. Rooms started elsewhere can also report their result there.
 - **Projects** are named folders in the config. Only these can be used from Slack. A task names one, or the thread's current one is kept; otherwise the lead asks.
-- **Read-only unless granted on the machine**: `crewroom grant --project NAME --write --door slack --expires 8h`. A Slack message can never create a grant, because whoever controls the Slack account would control it too.
+- **Read-only unless granted on the machine**: `crewroom grant --project NAME --write --door slack --expires 8h`. A Slack message can never create a grant, because whoever controls the Slack account would control it too. Grants are checked before every turn, so one that ended or was revoked also ends write access in runs that are under way.
 - **Outgoing text is filtered for secrets.** A match blocks the post and says so. Daily run budget for Slack; `crewroom slack off` is the local kill switch.
 - Events are acknowledged at once and deduplicated by event id. After a gap, the direct-message history since the last seen message is read once.
 - **Stated limit:** agents can read project files, and replies are stored in Slack, where workspace administrators may see them.

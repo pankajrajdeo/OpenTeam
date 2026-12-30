@@ -175,6 +175,12 @@ function roomRow(room, child) {
 /* ---------- conversation ---------- */
 
 const latestRun = () => app.detail?.runs?.at(-1);
+// Questions are answered oldest first, one reply each.
+const openQuestions = () => {
+  const all = (app.detail?.messages ?? []).filter((m) => m.run === latestRun()?.id);
+  const answered = new Set(all.filter((m) => m.kind !== 'question').map((m) => m.reply_to));
+  return all.filter((m) => m.kind === 'question' && !answered.has(m.seq));
+};
 const activeRun = () => (ACTIVE.includes(latestRun()?.state) ? latestRun() : null);
 const seatIndex = (name) => (app.detail?.seats ?? []).findIndex((s) => s.name === name);
 
@@ -275,9 +281,12 @@ function renderLog() {
 function renderWorking() {
   const run = activeRun();
   const turns = run ? (app.detail.turns ?? []).filter((t) => String(t.run) === String(run.id) && ['queued', 'running'].includes(t.state)) : [];
+  const teams = (app.detail.children ?? []).filter((c) => ACTIVE.includes(c.state));
   $('working').replaceChildren(...turns.map((t) => h('li', {}, who(t.seat),
     h('span', {}, t.state === 'running' ? ' is working' : ' is queued'),
     t.attempt > 1 ? ` (attempt ${t.attempt})` : '')),
+  ...teams.map((c) => h('li', {}, 'Team ', h('a', { href: `#room=${encodeURIComponent(c.id)}` }, c.name || String(c.id)),
+    { queued: ' is queued', running: ' is working', needs_input: ' is waiting for you' }[c.state])),
   ...(run?.state === 'running' || run?.state === 'queued' ? [h('li', { class: 'elapsed' }, `Run time ${duration(run.started)}`)] : []));
 }
 
@@ -347,13 +356,15 @@ const mode = () => (!app.id ? 'new' : latestRun()?.state === 'needs_input' ? 'an
 function renderComposer() {
   const m = mode();
   const waiting = m === 'answer';
-  const question = waiting ? app.detail.messages.findLast((x) => x.kind === 'question') : null;
+  const [question, ...later] = waiting ? openQuestions() : [];
   $('composer').classList.toggle('answering', waiting);
   $('question').hidden = !waiting;
-  $('question-title').textContent = question ? `${question.sender} is waiting for your answer` : '';
-    $('text-label').textContent = { new: 'Task', say: 'Message to this room', answer: 'Your answer' }[m];
+  $('question-title').textContent = question ? `${question.sender} is waiting for your answer${later.length ? `. ${later.length} more after this one` : ''}` : '';
+  $('question-text').textContent = question && later.length ? question.text : '';
+  $('text-label').textContent = { new: 'Task', say: 'Message to this room', answer: 'Your answer' }[m];
   $('text').placeholder = { new: 'What should the team do?', say: activeRun() ? 'Add to the run in progress' : 'Continue with the same seats', answer: 'Type your answer' }[m];
   $('project-label').hidden = m !== 'new';
+  $('project-hint').hidden = m !== 'new' || !app.me || app.me.projects.length > 0;
   $('send').textContent = app.busy ? 'Sending…' : { new: 'Start task', say: 'Send', answer: 'Send answer' }[m];
   $('send').disabled = app.busy || !app.online || !$('text').value.trim() || (!!app.id && !app.detail);
 }
@@ -368,6 +379,7 @@ function renderGlobal() {
   const today = app.me?.usage_today ?? {};
   const counted = [today.runs != null && `${today.runs} runs`, usageText(today)].filter(Boolean).join(' · ');
   $('today').textContent = counted ? `Today: ${counted}` : '';
+  renderComposer();
 }
 
 function renderRoom() {
@@ -490,6 +502,9 @@ async function send(event) {
   const id = app.id;
   const project = $('project').value;
   // A resend of the same message keeps its request id, so it cannot run twice.
+  // An answer names its seat, so that it cannot reach another question. A team's question is asked by no seat of this room.
+  const question = mode() === 'answer' ? openQuestions()[0] : null;
+  const to = question && seatIndex(question.sender) >= 0 ? [question.sender] : undefined;
   const signature = JSON.stringify([id, project, text]);
   if (app.sent?.signature !== signature) app.sent = { signature, request_id: crypto.randomUUID() };
   const { request_id } = app.sent;
@@ -498,7 +513,7 @@ async function send(event) {
   renderComposer();
   try {
     const result = id
-      ? await api(`/api/rooms/${encodeURIComponent(id)}/say`, { text, request_id })
+      ? await api(`/api/rooms/${encodeURIComponent(id)}/say`, { text, to, request_id })
       : await api('/api/tasks', { text, ...(project && { project }), request_id });
     app.sent = null;
     app.drafts.delete(id ?? '');
@@ -564,7 +579,10 @@ document.addEventListener('keydown', (e) => {
   else if (view === 'room' && matchMedia('(max-width: 760px)').matches) location.hash = '';
 });
 window.addEventListener('hashchange', route);
-setInterval(() => { if (activeRun()) renderWorking(); }, 1000);
+setInterval(() => {
+  const elapsed = document.querySelector('#working .elapsed');
+  if (elapsed && activeRun()) elapsed.textContent = `Run time ${duration(activeRun().started)}`;
+}, 1000);
 setInterval(renderRooms, 60000);
 
 async function start() {
