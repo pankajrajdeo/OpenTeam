@@ -1,5 +1,5 @@
 """A conversation from an issue or a pull request, and the review that goes back."""
-from crewroom.system.callers import OWNER, Principal
+from openteam.system.callers import OWNER, Principal
 from pathlib import Path
 
 import pytest

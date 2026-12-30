@@ -12,11 +12,11 @@ from pathlib import Path
 import pytest
 from stage import Stage, until
 
-from crewroom.engine import approvals
-from crewroom.server import qr, remote
-from crewroom.server.http import Server
-from crewroom.system import routes
-from crewroom.system.callers import Principal, Refused
+from openteam.engine import approvals
+from openteam.server import qr, remote
+from openteam.server.http import Server
+from openteam.system import routes
+from openteam.system.callers import Principal, Refused
 
 NAME = "mac.tail0000.ts.net"
 ME = "person@example.com"
@@ -76,11 +76,11 @@ def free_port():
 def tailscale(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("CREWROOM_HOME", str(home))
-    monkeypatch.delenv("CREWROOM_PORT", raising=False)
+    monkeypatch.setenv("OPENTEAM_HOME", str(home))
+    monkeypatch.delenv("OPENTEAM_PORT", raising=False)
     (home / "config.toml").write_text(f"[remote]\nport = {free_port()}\n")
     fake = Tailscale(tmp_path)
-    monkeypatch.setenv("CREWROOM_TAILSCALE_BIN", str(fake.bin))
+    monkeypatch.setenv("OPENTEAM_TAILSCALE_BIN", str(fake.bin))
     return fake
 
 
@@ -107,7 +107,7 @@ class Client:
 
 @pytest.fixture
 def site(tailscale, tmp_path):
-    home = Path(os.environ["CREWROOM_HOME"])
+    home = Path(os.environ["OPENTEAM_HOME"])
     stage = Stage(home)
     stage.core.ensure_token_files()
     main = Server(stage.core, 0)
@@ -132,7 +132,7 @@ def paired(site, agent="Mozilla/5.0 (iPhone) Safari/1"):
     status, _, reply = Client(site.port).call("POST", "/api/pair", {"code": code}, **{"User-Agent": agent})
     assert status == 200
     cookie = reply.getheader("Set-Cookie")
-    assert cookie.startswith("__Host-crewroom=") and all(part in cookie for part in ("Secure", "HttpOnly", "SameSite=Strict", "Path=/"))
+    assert cookie.startswith("__Host-openteam=") and all(part in cookie for part in ("Secure", "HttpOnly", "SameSite=Strict", "Path=/"))
     return Client(site.port, cookie.split(";")[0])
 
 
@@ -157,13 +157,13 @@ def test_only_what_tailscale_passes_on_is_answered(site):
 
 def test_no_other_token_or_cookie_crosses_over(site):
     phone = paired(site)
-    for client in (Client(site.port, Authorization=f"Bearer {site.owner}"), Client(site.port, f"crewroom={site.core.session(site.core.login_code())}")):
+    for client in (Client(site.port, Authorization=f"Bearer {site.owner}"), Client(site.port, f"openteam={site.core.session(site.core.login_code())}")):
         assert client.call("GET", "/api/state")[0] == 401
         assert client.call("POST", "/api/thread", {"origin_ref": "web:1", "text": "x"})[0] == 401
         assert client.call("POST", "/mcp", {})[0] != 200
     token = phone.cookie.split("=", 1)[1]
     mac = Client(site.main_port, Host=f"127.0.0.1:{site.main_port}", Origin=None)
-    assert mac.call("GET", "/api/state", Cookie=f"crewroom={token}")[0] == 401
+    assert mac.call("GET", "/api/state", Cookie=f"openteam={token}")[0] == 401
     assert mac.call("GET", "/api/state", Cookie=phone.cookie)[0] == 401
     assert mac.call("GET", "/api/state", Authorization=f"Bearer {token}")[0] == 401
 
@@ -292,7 +292,7 @@ def test_everything_else_is_refused_to_a_phone(site):
 
 def test_the_computer_manages_phones(site):
     paired(site)
-    mac = Client(site.main_port, f"crewroom={site.core.session(site.core.login_code())}",
+    mac = Client(site.main_port, f"openteam={site.core.session(site.core.login_code())}",
                  Host=f"127.0.0.1:{site.main_port}", Origin=f"http://127.0.0.1:{site.main_port}")
     mac.headers.pop("Tailscale-User-Login")
     now = mac.call("GET", "/api/remote")[1]
@@ -318,7 +318,7 @@ def test_on_says_what_is_missing(tailscale, monkeypatch):
         with pytest.raises(Refused) as refused:
             remote.turn_on()
         assert refused.value.code == code and refused.value.next
-    monkeypatch.setenv("CREWROOM_TAILSCALE_BIN", "/nowhere/tailscale")
+    monkeypatch.setenv("OPENTEAM_TAILSCALE_BIN", "/nowhere/tailscale")
     with pytest.raises(Refused) as refused:
         remote.turn_on()
     assert refused.value.code == "no_tailscale" and "Install" in refused.value.next
@@ -412,7 +412,7 @@ def test_what_waits_and_what_took_long_is_told(site, monkeypatch):
     long = core.start_task(WEB, text="the long one", origin_ref="web:l")["room"]
     until(lambda: woken)
     notice = phone.call("GET", "/api/notice")[1]
-    assert notice["title"] == "Crewroom needs you" and "waits" in notice["body"] and "the long one" in notice["body"] and notice["room"] == long
+    assert notice["title"] == "OpenTeam needs you" and "waits" in notice["body"] and "the long one" in notice["body"] and notice["room"] == long
     core.approvals.decide(WEB, core.approvals.pending()[0]["id"], True)
     site.finish(long)
     until(lambda: len(woken) == 2)

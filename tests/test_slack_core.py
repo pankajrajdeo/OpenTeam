@@ -11,11 +11,11 @@ from fake_slack import CHANNEL, TEAM, USER, FakeSlack
 from stage import until
 from test_slack import new_bot, send
 
-from crewroom.channels import slack
-from crewroom.engine import core as core_module
-from crewroom.engine.scheduler import Scheduler
-from crewroom.server.http import Server
-from crewroom.system.callers import OWNER
+from openteam.channels import slack
+from openteam.engine import core as core_module
+from openteam.engine.scheduler import Scheduler
+from openteam.server.http import Server
+from openteam.system.callers import OWNER
 
 FAKES = Path(__file__).parent / "fakes"
 
@@ -25,15 +25,15 @@ def daemon(tmp_path, monkeypatch):
     home, project = tmp_path / "home", tmp_path / "project"
     project.mkdir()
     home.mkdir()
-    monkeypatch.setenv("CREWROOM_HOME", str(home))
-    monkeypatch.delenv("CREWROOM_TOKEN", raising=False)
+    monkeypatch.setenv("OPENTEAM_HOME", str(home))
+    monkeypatch.delenv("OPENTEAM_TOKEN", raising=False)
     for variable, name in (("CLAUDE", "claude"), ("CODEX", "codex"), ("AGY", "agy")):
-        monkeypatch.setenv(f"CREWROOM_{variable}_BIN", str(FAKES / name))
+        monkeypatch.setenv(f"OPENTEAM_{variable}_BIN", str(FAKES / name))
     (home / "config.toml").write_text(f'[projects]\nmy-app = "{project}"\n[lead]\nmodel = "haiku"\n[slack]\nruns_per_day = 3\n')
     c = core_module.open_core()
     c.ensure_token_files()
     server = Server(c, 0)
-    monkeypatch.setenv("CREWROOM_URL", f"http://127.0.0.1:{server.server_port}")
+    monkeypatch.setenv("OPENTEAM_URL", f"http://127.0.0.1:{server.server_port}")
     server.scheduler = Scheduler(c, f"http://127.0.0.1:{server.server_port}/mcp")
     server.scheduler.start()
     threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()

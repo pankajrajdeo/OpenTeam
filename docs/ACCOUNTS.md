@@ -1,6 +1,6 @@
 # Logins and limits
 
-Crewroom uses the logins of the coding agents on your computer. It never reads a saved sign-in: it asks each program with the program's own commands, and it signs in by running the program's own login.
+OpenTeam uses the logins of the coding agents on your computer. It never reads a saved sign-in: it asks each program with the program's own commands, and it signs in by running the program's own login.
 
 ## Which login a member uses
 
@@ -24,13 +24,13 @@ None of these calls a model. A login for which a program gives no numbers says s
 
 ## More logins
 
-"Add a login" makes a folder under `~/.crewroom/logins` and runs the program's own login in it. The page shows the link and, if asked for, a field for the code. Folders such as `~/.claude-work` or `~/.codex-work` that hold a login are listed under "Logins found on this computer" and can be used as they are. A login folder of its own shares no settings or sessions with your usual one; Crewroom sends its own settings with each turn.
+"Add a login" makes a folder under `~/.openteam/logins` and runs the program's own login in it. The page shows the link and, if asked for, a field for the code. Folders such as `~/.claude-work` or `~/.codex-work` that hold a login are listed under "Logins found on this computer" and can be used as they are. A login folder of its own shares no settings or sessions with your usual one; OpenTeam sends its own settings with each turn.
 
 - **Another organization** of the same Claude account is a second login: choose the other organization on Claude's sign-in page.
 - **Antigravity** holds one Google account at a time, for the app and the terminal together. Change it with `agy logout` and `agy login` when nothing is running.
-- **Remove** forgets a login. A folder is deleted only when Crewroom made it. Claude Code may keep the sign-in of such a folder in the Mac keychain.
+- **Remove** forgets a login. A folder is deleted only when OpenTeam made it. Claude Code may keep the sign-in of such a folder in the Mac keychain.
 
-Logins can only be changed on the computer that Crewroom runs on, not from a paired phone.
+Logins can only be changed on the computer that OpenTeam runs on, not from a paired phone.
 
 ## Claude through AWS Bedrock
 
@@ -38,13 +38,13 @@ This is tested with stand-ins only, never against AWS. Claude Code's own guide: 
 
 1. Ask your administrator for: the region, the inference profile ids or ARNs of the models you may use, and how to sign in (usually single sign-on).
 2. For single sign-on, install the AWS command line (`brew install awscli`) and set up a profile with `aws configure sso`.
-3. In Crewroom: Settings > Usage and accounts > Add a login > "Company account on AWS Bedrock". If Claude Code already works with Bedrock in your terminal, "Take over from ..." reads the `env` block of that folder's `settings.json` and fills the form. Else fill in region, profile, models and, as the sign-in command, `aws sso login --profile NAME`.
+3. In OpenTeam: Settings > Usage and accounts > Add a login > "Company account on AWS Bedrock". If Claude Code already works with Bedrock in your terminal, "Take over from ..." reads the `env` block of that folder's `settings.json` and fills the form. Else fill in region, profile, models and, as the sign-in command, `aws sso login --profile NAME`.
 4. Press "Check". It runs one very small turn and costs a fraction of a cent.
 5. Give a member this account in the member form, or use it for the whole crew.
 
 A key (a Bedrock API key, or access keys) can be typed instead of a profile. It is saved in a file that only you can read and is never shown again.
 
-There is no web search on Bedrock. There are no 5-hour or weekly limits: Crewroom shows the tokens and Claude Code's cost estimate for what it did itself. A "429" or "ThrottlingException" is temporary.
+There is no web search on Bedrock. There are no 5-hour or weekly limits: OpenTeam shows the tokens and Claude Code's cost estimate for what it did itself. A "429" or "ThrottlingException" is temporary.
 
 In `config.toml` the same login reads as follows. The plain form `work = "/folder"` keeps working.
 

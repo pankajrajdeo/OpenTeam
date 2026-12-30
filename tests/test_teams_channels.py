@@ -8,8 +8,8 @@ pytest.importorskip("slack_sdk")           # test_desk needs it
 from fake_teams import APP, CHAT, SERVICE, TENANT, USER, FakeTeams
 from test_desk import World, reply
 
-from crewroom.channels import teams
-from crewroom.system.callers import Principal, Refused
+from openteam.channels import teams
+from openteam.system.callers import Principal, Refused
 
 OPEN, CORE, GROUP = "19:open@thread.tacv2", "19:core@thread.tacv2", "19:group@thread.v2"
 ASKER, OTHER = "55555555-5555-5555-5555-555555555555", "66666666-6666-6666-6666-666666666666"
@@ -40,7 +40,7 @@ class TeamsWorld(World):
 
     def press(self, label, **more):
         message, _, buttons = self.cards()[-1]
-        return self.say("", thread=message.thread or message.id, channel=message.channel, value={"crewroom": buttons[label]}, **more)
+        return self.say("", thread=message.thread or message.id, channel=message.channel, value={"openteam": buttons[label]}, **more)
 
     def out(self, channel=OPEN):
         return [m for m in self.teams.messages if m.bot and m.channel == channel]

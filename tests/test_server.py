@@ -13,11 +13,11 @@ from pathlib import Path
 import pytest
 from stage import Stage, git, until
 
-from crewroom.engine.sessions import _hash
-from crewroom.engine.db import DB
-from crewroom.server.http import Server
-from crewroom.system.callers import OWNER
-from crewroom.system.redact import redact
+from openteam.engine.sessions import _hash
+from openteam.engine.db import DB
+from openteam.server.http import Server
+from openteam.system.callers import OWNER
+from openteam.system.redact import redact
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -49,8 +49,8 @@ class Client:
 def site(tmp_path, monkeypatch):
     """The server inside the test, over a stage."""
     home = tmp_path / "home"
-    monkeypatch.setenv("CREWROOM_HOME", str(home))
-    monkeypatch.delenv("CREWROOM_PORT", raising=False)
+    monkeypatch.setenv("OPENTEAM_HOME", str(home))
+    monkeypatch.delenv("OPENTEAM_PORT", raising=False)
     (tmp_path / "repo").mkdir()
     stage = Stage(home)
     stage.repo = str((tmp_path / "repo").resolve())
@@ -85,7 +85,7 @@ def test_host_origin_and_token(site):
     assert Client(port).call("GET", "/api/state")[0] == 401
     assert Client(port, "wrong").call("POST", "/mcp", {})[0] == 401
     assert site.owner.call("POST", "/api/tasks", {}, **{"Content-Type": "text/plain"})[0] == 415
-    assert oct((Path(os.environ["CREWROOM_HOME"]) / "token").stat().st_mode)[-3:] == "600"
+    assert oct((Path(os.environ["OPENTEAM_HOME"]) / "token").stat().st_mode)[-3:] == "600"
 
 
 def test_web_session(site):
@@ -99,7 +99,7 @@ def test_web_session(site):
     odd = {**crumb, "Cookie": 'other={"x":1}; ' + crumb["Cookie"]}  # set by another site on this computer
     assert guest.call("GET", "/api/state", **odd)[0] == 200
     assert guest.call("POST", "/mcp", {}, **crumb)[0] == 401  # the page has no agent tools
-    assert guest.call("GET", "/api/state", Cookie=f"crewroom={site.owner.token}")[0] == 401
+    assert guest.call("GET", "/api/state", Cookie=f"openteam={site.owner.token}")[0] == 401
     status, body, _ = guest.call("POST", "/api/tasks", {"text": "hello", "project": site.repo, "request_id": "1"}, **crumb)
     assert status == 404 and body["error"]["code"] == "unknown_project"
     status, first, _ = guest.call("POST", "/api/tasks", {"text": "hello", "request_id": "2"}, **crumb)
@@ -157,7 +157,7 @@ def test_mcp_basics(site):
     def rpc(method, **params):
         return site.owner.call("POST", "/mcp", {"jsonrpc": "2.0", "id": 7, "method": method, "params": params})[1]
     hello = rpc("initialize", protocolVersion="2025-06-18")["result"]
-    assert hello["serverInfo"]["name"] == "crewroom" and "Teammates see nothing" in hello["instructions"]
+    assert hello["serverInfo"]["name"] == "openteam" and "Teammates see nothing" in hello["instructions"]
     assert rpc("ping")["result"] == {} and rpc("nope")["error"]["code"] == -32601
     names = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
     assert names == ["list_models", "start_team", "continue_team", "team_status", "team_result", "read_transcript", "team_cancel", "list_teams",
@@ -166,7 +166,7 @@ def test_mcp_basics(site):
     wrong = site.owner.tool("start_team", tsak="x")["error"]
     assert wrong["code"] == "invalid" and "tsak" in wrong["message"] and "task" in wrong["allowed"]
     # the bridge supplies the folder and the request id
-    meta = {"crewroom/cwd": site.repo, "crewroom/request_id": "abc"}
+    meta = {"openteam/cwd": site.repo, "openteam/request_id": "abc"}
     first = site.owner.tool("start_team", meta, task="x", seats=SEATS)
     assert first["cwd"] == site.repo and site.owner.tool("start_team", meta, task="x", seats=SEATS) == first
     result = site.owner.tool("team_result", room=first["room"])
@@ -249,7 +249,7 @@ def test_redaction():
     assert redact('"password": "correct-horse-1"') == '"password": [secret removed]'
     assert redact("postgres://me:hunter22@db/x") == "postgres://me:[password removed]@db/x"
     assert redact("Authorization: Bearer abcdefghij0123456789xyz") == "Authorization: Bearer [token removed]"
-    for text, secret in (  # found by a Crewroom team that reviewed this file
+    for text, secret in (  # found by an OpenTeam team that reviewed this file
             ("DB_PASSWORD=Fake!2026pass", "2026"), ('"password": "fake words for tests"', "words"), ("Authorization: Basic YWxpY2U6cGFz", "YWxp"),
             ("curl -s -u alice:Fake!2026pass https://x", "2026"), ("X-API-Key: 0123456789abcdef0123456789abcdef", "abcdef"),
             ("Cookie: session=0123456789abcdef; theme=dark", "0123"), ("redis://:FakePassword123@cache", "Fake"),
@@ -278,11 +278,11 @@ class Daemon:
         self.home, self.port, self.process = home, port, None
 
     def env(self, **more):
-        return {**os.environ, "CREWROOM_HOME": str(self.home), "CREWROOM_PORT": str(self.port), "PYTHONPATH": str(ROOT / "src"),
+        return {**os.environ, "OPENTEAM_HOME": str(self.home), "OPENTEAM_PORT": str(self.port), "PYTHONPATH": str(ROOT / "src"),
                 "FAKE_LOG": str(self.home / "fake.log"), **more}
 
     def start(self, **more):
-        self.process = subprocess.Popen([sys.executable, "-m", "crewroom.server.http"], env=self.env(**more))
+        self.process = subprocess.Popen([sys.executable, "-m", "openteam.server.http"], env=self.env(**more))
         until(self.up)
         self.client = Client(self.port, (self.home / "token").read_text().strip())
         return self
@@ -327,7 +327,7 @@ def alive(pid):
 
 def running_pids(daemon):
     import sqlite3
-    with sqlite3.connect(daemon.home / "crewroom.db") as db:
+    with sqlite3.connect(daemon.home / "openteam.db") as db:
         return [pid for pid, session in db.execute("SELECT pid, session_id FROM turns WHERE state='running'") if pid and session]
 
 
@@ -374,14 +374,14 @@ def test_seats_use_their_tools_through_the_real_cli_path(daemon):
 
 def test_only_one_daemon_per_folder(daemon):
     daemon.start()
-    second = subprocess.run([sys.executable, "-m", "crewroom.server.http"], env=daemon.env(CREWROOM_PORT=str(daemon.port + 1)),
+    second = subprocess.run([sys.executable, "-m", "openteam.server.http"], env=daemon.env(OPENTEAM_PORT=str(daemon.port + 1)),
                             capture_output=True, text=True, timeout=20)
     assert second.returncode == 1 and "running already" in second.stderr
 
 
 class Bridge:
     def __init__(self, daemon, **more):
-        code = "import sys; from crewroom.server.bridge import main; sys.exit(main())"
+        code = "import sys; from openteam.server.bridge import main; sys.exit(main())"
         self.process = subprocess.Popen([sys.executable, "-c", code], env=daemon.env(**more), cwd=daemon.repo, text=True,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.number = 0
@@ -411,7 +411,7 @@ def tool_body(reply):
 def test_bridge_outlives_the_daemon(daemon):
     bridge = Bridge(daemon)
     try:  # nothing runs yet
-        assert bridge.ask("initialize", protocolVersion="2025-06-18")["result"]["serverInfo"]["name"] == "crewroom"
+        assert bridge.ask("initialize", protocolVersion="2025-06-18")["result"]["serverInfo"]["name"] == "openteam"
         assert bridge.ask("ping")["result"] == {}
         assert len(bridge.ask("tools/list")["result"]["tools"]) == 11
         call = bridge.send("tools/call", name="start_team", arguments={"task": "x", "seats": [{"harness": "claude"}]})
@@ -437,7 +437,7 @@ def test_bridge_always_answers(daemon):
     (daemon.home / "config.toml").write_text("[projects]\nmy-app = ~/code/my-app\n")
     bridge = Bridge(daemon)
     try:
-        assert bridge.ask("initialize", protocolVersion="2025-06-18")["result"]["serverInfo"]["name"] == "crewroom"
+        assert bridge.ask("initialize", protocolVersion="2025-06-18")["result"]["serverInfo"]["name"] == "openteam"
         assert len(bridge.ask("tools/list")["result"]["tools"]) == 11
         reply = bridge.ask("tools/call", name="list_teams", arguments={})
         assert reply["result"]["isError"] and tool_body(reply)["error"]["code"] == "bad_config"
@@ -457,10 +457,10 @@ def test_bridge_uses_a_seat_token(daemon):
     daemon.start(FAKE_CLI="[[fake hang]]")
     room = daemon.client.tool("start_team", task="x", seats=[{"harness": "claude"}], cwd=daemon.repo)["room"]
     until(lambda: running_pids(daemon))
-    db = DB(daemon.home / "crewroom.db")
+    db = DB(daemon.home / "openteam.db")
     db.insert("tokens", hash=_hash("seat-token"), scope="seat", room=room, seat="claude", turn=db.value("SELECT id FROM turns"))
     db.close()
-    bridge = Bridge(daemon, CREWROOM_TOKEN="seat-token")
+    bridge = Bridge(daemon, OPENTEAM_TOKEN="seat-token")
     try:
         assert len(bridge.ask("tools/list")["result"]["tools"]) == 8
         reply = tool_body(bridge.ask("tools/call", name="start_team", arguments={"task": "x"}))

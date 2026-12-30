@@ -3,10 +3,10 @@ import pytest
 from stage import WEB, git
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
-from crewroom.crew import orders
-from crewroom.projects import folders as projects
-from crewroom.server import mcp
-from crewroom.system.callers import OWNER, Refused
+from openteam.crew import orders
+from openteam.projects import folders as projects
+from openteam.server import mcp
+from openteam.system.callers import OWNER, Refused
 
 LINES = "".join(f"line {i}\n" for i in range(40))
 

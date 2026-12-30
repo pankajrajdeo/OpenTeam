@@ -11,12 +11,12 @@ from fake_slack import BOT, CHANNEL, TEAM, USER, FakeSlack
 from fake_telegram import BOT as TG_BOT, TOKEN, USER as TG_USER, FakeTelegram
 from slack_sdk.web import WebClient
 
-from crewroom.channels import slack, telegram
-from crewroom.crew import desk as desks
-from crewroom.crew.desk import team
-from crewroom.engine.core import open_core
-from crewroom.server.http import Server
-from crewroom.system.callers import Principal, Refused
+from openteam.channels import slack, telegram
+from openteam.crew import desk as desks
+from openteam.crew.desk import team
+from openteam.engine.core import open_core
+from openteam.server.http import Server
+from openteam.system.callers import Principal, Refused
 
 OPEN, CORE, ASKER, OTHER = "C0OPEN", "G0CORE", "U9", "U8"
 WEB = Principal("web")
@@ -48,11 +48,11 @@ class World:
             f'[accounts.claude.paid]\nkind = "api"\ndir = "{tmp}/paid"\n'
             f'[accounts.claude.work]\ndir = "{tmp}/work"\n[accounts.claude.own]\ndir = "{tmp}/own"\n')
         self.log = tmp / "cli.log"
-        monkeypatch.setenv("CREWROOM_HOME", str(home))
+        monkeypatch.setenv("OPENTEAM_HOME", str(home))
         monkeypatch.setenv("FAKE_LOG", str(self.log))
         monkeypatch.setenv("FAKE_CLI", reply())
         monkeypatch.setenv("no_proxy", "127.0.0.1")
-        monkeypatch.delenv("CREWROOM_TOKEN", raising=False)
+        monkeypatch.delenv("OPENTEAM_TOKEN", raising=False)
         monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
         self.start()
         monkeypatch.setattr(slack, "EDIT_EVERY", 0)
@@ -68,7 +68,7 @@ class World:
         self.core.ensure_token_files()
         self.server = Server(self.core, 0)
         url = f"http://127.0.0.1:{self.server.server_port}"
-        self.monkeypatch.setenv("CREWROOM_URL", url)
+        self.monkeypatch.setenv("OPENTEAM_URL", url)
         threading.Thread(target=self.server.serve_forever, args=(0.05,), daemon=True).start()
         self.desk = desks.of(self.core)
         self.desk.thread, self.desk.mcp_url = "driven by the test", url + "/mcp"
@@ -167,7 +167,7 @@ def test_sure_answer_is_posted_and_the_run_is_confined(world):
 
 @pytest.mark.parametrize("backed", [True, False, None])
 def test_a_second_look_must_find_every_sentence_before_it_answers_alone(world, backed):
-    from crewroom.engine.runner import run_turn
+    from openteam.engine.runner import run_turn
 
     def run(spec, cancel):
         if world.runs():
@@ -213,7 +213,7 @@ def test_the_counts_say_what_was_done_and_go_to_the_team_once_a_week(world):
 
 
 def test_a_seat_of_a_channel_has_only_the_one_tool(world):
-    from crewroom.server import mcp
+    from openteam.server import mcp
     listed = mcp.tools(world.core, Principal("desk", turn=1))
     assert [t["name"] for t in listed] == ["submit_answer"]
     with pytest.raises(Refused):

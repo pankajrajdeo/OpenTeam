@@ -11,7 +11,7 @@ from fake_api import FakeApi
 from fake_teams import APP, CHAT, SERVICE, TENANT, USER, FakeTeams, HTTPStatusError, NegotiateError
 from stage import running, until
 
-from crewroom.channels import door, teams
+from openteam.channels import door, teams
 
 SECRET = "sk-ant-" + "a1B2" * 10
 
@@ -34,9 +34,9 @@ def flat(tmp_path, monkeypatch):
 
 def make_world(tmp_path, monkeypatch, threads):
     fake, api = FakeTeams(threads), FakeApi("teams")
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path))
-    monkeypatch.setenv("CREWROOM_URL", api.url)
-    monkeypatch.delenv("CREWROOM_TOKEN", raising=False)
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path))
+    monkeypatch.setenv("OPENTEAM_URL", api.url)
+    monkeypatch.delenv("OPENTEAM_TOKEN", raising=False)
     monkeypatch.setattr(teams, "EDIT_EVERY", 0)
     (tmp_path / "teams-token").write_text("teams-secret\n")
     link_up()
@@ -152,8 +152,8 @@ def test_commands_and_names(world):
 
 def test_what_a_message_says(world):
     fake, _, _ = world
-    mention = teams_mention("28:b", "<at>Crewroom</at>")
-    assert teams._plain(fake.write("<at>Crewroom</at>&nbsp;hello\xa0you", entities=[mention])) == "@crew hello you"
+    mention = teams_mention("28:b", "<at>OpenTeam</at>")
+    assert teams._plain(fake.write("<at>OpenTeam</at>&nbsp;hello\xa0you", entities=[mention])) == "@crew hello you"
     assert teams._plain(fake.write("ask <at>Codex Smith</at>", entities=[teams_mention("29:x", "<at>Codex Smith</at>")])) == "ask (a person)"
     assert teams._plain(fake.write('<quoted messageId="17"/> go on')) == "go on"
 
@@ -329,7 +329,7 @@ def test_setup_and_link(world, monkeypatch, capsys):
     fake, api, bot = world
     os.unlink(teams._store.path(".json"))
     code, out = run_setup(monkeypatch, capsys, fake)
-    for said in ("public preview", "not delivered later", "teams app create --name Crewroom --messaging-mode socket", "Upload custom apps",
+    for said in ("public preview", "not delivered later", "teams app create --name OpenTeam --messaging-mode socket", "Upload custom apps",
                  "register one Microsoft Entra application", "*.service.signalr.net"):
         assert said in out
     file = teams._store.path(".json")
@@ -417,5 +417,5 @@ def test_run_reconnects_reports_and_stops(world, monkeypatch):
 
 def test_missing_package(monkeypatch):
     monkeypatch.setitem(sys.modules, "microsoft_teams.api", None)
-    with pytest.raises(SystemExit, match=r"crewroom\[teams\]"):
+    with pytest.raises(SystemExit, match=r"openteam\[teams\]"):
         teams._sdk()

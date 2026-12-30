@@ -39,5 +39,5 @@ jobs:
       - name: The installed package has its page and its instructions
         working-directory: /tmp
         run: |
-          crewroom --version
-          python -c "from importlib.resources import files as f; p = f('crewroom'); assert (p / 'web/index.html').is_file() and (p / 'instructions/seat.md').is_file()"
+          openteam --version
+          python -c "from importlib.resources import files as f; p = f('openteam'); assert (p / 'web/index.html').is_file() and (p / 'instructions/seat.md').is_file()"

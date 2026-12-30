@@ -7,16 +7,16 @@ from stage import SLACK, WEB, Stage
 from test_approvals import refused
 from test_server import Client, site  # noqa: F401  the server inside the test
 
-from crewroom.crew import memory
-from crewroom.system import config
-from crewroom.system.callers import OWNER, Refused
+from openteam.crew import memory
+from openteam.system import config
+from openteam.system.callers import OWNER, Refused
 
 TODAY = time.strftime('%Y-%m-%d')
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     for name in ("paper", "tool", "everywhere"):
         (tmp_path / name).mkdir()
     (tmp_path / "home").mkdir()
@@ -182,7 +182,7 @@ def test_the_personal_memory_stays_out_of_a_channel_that_others_read(stage):
 
 
 def test_only_a_tidying_run_can_propose_a_new_text_and_it_waits_for_the_person(stage):
-    from crewroom.server import mcp
+    from openteam.server import mcp
     m, tools_seen = stage.core.memory, []
     for n in range(5):
         m.add("paper", f"Fact {n}.")
@@ -213,7 +213,7 @@ def test_only_a_tidying_run_can_propose_a_new_text_and_it_waits_for_the_person(s
 
 
 def test_a_copy_in_the_repository_counts_only_after_the_person_took_it_over(stage, tmp_path):
-    m, copy = stage.core.memory, tmp_path / "paper" / ".crewroom" / "memory.md"
+    m, copy = stage.core.memory, tmp_path / "paper" / ".openteam" / "memory.md"
     m.add("paper", "Figures are PDF.")
     m.keep_inside("paper", True)
     assert "Figures are PDF." in copy.read_text() and m.from_inside("paper") is None
@@ -241,7 +241,7 @@ def test_the_rules_of_the_repository_reach_a_member_whose_cli_does_not_read_them
 
 
 def test_what_claude_code_remembers_is_offered_to_the_person(monkeypatch, tmp_path):
-    from crewroom.agents import adapters
+    from openteam.agents import adapters
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     place = tmp_path / ".claude" / "projects" / "-x-my-app" / "memory"
     place.mkdir(parents=True)
