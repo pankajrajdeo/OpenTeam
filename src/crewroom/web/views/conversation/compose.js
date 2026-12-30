@@ -101,7 +101,7 @@ export function bring(rows) {
   drawFiles();
 }
 
-export function drawFiles() {
+function drawFiles() {
   $('attached').hidden = !files().length;
   $('attached').replaceChildren(...files().map((f) => h('li', {}, f.el)));
 }
