@@ -23,7 +23,8 @@ export function redraw() { shown = null; drawSettings(); }
 export function drawSettings() {
   const view = $('settings');
   view.hidden = app.view !== 'settings';
-  $('scroll').hidden = $('dock').hidden = ['settings', 'project'].includes(app.view);
+  $('scroll').hidden = ['settings', 'project'].includes(app.view);
+  $('dock').hidden = $('scroll').hidden || (!!app.id && !app.talk && app.talkError?.status === 404);      // no box for a conversation that is not there
   if (view.hidden) { shown = null; return; }
   const section = now();
   // The links stay, so that the focus does.

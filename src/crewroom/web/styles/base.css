@@ -20,7 +20,7 @@ time, .num { font-variant-numeric: tabular-nums; }
 .b.skip:not(:focus) { clip-path: inset(50%); }
 .quiet { color: var(--quiet); }
 .small { font-size: var(--t13); line-height: 1.45; }
-.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cut { min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 svg.i.s { width: 16px; height: 16px; stroke-width: 2; }
 

@@ -1,6 +1,6 @@
 /* The frame: the list, the work, and one panel at the right. */
-.app { display: grid; grid-template-columns: 264px minmax(0, 1fr); height: 100dvh; }
-.app.open { grid-template-columns: 264px minmax(0, 1fr) minmax(0, min(46vw, 760px)); }
+.app { display: grid; grid-template-columns: 16.5rem minmax(0, 1fr); height: 100dvh; }
+.app.open { grid-template-columns: 16.5rem minmax(0, 1fr) minmax(0, min(46vw, 760px)); }
 .app.open.wider { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); } .app.open.wider .side { display: none; }
 .app:not(.open) > .panel { display: none; }
 .gate { max-width: 34rem; margin: 18vh auto 0; padding: 0 var(--s24); }
