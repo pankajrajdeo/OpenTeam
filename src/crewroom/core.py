@@ -26,6 +26,7 @@ from .db import DB
 from .files import Files
 from .memory import Memory
 from .projectchecks import ProjectChecks
+from .pulls import Pulls
 from .redact import redact
 from .routines import Routines
 from .search import Search
@@ -227,7 +228,7 @@ class Core:
         self.accounts = Accounts(self)
         self.routines, self.search = Routines(self), Search(self)
         self.teams = SavedTeams(self)
-        self.checks = ProjectChecks(self)
+        self.checks, self.pulls = ProjectChecks(self), Pulls(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
 
     @property
@@ -337,7 +338,7 @@ class Core:
                 raise Refused("busy", "A run is active in this room.", 409, next="Cancel it first.")
             for one in ids:
                 self.files.drop(one)
-                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs"):
+                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs", "pulls"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM rooms WHERE id=?", one)
                 self.db.run("DELETE FROM rooms WHERE id=?", one)
@@ -1202,7 +1203,7 @@ class Core:
             lead, teams = self._thread("web", ref)
             found = [lead] if lead else []
             return {"ref": ref, "rooms": [self.room(p, r["id"]) for r in found + teams],
-                    "checks": self.routines.checks([r["id"] for r in found + teams])}
+                    "checks": self.routines.checks([r["id"] for r in found + teams]), "pulls": self.pulls.of([r["id"] for r in found + teams])}
 
     def family(self, room_id: str) -> list[str]:
         """Every room of the conversation that a room belongs to."""

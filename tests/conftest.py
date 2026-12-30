@@ -11,3 +11,5 @@ for name in list(os.environ):
 os.environ["CREWROOM_HOME"] = tempfile.mkdtemp(prefix="crewroom-tests-")
 for adapter in ADAPTERS.values():
     os.environ[adapter.env_var] = str(Path(__file__).parent / "fakes" / adapter.program)
+os.environ["CREWROOM_GH_BIN"] = str(Path(__file__).parent / "fakes" / "gh")
+os.environ["FAKE_GH"] = tempfile.mkdtemp(prefix="crewroom-gh-")

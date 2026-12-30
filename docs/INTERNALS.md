@@ -13,6 +13,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `preview.py` | What the page shows of a file (see Files on the page) |
 | `projectchecks.py` | The setup and checks of a project, and running them (see Checks of a project) |
+| `pulls.py`, `github.py` | Pull requests: what would be sent, and sending it; the calls of `gh` and git behind them (see Pull requests) |
 | `redact.py` | Secret patterns, used before storage and before anything is posted out |
 | `accounts.py` | Logins, limits and what was used ([ACCOUNTS.md](ACCOUNTS.md)) |
 | `server.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
@@ -286,6 +287,24 @@ A row of `check_runs` keeps `tree`, the id of the state of all files before it (
 | `POST /api/rooms/ID/checks/run`, `/stop` | The page on this computer only |
 
 On the page, `hooks.changesParts` is a list of functions `(box, room, changes) => void` that are called each time the panel of changed files is drawn. `checks.js` adds its part there.
+
+## Pull requests (`pulls.py`, `github.py`)
+
+`core.pulls` is a `Pulls`. It works from a separate copy only, on the copy's own branch, while nobody works there. `github.py` holds every call to the network: `gh` with the sign-in of the person (`CREWROOM_GH_BIN` names another program, for tests), and git over https with `gh auth git-credential`. `gh` never runs inside the repository. No token is read.
+
+`preview` asks GitHub and gives everything the dialog shows: `{head, tree, branch, base, bases, repo, public, address, ssh, login, commits, files, careful, secrets, checks, pull, title, text, writer, written}`. `tree` is the state of all files, so `head` and `tree` together name exactly what the person sees. `send` makes the preview again and stops with `changed` if one of the two is another now. It then commits that tree (`commit-tree`, so nothing that is written meanwhile gets in), pushes that commit without force, looks for an open pull request of the branch, and opens one only when there is none. The address of a pull request is taken only from an answer of `gh`. After a failure it looks again; when nobody can tell, it says so (`unclear`).
+
+It is refused when `redact()` finds something in the added lines of the change, in a commit that was not sent before, in a commit message, the title or the text (`secret`); when the repository's own settings could start a program or lead elsewhere (`config_diverts`, see `github.origin`); and when a file under `.github/workflows`, one that `approvals.guarded` knows, or one that could not be looked through was not ticked (`careful`).
+
+"Let Codex write it" starts an ordinary run in which that member only reads. `rooms.pull_text` is the number of that run; its answer begins with `Title:`.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/rooms/ID/pull?base=` | The preview |
+| `POST /api/rooms/ID/pull` `{head, tree, title, text, base, draft, careful, pull, request_id}` | Send. `pull` is the number of the open one that only gets new commits |
+| `POST /api/rooms/ID/pull/write`, `GET /api/rooms/ID/pull/text` | Let a member write the text, and how far that is |
+
+All four are for the page on this computer (`web`, `here`): not for the owner's token, a member, a phone or a chat app. `pulls` holds one row for each pull request of a conversation, and `GET /api/conversations/ID` lists them as `pulls`.
 
 ## Phone access (`remote.py`, `qr.py`)
 

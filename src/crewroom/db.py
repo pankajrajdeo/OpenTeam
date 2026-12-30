@@ -142,6 +142,11 @@ CREATE TABLE check_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, kind TEXT NOT NULL, name TEXT NOT NULL, command TEXT NOT NULL,
   tree TEXT, after TEXT, state TEXT NOT NULL, exit INTEGER, output TEXT, pid INTEGER, pid_started REAL, started REAL NOT NULL, ended REAL);
 CREATE INDEX check_runs_room ON check_runs(room);
+""", """
+CREATE TABLE pulls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, url TEXT NOT NULL, repo TEXT NOT NULL, number INTEGER NOT NULL,
+  branch TEXT, base TEXT, head TEXT, state TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, UNIQUE (room, url));
+ALTER TABLE rooms ADD COLUMN pull_text INTEGER;
 """]
 
 class DB:

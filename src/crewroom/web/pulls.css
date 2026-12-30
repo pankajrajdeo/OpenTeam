@@ -1,0 +1,22 @@
+/* Pull requests: the dialog that sends one. */
+dialog:has(.pull-form) { width: min(640px, calc(100vw - 32px)); }
+.pull-form h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: .875rem; }
+.pull-form h3 svg { width: 18px; height: 18px; }
+.pull-form code { overflow-wrap: anywhere; }
+.pull-text .under { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 32px; }
+.pull-line { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; }
+.pull-line .field { flex: 1 1 200px; max-width: 280px; }
+.pull-form .check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: .9375rem; cursor: pointer; }
+.pull-form .check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.pull-form .check small { display: block; color: var(--muted); font-size: .8125rem; }
+.pull-files { min-width: 0; max-height: 320px; overflow: auto; }
+.pull-files .file { gap: 0; margin: 0; }
+.pull-files .file summary { line-height: 1.4; }
+.pull-files .file > :empty { margin: 0; }
+.pull-checks { display: grid; gap: 4px; }
+.pull-checks .checkup { display: flex; align-items: center; gap: 8px; font-size: .875rem; }
+.pull-careful, .pull-stop { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--wait-line); border-radius: 12px; background: var(--wait-bg); font-size: .875rem; }
+.pull-careful h3, .pull-stop h3 { color: var(--wait); }
+.pull-careful li, .pull-stop li { overflow-wrap: anywhere; }
+.pull-end { display: grid; gap: 4px; padding-top: 16px; border-top: 1px solid var(--line); }
+@media (pointer: coarse) { .pull-form .check { min-height: 44px; } }

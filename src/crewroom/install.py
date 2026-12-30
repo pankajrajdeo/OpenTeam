@@ -413,6 +413,15 @@ def _registered(harness: str, folder: str | None):
             "run `crewroom install" + (f" --{adapter.account_option} {folder}" if folder else "") + "`")
 
 
+def _github():
+    """Only pull requests need it, so without it nothing is wrong."""
+    from . import github
+    try:
+        return True, f"gh is signed in to github.com as {github.login('github.com')}", ""
+    except github.Trouble as error:
+        return None, f"no pull requests from Crewroom: {error.message}", error.next or "try again later"
+
+
 def checks():
     """Yield (ok, what, how to fix)."""
     try:
@@ -464,6 +473,7 @@ def checks():
         jobs = [pool.submit(check, h, f) for h, f in found for check in (_signed_in, _registered)]
         for done in jobs:
             yield done.result()
+    yield _github()
     for name in config.CHATS:
         yield from _chat_checks(name)
 
