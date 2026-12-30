@@ -1,5 +1,5 @@
 // One project: who is at work, what waits, what was finished, what is remembered. #project=NAME
-import { $, h } from '../../parts/element.js';
+import { $, h, icon } from '../../parts/element.js';
 import { ago, label, list, ticking } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
@@ -24,7 +24,7 @@ function draw(now) {
   const part = (title, ...rest) => h('section', {}, h('h2', {}, title), ...rest);
   box.replaceChildren(...[
     h('div', { class: 'acts project-top' }, h('button', { type: 'button', class: 'b main', onclick: () => { hooks.choose(project); location.hash = 'new'; } }, 'New conversation here'),
-      known.folder ? h('p', { class: 'quiet small path' }, known.folder) : ''),
+      known.folder ? h('p', { class: 'quiet small path' }, icon('folder', 's'), known.folder) : ''),
     waits.length ? part('Waits for you', h('ul', { class: 'project-list' }, waits.map((r) => link(r, h('span', { class: 'st-needs_input' }, r.questions ? `${label(r.questions[0].by)} asks: ${r.questions[0].question}` : r.approvals > 1 ? `${r.approvals} things to allow` : 'Asks for your yes'))))) : '',
     part('At work', work.length ? h('ul', { class: 'project-list' }, work.map((r) => link(r, h('span', {}, `${members(r)} · `, ticking(r.since))))) : h('p', { class: 'quiet small' }, 'Nobody is working here now.')),
     ...hooks.projectParts.map((draws) => draws(project, now)).filter(Boolean),
