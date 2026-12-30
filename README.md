@@ -97,6 +97,8 @@ This opens `http://127.0.0.1:8790`, signed in by a link that works once. It is a
 
 **Teams with names.** Under Settings > Teams you save members that work together the same way each time: one builds and the others review, one after another, or everyone alone. They may all be on Claude, all on Codex or mixed, each with its own model. A team can show you its plan first and ask before changes are kept. Then `@build` works like a member's name.
 
+**Tools and skills.** Under Settings > Tools you connect tool servers (MCP), such as an issue tracker. They can be brought in from Claude Code, Codex, Antigravity and Copilot, pasted from the maker's instructions, or entered. You decide which members have one, and for each of its tools whether it asks first, only looks things up, or is off. Under Settings > Skills you give members instructions for a kind of work, from a folder, a zip file, GitHub or your own words. You read a skill before it is added.
+
 A task from the web page, Slack or Teams goes to a *lead*: one CLI session that answers small questions itself, continues a saved team, or starts a new one and reports the result. It can use only the folders you name in the [configuration](#configuration).
 
 ## Slack
@@ -124,7 +126,7 @@ The same crew in a one-to-one chat with a bot: `crewroom teams setup`, then `cre
 
 - **Read-only is the default.** At most one seat of a team may write, in a folder that is always named. The home folder itself and hidden folders in it are refused.
 - **The web page, Slack, Teams and Telegram are read-only** until you allow more, on the computer itself and for a limited time: `crewroom grant --project my-app --write --door slack --expires 8h` (or `--door teams`, `--door telegram`, `--door web`). No message can do that. Even then only a Codex seat may write for them, because its sandbox keeps it in the project folder; any other seat could run any command, `crewroom grant` included. When the grant ends, the next turn is read-only again, also in a run that began earlier. Separately, **Decide from here** (Settings > Chat apps, off until you switch it on) lets you allow single actions with a button in a chat app.
-- **Seats cannot start teams** and do not see your other MCP servers. Each has a token that works only during its turn.
+- **Seats cannot start teams** and do not see your other MCP servers, only the tool servers you gave to that member. Each has a token that works only during its turn.
 - **Every run is bounded**: 6 seats, 24 turns and 30 minutes by default. Reaching a limit is reported, never hidden.
 - **The daemon listens on 127.0.0.1 only**, and nothing about your rooms is served without a token.
 - **After a crash**, read-only turns are tried once more. A turn that may have changed files is never repeated: it is marked `lost`, with the files that changed, and that seat stays read-only until you send a new request.

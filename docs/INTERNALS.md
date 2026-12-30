@@ -10,6 +10,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `engine/scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `engine/prompts.py`, `engine/instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
 | `agents/adapters.py` | One class per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
+| `agents/tools.py`, `agents/signin.py`, `agents/foreign.py`, `agents/bring.py` | Tool servers of the person (see Tool servers and skills) |
+| `crew/skills.py`, `crew/skill_sources.py`, `crew/giving.py` | Skills, where new ones come from, and who has what |
 | `engine/runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `projects/preview.py` | What the page shows of a file (see Files on the page) |
 | `projects/checks.py` | The setup and checks of a project, and running them (see Checks of a project) |
@@ -120,6 +122,26 @@ The web page is the files in `web/`, served without sign-in: `app/app.js` (state
 **Approvals.** `detail.hidden` says that something was cut or removed as a secret. The original is in `Approvals.originals` while it waits, never in the database; `GET /api/approvals/ID/original` (this computer only) gives each text as `[[piece, is it a secret], ...]`. Only the page on this computer may then allow it. `key` is a hash.
 
 **git.** Everything runs through `projects.git`, which starts no program that the repository names (`_without_programs`), and `projects.add`. Do not call git in another way. A tool server that is a command is started through `tools.start`, which passes only `PASSED` and its own keys.
+
+## Tool servers and skills
+
+All routes that change something are for the page on this computer only.
+
+**An entry** in `tools.json` (or `[mcp.NAME]` in `config.toml`): `url` with `headers` and `client`, or `command` with `args` and `env`; `about`; `free` (all of it only looks things up); `tools: {TOOL: free|ask|off}`. Once `tools` holds anything it decides instead of `free`, and a tool that is not in it asks first. `tools.of_seat` turns that into what an adapter needs: `ask` (a call waits for the person), `allow` (tools that do not), `off` (tools that are not offered), `only` (nothing but `allow` is there, for a turn that reads). An adapter that cannot do one of these must leave the server out.
+
+**`tool-states.json`** holds what was last seen of each: `state` (`works`, `sign_in`, `silent`), `since`, `why`, and its tools with `reads`, the server's own hint. `tools.noted` writes it, after a try on the page and after turns.
+
+**Keys** never go to the page. `tools.shown` gives their names; `foreign.veiled` cuts what looks like a key out of an address or a command and says so with `veiled`. The page then leaves the address out when it saves, and the kept one is used. A value that is left empty stays, but only for the same address, or the same command with the same arguments.
+
+**Bringing in.** `GET /api/tools/elsewhere` asks each `Adapter.servers()`; `POST /api/tools/read` reads a pasted text. Both give rows without values. `POST /api/tools/bring {source, name, …}` names the source again (`{from, of, name, project}` or `{pasted, name}`), and the server takes the keys from there. `foreign.py` only parses: nothing in a text or a file is run, and variables are not looked up.
+
+**Sign-in.** `POST /api/tools/NAME/signin` fails with `own_client` where the service does not register Crewroom by itself. The person then enters a client ID and secret; `GET /api/tools/return-address` is what the service has to know.
+
+**Skills** of Crewroom are in `~/.crewroom/skills`, and `skills.json` says where each came from. `POST /api/skills/look` reads one from a folder, a zip file (the id of an upload), GitHub or a text into memory, within the limits at the top of `skill_sources.py`, and gives a token; `POST /api/skills {token, path}` keeps exactly what was shown. `POST /api/skills/newer` compares with GitHub and gives such a token as well.
+
+**Who has it.** `POST /api/give {what: skills|tools, name, members}` changes the lists of the members.
+
+**The page.** `web/views/settings/inside.js` gives a section pages of its own (`#settings=tools&of=linear`). `kit.js` and `styles/kit.css` stand in for the parts of the new look until it is here.
 
 ## Saved teams
 
