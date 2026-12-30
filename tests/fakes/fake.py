@@ -14,6 +14,9 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake deny=Bash]]            report a denied tool
     [[fake nomcp]]                the seat tool server does not connect
     [[fake child]]                leave a subprocess running that holds stdout open
+    [[fake steps]]                show a command, a changed file, a plan, a picture and some live text on the way
+    [[fake do=COMMAND]]           run a command, after asking when the turn asks (may repeat; claude and codex)
+    [[fake edit=PATH]]            the same for writing "new" into a file
     [[fake tool=NAME {json}]]     call a tool on the seat MCP server over HTTP (may repeat)
     [[fake:codex answer=x]]       only for that harness (claude, codex, agy, copilot)
 
@@ -58,7 +61,9 @@ def directives(harness, prompt):
     for target, key, value in re.findall(r"\[\[fake(?::(\w+))? (\w+)(?:[= ](.*?))?\]\]", text, re.S):
         if target and target != harness:
             continue
-        if key == "tool":
+        if key in ("do", "edit"):
+            found.setdefault("asks", []).append((key, value))
+        elif key == "tool":
             name, _, args = value.partition(" ")
             tools.append((name, json.loads(args or "{}")))
         else:
@@ -119,6 +124,115 @@ def act(harness, prompt, resumed, url, token):
     return session, found, answer, work
 
 
+PNG = ("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DAwMAAAAcAAQFmnQHkAAAAAElFTkSuQmCC")
+
+
+def perform(what, value):
+    """Do what was allowed; returns what a CLI would print."""
+    if what == "edit":
+        with open(value, "w") as out:
+            out.write("new\n")
+        return ""
+    done = subprocess.run(value, shell=True, capture_output=True, text=True)
+    return done.stdout + done.stderr
+
+
+def read_event():
+    line = sys.stdin.readline()
+    if not line:
+        sys.exit(1)
+    return json.loads(line)
+
+
+def claude_steps(session, number, name, given, asks, picture=None):
+    ident = f"toolu_{number}"
+    emit(type="assistant", session_id=session, parent_tool_use_id=None,
+         message={"content": [{"type": "tool_use", "id": ident, "name": name, "input": given}]})
+    decision, output = "accept", ""
+    if asks:
+        emit(type="control_request", request_id=f"r{number}", request={
+            "subtype": "can_use_tool", "tool_name": name, "input": given, "tool_use_id": ident,
+            "permission_suggestions": [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}]})
+        reply = read_event()["response"]
+        assert reply["request_id"] == f"r{number}", reply
+        body = reply["response"]
+        assert "updatedPermissions" not in body
+        if body["behavior"] == "deny":
+            decision, output = "reject", body["message"]
+        else:
+            given = body["updatedInput"]
+    if decision == "accept" and name in ("Bash", "Write"):
+        output = perform(*(("do", given["command"]) if name == "Bash" else ("edit", given["file_path"])))
+    content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": PNG}}] if picture else output
+    emit(type="user", session_id=session, parent_tool_use_id=None, tool_use_result={},
+         tool_result_meta=[{"id": ident, "permission_decision": {"decision": decision}}],
+         message={"content": [{"type": "tool_result", "tool_use_id": ident, "is_error": decision == "reject", "content": content}]})
+
+
+def codex_app(argv):
+    """`codex app-server`: JSON-RPC over stdin and stdout, for one turn."""
+    def reply(message, **result):
+        emit(id=message["id"], result=result)
+    off = {f: True for f in argv if argv[max(0, argv.index(f) - 1)] == "--disable"}
+    assert "plugins" in off, argv
+    reply(read_event())
+    assert read_event()["method"] == "initialized"
+    foreign = os.environ.get("FAKE_FOREIGN", "node_repl,crewroom").split(",")
+    reply(read_event(), config={"mcp_servers": {n: {} for n in foreign}})
+    start = read_event()
+    params, resumed = start["params"], start["params"].get("threadId")
+    room = params["config"].get("mcp_servers.room") or {}
+    off = [n for n in foreign if params["config"].get(f"mcp_servers.{n}.enabled") is not False]
+    thread = resumed or str(uuid.uuid4())
+    prompt_later = os.environ.get("FAKE_CLI", "")
+    if resumed and "[[fake lost]]" in prompt_later:
+        emit(id=start["id"], error={"code": -32600, "message": f"no rollout found for thread id {resumed}"})
+        read_event()
+    assert (params["approvalPolicy"], params["sandbox"], params["approvalsReviewer"]) == ("on-request", "read-only", "user")
+    reply(start, thread={"id": thread}, model=params.get("model") or "fake-codex")
+    for name in off:
+        emit(method="mcpServer/startupStatus/updated", params={"name": name, "status": "starting"})
+    turn = read_event()
+    prompt = turn["params"]["input"][0]["text"]
+    log("codex", prompt)
+    session, found, answer, work = act("codex", prompt, thread, room.get("url"), os.environ.get("CREWROOM_TOKEN"))
+    emit(method="mcpServer/startupStatus/updated", params={"name": "room", "status": "failed" if "nomcp" in found else "ready"})
+    reply(turn, turn={"id": "turn-1"})
+    work()
+    here = os.getcwd()
+    for number, (what, value) in enumerate(found.get("asks", [])):
+        item = ({"type": "commandExecution", "id": f"call_{number}", "command": f"/bin/zsh -lc '{value}'", "status": "inProgress"} if what == "do" else
+                {"type": "fileChange", "id": f"call_{number}", "status": "inProgress",
+                 "changes": [{"path": os.path.join(here, value), "kind": {"type": "add"}, "diff": "new\n"}]})
+        emit(method="item/started", params={"item": item})
+        kind = "commandExecution" if what == "do" else "fileChange"
+        emit(id=number, method=f"item/{kind}/requestApproval", params={
+            "itemId": item["id"], "cwd": here, "reason": "May I?", **({"command": item["command"]} if what == "do" else {"grantRoot": None})})
+        while "method" in (decision := read_event()):  # the reason of an earlier no
+            assert decision["method"] == "turn/steer" and decision["params"]["expectedTurnId"] == "turn-1", decision
+            reply(decision, turnId="turn-1")
+        assert decision["id"] == number, decision
+        said = decision["result"]["decision"]
+        output = perform(what, value) if said == "accept" else None
+        emit(method="item/completed", params={"item": {**item, "status": "completed" if said == "accept" else "declined",
+                                                       **({"aggregatedOutput": output, "exitCode": 0} if output is not None and what == "do" else {})}})
+    if "steps" in found:
+        emit(method="turn/plan/updated", params={"plan": [{"step": "Look", "status": "completed"}, {"step": "Tell", "status": "inProgress"}]})
+        for part in ("Half ", "of it"):
+            emit(method="item/agentMessage/delta", params={"itemId": "m", "delta": part})
+            time.sleep(0.15)
+    count = turns(session)
+    if fail(found):
+        emit(method="turn/completed", params={"turn": {"status": "failed", "error": {"message": fail(found)}}})
+    else:
+        emit(method="item/completed", params={"item": {"type": "agentMessage", "id": "m", "text": answer, "phase": "final_answer"}})
+        emit(method="thread/tokenUsage/updated", params={"tokenUsage": {"total": {
+            "inputTokens": 100 * count, "cachedInputTokens": 40 * count, "outputTokens": 5 * count}}})
+        emit(method="turn/completed", params={"turn": {"status": "completed", "error": None}})
+    while sys.stdin.readline():
+        pass
+
+
 def fail(found):
     if "quota" in found:
         return "You've hit your usage limit. Try again later."
@@ -131,12 +245,18 @@ def claude(argv):
     if argv[:2] == ["auth", "status"]:
         emit(loggedIn=True)
         return
-    if "--input-format" in argv:
+    asks = "--permission-prompt-tool" in argv
+    if "--input-format" in argv and not asks:
         sys.stdin.readline()
         models = [{"value": m, "displayName": m, "supportedEffortLevels": e} for m, e in MODELS["claude"]]
         emit(type="control_response", response={"subtype": "success", "response": {"models": models}})
         return
-    prompt = sys.stdin.read()
+    if asks:
+        assert after("--permission-mode") == "default" and read_event()["request"]["subtype"] == "initialize"
+        emit(type="control_response", response={"subtype": "success", "request_id": "begin", "response": {"account": {"email": "nobody"}}})
+        prompt = read_event()["message"]["content"]
+    else:
+        prompt = sys.stdin.read()
     log("claude", prompt)
     servers = json.loads(after("--mcp-config") or "{}").get("mcpServers", {})
     url = servers.get("room", {}).get("url")
@@ -151,6 +271,21 @@ def claude(argv):
     emit(type="system", subtype="init", session_id=session, model=after("--model") or "fake-claude",
          mcp_servers=[{"name": n, "status": state} for n in servers])
     work()
+    here = os.getcwd()
+    for number, (what, value) in enumerate(found.get("asks", [])):
+        claude_steps(session, number, *(("Bash", {"command": value, "description": "Do it"}) if what == "do" else
+                                        ("Write", {"file_path": os.path.join(here, value), "content": "new\n"})), asks)
+    if "steps" in found:
+        emit(type="assistant", message={"content": [{"type": "thinking", "thinking": "I look first."}]})
+        emit(type="assistant", message={"content": [{"type": "text", "text": "I will look at the files."}]})
+        claude_steps(session, 90, "Bash", {"command": "echo hello", "description": "Say hello"}, False)
+        claude_steps(session, 91, "Read", {"file_path": os.path.join(here, "shot.png")}, False, picture=True)
+        claude_steps(session, 92, "TodoWrite", {"todos": [{"content": "Look", "status": "completed"}, {"content": "Tell", "status": "in_progress"}]}, False)
+        emit(type="stream_event", parent_tool_use_id=None, event={"type": "content_block_start", "content_block": {"type": "text"}})
+        for part in ("Half ", "of it"):
+            emit(type="stream_event", parent_tool_use_id=None, event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": part}})
+            time.sleep(0.15)
+        emit(type="rate_limit_event", rate_limit_info={"unifiedWindows": {"five_hour": {"utilization": 0.5, "resetsAt": 1}}})
     count = turns(session)
     usage = {"input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 90,
              "output_tokens": 5}
@@ -158,6 +293,8 @@ def claude(argv):
     emit(type="result", subtype="success", session_id=session, is_error=bool(error),
          result=error or answer, usage=usage, total_cost_usd=round(0.01 * count, 4),
          permission_denials=[{"tool_name": found["deny"]}] if "deny" in found else [])
+    if asks:
+        assert not sys.stdin.readline(), "the input must be closed after the answer"
     sys.exit(1 if error else 0)
 
 
@@ -169,6 +306,8 @@ def codex(argv):
     if argv[:2] == ["login", "status"]:
         print("Logged in using ChatGPT", file=sys.stderr)
         return
+    if argv[:1] == ["app-server"]:
+        return codex_app(argv)
     prompt = sys.stdin.read()
     log("codex", prompt)
     url = next((json.loads(a.split("=", 1)[1]) for a in argv if a.startswith("mcp_servers.room.url=")), None)
@@ -188,6 +327,10 @@ def codex(argv):
         emit(type="item.completed", item={"type": "command_execution", "status": "failed",
                                           "aggregated_output": "Command denied by sandbox"})
     emit(type="item.completed", item={"type": "agent_message", "text": answer, "phase": "final_answer"})
+    if "steps" in found:
+        emit(type="item.started", item={"id": "i1", "type": "command_execution", "command": "/bin/zsh -lc 'echo hello'", "status": "in_progress"})
+        emit(type="item.completed", item={"id": "i1", "type": "command_execution", "command": "/bin/zsh -lc 'echo hello'", "status": "completed",
+                                          "aggregated_output": "hello\n", "exit_code": 0})
     count = turns(session)
     emit(type="turn.completed", usage={"input_tokens": 100 * count, "cached_input_tokens": 40 * count,
                                        "output_tokens": 5 * count})

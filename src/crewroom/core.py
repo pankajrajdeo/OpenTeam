@@ -638,6 +638,9 @@ class Core:
             self.db.insert("deliveries", room=room["id"], run=approval["run"], door=door, kind="approval", sender=approval["seat"],
                            text=approval["title"], about=approval["id"], at=time.time())
 
+    def limits_seen(self, turn_id: int, raw: dict) -> None:
+        """What a CLI told about the limits of its account during a turn."""
+
     def tell_live(self, turn_id: int, text: str) -> None:
         """The answer of a running turn as far as it is written. It is not kept; the finished answer is."""
         with self.db.changed:

@@ -7,6 +7,7 @@ add one, and tests/test_conformance.py checks every class in ADAPTERS.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -19,7 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
-from . import config
+from . import __version__, acts, config
+from .approvals import guarded
 
 MAX_TEXT = 200_000
 CERT_VARS = ("SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS")
@@ -124,10 +126,20 @@ def _delta(total: dict, spec: TurnSpec) -> dict:
 
 
 class Parser:
-    """Collects one turn's output. `abort` asks the runner to stop the process at once."""
+    """Collects one turn's output. `abort` asks the runner to stop the process at once.
+
+    With `duplex` the CLI is also written to while it works: the runner keeps its input open until `finished`."""
+
+    duplex = False
+    LIVE_S = 0.12           # the least time between two states of an answer that is being written
 
     def __init__(self, spec: TurnSpec):
         self.spec = spec
+        # the runner puts its own functions here before the first line
+        self.on_step = self.on_text = self.on_limits = lambda _: None
+        self.on_ask = self.send = None
+        self.told = 0.0
+        self.words = 0
         self.session_id: str | None = None
         self.model: str | None = None
         self.text = ""
@@ -159,12 +171,41 @@ class Parser:
             return
         self.session_id = value
 
+    # ---- for whoever watches: nothing here changes the result
+
+    def step(self, key, kind=None, title=None, state=None, *, picture=None, parent=None, **detail) -> None:
+        """Tell about a step, or how one with the same key goes on. `picture` is bytes or a path."""
+        given = {"key": str(key), "kind": kind, "title": title, "state": state, "picture": picture, "parent": parent, "detail": detail}
+        self.on_step({k: v for k, v in given.items() if v})
+
+    def say(self, text: str, kind: str = "say", parent=None) -> None:
+        """Something the agent said or thought on the way to its answer."""
+        text = text.strip()
+        if text:
+            self.words += 1
+            self.step(f"{kind}-{self.words}", kind, text.splitlines()[0][:200], "done", parent=parent, text=text)
+
+    def write(self, text: str, now: bool = False) -> None:
+        """The answer as far as it is written."""
+        if now or time.monotonic() - self.told >= self.LIVE_S:
+            self.told = time.monotonic()
+            self.on_text(text)
+
+    def ask(self, reply, kind: str, title: str, detail: dict, *, key=None, wide=False, edit=False) -> None:
+        """Ask the person. `reply` is called later, on another thread, with {"allow", "message", "edited"}."""
+        if self.on_ask:
+            self.on_ask(reply, dict(kind=kind, title=title, detail=detail, key=key, wide=wide, edit=edit))
+        else:
+            reply({"allow": False, "message": "Nobody can be asked now.", "edited": None})
+
     def deny(self, name: str) -> None:
         if name not in self.denied and len(self.denied) < 50:
             self.denied.append(name)
 
     def finish(self, code: int, stderr: str) -> TurnResult:
         status, error = self.status, self.error
+        if self.duplex and self.finished:
+            code = 0  # it ends only when its input is closed, or is stopped then
         if not status:
             if code != 0 or not self.finished:
                 error = error or stderr.strip()[-800:] or f"the CLI exited with code {code} and no result"
@@ -310,6 +351,17 @@ class Adapter:
 
 
 class ClaudeParser(Parser):
+    OURS = f"mcp__{SERVER}__"
+
+    def __init__(self, spec):
+        super().__init__(spec)
+        self.duplex = spec.write and spec.ask
+        self.calls: dict[str, str] = {}   # the kind of each call to a tool
+        self.refused: set[str] = set()
+        self.block: dict = {}
+        self.said = self.held = ""        # the text now being written; the last whole one, which may be the answer
+        self.handed_in = False
+
     def event(self, event):
         kind = event.get("type")
         if kind == "system" and event.get("subtype") == "init":
@@ -318,12 +370,111 @@ class ClaudeParser(Parser):
             if self.spec.mcp_url:
                 self.mcp = any(s.get("name") == SERVER and s.get("status") == "connected"
                                for s in event.get("mcp_servers") or [])
+        elif kind == "stream_event" and not event.get("parent_tool_use_id"):
+            self.stream(event.get("event") or {})
         elif kind == "assistant":
             for block in (event.get("message") or {}).get("content") or []:
-                if isinstance(block, dict) and str(block.get("name", "")).startswith(f"mcp__{SERVER}__"):
-                    self.mcp = True
+                if isinstance(block, dict):
+                    self.said_or_done(block, event.get("parent_tool_use_id"))
+        elif kind == "user":
+            content = (event.get("message") or {}).get("content")
+            for block in content if isinstance(content, list) else []:
+                if isinstance(block, dict) and block.get("type") == "tool_result":
+                    self.outcome(block, event)
+        elif kind == "control_request":
+            self.permission(str(event.get("request_id")), event.get("request") or {})
+        elif kind == "rate_limit_event":
+            self.on_limits(event.get("rate_limit_info") or {})
         elif kind == "result":
             self.result(event)
+
+    def stream(self, event):
+        """The parts of an answer while it is written: plain text, or the text that is handed in with submit_result."""
+        kind, delta = event.get("type"), event.get("delta") or {}
+        if kind == "content_block_start":
+            self.block, self.said = {**(event.get("content_block") or {}), "json": ""}, ""
+        elif delta.get("type") == "text_delta" and not self.handed_in:
+            self.said += delta.get("text") or ""
+            self.write(self.said)
+        elif delta.get("type") == "input_json_delta" and self.block.get("name") == self.OURS + "submit_result":
+            self.block["json"] += delta.get("partial_json") or ""
+            self.write(acts.so_far(self.block["json"], "answer"))
+
+    def said_or_done(self, block, parent):
+        kind = block.get("type")
+        if kind == "text" and parent:
+            self.say(block.get("text") or "", parent=parent)
+        elif kind == "text":
+            self.say(self.held)
+            self.held = "" if self.handed_in else block.get("text") or ""
+        elif kind == "thinking":
+            self.say(block.get("thinking") or "", "think", parent)
+        elif kind == "tool_use":
+            name, given = str(block.get("name")), block.get("input") or {}
+            if not parent:  # so what was said before was not the answer
+                self.say(self.held)
+                self.held = ""
+            if name.startswith(self.OURS):
+                self.mcp = True
+                self.handed_in = self.handed_in or name.endswith("__submit_result")
+                return
+            if not parent:
+                self.write("", now=True)
+            kind, title, detail = acts.describe(self.spec.cwd, name, given)
+            self.calls[str(block.get("id"))] = kind
+            self.step(block.get("id"), kind, title, "running", parent=parent, **detail)
+
+    def outcome(self, block, event):
+        ident = str(block.get("tool_use_id"))
+        kind = self.calls.get(ident)
+        if not kind:
+            return
+        content = block.get("content")
+        parts = [p for p in content if isinstance(p, dict)] if isinstance(content, list) else [{"type": "text", "text": str(content or "")}]
+        text = "\n".join(str(p.get("text") or "") for p in parts if p.get("type") == "text")
+        detail, picture = {}, None
+        for part in parts:
+            data = (part.get("source") or {}).get("data") if part.get("type") == "image" else None
+            if data:
+                try:
+                    picture = base64.b64decode(data)
+                except ValueError:
+                    pass
+        meta = next((m for m in event.get("tool_result_meta") or [] if m.get("id") == ident), {})
+        denied = ident in self.refused or (meta.get("permission_decision") or {}).get("decision") == "reject"
+        failed = bool(block.get("is_error"))
+        code = re.match(r"Exit code (\d+)\n?", text) if kind == "command" else None
+        if code:
+            detail["exit"], text = int(code[1]), text[code.end():]
+        diff = acts.patched(event.get("tool_use_result")) if kind == "edit" else ""
+        if diff:
+            detail.update(diff=diff, **acts.counts(diff))
+        elif text and kind != "plan" and (kind != "edit" or failed):
+            detail["output"] = text
+        self.step(ident, state="denied" if denied else "failed" if failed else "done", picture=picture, **detail)
+
+    def permission(self, ident, request):
+        def answer(body):
+            self.send({"type": "control_response", "response": {"subtype": "success", "request_id": ident, "response": body}})
+        if request.get("subtype") != "can_use_tool":
+            self.send({"type": "control_response", "response": {"subtype": "error", "request_id": ident, "error": "not supported"}})
+            return
+        name, given, call = str(request.get("tool_name")), request.get("input") or {}, str(request.get("tool_use_id"))
+        kind, title, detail = acts.describe(self.spec.cwd, name, given)
+        path = given.get("file_path") or given.get("notebook_path")
+        if kind == "command":
+            detail["why"], title = given.get("description") or "", detail["command"]
+        elif path:
+            detail["outside"] = guarded(self.spec.cwd, str(path))
+
+        def reply(decision):
+            if decision["allow"]:
+                answer({"behavior": "allow", "updatedInput": {**given, **({"command": decision["edited"]} if decision.get("edited") else {})}})
+            else:
+                self.refused.add(call)
+                self.deny(name)
+                answer({"behavior": "deny", "message": decision["message"] or "The person said no to this."})
+        self.ask(reply, kind, title, detail, key=call, wide=kind != "edit" or not detail.get("outside"), edit=kind == "command")
 
     def result(self, event):
         self.finished = True
@@ -378,6 +529,7 @@ class Claude(Adapter):
     private_env = r"CLAUDE(?!_CONFIG_DIR$)"
     login, login_check = "claude auth login", ("auth", "status")
     parser = ClaudeParser
+    asks = True
 
     def signed_in(self, code, output):
         return code == 0 and '"loggedIn": false' not in output
@@ -402,7 +554,9 @@ class Claude(Adapter):
             servers[SERVER] = {"type": "http", "url": spec.mcp_url,
                                # expanded by the CLI from its environment, so no token in argv
                                "headers": {"Authorization": "Bearer ${CREWROOM_TOKEN}"}}
-        argv = [self.binary() or self.program, "-p", "--output-format", "stream-json", "--verbose"]
+        argv = [self.binary() or self.program, "-p", "--output-format", "stream-json", "--verbose",
+                "--include-partial-messages", "--thinking-display", "summarized"]
+        asks = spec.write and spec.ask
         if spec.model:
             argv += ["--model", spec.model]
         if spec.effort:
@@ -411,7 +565,9 @@ class Claude(Adapter):
                  "--setting-sources", "", "--disable-slash-commands"]
         web = ",WebFetch,WebSearch" if spec.web else ""
         if spec.write:
-            argv += ["--permission-mode", "bypassPermissions",
+            # Asked for: a change, a command that is more than looking, and anything outside the folder.
+            argv += [*(["--input-format", "stream-json", "--permission-prompt-tool", "stdio", "--permission-mode", "default"] if asks
+                       else ["--permission-mode", "bypassPermissions"]),
                      "--tools", "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit" + web,
                      "--allowedTools", f"mcp__{SERVER}"]
         else:
@@ -419,10 +575,19 @@ class Claude(Adapter):
             # that would let the seat read any path.
             argv += ["--permission-mode", "dontAsk", "--tools", "Read,Glob,Grep" + web,
                      "--allowedTools", f"mcp__{SERVER}" + web]
+        for folder in spec.reads:
+            argv += ["--add-dir", folder]
         argv += ["--disallowedTools", "mcp__crewroom"]
         if spec.session_id:
             argv += ["--resume", spec.session_id]
-        return argv, spec.prompt.encode(), self.env(spec)
+        if not asks:
+            return argv, spec.prompt.encode(), self.env(spec)
+        begin = {"type": "control_request", "request_id": "begin", "request": {"subtype": "initialize", "hooks": None}}
+        message = {"type": "user", "session_id": "", "parent_tool_use_id": None, "message": {"role": "user", "content": spec.prompt}}
+        return argv, f"{json.dumps(begin)}\n{json.dumps(message)}\n".encode(), self.env(spec)
+
+    def continues(self, session):
+        return ["--resume", session]
 
     def models(self):
         argv = [self.binary() or self.program, "-p", "--input-format", "stream-json", "--output-format",
@@ -452,8 +617,11 @@ class CodexParser(Parser):
         elif kind == "turn.started":
             if self.spec.mcp_url:
                 self.mcp = True  # the server is marked required, so the turn starts only with it
-        elif kind == "item.completed":
-            self.item(event.get("item") or {})
+        elif kind in ("item.started", "item.updated", "item.completed"):
+            item = event.get("item") or {}
+            self.show(item, kind == "item.completed")
+            if kind == "item.completed":
+                self.item(item)
         elif kind == "turn.completed":
             self.finished = True
             used = event.get("usage") or {}
@@ -468,6 +636,59 @@ class CodexParser(Parser):
             if kind == "turn.failed":
                 self.finished = True
                 self.status = classify(message)
+
+    # what the words of a finished item mean
+    ENDS = {"failed": "failed", "declined": "denied"}
+
+    def show(self, item, ended):
+        """An item as a step. `exec` writes the names with underscores, the app server without."""
+        kind = re.sub(r"[A-Z]", lambda m: "_" + m[0].lower(), str(item.get("type")))
+        key, status = item.get("id"), str(item.get("status"))
+        state = self.ENDS.get(status, "done") if ended else "running"
+        if kind == "command_execution":
+            command = acts.unwrap(str(item.get("command") or ""))
+            output = item.get("aggregated_output") or item.get("aggregatedOutput")
+            code = item.get("exit_code", item.get("exitCode"))
+            self.step(key, "command", command, "failed" if ended and code and state == "done" else state, command=command,
+                      **({"output": output} if output else {}), **({"exit": code} if code else {}))
+        elif kind == "file_change":
+            changes = [c for c in item.get("changes") or [] if isinstance(c, dict)]
+            names = [acts.short(self.spec.cwd, c.get("path")) for c in changes]
+            diff = self.diff(changes)
+            self.step(key, "edit", ", ".join(names) or "Files", state, path=names[0] if len(names) == 1 else "",
+                      **({"diff": diff, **acts.counts(diff)} if diff else {}))
+        elif kind == "mcp_tool_call" and item.get("server") != SERVER:
+            given = item.get("arguments")
+            problem = (item.get("error") or {}).get("message")
+            self.step(key, "tool", f"{item.get('server')}: {item.get('tool')}", state, **({"input": json.dumps(given, ensure_ascii=False, indent=1)}
+                      if given else {}), **({"output": str(problem)} if problem else {}))
+        elif kind == "web_search":
+            query = str(item.get("query") or (item.get("action") or {}).get("url") or "Web")
+            self.step(key, "web", query, state, query=query)
+        elif kind == "todo_list":
+            self.plan([{"text": str(i.get("text")), "state": "done" if i.get("completed") else "open"} for i in item.get("items") or []])
+        elif kind == "image_view" or (kind == "tool_call" and item.get("tool") == "view_image"):
+            path = item.get("path")
+            self.step(key, "image", acts.short(self.spec.cwd, path) if path else "Looks at a picture", state, picture=path)
+        elif kind == "reasoning" and ended:
+            self.say("\n\n".join(item.get("summary") or []) if isinstance(item.get("summary"), list) else str(item.get("text") or ""), "think")
+        elif kind == "agent_message" and ended and item.get("phase") == "commentary":
+            self.say(str(item.get("text") or ""))
+
+    def plan(self, items):
+        if items:
+            self.step("plan", "plan", "Plan", "running" if any(i["state"] != "done" for i in items) else "done", items=items)
+
+    def diff(self, changes):
+        """The changes of all files; the app server tells them, `exec` does not."""
+        parts = []
+        for change in changes:
+            text, what = str(change.get("diff") or ""), change.get("kind")
+            what = what.get("type") if isinstance(what, dict) else what
+            if text:
+                body = text if what == "update" or text.startswith("@@") else "\n".join(("-" if what == "delete" else "+") + r for r in text.splitlines())
+                parts.append((f"=== {acts.short(self.spec.cwd, change.get('path'))}\n" if len(changes) > 1 else "") + body)
+        return "\n".join(parts)
 
     def item(self, item):
         kind = item.get("type")
@@ -496,6 +717,125 @@ class CodexParser(Parser):
         return super().finish(code, stderr)
 
 
+class CodexAsks(CodexParser):
+    """A turn over `codex app-server`, which can wait for the person. `exec` cannot.
+
+    The server reads the person's own settings and would start their MCP servers, whose tools nobody is asked about. So
+    each of them is switched off for this thread, and a turn in which another one starts is ended."""
+
+    duplex = True
+
+    def __init__(self, spec):
+        super().__init__(spec)
+        self.turn = None
+        self.asked: dict = {}      # item id: what it is about to change
+        self.live: dict[str, str] = {}
+
+    def call(self, ident, method, **params):
+        self.send({"id": ident, "method": method, "params": {k: v for k, v in params.items() if v is not None}})
+
+    def fail(self, message, status=None):
+        self.error, self.status, self.finished = message[:800], status or classify(message), True
+
+    def event(self, event):
+        method, ident, params = event.get("method"), event.get("id"), event.get("params") or {}
+        if method and ident is not None:
+            self.request(ident, method, params)
+        elif method:
+            self.notice(method, params)
+        elif event.get("error"):
+            message = str(event["error"].get("message") or "the request failed")
+            lost = ident == "thread" and self.spec.session_id and re.search(r"no rollout|not found|unknown thread", message, re.I)
+            self.fail(message, "session_lost" if lost else None) if ident in ("begin", "config", "thread", "turn") else None
+        elif ident == "begin":
+            self.send({"method": "initialized"})
+            self.call("config", "config/read", cwd=self.spec.cwd, includeLayers=False)
+        elif ident == "config":
+            self.open((event.get("result") or {}).get("config") or {})
+        elif ident == "thread":
+            result = event.get("result") or {}
+            self.session((result.get("thread") or {}).get("id"))
+            self.model = result.get("model")
+            if not self.abort:
+                self.call("turn", "turn/start", threadId=self.session_id, input=[{"type": "text", "text": self.spec.prompt}],
+                          model=self.spec.model, effort=self.spec.effort, summary="concise")
+        elif ident == "turn":
+            self.turn = ((event.get("result") or {}).get("turn") or {}).get("id")
+
+    def open(self, found):
+        settings = {f"mcp_servers.{json.dumps(name) if not re.fullmatch(r'[\w-]+', name) else name}.enabled": False
+                    for name in found.get("mcp_servers") or {} if name != SERVER}
+        if self.spec.mcp_url:
+            settings[f"mcp_servers.{SERVER}"] = {"url": self.spec.mcp_url, "bearer_token_env_var": "CREWROOM_TOKEN",
+                                                 "default_tools_approval_mode": "approve", "required": True}
+        self.call("thread", "thread/resume" if self.spec.session_id else "thread/start", threadId=self.spec.session_id, cwd=self.spec.cwd,
+                  model=self.spec.model, approvalPolicy="on-request", approvalsReviewer="user", sandbox="read-only", config=settings)
+
+    def notice(self, method, params):
+        item = params.get("item") or {}
+        if method in ("item/started", "item/completed"):
+            ended = method == "item/completed"
+            if item.get("type") == "fileChange":
+                self.asked[item.get("id")] = item
+            self.show(item, ended)
+            if ended:
+                self.item({**item, "type": re.sub(r"[A-Z]", lambda m: "_" + m[0].lower(), str(item.get("type")))})
+        elif method == "item/agentMessage/delta":
+            key = str(params.get("itemId"))
+            self.live[key] = self.live.get(key, "") + str(params.get("delta") or "")
+            self.write(self.live[key])
+        elif method == "turn/plan/updated":
+            self.plan([{"text": str(p.get("step")), "state": acts.state(p.get("status"))} for p in params.get("plan") or []])
+        elif method == "turn/started":
+            self.turn = (params.get("turn") or {}).get("id")
+        elif method == "thread/tokenUsage/updated":
+            used = (params.get("tokenUsage") or {}).get("total") or {}
+            total = {"input": used.get("inputTokens"), "cached": used.get("cachedInputTokens"), "output": used.get("outputTokens")}
+            self.usage = {**_delta(total, self.spec), "cost_usd": None, "cumulative": total}
+        elif method == "account/rateLimits/updated":
+            self.on_limits(params.get("rateLimits") or {})
+        elif method == "mcpServer/startupStatus/updated":
+            name, state = params.get("name"), params.get("status")
+            if name == SERVER:
+                self.mcp = True if state == "ready" else False if state == "failed" else self.mcp
+                if state == "failed":
+                    self.fail(f"the seat tool server did not connect: {params.get('error')}", "failed")
+            elif state != "failed":
+                self.fail(f"Codex started the tool server {name!r}, about whose tools nobody would be asked. The turn was ended.", "failed")
+                self.abort = True
+        elif method == "turn/completed":
+            turn = params.get("turn") or {}
+            self.finished = True
+            if turn.get("status") != "completed":
+                self.fail(str((turn.get("error") or {}).get("message") or f"the turn ended as {turn.get('status')}"))
+
+    def request(self, ident, method, params):
+        def answer(decision):
+            self.send({"id": ident, "result": {"decision": "accept" if decision["allow"] else "decline"}})
+            if not decision["allow"]:
+                self.deny("command" if "command" in method else "change")
+                if decision["message"] and self.turn:  # Codex has no place for the reason in its answer
+                    self.call(f"why-{ident}", "turn/steer", threadId=self.session_id, expectedTurnId=self.turn,
+                              input=[{"type": "text", "text": f"About what was just refused: {decision['message']}"}])
+        why = str(params.get("reason") or "")
+        if method == "item/commandExecution/requestApproval":
+            command = acts.unwrap(str(params.get("command") or ""))
+            network = params.get("networkApprovalContext") or {}
+            detail = {"command": command, "why": why, **({"host": str(network.get("host"))} if network.get("host") else {})}
+            if params.get("cwd") and acts.short(self.spec.cwd, params["cwd"]) not in (self.spec.cwd, str(Path(self.spec.cwd).resolve())):
+                detail["folder"] = acts.short(self.spec.cwd, params["cwd"])
+            self.ask(answer, "command", command or f"Connect to {network.get('host')}", detail, key=params.get("itemId"), wide=True)
+        elif method == "item/fileChange/requestApproval":
+            changes = [c for c in self.asked.get(params.get("itemId"), {}).get("changes") or [] if isinstance(c, dict)]
+            names = [acts.short(self.spec.cwd, c.get("path")) for c in changes]
+            diff = self.diff(changes)
+            outside = bool(params.get("grantRoot")) or not changes or any(guarded(self.spec.cwd, str(c.get("path"))) for c in changes)
+            self.ask(answer, "edit", ", ".join(names) or "Files", {"path": ", ".join(names), "diff": diff, **acts.counts(diff), "why": why,
+                     "outside": outside}, key=params.get("itemId"), wide=not outside)
+        else:  # more rights for the whole turn, a form, a login: never without a card of its own
+            self.send({"id": ident, "error": {"code": -32601, "message": "Crewroom does not offer this."}})
+
+
 class Codex(Adapter):
     name = program = "codex"
     label = "Codex"
@@ -512,13 +852,29 @@ class Codex(Adapter):
     writes_confined = True
     account_var, account_option = "CODEX_HOME", "codex-home"
     login, login_check = "codex login", ("login", "status")
-    parser = CodexParser
+    asks = True
+
+    def parser(self, spec):
+        return (CodexAsks if spec.write and spec.ask else CodexParser)(spec)
+
+    def continues(self, session):
+        return ["resume", session]
 
     def registration(self, name, bridge, env):
         flags = [x for pair in env for x in ("--env", pair)]
         return Registration(["mcp", "add", name, *flags, "--", *bridge], ["mcp", "remove", name], ["mcp", "get", name])
 
+    OFF = ("apps", "plugins", "multi_agent", "multi_agent_v2", "goals", "image_generation")
+
     def build(self, spec, rundir):
+        if spec.write and spec.ask:
+            argv = [self.binary() or self.program, "app-server", "-c", "notify=[]", "-c", 'shell_environment_policy.exclude=["CREWROOM_*"]',
+                    "-c", f'web_search="{"live" if spec.web else "disabled"}"']
+            for feature in (*self.OFF, "hooks"):
+                argv += ["--disable", feature]
+            begin = {"id": "begin", "method": "initialize", "params": {"clientInfo": {"name": "crewroom", "title": "Crewroom", "version": __version__},
+                                                                       "capabilities": {"experimentalApi": True}}}
+            return argv, (json.dumps(begin) + "\n").encode(), self.env(spec)
         argv = [self.binary() or self.program, "exec",
                 # before `resume`: it is rejected after it, and a resumed thread does not keep it
                 "--sandbox", "workspace-write" if spec.write else "read-only", "-C", spec.cwd]
@@ -527,7 +883,7 @@ class Codex(Adapter):
         else:
             argv.append("--no-subagents")  # refused on resume; the thread keeps the choice
         argv += ["--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules"]
-        for feature in ("apps", "plugins", "multi_agent", "multi_agent_v2", "goals", "image_generation"):
+        for feature in self.OFF:
             argv += ["--disable", feature]
         argv += ["--web-search", "live" if spec.web else "disabled"]
         if spec.model:
@@ -558,6 +914,7 @@ class Codex(Adapter):
 
 class AntigravityParser(Parser):
     step_usage: dict | None = None
+    said = ""
 
     @staticmethod
     def counts(used: dict) -> dict:
@@ -578,10 +935,24 @@ class AntigravityParser(Parser):
         if step.get("usage"):
             seen = self.step_usage or {}
             self.step_usage = {k: seen.get(k, 0) + (v or 0) for k, v in self.counts(step["usage"]).items()}
-        info = step.get("tool_info") or {}
-        if (info.get("parameters") or {}).get("ServerName") == SERVER:
-            if step.get("state") == "DONE":
+        info, done = step.get("tool_info") or {}, step.get("state") == "DONE"
+        given = info.get("parameters") or {}
+        if step.get("step_type") == "agent_response":
+            self.said += step.get("text_delta") or ""
+            self.write(self.said)
+        elif given.get("ServerName") == SERVER:
+            self.said = ""
+            if done:
                 self.mcp = True
+        elif step.get("step_type") == "tool":
+            self.say(self.said)
+            self.said = ""
+            name = str(step.get("tool_name") or info.get("name"))
+            kind, title, detail = acts.describe(self.spec.cwd, name, given)
+            output = info.get("output")
+            state = "done" if done else "failed" if step.get("state") in ("ERROR", "FAILED") else "running"
+            self.step(step.get("step_index"), kind, title, state, picture=given.get("Path") if kind == "image" and done else None,
+                      **detail, **({"output": str(output)} if output else {}))
 
     def result(self, result):
         self.finished = True
@@ -705,7 +1076,7 @@ class Antigravity(Adapter):
             deny += ["write_file(*)", "command(*)", "execute_url(*)"]
             # The default mode, auto, reads outside the folder without asking. accept-edits asks, which headless
             # means no; the deny rules still win over it. The CLI reads a tool's description before calling it.
-            allow += [f"read_file({Path(spec.cwd).resolve()})", f"read_file({gemini / 'antigravity-cli' / 'mcp'})"]
+            allow += [*(f"read_file({Path(folder).resolve()})" for folder in spec.reads), f"read_file({Path(spec.cwd).resolve()})", f"read_file({gemini / 'antigravity-cli' / 'mcp'})"]
             argv += ["--mode", "accept-edits", "--agent", "crewroom-reader"]
         argv += ["--settings", json.dumps({"permissions": {"allow": allow, "deny": deny}})]
         if spec.session_id:
@@ -740,6 +1111,7 @@ class CopilotParser(Parser):
         super().__init__(spec)
         self.failure: tuple[str, str] | None = None
         self.asked: dict[str, str] = {}
+        self.shown: set = set()
         self.counts: dict = {"input": None, "cached": None, "output": None}
         self.started = self.resumed = False
         self.exit_code = 0
@@ -769,6 +1141,14 @@ class CopilotParser(Parser):
             self.deny(self.asked.get(str(data.get("requestId")), "a tool"))
         elif kind == "tool.execution_start" and data.get("mcpServerName") == SERVER:
             self.mcp = True
+        elif kind == "tool.execution_start":
+            given = data.get("arguments") if isinstance(data.get("arguments"), dict) else {}
+            what, title, detail = acts.describe(self.spec.cwd, str(data.get("toolName")), given)
+            self.shown.add(data.get("toolCallId"))
+            self.step(data.get("toolCallId"), what, title, "running", **detail)
+        elif kind == "tool.execution_complete" and data.get("toolCallId") in self.shown:
+            output = (data.get("result") or {}).get("content") or (data.get("error") or {}).get("message")
+            self.step(data["toolCallId"], state="done" if data.get("success", True) else "failed", **({"output": str(output)} if output else {}))
         elif kind.startswith("assistant."):
             self.assistant(kind, data, event.get("agentId"))
 

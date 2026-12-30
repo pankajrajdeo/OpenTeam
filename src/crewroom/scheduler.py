@@ -94,7 +94,11 @@ class Scheduler:
             try:
                 spec = TurnSpec(**core.prepare(turn_id), mcp_url=self.mcp_url)
                 result = self.run_turn(spec, on_start=lambda pid, at: core.started(turn_id, pid, at),
-                                       on_session=lambda sid: core.session_named(turn_id, sid), cancel=cancel)
+                                       on_session=lambda sid: core.session_named(turn_id, sid), cancel=cancel,
+                                       on_step=lambda step: core.steps.record(turn_id, step),
+                                       on_text=lambda text: core.tell_live(turn_id, text),
+                                       on_limits=lambda raw: core.limits_seen(turn_id, raw),
+                                       on_ask=lambda **question: core.approvals.ask(turn_id, gone=cancel.is_set, **question))
             except Exception as error:
                 log.exception("turn %s failed inside Crewroom", turn_id)
                 result = TurnResult("failed", error=f"internal error: {type(error).__name__}: {error}")

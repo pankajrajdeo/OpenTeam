@@ -70,8 +70,9 @@ class Stage:
         self.scheduler.start()
         return self
 
-    def _run(self, spec, *, on_start, on_session, cancel):
+    def _run(self, spec, *, on_start, on_session, cancel, on_step, on_text, on_limits, on_ask):
         tools = Tools(self.core, spec.token)
+        tools.step, tools.text, tools.ask = on_step, on_text, on_ask
         self.turns.append((tools.p.seat, spec))
         on_start(1, 1.0)
         session = spec.session_id or str(uuid.uuid4())

@@ -1,6 +1,8 @@
 """Runs one turn: one CLI process in its own process group, streamed, bounded and always reaped."""
 from __future__ import annotations
 
+import json
+import logging
 import os
 import queue
 import re
@@ -15,11 +17,14 @@ from collections import deque
 from .adapters import Invalid, TurnResult, TurnSpec, get
 from .config import ConfigError, home
 
+log = logging.getLogger("crewroom")
+
 __all__ = ["run_turn", "kill_orphan", "TurnSpec", "TurnResult", "Invalid"]
 
-MAX_LINE = 8_000_000   # a longer output line is dropped
+MAX_LINE = 40_000_000  # a longer output line is dropped
 STDERR_LINES = 60
 GRACE_S = 5.0          # between TERM and KILL
+ENDING_S = 10.0        # between the answer of a CLI that was asked over its input and its own end
 LINGER_S = 2.0         # output still open this long after the CLI exited: something it started holds it
 
 
@@ -111,9 +116,12 @@ def kill_orphan(pid: int, pid_started: float, marker: str) -> bool:
     return True
 
 
-def _feed(pipe, data: bytes) -> None:
+def _feed(pipe, outbox: queue.Queue) -> None:
+    """Writes what is put into the outbox, until None closes the input."""
     try:
-        pipe.write(data)
+        while (data := outbox.get()) is not None:
+            pipe.write(data)
+            pipe.flush()
         pipe.close()
     except (OSError, ValueError):
         pass  # the CLI exited without reading; its own error says why
@@ -136,12 +144,14 @@ def _read_lines(pipe, put) -> None:
     put(None)
 
 
-def run_turn(spec: TurnSpec, *, on_start=None, on_session=None,
-             cancel: threading.Event | None = None) -> TurnResult:
-    """Run one turn to its end. The callbacks are called on the calling thread.
+def run_turn(spec: TurnSpec, *, on_start=None, on_session=None, cancel: threading.Event | None = None,
+             on_step=None, on_text=None, on_limits=None, on_ask=None) -> TurnResult:
+    """Run one turn to its end. The callbacks are called on the calling thread, except on_ask.
 
-    on_start(pid, pid_started) comes right after launch, on_session(session_id) as soon as the CLI
-    names its session.
+    on_start(pid, pid_started) comes right after launch, on_session(session_id) as soon as the CLI names its session.
+    on_step(step), on_text(text) and on_limits(raw) are for whoever watches; an error in one of them does not end the turn.
+    on_ask(**question) blocks until the person decided and returns {"allow", "message", "edited"}. While it waits, the
+    time of the turn stands still.
     """
     cancel = cancel or threading.Event()
     if cancel.is_set():
@@ -149,14 +159,14 @@ def run_turn(spec: TurnSpec, *, on_start=None, on_session=None,
     rundir = home() / "run" / uuid.uuid4().hex
     try:
         rundir.mkdir(parents=True, mode=0o700)
-        return _run(spec, rundir, on_start, on_session, cancel)
+        return _run(spec, rundir, on_start, on_session, cancel, on_step, on_text, on_limits, on_ask)
     except (Invalid, ConfigError, OSError) as error:  # a bad account or folder ends this turn only
         return TurnResult("failed", error=str(error))
     finally:
         shutil.rmtree(rundir, ignore_errors=True)
 
 
-def _run(spec, rundir, on_start, on_session, cancel) -> TurnResult:
+def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None, on_limits=None, on_ask=None) -> TurnResult:
     adapter = get(spec.harness)
     if spec.session_id and not (adapter.resume and re.fullmatch(adapter.session_ids, spec.session_id)):
         return TurnResult("session_lost", error="the saved session id has the wrong form" if adapter.resume
@@ -173,6 +183,39 @@ def _run(spec, rundir, on_start, on_session, cancel) -> TurnResult:
                                 stderr=subprocess.PIPE, start_new_session=True)
     except OSError as error:
         return TurnResult("failed", error=f"could not start {spec.harness}: {error}")
+
+    outbox: queue.Queue = queue.Queue()
+    outbox.put(stdin)
+    if not parser.duplex:
+        outbox.put(None)
+    asking: set[threading.Thread] = set()
+
+    def quietly(function):
+        def told(value):
+            try:
+                function(value)
+            except Exception:
+                log.exception("a step could not be shown")
+        return told
+
+    def ask(reply, question):
+        def wait():
+            decision = {"allow": False, "message": "Crewroom could not ask the person.", "edited": None}
+            try:
+                decision = on_ask(**question)
+            except Exception:
+                log.exception("the person could not be asked")
+            if not closed.is_set():
+                reply(decision)
+        thread = threading.Thread(target=wait, name="ask", daemon=True)
+        asking.add(thread)
+        thread.start()
+
+    for name, function in (("on_step", on_step), ("on_text", on_text), ("on_limits", on_limits)):
+        if function:
+            setattr(parser, name, quietly(function))
+    parser.send = lambda message: outbox.put((json.dumps(message) + "\n").encode())
+    parser.on_ask = ask if on_ask else None
 
     lines: queue.Queue = queue.Queue(maxsize=200)  # a full queue slows the CLI instead of growing
     closed = threading.Event()
@@ -192,7 +235,7 @@ def _run(spec, rundir, on_start, on_session, cancel) -> TurnResult:
         except (OSError, ValueError):
             pass
 
-    threads = [threading.Thread(target=_feed, args=(proc.stdin, stdin), daemon=True),
+    threads = [threading.Thread(target=_feed, args=(proc.stdin, outbox), daemon=True),
                threading.Thread(target=_read_lines, args=(proc.stdout, put), daemon=True),
                threading.Thread(target=read_errors, daemon=True)]
     stopped = None
@@ -202,10 +245,15 @@ def _run(spec, rundir, on_start, on_session, cancel) -> TurnResult:
         if on_start:
             on_start(proc.pid, _start_time(proc.pid) or float(int(time.time())))
         deadline = time.monotonic() + spec.timeout_s
-        exited = None
+        exited = ending = None
         reported = False
+        before = time.monotonic()
         while True:
             now = time.monotonic()
+            asking = {thread for thread in asking if thread.is_alive()}
+            if asking:
+                deadline += now - before
+            before = now
             if cancel.is_set():
                 stopped = "cancelled"
                 break
@@ -216,6 +264,8 @@ def _run(spec, rundir, on_start, on_session, cancel) -> TurnResult:
                 exited = exited or now
                 if now - exited > LINGER_S:
                     break
+            if ending and now > ending:  # it has answered, and does not leave by itself
+                break
             try:
                 line = lines.get(timeout=0.1)
             except queue.Empty:
@@ -234,8 +284,12 @@ def _run(spec, rundir, on_start, on_session, cancel) -> TurnResult:
                     on_session(parser.session_id)
             if parser.abort:
                 break
+            if parser.duplex and parser.finished and not ending:
+                outbox.put(None)
+                ending = now + ENDING_S
     finally:
         closed.set()
+        outbox.put(None)
         _kill_group(proc.pid, proc)  # also sweeps up anything the CLI left running
         for thread in threads:
             thread.join(timeout=2)

@@ -1,0 +1,134 @@
+"""Turns that wait for the person, and what is seen of a turn while it runs: with the fakes, through the real runner."""
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from crewroom import adapters, runner
+from crewroom.adapters import TurnSpec
+
+FAKES = Path(__file__).parent / "fakes"
+asking = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.asks])
+
+
+@pytest.fixture(autouse=True)
+def env(tmp_path, monkeypatch):
+    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(runner, "GRACE_S", 1.0)
+    (tmp_path / "work").mkdir()
+
+
+def run(tmp_path, harness, prompt, decide=lambda q: True, ask=True, write=True, **kw):
+    """One turn; returns (result, the questions, the steps by key as they ended, the live texts)."""
+    questions, steps, texts, order = [], {}, [], []
+
+    def on_ask(**q):
+        questions.append(q)
+        said = decide(q)
+        return said if isinstance(said, dict) else {"allow": said, "message": "" if said else "Not that one.", "edited": None}
+
+    def on_step(step):
+        old = steps.setdefault(step["key"], {"detail": {}})
+        order.append((step["key"], step.get("state")))
+        old.update({k: v for k, v in step.items() if k != "detail"}, detail={**old["detail"], **step.get("detail", {})})
+    spec = TurnSpec(harness=harness, prompt=prompt, cwd=str(tmp_path / "work"), token="tok", mcp_url="http://127.0.0.1:1/mcp",
+                    write=write, ask=ask, **kw)
+    result = runner.run_turn(spec, on_ask=on_ask, on_step=on_step, on_text=texts.append)
+    return result, questions, steps, texts
+
+
+@asking
+def test_only_what_the_person_allows_is_done(tmp_path, harness):
+    result, questions, steps, _ = run(tmp_path, harness, "[[fake do=touch yes.txt]][[fake do=touch no.txt]][[fake edit=made.txt]]",
+                                      lambda q: "no.txt" not in q["title"])
+    assert (result.status, result.text) == ("done", f"fake {harness} answer"), result
+    assert sorted(p.name for p in (tmp_path / "work").iterdir()) == ["made.txt", "yes.txt"]
+    assert [(q["kind"], q["title"]) for q in questions] == [("command", "touch yes.txt"), ("command", "touch no.txt"), ("edit", "made.txt")]
+    assert questions[0]["detail"]["command"] == "touch yes.txt" and "+new" in questions[2]["detail"]["diff"]
+    assert [s["state"] for s in steps.values()] == ["done", "denied", "done"]
+    assert [q["key"] for q in questions] == list(steps), "a card belongs to its step"
+    assert result.denied
+
+
+@asking
+def test_what_steers_agents_is_never_allowed_in_one_go(tmp_path, harness):
+    _, questions, _, _ = run(tmp_path, harness, "[[fake edit=a.txt]][[fake edit=AGENTS.md]][[fake edit=.env]][[fake edit=../out.txt]]", lambda q: False)
+    assert [q["wide"] for q in questions] == [True, False, False, False]
+
+
+def test_a_changed_command_runs_as_the_person_wrote_it(tmp_path):
+    run(tmp_path, "claude", "[[fake do=touch theirs.txt]]", lambda q: {"allow": True, "message": "", "edited": "touch mine.txt"})
+    assert [p.name for p in (tmp_path / "work").iterdir()] == ["mine.txt"]
+
+
+@asking
+def test_waiting_takes_nothing_from_the_time_of_the_turn(tmp_path, harness):
+    result, *_ = run(tmp_path, harness, "[[fake do=touch late.txt]]", lambda q: time.sleep(4) or True, timeout_s=3)
+    assert result.status == "done", result
+
+
+@asking
+def test_a_stopped_turn_does_nothing_more(tmp_path, harness):
+    cancel, open_ = threading.Event(), threading.Event()
+
+    def on_ask(**_):
+        threading.Timer(0.3, cancel.set).start()
+        open_.wait(8)
+        return {"allow": True, "message": "", "edited": None}
+    spec = TurnSpec(harness=harness, prompt="[[fake do=touch never.txt]]", cwd=str(tmp_path / "work"), write=True, ask=True, token="t",
+                    mcp_url="http://127.0.0.1:1/mcp")
+    result = runner.run_turn(spec, on_ask=on_ask, cancel=cancel)
+    open_.set()
+    time.sleep(0.3)
+    assert result.status == "cancelled" and not list((tmp_path / "work").iterdir())
+
+
+@asking
+@pytest.mark.parametrize("directive,status", [("quota", "quota"), ("auth", "auth"), ("crash", "failed"), ("nomcp", "failed")])
+def test_failures_are_told_apart_here_too(tmp_path, harness, directive, status):
+    result, *_ = run(tmp_path, harness, f"[[fake {directive}]]")
+    assert result.status == status and result.error, result
+
+
+@asking
+def test_a_session_goes_on_and_a_lost_one_is_reported(tmp_path, harness, monkeypatch):
+    first, *_ = run(tmp_path, harness, "one")
+    second, *_ = run(tmp_path, harness, "two", session_id=first.session_id)
+    assert second.status == "done" and second.session_id == first.session_id
+    monkeypatch.setenv("FAKE_CLI", "[[fake lost]]")
+    assert run(tmp_path, harness, "three", session_id=first.session_id)[0].status == "session_lost"
+
+
+def test_a_tool_server_of_the_person_ends_the_turn(tmp_path, monkeypatch):
+    """Nobody would be asked about what its tools do."""
+    parser = adapters.get("codex").parser(TurnSpec("codex", "x", str(tmp_path), write=True, ask=True, mcp_url="u"))
+    parser.event({"method": "mcpServer/startupStatus/updated", "params": {"name": "room", "status": "ready"}})
+    assert not parser.abort and parser.mcp
+    parser.event({"method": "mcpServer/startupStatus/updated", "params": {"name": "node_repl", "status": "starting"}})
+    assert parser.abort and parser.status == "failed" and "node_repl" in parser.error
+
+
+def test_steps_and_live_text_of_claude(tmp_path):
+    result, _, steps, texts = run(tmp_path, "claude", "[[fake steps]]", ask=False, write=False)
+    assert result.text == "fake claude answer"
+    shown = [(s["kind"], s["title"], s["state"]) for s in steps.values()]
+    assert shown == [("think", "I look first.", "done"), ("say", "I will look at the files.", "done"), ("command", "Say hello", "done"),
+                     ("image", "shot.png", "done"), ("plan", "Plan", "done")]
+    assert steps["toolu_90"]["detail"] == {"command": "echo hello", "output": "hello\n"}
+    assert steps["toolu_91"]["picture"].startswith(b"\x89PNG")
+    assert [i["state"] for i in steps["toolu_92"]["detail"]["items"]] == ["done", "running"]
+    assert texts[-1] == "Half of it"
+
+
+def test_steps_and_live_text_of_codex(tmp_path):
+    _, _, steps, _ = run(tmp_path, "codex", "[[fake steps]]", ask=False, write=False)
+    assert steps["i1"]["detail"] == {"command": "echo hello", "output": "hello\n"} and steps["i1"]["state"] == "done"
+    _, _, steps, texts = run(tmp_path, "codex", "[[fake steps]]")
+    assert steps["plan"]["detail"]["items"] == [{"text": "Look", "state": "done"}, {"text": "Tell", "state": "running"}]
+    assert texts[-1] == "Half of it"
+
+
+def test_a_step_that_cannot_be_kept_does_not_end_the_turn(tmp_path):
+    spec = TurnSpec(harness="claude", prompt="[[fake steps]]", cwd=str(tmp_path / "work"), token="t", mcp_url="http://127.0.0.1:1/mcp")
+    assert runner.run_turn(spec, on_step=lambda _: 1 / 0).status == "done"
