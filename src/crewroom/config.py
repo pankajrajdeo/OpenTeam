@@ -50,6 +50,15 @@ def saved_projects() -> dict:
         return {}
 
 
+def saved_accounts() -> dict:
+    """The logins that were added on the page."""
+    try:
+        found = json.loads((home() / "logins.json").read_text())
+        return {str(k): dict(v) for k, v in found.items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
 def path() -> Path:
     return home() / "config.toml"
 
@@ -73,6 +82,9 @@ def load() -> dict:
         else:
             result[key] = value
     result["projects"] = {**saved_projects(), **result["projects"]}
+    saved = saved_accounts()
+    result["accounts"] = {name: {**saved.get(name, {}), **(result["accounts"].get(name) or {})}
+                          for name in {*saved, *result["accounts"]}}
     for key, value in result["limits"].items():
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
             raise ConfigError(f"config.toml: limits.{key} must be a positive number")

@@ -1,0 +1,89 @@
+/* The gauge at the upper right, its popover, and Settings > Usage and accounts. Colour says something only from 80 %. */
+.usage { display: flex; }
+.gauges { gap: 4px; padding: 2px 6px; }
+.gauge { display: inline-flex; }
+.ring { width: 30px; height: 30px; stroke-linecap: butt; }
+.ring circle { stroke-width: 2.5; }
+.ring .track { stroke: var(--line); }
+.ring .fill { stroke: var(--control); }
+.ring.warn .fill { stroke: var(--wait); }
+.ring.full .fill { stroke: var(--bad); }
+.ring.paid .track { stroke: var(--control); stroke-dasharray: 2 3; }
+.ring text { fill: var(--muted); stroke: none; font-size: 10px; font-weight: 650; }
+.ring.warn text { fill: var(--wait); }
+.ring.full text { fill: var(--bad); }
+
+.usage-pop { position: fixed; inset: calc(56px + env(safe-area-inset-top)) 12px auto auto; width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); margin: 0; overflow-y: auto; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); color: inherit; box-shadow: var(--shadow); }
+.usage-pop h2 { font-size: .9375rem; }
+.usage-pop section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.usage-pop h3 { font-size: .875rem; }
+.usage-pop .all { display: inline-block; margin-top: 12px; padding: 4px 0; font-size: .875rem; }
+.login-name { margin-top: 8px; font-size: .8125rem; font-weight: 550; }
+
+.window { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 12px; align-items: center; margin-top: 8px; font-size: .8125rem; }
+.window .said { grid-column: 1 / -1; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; overflow: hidden; border-radius: 99px; background: var(--hover); }
+.bar i { display: block; height: 100%; border-radius: 99px; background: var(--control); }
+.bar.warn i { background: var(--wait); }
+.bar.full i { background: var(--bad); }
+.reached { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--wait-line); border-radius: 9px; background: var(--wait-bg); color: var(--wait); font-size: .875rem; }
+.swap { margin-top: 8px; }
+.paid-line { margin-top: 6px; font-size: .875rem; }
+.spent { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 6px 0; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.spent dt { color: var(--muted); }
+.spent dd { margin: 0; }
+
+.agent { margin-top: 28px; }
+.section .agent > h3 { margin: 0 0 4px; font-size: 1rem; }
+.login { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.login.chosen { border-color: var(--control); }
+.login .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.login h4 { font-size: .9375rem; overflow-wrap: anywhere; }
+.login .who { font-size: .875rem; color: var(--muted); overflow-wrap: anywhere; }
+.badge { flex: none; padding: 2px 8px; border-radius: 99px; background: var(--hover); font-size: .75rem; font-weight: 550; }
+.login .path, .found .path { display: block; font-family: var(--mono); font-size: .75rem; overflow-wrap: anywhere; }
+.agent .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.out:not(:empty) { margin-top: 8px; font-size: .875rem; }
+.found { margin-top: 16px; }
+.found h4 { font-size: .875rem; }
+.found li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.found li > span { min-width: 0; }
+.by-hand { margin-top: 10px; font-size: .875rem; }
+.by-hand pre { margin: 8px 0; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--side); }
+.by-hand .warn { color: var(--wait); }
+
+.chart { margin-top: 12px; }
+.chart ol { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; height: 120px; margin-top: 8px; border-bottom: 1px solid var(--line); list-style: none; }
+.chart li { display: flex; align-items: flex-end; justify-content: center; }
+.chart li i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--accent); }
+.chart li:hover i { background: color-mix(in oklab, var(--accent) 78%, var(--text)); }
+.chart .axis { display: flex; justify-content: space-between; margin-top: 4px; }
+.chart .readout { margin-top: 4px; color: var(--text); }
+.section .table { margin-top: 16px; }
+.section .table th { font-weight: 550; }
+
+dialog .kind, dialog .flow { display: grid; gap: 14px; margin-top: 4px; }
+dialog .field small { color: var(--muted); font-size: .8125rem; font-weight: 400; }
+dialog fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+dialog legend { padding: 0 4px; font-size: .875rem; font-weight: 500; }
+dialog details { display: grid; gap: 10px; }
+dialog details > * + * { margin-top: 10px; }
+dialog summary { min-height: 28px; cursor: pointer; font-size: .875rem; }
+dialog .check { display: flex; align-items: center; gap: 8px; font-size: .875rem; }
+dialog .check input { min-height: 0; }
+dialog .takeover { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+dialog .takeover p { width: 100%; }
+dialog .taken:empty { display: none; }
+.paste { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.code-shown { font-family: var(--mono); font-weight: 600; }
+.code-shown:empty { display: none; }
+
+@media (max-width: 760px) {
+  .gauge:not(.tightest) { display: none; }
+}
+@media (pointer: coarse) {
+  .gauges { min-width: 44px; min-height: 44px; }
+  .usage-pop .all, dialog summary { min-height: 44px; line-height: 44px; }
+  .chart li { min-width: 0; }
+}
+@media (forced-colors: active) { .bar, .bar i, .chart li i { border: 1px solid; } }

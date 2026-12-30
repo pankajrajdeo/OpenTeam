@@ -19,6 +19,11 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake edit=PATH]]            the same for writing "new" into a file
     [[fake tool=NAME {json}]]     call a tool on the seat MCP server over HTTP (may repeat)
     [[fake:codex answer=x]]       only for that harness (claude, codex, agy, copilot)
+    [[fake error=text]]           claude: end with this error
+
+Logins and limits (accounts.py). A login folder may hold `fake-used` (percent, else FAKE_USED or 41) and `fake-account`
+(an email). `auth login` of claude waits for the code "good"; `codex login` ends after FAKE_LOGIN_S seconds, or waits
+for ever with FAKE_LOGIN_S=hang.
 
 With FAKE_LOG set, every start appends one JSON line {harness, argv, env, stdin, cwd}.
 With FAKE_STATE set to a folder, session totals grow from turn to turn.
@@ -233,7 +238,26 @@ def codex_app(argv):
         pass
 
 
+def held(variable, name, otherwise=""):
+    try:
+        with open(os.path.join(os.environ.get(variable) or "/nowhere", name)) as handle:
+            return handle.read().strip()
+    except OSError:
+        return otherwise
+
+
+def used(variable):
+    return int(held(variable, "fake-used", os.environ.get("FAKE_USED") or "41"))
+
+
+def keep(variable, name, text):
+    with open(os.path.join(os.environ[variable], name), "w") as out:
+        out.write(text)
+
+
 def fail(found):
+    if "error" in found:
+        return found["error"]
     if "quota" in found:
         return "You've hit your usage limit. Try again later."
     if "auth" in found:
@@ -243,13 +267,30 @@ def fail(found):
 
 def claude(argv):
     if argv[:2] == ["auth", "status"]:
-        emit(loggedIn=True)
+        email = held("CLAUDE_CONFIG_DIR", "fake-account")
+        emit(loggedIn=True, **({"authMethod": "claude.ai", "email": email, "orgName": "Example Lab", "subscriptionType": "team"}
+                               if email else {}))
+        return
+    if argv[:2] == ["auth", "login"]:
+        print("Opening browser to sign in\u2026\nIf the browser didn't open, visit: https://claude.example/oauth?state=abc", flush=True)
+        print("Paste code here if prompted > ", end="", flush=True)
+        if sys.stdin.readline().strip() != "good":
+            sys.exit("\nThat code was not accepted.")
+        keep("CLAUDE_CONFIG_DIR", ".claude.json", "{}")
+        keep("CLAUDE_CONFIG_DIR", "fake-account", after("--email") or "someone@example.com")
         return
     asks = "--permission-prompt-tool" in argv
     if "--input-format" in argv and not asks:
-        sys.stdin.readline()
-        models = [{"value": m, "displayName": m, "supportedEffortLevels": e} for m, e in MODELS["claude"]]
-        emit(type="control_response", response={"subtype": "success", "response": {"models": models}})
+        for line in sys.stdin:
+            asked = json.loads(line)
+            if asked["request"]["subtype"] == "get_usage":
+                week = {"utilization": used("CLAUDE_CONFIG_DIR") // 2, "resets_at": "2099-01-02T09:00:00+00:00"}
+                answer = {"subscription_type": "team", "rate_limits": {
+                    "five_hour": {"utilization": used("CLAUDE_CONFIG_DIR"), "resets_at": "2099-01-01T16:00:00+00:00"}, "seven_day": week,
+                    "model_scoped": []}}
+            else:
+                answer = {"models": [{"value": m, "displayName": m, "supportedEffortLevels": e} for m, e in MODELS["claude"]]}
+            emit(type="control_response", response={"subtype": "success", "request_id": asked.get("request_id"), "response": answer})
         return
     if asks:
         assert after("--permission-mode") == "default" and read_event()["request"]["subtype"] == "initialize"
@@ -306,8 +347,31 @@ def codex(argv):
     if argv[:2] == ["login", "status"]:
         print("Logged in using ChatGPT", file=sys.stderr)
         return
-    if argv[:1] == ["app-server"]:
+    if argv[:1] == ["app-server"] and "plugins" in argv:
         return codex_app(argv)
+    if argv[:1] == ["login"]:
+        if "--device-auth" in argv:
+            print("Open this link and sign in\n   https://auth.example/device\nEnter this one-time code\n   \x1b[94mABCD-12345\x1b[0m", flush=True)
+        else:
+            print("If your browser did not open, navigate to this URL to authenticate:\n\nhttps://auth.example/oauth?x=1\n", flush=True)
+        wait = os.environ.get("FAKE_LOGIN_S") or "0.2"
+        time.sleep(3600 if wait == "hang" else float(wait))
+        keep("CODEX_HOME", "auth.json", "{}")
+        print("Successfully logged in")
+        return
+    if argv[:1] == ["app-server"]:
+        for line in sys.stdin:
+            asked = json.loads(line)
+            if asked.get("method") == "account/rateLimits/read":
+                window = lambda percent, minutes, at: {"usedPercent": percent, "windowDurationMins": minutes, "resetsAt": at}
+                emit(id=asked["id"], result={"rateLimits": {"limitId": "codex", "planType": "plus",
+                     "primary": window(used("CODEX_HOME"), 300, 4070000000), "secondary": window(used("CODEX_HOME") // 4, 10080, 4070500000)}})
+            elif asked.get("method") == "account/read":
+                emit(id=asked["id"], result={"account": {"email": held("CODEX_HOME", "fake-account", "someone@example.com"),
+                                                        "planType": "plus"}})
+            elif "id" in asked:
+                emit(id=asked["id"], result={})
+        return
     prompt = sys.stdin.read()
     log("codex", prompt)
     url = next((json.loads(a.split("=", 1)[1]) for a in argv if a.startswith("mcp_servers.room.url=")), None)
@@ -337,6 +401,12 @@ def codex(argv):
 
 
 def agy(argv):
+    if argv[:2] == ["login", "--status"]:
+        return
+    if argv[:1] == ["usage"]:
+        bucket = {"window": "5h", "remaining_fraction": 1 - used("GEMINI_DIR") / 100, "reset_time": "2099-01-01T16:00:00Z"}
+        emit(command={"name": "usage", "data": {"groups": [{"name": "Gemini Models", "buckets": [bucket]}]}})
+        return
     if argv[:1] == ["models"]:
         for model, efforts in MODELS["agy"]:
             for effort in efforts:

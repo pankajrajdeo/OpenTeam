@@ -14,9 +14,11 @@ import re
 import shlex
 import shutil
 import subprocess
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -66,15 +68,22 @@ class Invalid(Exception):
         self.code, self.message, self.allowed = code, message, list(allowed or [])
 
 
-def account_dir(harness: str, account: str | None) -> str | None:
-    """The login folder that `[accounts.<harness>]` in the config names."""
+def account_entry(harness: str, account: str | None) -> dict:
+    """What `[accounts.<harness>]` or the page says about a login: {"dir", "kind", ...}. {} for the CLI's usual one."""
     if not account:
-        return None
+        return {}
     known = config.load()["accounts"].get(harness) or {}
     if account not in known:
+        if account == "main":     # the usual login, by name: for a member of a crew whose default is another one
+            return {}
         raise Invalid("unknown_account", f"no {harness} account named {account!r} in the config", known)
     entry = known[account]
-    folder = entry.get("dir") if isinstance(entry, dict) else entry
+    return dict(entry) if isinstance(entry, dict) else {"dir": entry}
+
+
+def account_dir(harness: str, account: str | None) -> str | None:
+    """The login folder of an account."""
+    folder = account_entry(harness, account).get("dir")
     return str(Path(folder).expanduser()) if folder else None
 
 
@@ -268,6 +277,40 @@ class Adapter:
 
     parser = Parser
 
+    # ---- several logins and their limits (accounts.py) ----
+    kinds: tuple = ()         # ways to pay besides the CLI's own sign-in: "bedrock", "vertex", "api"
+    sign_in: tuple = ()       # arguments that start the CLI's own login
+    sign_in_ways: tuple = ()  # (id, words for people, further arguments)
+    sign_in_paste = False     # it may ask for a code to be pasted
+    sign_in_code = ""         # a pattern of the one-time code that it shows, to be typed on its page
+    organizations = False     # one account can belong to several organizations, chosen on the login page
+    holds_login: tuple = ()   # files whose existence says that a folder holds a login
+    found_folders = ""        # login folders in the home folder, as a pattern
+    by_hand: tuple = ()       # for a CLI with one login: the arguments that change it
+    no_limits = "It does not tell its limits."
+
+    def login_env(self, entry: dict) -> dict:
+        """The environment of anything that runs under one login."""
+        env = clean_env()
+        if self.account_var and entry.get("dir"):
+            env[self.account_var] = str(Path(entry["dir"]).expanduser())
+        return env
+
+    def prepare_login(self, folder: Path) -> None:
+        """Before the first login into a folder of our own."""
+
+    def limits(self, entry: dict) -> dict | None:
+        """{"plan", "windows": [{"name", "used", "resets_at"}]} from the CLI's own command, without a model call."""
+        return None
+
+    def limits_in(self, event: dict) -> dict | None:
+        """The same, with "hit" when a limit was reached, from an event of a turn."""
+        return None
+
+    def identity(self, entry: dict) -> dict:
+        """{"signed_in": True, False or None, "how", "email", "org", "plan"} as the CLI itself shows it."""
+        return {"signed_in": None}
+
     @property
     def env_var(self) -> str:
         """Names another program in place of this one, for tests."""
@@ -293,16 +336,12 @@ class Adapter:
         return None
 
     def env(self, spec: TurnSpec) -> dict:
-        env = clean_env()
+        if spec.account and spec.account != "main" and not self.account_var:
+            raise Invalid("unknown_account", f"{self.name} has no separate accounts")
+        env = self.login_env(account_entry(self.name, spec.account))
         env["CREWROOM_CHILD"] = "crewroom"
         if spec.token:
             env["CREWROOM_TOKEN"] = spec.token
-        if spec.account:
-            if not self.account_var:
-                raise Invalid("unknown_account", f"{self.name} has no separate accounts")
-            folder = account_dir(self.name, spec.account)
-            if folder:
-                env[self.account_var] = folder
         return env
 
     def build(self, spec: TurnSpec, rundir: Path) -> tuple[list[str], bytes, dict]:
@@ -531,6 +570,135 @@ class Claude(Adapter):
     parser = ClaudeParser
     asks = True
 
+    kinds = ("bedrock", "api", "vertex")
+    sign_in = ("auth", "login")
+    sign_in_ways = (("claudeai", "With your claude.ai account", ("--claudeai",)), ("sso", "Company single sign-on", ("--claudeai", "--sso")),
+                    ("console", "Anthropic Console", ("--console",)))
+    sign_in_paste = True
+    organizations = True
+    holds_login = (".claude.json", ".credentials.json")
+    found_folders = ".claude-*"
+    no_limits = "Claude Code gives no limits for this login."
+    # What decides who is asked and who pays. A login gets these only from its own settings.
+    PROVIDER = r"(ANTHROPIC_|AWS_|CLOUD_ML_REGION$|VERTEX_|GOOGLE_APPLICATION_CREDENTIALS$|GOOGLE_CLOUD_|GCLOUD_|CLOUDSDK_)"
+    WINDOWS = {"five_hour": "5 hours", "seven_day": "Week", "seven_day_opus": "Week, Opus", "seven_day_sonnet": "Week, Sonnet"}
+
+    def login_env(self, entry):
+        env = super().login_env(entry)
+        kind, stored = entry.get("kind"), _secrets(entry)
+        given = config.load()["env"]
+        # A cloud login without a profile or a saved key of its own takes what the computer has.
+        keep = {"bedrock": "" if entry.get("profile") or stored else "AWS_",
+                "vertex": "(GOOGLE_|GCLOUD_|CLOUDSDK_)"}.get(kind)
+        for key in list(env):
+            if re.match(self.PROVIDER, key) and key not in given and not (keep and re.match(keep, key)) \
+                    and not (kind == "bedrock" and key in ("AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_CA_BUNDLE")):
+                del env[key]
+        pinned = entry.get("models") or {}
+        if kind in ("bedrock", "vertex"):
+            for family in ("opus", "sonnet", "haiku"):
+                if pinned.get(family):
+                    env[f"ANTHROPIC_DEFAULT_{family.upper()}_MODEL"] = str(pinned[family])
+        if kind == "bedrock":
+            env["CLAUDE_CODE_USE_BEDROCK"] = "1"
+            for key, name in (("region", "AWS_REGION"), ("profile", "AWS_PROFILE"), ("base_url", "ANTHROPIC_BEDROCK_BASE_URL")):
+                if entry.get(key):
+                    env[name] = str(entry[key])
+            if entry.get("mantle"):
+                env["CLAUDE_CODE_USE_MANTLE"] = "1"
+        elif kind == "vertex":
+            env["CLAUDE_CODE_USE_VERTEX"] = "1"
+            for key, name in (("region", "CLOUD_ML_REGION"), ("project", "ANTHROPIC_VERTEX_PROJECT_ID")):
+                if entry.get(key):
+                    env[name] = str(entry[key])
+        env.update(stored)
+        return env
+
+    @staticmethod
+    def settings(entry) -> list[str]:
+        """The sign-in commands of a cloud login. Turns read no settings file, so they go on the command line; no secret is in them."""
+        wanted = {"bedrock": (("refresh", "awsAuthRefresh"), ("export", "awsCredentialExport")),
+                  "vertex": (("refresh", "gcpAuthRefresh"),)}.get(entry.get("kind"), ())
+        found = {name: entry[key] for key, name in wanted if entry.get(key)}
+        return ["--settings", json.dumps(found)] if found else []
+
+    def limits(self, entry):
+        argv = [self.binary() or self.program, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
+                "--verbose", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]
+        asks = [{"type": "control_request", "request_id": i, "request": {"subtype": s}}
+                for i, s in (("init", "initialize"), ("usage", "get_usage"))]
+        replies = _ask(argv, self.login_env(entry), asks,
+                       lambda e: (e.get("response") or {}).get("request_id") if e.get("type") == "control_response" else None,
+                       ("usage",))
+        data = ((replies.get("usage") or {}).get("response") or {}).get("response") or {}
+        found = data.get("rate_limits") or {}
+        windows = [_window(name, (found.get(key) or {}).get("utilization"), (found.get(key) or {}).get("resets_at"))
+                   for key, name in self.WINDOWS.items() if found.get(key)]
+        windows += [_window(f"Week, {m.get('display_name')}", m.get("utilization"), m.get("resets_at"))
+                    for m in found.get("model_scoped") or []]
+        if not replies.get("usage"):
+            return None
+        return {"plan": data.get("subscription_type"), "windows": [w for w in windows if w]}
+
+    def limits_in(self, event):
+        if event.get("type") != "rate_limit_event":
+            return None
+        info = event.get("rate_limit_info") or {}
+        windows = [_window(self.WINDOWS[key], round(float(w.get("utilization") or 0) * 100), w.get("resetsAt"))
+                   for key, w in (info.get("unifiedWindows") or {}).items() if key in self.WINDOWS]
+        hit = None
+        if info.get("status") == "rejected":
+            hit = {"window": self.WINDOWS.get(info.get("rateLimitType")), "until": info.get("resetsAt")}
+        return {"windows": windows, "hit": hit}
+
+    def identity(self, entry):
+        code, out = _status([self.binary() or self.program, "auth", "status", "--json"], self.login_env(entry))
+        try:
+            data = json.loads(out[out.index("{"):out.rindex("}") + 1])
+        except ValueError:
+            return {"signed_in": None if code == 0 else False}
+        how = {"claude.ai": "Claude subscription", "console": "Anthropic Console", "api_key": "API key"}.get(data.get("authMethod"))
+        return {"signed_in": bool(data.get("loggedIn")), "how": how or data.get("authMethod"), "email": data.get("email"),
+                "org": data.get("orgName"), "plan": data.get("subscriptionType")}
+
+    def check(self, entry) -> dict:
+        """One tiny turn with the cheapest pinned model, to see that a login that is paid by use works."""
+        pinned = entry.get("models") or {}
+        model = pinned.get("haiku") or pinned.get("sonnet") or pinned.get("opus") or "haiku"
+        argv = [self.binary() or self.program, "-p", "--output-format", "stream-json", "--verbose", "--model", str(model), "--tools", "",
+                "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", *self.settings(entry)]
+        try:
+            done = subprocess.run(argv, env=self.login_env(entry), input="Reply with OK.", capture_output=True, text=True,
+                                  timeout=90, cwd=str(Path.home()), start_new_session=True)
+            found = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+            result = next((e for e in reversed(found) if e.get("type") == "result"), None)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "problem": "slow", "words": "No answer within 90 seconds. Check the region and your network."}
+        except (OSError, ValueError):
+            result, done = None, None
+        if result and not result.get("is_error"):
+            return {"ok": True, "model": str(model), "cost_usd": result.get("total_cost_usd")}
+        said = str((result or {}).get("result") or (result or {}).get("errors") or (done.stderr if done else "") or "no answer")[:600]
+        problem, words = self.explain(said)
+        return {"ok": False, "problem": problem, "words": words, "said": said}
+
+    @staticmethod
+    def explain(message: str) -> tuple[str, str]:
+        """An error of a company cloud in plain words."""
+        for problem, pattern, words in (
+                ("expired", r"expired|security token .{0,40}invalid|sso session|could not (load|resolve) .{0,20}credential|unrecognizedclient|reauthentication|invalid_grant",
+                 "The sign-in has expired or no credentials were found. Sign in again."),
+                ("model", r"on-demand throughput|model identifier is invalid|model.{0,60}(not found|not available|does not exist)|resourcenotfound|\b404\b",
+                 "This model id does not work here. Use an inference profile id or ARN of this region."),
+                ("access", r"accessdenied|not authorized|don.t have access|do not have access|\b403\b|forbidden|requires data sharing",
+                 "Your account may not use this model. Ask your administrator for model access."),
+                ("region", r"enotfound|getaddrinfo|eai_again|region|endpoint|connection error",
+                 "The service could not be reached. Check the region."),
+                ("throttled", r"throttl|too many requests|\b429\b|rate.?limit", "The cloud is slowing requests down. This passes: try again in a minute.")):
+            if re.search(pattern, message, re.I):
+                return problem, words
+        return "other", "The check did not work."
+
     def signed_in(self, code, output):
         return code == 0 and '"loggedIn": false' not in output
 
@@ -540,7 +708,7 @@ class Claude(Adapter):
                             ["mcp", "remove", "--scope", "user", name], ["mcp", "get", name])
 
     def takes_unlisted(self, model):
-        return model.startswith("claude-")
+        return model.startswith(("claude-", "arn:")) or "anthropic." in model   # also the ids of Bedrock and Vertex
 
     def env(self, spec):
         env = super().env(spec)
@@ -563,7 +731,10 @@ class Claude(Adapter):
             argv += ["--effort", spec.effort]
         argv += ["--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": servers}),
                  "--setting-sources", "", "--disable-slash-commands"]
-        web = ",WebFetch,WebSearch" if spec.web else ""
+        entry = account_entry(self.name, spec.account)
+        argv += self.settings(entry)
+        # Bedrock has no web search; a page that is named can still be opened.
+        web = (",WebFetch" if entry.get("kind") == "bedrock" else ",WebFetch,WebSearch") if spec.web else ""
         if spec.write:
             # Asked for: a change, a command that is more than looking, and anything outside the folder.
             argv += [*(["--input-format", "stream-json", "--permission-prompt-tool", "stdio", "--permission-mode", "default"] if asks
@@ -594,7 +765,7 @@ class Claude(Adapter):
                 "stream-json", "--verbose", "--strict-mcp-config", "--setting-sources", "",
                 "--no-session-persistence"]
         ask = {"type": "control_request", "request_id": "m1", "request": {"subtype": "initialize"}}
-        out = _capture(argv, clean_env(), json.dumps(ask) + "\n")
+        out = _capture(argv, self.login_env({}), json.dumps(ask) + "\n")
         for line in out.splitlines():
             try:
                 event = json.loads(line)
@@ -870,6 +1041,67 @@ class Codex(Adapter):
     def continues(self, session):
         return ["resume", session]
 
+    sign_in = ("login",)
+    sign_in_ways = (("browser", "Sign in with the browser on this computer", ()),
+                    ("device", "Sign in with a one-time code, also on another device", ("--device-auth",)))
+    sign_in_code = r"\b[A-Z0-9]{4}-[A-Z0-9]{4,6}\b"
+    holds_login = ("auth.json",)
+    found_folders = ".codex-*"
+    no_limits = "Codex gives no limits for this login."
+
+    def prepare_login(self, folder):
+        # keeps this login in its own folder and out of the keychain that all of them share
+        config.write_private(folder / "config.toml", 'cli_auth_credentials_store = "file"\n')
+
+    def _server(self, entry, method):
+        """One question to `codex app-server`, the CLI's own local interface. No model is called."""
+        asks = [{"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "crewroom", "version": "0"}}},
+                {"method": "initialized"}, {"id": 2, "method": method, "params": {}}]
+        replies = _ask([self.binary() or self.program, "app-server"], self.login_env(entry), asks,
+                       lambda e: None if "method" in e else e.get("id"), (2,))
+        return (replies.get(2) or {}).get("result")
+
+    @staticmethod
+    def _buckets(found: dict) -> dict:
+        windows, plan, hit = [], None, None
+        for ident, bucket in found.items():
+            more = "" if ident == "codex" else f", {bucket.get('limitName') or ident}"
+            plan = plan or bucket.get("planType") or bucket.get("plan_type")
+            for key in ("primary", "secondary"):
+                w = bucket.get(key) or {}
+                minutes = w.get("windowDurationMins") or w.get("window_minutes")
+                resets = w.get("resetsAt") or w.get("resets_at") or (w.get("resets_in_seconds") and time.time() + w["resets_in_seconds"])
+                used = w.get("usedPercent", w.get("used_percent"))
+                if minutes and used is not None:
+                    name = {300: "5 hours", 1440: "Day", 10080: "Week"}.get(minutes) or \
+                        (f"{minutes // 1440} days" if minutes >= 1440 else f"{max(1, minutes // 60)} hours")
+                    windows.append(_window(name + more, used, resets))
+            if bucket.get("rateLimitReachedType"):
+                full = [w for w in windows if w["used"] >= 100]
+                hit = {"window": full[-1]["name"] if full else None, "until": full[-1]["resets_at"] if full else None}
+        return {"plan": plan, "windows": windows, "hit": hit}
+
+    def limits(self, entry):
+        result = self._server(entry, "account/rateLimits/read")
+        if result is None:
+            return None
+        return self._buckets(result.get("rateLimitsByLimitId") or {"codex": result.get("rateLimits") or {}})
+
+    def limits_in(self, event):
+        found = event.get("rateLimits") or event.get("rate_limits")
+        if not isinstance(found, dict):
+            return None
+        out = self._buckets({found.get("limitId") or "codex": found})
+        return out if out["windows"] or out["hit"] else None
+
+    def identity(self, entry):
+        code, out = _status([self.binary() or self.program, "login", "status"], self.login_env(entry))
+        if code != 0:
+            return {"signed_in": False}
+        account = (self._server(entry, "account/read") or {}).get("account") or {}
+        return {"signed_in": True, "how": out.strip().splitlines()[0][:80] if out.strip() else None, "email": account.get("email"),
+                "org": account.get("workspaceName"), "plan": account.get("planType")}
+
     def registration(self, name, bridge, env):
         flags = [x for pair in env for x in ("--env", pair)]
         return Registration(["mcp", "add", name, *flags, "--", *bridge], ["mcp", "remove", name], ["mcp", "get", name])
@@ -1024,6 +1256,28 @@ class Antigravity(Adapter):
     web = "writing"
     login, login_check = "agy login", ("models",)
     parser = AntigravityParser
+
+    holds_login = ()
+    by_hand = (("logout",), ("login",))
+    no_limits = "Antigravity does not tell its limits."
+
+    def limits(self, entry):
+        out = _capture([self.binary() or self.program, "usage", "--json"], self.login_env(entry))
+        try:
+            groups = json.loads(out)["command"]["data"]["groups"]
+            windows = []
+            for group in groups:
+                for bucket in group["buckets"]:
+                    name = {"5h": "5 hours", "weekly": "Week", "daily": "Day"}.get(bucket["window"], bucket["window"])
+                    windows.append(_window(f"{name}, {group['name'].removesuffix(' Models').removesuffix(' models')}",
+                                           round((1 - bucket["remaining_fraction"]) * 100), bucket.get("reset_time")))
+        except (ValueError, KeyError, TypeError):
+            return None
+        return {"plan": None, "windows": [w for w in windows if w]}
+
+    def identity(self, entry):
+        code, _ = _status([self.binary() or self.program, "login", "--status"], self.login_env(entry))
+        return {"signed_in": code == 0, "how": "Google account" if code == 0 else None}
 
     def registration(self, name, bridge, env):
         flags = [x for pair in env for x in ("--env", pair)]
@@ -1287,6 +1541,70 @@ def _capture(argv: list[str], env: dict, stdin: str = "", timeout: float = 30) -
     return done.stdout if done.returncode == 0 else ""
 
 
+def _secrets(entry: dict) -> dict:
+    """Keys that the person typed on the page, from the file of that login (mode 600)."""
+    try:
+        found = json.loads(Path(entry["secrets"]).expanduser().read_text())
+        return {str(k): str(v) for k, v in found.items()}
+    except (KeyError, OSError, ValueError, AttributeError):
+        return {}
+
+
+def _window(name: str, used, resets) -> dict | None:
+    """One limit. `used` in percent; `resets` as Unix seconds or an ISO time."""
+    if used is None:
+        return None
+    try:
+        if isinstance(resets, str):
+            resets = datetime.fromisoformat(resets.replace("Z", "+00:00")).timestamp()
+        return {"name": name, "used": max(0, min(100, round(float(used)))), "resets_at": int(resets) if resets else None}
+    except (ValueError, TypeError):
+        return None
+
+
+def _status(argv: list[str], env: dict, timeout: float = 30) -> tuple[int, str]:
+    try:
+        done = subprocess.run(argv, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout,
+                              cwd=str(Path.home()), start_new_session=True)
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+    return done.returncode, done.stdout + done.stderr
+
+
+def _ask(argv: list[str], env: dict, messages: list, which, wanted: tuple, timeout: float = 45) -> dict:
+    """A CLI that answers JSON lines: send the messages, keep its replies until the wanted ones are there, end it."""
+    proc = subprocess.Popen(argv, env=env, cwd=str(Path.home()), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+    timer = threading.Timer(timeout, proc.kill)
+    timer.start()
+    replies = {}
+    try:
+        proc.stdin.write("".join(json.dumps(m) + "\n" for m in messages))
+        proc.stdin.flush()
+        for line in proc.stdout:
+            try:
+                event = json.loads(line)
+                key = which(event)
+            except (ValueError, AttributeError):
+                continue
+            if key is not None:
+                replies[key] = event
+            if all(k in replies for k in wanted):
+                break
+    except OSError:
+        pass
+    finally:
+        timer.cancel()
+        proc.kill()
+        proc.wait()
+        for pipe in (proc.stdin, proc.stdout):
+            try:
+                pipe.close()
+            except OSError:
+                pass
+    return replies
+
+
 _available: tuple[float, dict] = (0.0, {})
 
 
@@ -1345,7 +1663,7 @@ def validate(harness: str, model: str | None, effort: str | None) -> None:
         raise Invalid("invalid_effort", f"{harness} has no effort {effort!r}", adapter.efforts)
     if not model:
         return
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:\[\]\-]*", model):
+    if not re.fullmatch(r"arn:[A-Za-z0-9._:/\[\]\-]+|[A-Za-z0-9][A-Za-z0-9._:@\[\]\-]*", model):   # a Bedrock ARN has a /
         raise Invalid("invalid_model", f"{model!r} is not a model id")
     listed = {m["id"]: m for m in list_models(harness)}
     model, effort = adapter.split_model(model, effort, listed)

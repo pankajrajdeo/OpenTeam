@@ -11,6 +11,7 @@ _PATTERNS = [
     ("Slack token", r"\bx(?:ox[abeoprs]|app)-[A-Za-z0-9\-]{10,}"),
     ("Slack webhook", r"https://hooks\.slack\.com/services/[A-Za-z0-9/]+"),
     ("AWS key id", r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
+    ("Bedrock key", r"\b(?:ABSK|bedrock-api-key-)[A-Za-z0-9+/=]{40,}"),
     ("Google key", r"\bAIza[A-Za-z0-9_\-]{35}"),
     ("Google token", r"\bya29\.[A-Za-z0-9_\-.]{20,}"),
     ("Hugging Face token", r"\bhf_[A-Za-z0-9]{30,}"),

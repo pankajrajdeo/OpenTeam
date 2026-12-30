@@ -3,6 +3,7 @@ import { h, markdown, plain } from './text.js';
 import { $, ago, api, app, cancel, clock, close, compact, date, dialog, face, form, hooks, label, lasted, list, named, ready, store, tokens, when } from './ui.js';
 import { drawSettings } from './settings.js';
 import './crew.js';
+import './usage.js';
 import { Dictation, correct, supported } from './voice.js';
 
 const ACTIVE = ['queued', 'running', 'needs_input'];
