@@ -4,6 +4,7 @@ import { button, busy, mainButton } from '../../parts/button.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { form } from '../../parts/field.js';
 import { failed } from '../../parts/notice.js';
+import { named } from '../../parts/path.js';
 import { count } from '../../parts/words.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
@@ -33,7 +34,7 @@ export function bringButton(roomId, { files, open, unseen, base }, redraw) {
     close();
     hooks.refresh();
     redraw();
-  }, h('p', {}, `The changes are joined into the branch ${base} in the project’s own folder, as one commit. Crewroom cannot take that back for you.`),
+  }, h('p', {}, 'The changes are joined into ', named('branch', base), ' in the project’s own folder, as one commit. Crewroom cannot take that back for you.'),
   warn.length ? h('ul', { class: 'dots' }, warn.map((w) => h('li', {}, w))) : '',
   h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, doubt ? 'Bring it in anyway' : 'Bring it in'))));
   return { at, el: mainButton(doubt ? 'Bring it in anyway…' : 'Bring into the project…', go, { disabled: at, 'aria-describedby': at ? 'bring-why' : null }) };

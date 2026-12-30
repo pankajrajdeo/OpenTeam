@@ -5,7 +5,7 @@ import { toggle } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form as plainForm } from '../../parts/field.js';
 import { bones, failed } from '../../parts/notice.js';
-import { path as shownPath } from '../../parts/path.js';
+import { named, path as shownPath } from '../../parts/path.js';
 import { count, label, visible, when } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
@@ -75,7 +75,7 @@ function draw(room, path, seen) {
   const sentence = h('p', {});
   const words = () => {
     const what = pull ? `to pull request #${pull.number}` : `and opens ${draft.checked ? 'a draft' : 'a pull request'} there`;
-    sentence.replaceChildren('This sends the branch ', h('code', {}, seen.branch), ` to ${seen.repo} ${what}, as `, h('strong', {}, seen.login), '.', seen.public ? ' Everyone can read it there.' : '');
+    sentence.replaceChildren('This sends ', named('branch', h('code', {}, seen.branch)), ` to ${seen.repo} ${what}, as `, h('strong', {}, seen.login), '.', seen.public ? ' Everyone can read it there.' : '');
     send.textContent = pull ? 'Send the new commits' : draft.checked ? 'Send and open the draft' : 'Send and open it';
   };
   words();

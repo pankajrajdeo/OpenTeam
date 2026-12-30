@@ -8,7 +8,7 @@ import { form } from '../../parts/field.js';
 import { keyed } from '../../parts/keyed.js';
 import { pick } from '../../parts/menu.js';
 import { bones, empty, failed, note } from '../../parts/notice.js';
-import { path } from '../../parts/path.js';
+import { named, path } from '../../parts/path.js';
 import { state } from '../../parts/state.js';
 import { count, label, when } from '../../parts/words.js';
 import { app } from '../../app/state.js';
@@ -87,7 +87,7 @@ function build(box, roomId, run) {
     const all = found?.files ?? [];
     const { room } = homeOf(roomId) ?? { room: {} };
     const about = !found?.git ? null : [h('span', { class: 'num' }, count(all.length, 'file')), ', ', h('span', { class: 'num' }, plusMinus({ added: sum(all, 'added'), removed: sum(all, 'removed') })),
-      run ? ' changed by this work.' : found.copy ? ` in a separate copy. Not in ${room.project ?? 'the project'} yet.` : ` in the folder of ${room.project ?? 'the project'}, not committed yet.`];
+      run ? ' changed by this work.' : found.copy ? [' in ', named('sheets', 'a separate copy'), '. Not in ', named('folder', room.project ?? 'the project'), ' yet.'] : [' in ', named('folder', room.project ?? 'the project'), ', not committed yet.']];
     const works = scope(roomId, run);
     keyed(lead, [
       ...(works ? [{ key: 'scope', sign: works.textContent + key, make: () => works }] : []),
@@ -174,16 +174,16 @@ function build(box, roomId, run) {
 
   function more(at) {
     const anchor = iconButton('more', 'More for these changes', () => pick(anchor, 'More for these changes', [
-      { title: 'Save on the branch', about: `As a commit on ${found.branch}. The project stays as it is.`, icon: 'save', off: at, act: save },
+      { title: 'Save on the branch', about: `As a commit on ${found.branch}. The project stays as it is.`, icon: 'branch', off: at, act: save },
       ...(!app.me?.device && !(app.talk?.pulls ?? []).some((p) => p.kind === 'review') ? [{ title: pullOf() ? `Send new commits to #${pullOf().number}…` : 'Open a pull request…', about: 'You see first what would be sent to GitHub.', icon: 'branch', act: () => openPull(roomId) }] : [])]), { 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
     return anchor;
   }
   async function save() {
     view.fail('');
-    try { const done = await api(`${place}/copy`, { do: 'save' }); saved = `Saved on the branch ${done.branch}${done.commit ? ` as ${done.commit}` : ''}.`; } catch (problem) { view.fail(problem.message); }
+    try { const done = await api(`${place}/copy`, { do: 'save' }); saved = ['Saved on ', named('branch', done.branch), done.commit ? ` as ${done.commit}.` : '.']; } catch (problem) { view.fail(problem.message); }
     drawFoot();
   }
-  let saved = '';
+  let saved = null;
 
   const undo = () => dialog('Take back these changes?', form(async () => { await api(`${place}/undo`, { run }); close(); hooks.refresh(); await readChanged(roomId, run); },
     h('p', {}, `${count(found.files.length, 'file')} ${found.files.length === 1 ? 'goes' : 'go'} back to how ${found.files.length === 1 ? 'it was' : 'they were'} before this work. If one of them was changed again since then, nothing is taken back and you are told.`),
@@ -199,12 +199,12 @@ function build(box, roomId, run) {
     const said = saved || [open ? `${count(open, 'finding')} ${open === 1 ? 'is' : 'are'} open.` : '', bring && at ? 'It can be brought in when the crew has stopped.' : ''].filter(Boolean).join(' ');
     // Remarks on files that this view does not show are sent too, so say where they are.
     const lost = waiting.filter((r) => !found.files.some((f) => f.name === r.path));
-    const sign = JSON.stringify([waiting.map((r) => r.id), view.to(), seats(), said, copy, found.undo, bring?.el.textContent, at, pullOf()?.number, open, found.files.map((f) => f.seen)]);
+    const sign = JSON.stringify([waiting.map((r) => r.id), view.to(), seats(), saved ? saved[1].textContent + saved[2] : said, copy, found.undo, bring?.el.textContent, at, pullOf()?.number, open, found.files.map((f) => f.seen)]);
     foot.hidden = !waiting.length && !copy && !(found.undo && found.files.length);
     if (foot.dataset.sign === sign) return;
     foot.dataset.sign = sign;
     keyed(foot, [...lost.map((r) => ({ key: r.id, sign: '', make: () => h('p', { class: 'quiet small also' }, `Also ${r.path}, ${spoken(r)}: ${r.words} `, linkButton('Remove', () => { dropRemark(roomId, r.id); view.remarks(); })) })),
-      { key: 'said', sign: said, make: () => h('p', { class: 'small quiet said-of', id: 'bring-why', role: 'status' }, said) },
+      { key: 'said', sign: String(saved ? saved[1].textContent + saved[2] : said), make: () => h('p', { class: 'small quiet said-of', id: 'bring-why', role: 'status' }, said) },
       { key: 'acts', sign, make: () => h('div', { class: 'acts' }, waiting.length ? sending(waiting) : '', found.undo && found.files.length ? button('Take back…', undo, { disabled: at }) : '', copy ? more(at) : '', bring?.el ?? '') }]);
   }
 

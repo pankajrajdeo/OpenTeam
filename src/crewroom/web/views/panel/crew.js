@@ -2,6 +2,7 @@
 import { $, h } from '../../parts/element.js';
 import { bar } from '../../parts/bar.js';
 import { button, copyButton, linkButton } from '../../parts/button.js';
+import { named } from '../../parts/path.js';
 import { face } from '../../parts/face.js';
 import { keyed } from '../../parts/keyed.js';
 import { meter } from '../../parts/meter.js';
@@ -124,7 +125,7 @@ export function crewPanel() {
     keyed(box, [
       ...(names.length > 1 ? [{ key: 'several', sign: names.join(), make: () => h('div', { class: 'several' }, state('doing', `${list(names)} are at work`), button('Stop all', () => busy.forEach((r) => stop(r.room.id, active(r).id)), { class: 'low' })) }] : []),
       ...all.map((one) => ({ key: `member ${one.name}`, sign: face(one.name).className, make: () => { const made = card(one.name); cards.set(one.name, made); return made.el; } })),
-      ...(folder ? [{ key: 'folder', sign: folder, make: () => h('section', { class: 'about-all' }, h('h3', {}, 'Folder'), h('div', { class: 'command' }, h('code', {}, folder), copyButton(folder))) }] : []),
+      ...(folder ? [{ key: 'folder', sign: folder, make: () => h('section', { class: 'about-all' }, h('h3', {}, named('folder', 'Folder')), h('div', { class: 'command' }, h('code', {}, folder), copyButton(folder))) }] : []),
       ...(today?.runs ? [{ key: 'today', sign: JSON.stringify(today), make: () => h('section', { class: 'about-all' }, h('h3', {}, 'All conversations today'), h('p', { class: 'quiet small' }, `${count(today.runs, 'task')}${tokens(today) ? `. Tokens: ${tokens(today)}` : ''}.`)) }] : [])]);
     all.forEach((one) => cards.get(one.name).update(one));
   };
