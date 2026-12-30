@@ -31,9 +31,18 @@ class Scheduler:
         self.main = threading.Thread(target=self._loop, name="scheduler", daemon=True)
 
     def start(self) -> None:
-        self.core.recover(lambda pid, started: self.kill_orphan(pid, started, MARKER))
-        shutil.rmtree(config.home() / "run", ignore_errors=True)  # turn folders of a crashed daemon; they may hold a token
         self.main.start()
+
+    def _recover(self) -> None:
+        """Before the first turn, but not before the daemon answers: ending old processes can take seconds."""
+        while not self.stopping.is_set():
+            try:
+                self.core.recover(lambda pid, started: self.kill_orphan(pid, started, MARKER))
+                shutil.rmtree(config.home() / "run", ignore_errors=True)  # turn folders of a crashed daemon; they may hold a token
+                return
+            except Exception:
+                log.exception("recovery failed; it is tried again")
+                self.stopping.wait(TICK_S)
 
     def stop(self, seconds: float = 15) -> None:
         self.stopping.set()
@@ -48,6 +57,7 @@ class Scheduler:
                 thread.join(max(0.1, end - time.monotonic()))
 
     def _loop(self) -> None:
+        self._recover()
         db = self.core.db
         ahead = time.time() - time.monotonic()  # grows when the machine sleeps
         while not self.stopping.is_set():

@@ -38,6 +38,12 @@ def venv_python() -> Path:
     return venv() / "bin" / "python"
 
 
+def daemon_python() -> Path:
+    """The daemon's own copy of the interpreter. macOS ties permission for folders such as Desktop to
+    the program that asks: its own copy keeps that permission to crewroom, and its name is in the prompt."""
+    return venv() / "bin" / "crewroomd"
+
+
 def script() -> Path:
     return venv() / "bin" / NAME
 
@@ -79,6 +85,7 @@ def install_package(dry: bool = False) -> None:
         done = _run([sys.executable, "-m", "venv", str(venv())])
         if done.returncode:
             raise InstallError(f"could not create the venv: {done.stderr.strip()[-500:]}")
+    make_daemon_python()
     where = _run([str(venv_python()), "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"])
     target = Path(where.stdout.strip() or sysconfig.get_paths()["purelib"]) / NAME
     if not target.resolve().is_relative_to(venv().resolve()):
@@ -91,6 +98,18 @@ def install_package(dry: bool = False) -> None:
         fresh.rename(target)
     script().write_text(f"#!{venv_python()}\nfrom crewroom.__main__ import main\n\nmain()\n")
     script().chmod(0o755)
+
+
+def make_daemon_python() -> None:
+    """Left alone while it works, because a new copy would need the permission again."""
+    if daemon_python().exists() and _run([str(daemon_python()), "-c", "pass"]).returncode == 0:
+        return
+    shutil.copy2(venv_python().resolve(), daemon_python())
+    if shutil.which("codesign"):  # a stable identity for the permission
+        _run(["codesign", "--force", "--sign", "-", "--identifier", DAEMON, str(daemon_python())])
+    if _run([str(daemon_python()), "-c", "pass"]).returncode:  # some builds cannot be copied
+        daemon_python().unlink()
+        daemon_python().symlink_to(venv_python())
 
 
 def ensure_slack_sdk(dry: bool = False) -> None:
@@ -128,7 +147,7 @@ def job(label: str) -> dict:
     env = {"PATH": search_path(), "CREWROOM_HOME": str(config.home())}
     if os.environ.get("CREWROOM_PORT"):
         env["CREWROOM_PORT"] = os.environ["CREWROOM_PORT"]
-    args = command("serve") if label == DAEMON else command("slack", "run")
+    args = [str(daemon_python()), str(script()), "serve"] if label == DAEMON else command("slack", "run")
     return {"Label": label, "ProgramArguments": args, "RunAtLoad": True, "KeepAlive": True,
             "ThrottleInterval": 10, "EnvironmentVariables": env, "WorkingDirectory": str(config.home()),
             "StandardOutPath": log, "StandardErrorPath": log}
@@ -163,7 +182,7 @@ def load_job(label: str, dry: bool = False) -> None:
     if _launchctl("bootout", f"{domain}/{label}") is None:
         print("  launchd was left alone (not this user's real home); start it with `crewroom serve`")
         return
-    for _ in range(10):  # bootout finishes in the background, and bootstrap fails until it has
+    for _ in range(80):  # bootout finishes in the background (a daemon may take 20 s to stop); bootstrap fails until then
         done = _launchctl("bootstrap", domain, str(path))
         if done.returncode == 0:
             return
@@ -274,6 +293,8 @@ def install(claude_profiles=(), codex_homes=(), dry: bool = False) -> int:
         config.write_private(config.home() / "install.json", json.dumps({
             "claude_profiles": folders("claude") or saved.get("claude_profiles", []),
             "codex_homes": folders("codex") or saved.get("codex_homes", [])}))
+        for reason in blocked_projects(wait=10) if plist_path(DAEMON).exists() and _launchctl("version") is not None else ():
+            print(f"\n{reason}\n  To let your teams work there: {ALLOW}")
         print(f"\nInstalled. The command is {script()}\nCheck it with: {script()} doctor")
     if not found:
         print("No coding CLI was found (claude, codex, agy). Install one and run this again.")
@@ -324,6 +345,26 @@ def health() -> dict | None:
             return json.loads(reply.read() or b"{}")
     except (OSError, ValueError):
         return None
+
+
+def blocked_projects(wait: float = 0) -> list[str]:
+    """Which project folders the daemon cannot read, asked of the daemon: this shell has its own permissions.
+    Asking also makes macOS show its prompt."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            token = (config.home() / "token").read_text().strip()
+            ask = urllib.request.Request(config.url() + "/api/state", headers={"Authorization": f"Bearer {token}"})
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(ask, timeout=20) as reply:
+                return [p["blocked"] for p in json.loads(reply.read())["projects"] if p.get("blocked")]
+        except (OSError, ValueError, KeyError):
+            if time.monotonic() >= end:
+                return []
+            time.sleep(0.5)
+
+
+ALLOW = ("click Allow in the prompt that names crewroomd, or switch the folder on for it in System Settings > "
+         "Privacy & Security > Files and Folders")
 
 
 def _signed_in(harness: str, folder: str | None):
@@ -384,6 +425,8 @@ def checks():
     yield ((True, f"the daemon answers at {config.url()}", "") if state is not None
            else (False, f"the daemon does not answer at {config.url()}",
                  f"run `crewroom install`, then look in {config.home() / 'logs'}"))
+    for reason in blocked_projects() if state is not None else ():
+        yield False, reason, ALLOW
     if plist_path(DAEMON).exists():
         done = _launchctl("print", f"gui/{os.getuid()}/{DAEMON}")
         if done is not None:

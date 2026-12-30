@@ -14,8 +14,8 @@ KINDS = {"string": (str, "a text"), "boolean": (bool, "true or false, without qu
          "number": ((int, float), "a number, without quotes"), "array": (list, "a list"), "object": (dict, "an object")}
 
 
-def _tool(name: str, description: str, required=(), /, **properties) -> dict:
-    return {"name": name, "description": description, "inputSchema": {
+def _tool(name: str, description: str, required=(), hints=None, /, **properties) -> dict:
+    return {"name": name, "description": description, "annotations": hints or READS, "inputSchema": {
         "type": "object", "properties": properties, "required": list(required), "additionalProperties": False}}
 
 
@@ -31,74 +31,91 @@ def _b(description: str) -> dict:
     return {"type": "boolean", "description": description}
 
 
+READS = {"readOnlyHint": True, "openWorldHint": False}
+# A team may hold a seat with write access, so a client that asks before such calls is right to ask here.
+STARTS = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": True}
+IN_ROOM = {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}
+
 ROOM = _s("Room id, such as r-1a2b3c4d.")
-MODE = _s("parallel: independent answers, nobody sees the others. deliberation: an independent first round, then rounds "
-          "in which each seat checks and challenges the others. Default parallel.", enum=list(MODES))
-ROUNDS = _n("Only with deliberation: most rounds of a deliberation, the first included. Default 2, limit 3. It stops early when nobody changes.")
-SYNTHESIZE = _b("Let the first seat write a digest at the end, with disagreements kept. One more turn. Default false: "
-                "you compare the answers yourself.")
+MODE = _s("parallel (default): each seat answers on its own and nobody sees the others. Enough for most tasks. deliberation: "
+          "after that, one checking round in which each seat checks the others' claims and answers again. Twice the turns; "
+          "for when a wrong answer is costly.", enum=list(MODES))
 SHARE = _b("Show this room in the user's Slack too: its results and questions arrive there, and replies continue it. "
            "Only if the user wants that. Default false.")
 WAIT = {"type": "number", "description": f"Seconds to wait for the end, at most {MAX_WAIT_S}. Many clients drop a call after 60."}
 SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False, "properties": {
     "harness": _s("Which CLI.", enum=["claude", "codex", "antigravity"]),
-    "model": _s("Model id from list_models. Default: the CLI's own."),
-    "effort": _s("Reasoning effort that the model takes."),
+    "model": _s("Model id from list_models. Leave out for the CLI's own."),
+    "effort": _s("Reasoning effort, only a value that list_models shows for the model. Leave out for the default."),
     "name": _s("Name in the room. Default: the harness."),
-    "role": _s("What this seat should look at or argue. Different roles are worth more than copies."),
-    "account": _s("A configured login. Default: the CLI's own."),
-    "write": _b("May change files and run commands. One seat at most. Default false."),
-    "web": _b("May read the web. Default false.")}}
+    "role": _s("A part of the task or a kind of risk to look at, such as \"error handling\". Leave out when you want independent "
+               "answers to one question. Never assign a conclusion to defend."),
+    "account": _s("A configured login. Leave out for the CLI's own."),
+    "write": _b("May change files and run commands. One seat at most, only if the user wants changes. Default false. Read-only "
+                "seats differ: codex can run commands that change nothing, claude can read and search files but not run "
+                "commands, antigravity can only read files. So whoever must run tests that write files needs write access."),
+    "web": _b("May read the web. Not for a read-only antigravity seat. Default false.")}}
 
-LIST_MODELS = _tool("list_models", "Installed CLIs with their models and efforts. Read it before you name a model.",
+LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts. Read it before you name a model.",
                     harness=_s("Only this one."), refresh=_b("Ask the CLIs again. Default false."))
 START_TEAM = _tool(
     "start_team",
-    "Start a team on one task in a new saved room and return its room id at once. Worth it when independent views or a "
-    "second check matter; not for what you can do or look up yourself. Teammates see NOTHING of your conversation: the "
-    "task must hold the goal, the context, the constraints and what a finished answer looks like. Collect with team_result.",
-    ["task"],
-    task=_s("The complete, self-contained task."),
-    seats={"type": "array", "items": SEAT, "description": "1 to 6 seats. Two different harnesses are a good default. Leave out with `like`."},
-    like=_s("Room id: a new team with the same seats and no memory. To keep the memory use team_say instead."),
-    name=_s("Short title."), mode=MODE, rounds=ROUNDS,
+    "Ask other coding agents (Claude Code, Codex, Antigravity): start a team on one task in a new saved room.\n"
+    "Use it when the user says things like \"ask Codex\", \"get a second opinion\", \"have them check each other\" or \"let a team "
+    "look at this\", or when a wrong answer would be costly: a diagnosis, a design decision, a review of your own work. Not "
+    "for what you can do or look up yourself.\n"
+    "If a team has worked on the subject before, continue it instead: list_teams, then continue_team.\n"
+    "Returns the room id at once; the work takes minutes. Collect it with team_result.",
+    ["task"], STARTS,
+    task=_s("Everything the team gets: it sees NOTHING of your conversation. Give the goal, the files to start from, the "
+            "constraints, what was observed (not the conclusion you expect), and what a finished answer looks like. Example: "
+            "\"Find why tests/test_login.py::test_expiry fails about one run in ten since commit 4f2a. It passes alone. Start "
+            "from src/session.py. Change nothing. Answer with the cause, the lines that show it, and the smallest fix.\""),
+    seats={"type": "array", "items": SEAT, "description": "1 to 6 seats. One is enough to ask one agent; two different "
+           "harnesses suit a second opinion. Leave out with `like`."},
+    like=_s("Room id: a new team with the same seats and no memory. To keep the memory use continue_team instead."),
+    name=_s("Short title."), mode=MODE,
     cwd=_s("Absolute folder to work in. Default: your own working folder."),
-    project=_s("Name of a configured project, instead of cwd."),
-    synthesize=SYNTHESIZE, share=SHARE,
-    dry_run=_b("Check and show the plan; start nothing."), wait_seconds=WAIT)
-TEAM_SAY = _tool(
-    "team_say",
-    "Continue a saved team, also days later: every seat keeps its CLI session and the room its transcript. Use it for a "
-    "follow-up, a correction, or the answer to a question a seat asked the user. During a run the message is added to it.",
-    ["room", "text"], room=ROOM, text=_s("The message. The team knows the room's history, but not your conversation."),
+    project=_s("Name of the configured project to work in."),
+    share=SHARE, dry_run=_b("Check and show the plan; start nothing."), wait_seconds=WAIT)
+CONTINUE_TEAM = _tool(
+    "continue_team",
+    "Say something more to a saved team, also days later: every seat still knows its earlier work. Use it for a follow-up, a "
+    "correction, or the user's answer to a question from a seat. While the team works, the message is added to that work. "
+    "Collect the new answers with team_result.",
+    ["room", "text"], STARTS, room=ROOM, text=_s("The message. The team knows its room, but not your conversation."),
     to={"type": "array", "items": {"type": "string"}, "description": "Seat names. Default: everyone, or the seat whose question has been open longest."},
-    mode=MODE, rounds=ROUNDS, synthesize=SYNTHESIZE, share=SHARE, wait_seconds=WAIT)
+    mode=MODE, share=SHARE, wait_seconds=WAIT)
 TEAM_STATUS = _tool("team_status", "Who is working, done or stuck in a room, and open questions. Does not wait.", ["room"], room=ROOM)
 TEAM_RESULT = _tool(
     "team_result",
-    "The answers of a team, word for word and by name, with failures and notices. Waits until the run ends or needs an "
-    "answer from the user. Agreement between seats is not evidence: check the references. Report disagreements.",
+    "The answers of a team, word for word and by name, with failures and notices. Waits until the work ends or the user must "
+    "answer something; call it again while it says running. After a checking round, `before_checking` holds what a seat said "
+    "first. Agreement between seats is not evidence: check the references. Tell the user about disagreements.",
     ["room"], room=ROOM, run=_n("An earlier run. Default: the latest."),
     wait_seconds={**WAIT, "description": f"{WAIT['description']} Default {WAIT_S}; 0 returns at once."})
 PAGING = dict(seq=_n("One entry in full."), after=_n("Entries after this number. Default 0."),
               offset=_n("With seq: start at this character."), limit=_n("Entries at most. Default 20."))
 READ_TRANSCRIPT = _tool("read_transcript", "Read the transcript of a room, or one entry in full.", ["room"], room=ROOM, **PAGING)
-TEAM_CANCEL = _tool("team_cancel", "Stop the active run of a room. The room stays and can be continued.", ["room"], room=ROOM)
-LIST_TEAMS = _tool("list_teams", "Saved rooms, latest first. Look here before you start a new team on an old subject.",
+TEAM_CANCEL = _tool("team_cancel", "Stop the active work of a room. The room stays and can be continued.", ["room"], IN_ROOM, room=ROOM)
+LIST_TEAMS = _tool("list_teams", "Saved teams, latest first, with their subject. Look here before you start a team on an old subject.",
                    limit=_n("Default 20."))
 MESSAGE = _tool(
-    "message_teammate", "Ask or tell one teammate something. You do not wait: the reply comes in a later turn of yours. "
+    "message_teammate", "Ask one teammate something. You do not wait: the reply comes in a later turn of yours. "
     "One message per teammate and turn. Only for what the teammate can settle and you cannot.",
-    ["to", "text"], to=_s("Exact seat name."), text=_s("Self-contained message."))
+    ["to", "text"], IN_ROOM, to=_s("Exact seat name."), text=_s("A question that can be understood without your answer."))
 READ_ROOM = _tool("read_room", "Read earlier entries of your room, or one entry in full. Answers that others are still "
                   "giving independently are not shown.", **PAGING)
 ASK_USER = _tool("ask_user", "Ask the person something only they can decide. Then end your turn; the answer comes in a later one.",
-                 ["question"], question=_s("One clear question, with the choices if there are any."))
+                 ["question"], IN_ROOM, question=_s("One clear question, with the choices if there are any."))
+SUMMARY = _s("At most three sentences that can be read on a phone.")
 SUBMIT = _tool(
-    "submit_result", "Hand in your complete answer and finish. Call it once, at the end of every turn.", ["answer"],
-    answer=_s("The complete answer: result first, then evidence as file:line, then what is uncertain."),
-    summary=_s("At most three sentences that can be read on a phone."),
-    changed=_b("In a later round: did the substance of your answer change, or do you need another round?"))
+    "submit_result", "Hand in your complete answer. Call it once, at the end of your turn; an answer that is not handed in is lost.",
+    ["answer"], IN_ROOM, answer=_s("The complete answer: result first, then its evidence, then what is uncertain."), summary=SUMMARY)
+LEAD_SUBMIT = _tool(
+    "submit_result", "Hand in your reply to the person when the request is settled. Not in a turn in which you started or "
+    "continued a team: end that turn with one short sentence.",
+    ["answer"], IN_ROOM, answer=_s("What the person reads: the outcome first, in plain words, then what they must decide."), summary=SUMMARY)
 
 
 def _without(tool: dict, *names: str) -> dict:
@@ -106,13 +123,17 @@ def _without(tool: dict, *names: str) -> dict:
     return {**tool, "inputSchema": {**schema, "properties": {k: v for k, v in schema["properties"].items() if k not in names}}}
 
 
-COORDINATOR = [LIST_MODELS, START_TEAM, TEAM_SAY, TEAM_STATUS, TEAM_RESULT, READ_TRANSCRIPT, TEAM_CANCEL, LIST_TEAMS]
+COORDINATOR = [LIST_MODELS, START_TEAM, CONTINUE_TEAM, TEAM_STATUS, TEAM_RESULT, READ_TRANSCRIPT, TEAM_CANCEL, LIST_TEAMS]
 TOOLS = {
-    "owner": COORDINATOR,
+    "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR],
     # A lead never waits, and names projects instead of folders.
-    "lead": [_without(t, "wait_seconds", "cwd", "share") for t in COORDINATOR] + [ASK_USER, SUBMIT],
+    "lead": [_without(t, "wait_seconds", "cwd", "share") for t in COORDINATOR] + [ASK_USER, LEAD_SUBMIT],
     "seat": [MESSAGE, READ_ROOM, ASK_USER, SUBMIT],
 }
+
+
+def tools(core: Core, p: Principal) -> list[dict]:
+    return [t for t in TOOLS[p.scope] if t is not MESSAGE or core.may_message_now(p)]
 
 
 def initialize(scope: str, params: dict) -> dict:
@@ -145,7 +166,7 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
             f"unknown argument {', '.join(sorted(unknown))}" if unknown else "",
             f"missing {', '.join(sorted(missing))}" if missing else ""])), allowed=schema["properties"])
     args = {k: v for k, v in args.items() if v is not None}
-    if name == "team_say" and isinstance(args.get("to"), str):
+    if name == "continue_team" and isinstance(args.get("to"), str):
         args["to"] = [args["to"]]
     _check(schema, args, "")
     wait = args.pop("wait_seconds", WAIT_S if name == "team_result" and p.scope == "owner" else 0)
@@ -153,10 +174,10 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         raise Refused("invalid", f"wait_seconds must be from 0 to {MAX_WAIT_S}.")
     room, request_id = args.pop("room", None), meta.get("crewroom/request_id")
     if name == "start_team":
-        if p.scope == "owner" and not (args.get("cwd") or args.get("project") or args.get("like")):
+        if p.scope == "owner" and not (args.get("cwd") or args.get("like")):
             args["cwd"] = meta.get("crewroom/cwd")
         done = core.start_team(p, **args, request_id=request_id)
-    elif name == "team_say":
+    elif name == "continue_team":
         done = core.say(p, room, **args, request_id=request_id)
     elif name == "team_result":
         if wait:
@@ -197,7 +218,7 @@ def handle(core: Core, p: Principal, message) -> dict | None:
     if method == "ping":
         return {**reply, "result": {}}
     if method == "tools/list":
-        return {**reply, "result": {"tools": TOOLS[p.scope]}}
+        return {**reply, "result": {"tools": tools(core, p)}}
     if method != "tools/call":
         return {**reply, "error": {"code": -32601, "message": f"unknown method {method}"}}
     failed = True

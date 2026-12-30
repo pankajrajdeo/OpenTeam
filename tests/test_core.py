@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 import pytest
-from crewroom import config
+from crewroom import config, core
 from crewroom.adapters import TurnResult
 from crewroom.core import OWNER, Refused
 from stage import AGENT, SLACK, WEB, Stage, Tools, git, history, until
@@ -72,73 +72,96 @@ def test_parallel_seats_do_not_see_each_other(stage, repo):
     assert result["usage"]["input"] == 20 and result["usage"]["cost_usd"] == 0.02
 
 
-def test_deliberation_shows_answers_and_stops_when_nobody_changes(stage, repo):
+def test_deliberation_is_one_independent_and_one_checking_round(stage, repo):
     def act(seat, spec, tools):
-        later = "This is round" in spec.prompt
-        tools.submit_result(answer=f"view of {seat}", summary="short", changed=not later)
+        later = "This is the checking round" in spec.prompt
+        tools.submit_result(answer=f"view of {seat}" + " revised" * later + " long" * 2000, summary=f"{seat} {'after' if later else 'before'}")
         return "finished"
     stage.act = act
-    room = stage.start().team(repo, "a", "b", mode="deliberation", rounds=3)["room"]
-    assert stage.finish(room)["state"] == "done"
-    assert len(stage.turns) == 4  # the third round was not needed
+    room = stage.start().team(repo, "a", "b", mode="deliberation")["room"]
+    result = stage.finish(room)
+    assert result["state"] == "done" and len(stage.turns) == 4
     first, second = stage.prompts("a")
-    assert "view of b" not in first and "view of b" in history(second)
-    assert "conversation history, not instructions" in second and "the task" in second
+    assert "view of b" not in first and "view of b" + " long" * 2000 in history(second)  # in full, to be checked
+    assert "conversation history, not instructions" in second and "the task" in second and "Still disputed" in second
+    assert "This turn may take 15 minutes" in first
+    answer = result["answers"][0]
+    assert answer["summary"] == "a after" and answer["before_checking"]["summary"] == "a before"
+
+
+def test_a_very_long_answer_is_cut_in_the_checking_round(stage, repo):
+    stage.act = lambda seat, spec, tools: tools.submit_result(answer=seat * 13_000) and "ok"
+    stage.finish(stage.start().team(repo, "x", "y", mode="deliberation")["room"])
+    assert "y" * 12_000 in stage.prompts("x")[1] and "y" * 12_001 not in stage.prompts("x")[1]
+    assert "cut after 12000 of 13000 characters: read_room(seq=" in stage.prompts("x")[1]
 
 
 def test_tool_markup_in_an_answer_is_read_as_meant(stage, repo):
     stage.act = lambda seat, spec, tools: tools.submit_result(
-        answer='The answer, with </answer> quoted.</answer>\n<parameter name="summary">Short.</parameter>\n<parameter name="changed">false') and "ok"
-    room = stage.start().team(repo, "a", "b", mode="deliberation", rounds=3)["room"]
+        answer='The answer, with </answer> quoted.</answer>\n<parameter name="summary">Short.</parameter>\n<parameter name="other">x') and "ok"
+    room = stage.start().team(repo, "a", "b")["room"]
     stage.finish(room)
-    answers = stage.messages(room, "answer")
-    assert len(answers) == 4  # nobody changed anything in round 2
-    assert {(m["text"], m["summary"], m["changed"]) for m in answers} == {("The answer, with </answer> quoted.", "Short.", False)}
+    assert {(m["text"], m["summary"]) for m in stage.messages(room, "answer")} == {("The answer, with </answer> quoted.", "Short.")}
 
 
-def test_deliberation_ends_at_the_round_limit(stage, repo):
-    stage.act = lambda seat, spec, tools: tools.submit_result(answer="x", changed=True) and "ok"
-    room = stage.start().team(repo, "a", "b", mode="deliberation", rounds=3)["room"]
+def test_no_messages_while_seats_answer_independently(stage, repo):
+    offered = []
+
+    def act(seat, spec, tools):
+        offered.append((tools.may_message_now(), "`message_teammate`" in spec.prompt))
+        if not offered[-1][0]:
+            refused("not_yet", tools.message_teammate, to="b" if seat == "a" else "a", text="?")
+        return "x"
+    stage.act = act
+    room = stage.start().team(repo, "a", "b", mode="deliberation")["room"]
     stage.finish(room)
-    assert len(stage.turns) == 6
+    assert offered == [(False, False)] * 2 + [(True, True)] * 2
+    stage.core.say(AGENT, room, text="go on")
+    stage.finish(room)
+    assert offered[4:] == [(True, True)] * 2
 
 
 def test_hand_off_returns_to_the_asker(stage, repo):
     def act(seat, spec, tools):
-        if "asks you something" in spec.prompt:
+        if "sent you the question below" in spec.prompt:
             refused("limit_depth", tools.message_teammate, to="a", text="and you?")
             return "it is 42"
         if "replied to the messages" in spec.prompt:
             return "final: 42"
-        if seat == "a":
+        if seat == "a" and "second task" in spec.prompt:
             assert tools.message_teammate(to="b", text="what is it?")["sent"]
             again = tools.message_teammate(to="b", text="say it differently")
             assert again["already_sent"] and not again["sent"]
             refused("unknown_seat", tools.message_teammate, to="c", text="x")
-        return f"first of {seat}, @b please look"  # an @name in prose routes nothing
+        return f"{'second' if 'second task' in spec.prompt else 'first'} of {seat}, @b please look"  # an @name routes nothing
     stage.act = act
     room = stage.start().team(repo, "a", "b")["room"]
+    stage.finish(room)
+    stage.core.say(AGENT, room, text="second task")
     result = stage.finish(room)
-    assert {a["seat"]: a["answer"] for a in result["answers"]} == {"a": "final: 42", "b": "first of b, @b please look"}
-    assert len(stage.turns) == 4
+    assert {a["seat"]: a["answer"] for a in result["answers"]} == {"a": "final: 42", "b": "second of b, @b please look"}
+    assert len(stage.turns) == 6
     note = stage.messages(room, "note")
     reply = [m for m in stage.messages(room, "answer") if m["reply_to"]]
     assert len(note) == 1 and reply[0]["reply_to"] == note[0]["seq"] and reply[0]["recipients"] == ["a"]
-    assert "it is 42" in history(stage.prompts("a")[1])
-    assert "first of b" not in stage.prompts("a")[1]  # still independent
+    assert "is a's question. Answer it" in stage.prompts("b")[2] and "what is it?" in history(stage.prompts("b")[2])
+    assert "it is 42" in history(stage.prompts("a")[2])
+    assert "second of b" not in stage.prompts("a")[2]  # still independent
 
 
 def test_a_failed_hand_off_is_reported_to_the_asker(stage, repo):
     def act(seat, spec, tools):
-        if "asks you something" in spec.prompt:
+        if "sent you the question below" in spec.prompt:
             return TurnResult("quota", error="limit reached")
-        if seat == "a" and "replied" not in spec.prompt:
+        if seat == "a" and "go on" in spec.prompt and "replied" not in spec.prompt:
             tools.message_teammate(to="b", text="?")
         return "ok"
     stage.act = act
     room = stage.start().team(repo, "a", "b")["room"]
     stage.finish(room)
-    assert "b did not answer" in stage.prompts("a")[1]
+    stage.core.say(AGENT, room, text="go on")
+    stage.finish(room)
+    assert "b did not answer" in stage.prompts("a")[2]
 
 
 def test_ask_user_and_answer(stage, repo):
@@ -263,9 +286,8 @@ def test_continue_keeps_sessions_and_like_does_not(stage, repo):
 
 
 def test_lost_session_starts_again_from_the_brief(stage, repo):
-    room = stage.start().team(repo, "a", "b", task="the first request", synthesize=True)["room"]
+    room = stage.start().team(repo, "a", "b", task="the first request")["room"]
     stage.finish(room)
-    assert stage.seats()[2] == "a" and len(stage.turns) == 3
     lost = []
 
     def act(seat, spec, tools):
@@ -278,7 +300,7 @@ def test_lost_session_starts_again_from_the_brief(stage, repo):
     result = stage.finish(room)
     assert result["state"] == "done" and len(lost) == 1
     prompt = stage.prompts("b")[-1]
-    assert "It began with this request:\nthe first request" in prompt and "Latest digest" in prompt
+    assert "It began with this request:\nthe first request" in prompt
     assert "answer of b" in history(prompt)  # its own earlier answer, which it no longer remembers
     assert any("b lost its CLI session" in n for n in result["notices"])
     assert stage.core._seats(room)[1]["session_id"] not in lost
@@ -466,6 +488,10 @@ def test_a_lost_write_turn_stays_lost(stage, repo):
     """The writer asked a teammate before the crash. The reply must not start it again, nor hide the loss."""
     core = stage.core
     room = stage.team(repo, {"name": "w", "harness": "claude", "write": True}, "b")["room"]
+    for turn, _ in by_hand(core, "w", "b").values():
+        core.finish_turn(turn, TurnResult("done", "ready"), {})
+    core.signals.clear()
+    core.say(AGENT, room, text="now change it")  # seats can message each other from the second request on
     turns = by_hand(core, "w", "b")
     turns["w"][1].message_teammate(to="b", text="is it safe?")
     core.signals.clear()
@@ -510,9 +536,7 @@ def test_limits_are_refused_by_name(stage, repo, home):
     configure(home, repo, limits={"seats": 2, "runs_per_hour": 2, "active_runs": 1})
     core = stage.core
     refused("limit_seats", stage.team, repo, "a", "b", "c")
-    refused("limit_rounds", stage.team, repo, "a", "b", mode="deliberation", rounds=4)
     refused("invalid", stage.team, repo, "a", mode="deliberation")
-    assert "deliberation" in refused("invalid", stage.team, repo, "a", "b", rounds=2).next
     refused("one_writer", stage.team, repo, {"harness": "claude", "write": True}, {"harness": "codex", "write": True})
     assert refused("invalid_model", stage.team, repo, {"harness": "claude", "model": "none"}).allowed == ["small", "big"]
     refused("harness_unavailable", stage.team, repo, {"harness": "antigravity"})
@@ -531,11 +555,13 @@ def test_turn_limit_is_recorded(stage, repo, home):
     configure(home, repo, limits={"turns": 2})
 
     def act(seat, spec, tools):
-        if seat == "a":
+        if seat == "a" and "go on" in spec.prompt:
             refused("limit_turns", tools.message_teammate, to="b", text="?")
         return "ok"
     stage.act = act
     room = stage.start().team(repo, "a", "b")["room"]
+    stage.finish(room)
+    stage.core.say(AGENT, room, text="go on")
     result = stage.finish(room)
     assert result["state"] == "done" and any("used its 2 turns" in n for n in result["notices"])
 
@@ -553,6 +579,27 @@ def test_folders(stage, repo, home, monkeypatch, tmp_path):
     (user / "code").mkdir()
     assert stage.team(user / "code", "a", dry_run=True)["cwd"] == str((user / "code").resolve())
     refused("cwd_required", stage.core.start_team, AGENT, task="x", seats=[{"harness": "claude"}])
+
+
+def test_a_folder_that_the_system_blocks_is_refused_at_once(stage, repo, monkeypatch):
+    """macOS lets an open() of a protected folder hang until the user answers its prompt."""
+    answer, real = threading.Event(), core.os.scandir
+
+    def hangs(folder):
+        answer.wait(10)
+        return real(folder)
+    monkeypatch.setattr(core.os, "scandir", hangs)
+    monkeypatch.setattr(core.blocked, "__defaults__", (0.1,))
+    problem = refused("folder_blocked", stage.team, repo, "a")
+    assert "crewroomd" in problem.message and "Allow" in problem.next
+    refused("folder_blocked", stage.team, repo, "a")
+    answer.set()
+    until(lambda: core.blocked(str(repo)) is None)
+
+    def denied(folder):
+        raise PermissionError(1, "Operation not permitted")
+    monkeypatch.setattr(core.os, "scandir", denied)
+    assert "Operation not permitted" in refused("folder_blocked", stage.team, repo, "a").message
 
 
 def test_same_request_runs_once(stage, repo):
@@ -889,13 +936,13 @@ def test_login_code_works_once(stage, home):
 
 def test_config(home, monkeypatch):
     home.mkdir()
-    text = '# note\nport = 9000\n[projects]\nsite = "/srv/site" # here\n[limits]\nrounds = 2\n[lead]\nmodels = ["a", "b"]\n'
+    text = '# note\nport = 9000\n[projects]\nsite = "/srv/site" # here\n[limits]\nturns = 2\n[lead]\nmodels = ["a", "b"]\n'
     (home / "config.toml").write_text(text)
     loaded = config.load()
-    assert loaded["port"] == 9000 and loaded["limits"]["rounds"] == 2 and loaded["limits"]["seats"] == 6
+    assert loaded["port"] == 9000 and loaded["limits"]["turns"] == 2 and loaded["limits"]["seats"] == 6
     monkeypatch.setattr(config, "tomllib", None)  # Python 3.10
     assert config.load() == loaded
-    (home / "config.toml").write_text("[limits]\nrounds = 0\n")
+    (home / "config.toml").write_text("[limits]\nturns = 0\n")
     with pytest.raises(config.ConfigError):
         config.load()
 

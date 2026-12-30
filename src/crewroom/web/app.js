@@ -208,7 +208,7 @@ function answerRanks() {
   return ranks;
 }
 
-const LABELS = { ask: 'Task', answer: 'Answer', question: 'Question', note: 'Hand-off', refused: 'Refused', digest: 'Digest' };
+const LABELS = { ask: 'Task', answer: 'Answer', question: 'Question', note: 'Hand-off', refused: 'Refused' };
 
 function entry(m, rank) {
   const key = `m${m.seq}`;
@@ -225,7 +225,7 @@ function entry(m, rank) {
         label ? h('span', { class: 'kind' }, label) : '',
         when(m.at)),
       summary,
-      body(key, m.text ?? '', m.kind === 'digest' || (rank === 'earlier' && String(m.text).length > 160))));
+      body(key, m.text ?? '', rank === 'earlier' && String(m.text).length > 160)));
 }
 
 function renderLog() {

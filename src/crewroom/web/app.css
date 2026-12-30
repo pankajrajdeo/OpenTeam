@@ -122,7 +122,7 @@ pre { margin: 0; padding: 8px 10px; overflow-x: auto; overflow-wrap: normal; tab
 .entry.k-refused .kind { color: var(--bad); font-weight: 600; }
 .entry.final article { background: var(--good-bg); border: 1px solid var(--good); border-radius: 8px; padding: 10px 14px; }
 .entry.final .kind { color: var(--good); font-weight: 650; }
-.entry.earlier article, .entry.k-digest article { color: var(--muted); }
+.entry.earlier article { color: var(--muted); }
 .entry.notice { display: flex; gap: 10px; align-items: baseline; color: var(--muted); font-size: 0.93rem; padding-left: 14px; }
 .entry.notice .text { flex: 1; min-width: 0; }
 .entry.notice .text p { margin: 0; }

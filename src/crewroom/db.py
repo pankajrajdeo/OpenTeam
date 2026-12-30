@@ -29,7 +29,7 @@ CREATE TABLE seats (
 CREATE TABLE runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, parent_run INTEGER, ask TEXT NOT NULL,
   mode TEXT NOT NULL, rounds INTEGER NOT NULL, round INTEGER NOT NULL DEFAULT 1, base_seq INTEGER NOT NULL,
-  seats TEXT NOT NULL, synthesize INTEGER NOT NULL DEFAULT 0, policy TEXT NOT NULL, state TEXT NOT NULL,
+  seats TEXT NOT NULL, policy TEXT NOT NULL, state TEXT NOT NULL,
   started REAL NOT NULL, deadline REAL NOT NULL, ended REAL, tree_before TEXT, tree_after TEXT, error TEXT);
 CREATE INDEX runs_room ON runs(room);
 CREATE INDEX runs_state ON runs(state);
@@ -44,7 +44,7 @@ CREATE INDEX turns_state ON turns(state);
 CREATE TABLE messages (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, turn INTEGER, sender TEXT NOT NULL,
   recipients TEXT NOT NULL, kind TEXT NOT NULL, reply_to INTEGER, ref_run INTEGER, text TEXT NOT NULL,
-  summary TEXT, changed INTEGER, at REAL NOT NULL);
+  summary TEXT, at REAL NOT NULL);
 CREATE INDEX messages_room ON messages(room, seq);
 CREATE TABLE events (
   id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, type TEXT NOT NULL,

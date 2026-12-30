@@ -19,7 +19,7 @@ DEFAULTS = {
     "lead": {"harness": "claude", "model": None, "effort": None, "account": None,
              "models": [],        # models its teams may use; empty means any
              "max_teams": 3},     # team runs it may start for one request
-    "limits": {"seats": 6, "rounds": 3, "turns": 24, "minutes": 30, "turn_minutes": 15,
+    "limits": {"seats": 6, "turns": 24, "minutes": 30, "turn_minutes": 15,
                "active_runs": 8, "runs_per_hour": 40, "parallel_turns": 8},
     "slack": {"runs_per_day": 40},
 }

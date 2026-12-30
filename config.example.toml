@@ -25,7 +25,6 @@ max_teams = 3           # team runs it may start for one request
 
 [limits]
 seats = 6               # per team
-rounds = 3              # per deliberation
 turns = 24              # per run
 minutes = 30            # per run
 turn_minutes = 15       # per turn

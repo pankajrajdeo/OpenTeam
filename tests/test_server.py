@@ -143,7 +143,7 @@ def test_event_stream_resumes(site):
     assert ids == sorted(set(ids)) and events[0]["type"] == "room"
     again = read_events(site, total - 3, **{"Last-Event-ID": str(ids[2])})
     assert [e["id"] for e in again] == ids[3:]
-    threading.Timer(0.3, lambda: site.owner.tool("team_say", room=room, text="next")).start()
+    threading.Timer(0.3, lambda: site.owner.tool("continue_team", room=room, text="next")).start()
     live = read_events(site, 1, path=f"/api/events?room={room}")
     assert live[0]["id"] > ids[-1]
 
@@ -155,7 +155,7 @@ def test_mcp_basics(site):
     assert hello["serverInfo"]["name"] == "crewroom" and "Teammates see nothing" in hello["instructions"]
     assert rpc("ping")["result"] == {} and rpc("nope")["error"]["code"] == -32601
     names = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
-    assert names == ["list_models", "start_team", "team_say", "team_status", "team_result", "read_transcript", "team_cancel", "list_teams"]
+    assert names == ["list_models", "start_team", "continue_team", "team_status", "team_result", "read_transcript", "team_cancel", "list_teams"]
     assert site.owner.call("POST", "/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"})[0] == 202
     wrong = site.owner.tool("start_team", tsak="x")["error"]
     assert wrong["code"] == "invalid" and "tsak" in wrong["message"] and "task" in wrong["allowed"]
@@ -176,10 +176,10 @@ def test_argument_types(site):
     def start(**more):
         return site.owner.tool("start_team", **{"task": "x", "seats": SEATS, "cwd": site.repo, "dry_run": True, **more})
     for wrong, name in (({"seats": [{"harness": "claude", "write": "false"}]}, "seats[0].write"), ({"share": "false"}, "share"),
-                        ({"dry_run": "false"}, "dry_run"), ({"synthesize": 0}, "synthesize")):
+                        ({"dry_run": "false"}, "dry_run"), ({"share": 0}, "share")):
         error = start(**wrong)["error"]
         assert error["message"].startswith(f"{name} must be true or false") and error["allowed"] == [True, False]
-    for wrong in ({"rounds": "2"}, {"wait_seconds": "30"}, {"seats": [{"harness": ["claude"]}]}, {"seats": "claude"}, {"task": 5},
+    for wrong in ({"mode": 2}, {"wait_seconds": "30"}, {"seats": [{"harness": ["claude"]}]}, {"seats": "claude"}, {"task": 5},
                   {"seats": [{"harness": "claude", "model": 5}]}, {"seats": ["claude"]}):
         assert start(**wrong)["error"]["code"] == "invalid", wrong
     assert site.owner.tool("team_result", room=["a"])["error"]["code"] == "invalid"
@@ -205,13 +205,13 @@ def test_token_scopes_over_http(site):
         seen["room"] = mine.tool("read_room", room=other)["error"]["code"]
         seen["api"] = [mine.call(*c)[0] for c in (("GET", f"/api/rooms/{other}"), ("GET", "/api/rooms"), ("GET", "/api/events"),
                                                   ("POST", "/api/tasks", {"text": "x"}), ("POST", f"/api/rooms/{other}/say", {"text": "x"}))]
-        assert mine.tool("submit_result", answer="handed in", summary="s", changed=False)["accepted"]
+        assert mine.tool("submit_result", answer="handed in", summary="s")["accepted"]
         seen["token"] = spec.token
         return "bye"
     site.act = act
     result = site.owner.tool("start_team", task="x", seats=SEATS, cwd=site.repo, wait_seconds=10)
     assert result["answers"][0]["answer"] == "handed in"
-    assert seen["tools"] == ["message_teammate", "read_room", "ask_user", "submit_result"]
+    assert seen["tools"] == ["read_room", "ask_user", "submit_result"]  # message_teammate only when there is one to ask
     assert (seen["start"], seen["read"], seen["room"]) == ("not_allowed", "not_allowed", "invalid")
     assert seen["api"] == [403] * 5
     assert Client(site.port, seen["token"]).call("POST", "/mcp", {})[0] == 401  # over with the turn
@@ -435,7 +435,7 @@ def test_bridge_uses_a_seat_token(daemon):
     db.close()
     bridge = Bridge(daemon, CREWROOM_TOKEN="seat-token")
     try:
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 4
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 3
         reply = tool_body(bridge.ask("tools/call", name="start_team", arguments={"task": "x"}))
         assert reply["error"]["code"] == "not_allowed"
         assert tool_body(bridge.ask("tools/call", name="submit_result", arguments={"answer": "x"}))["accepted"]
