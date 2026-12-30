@@ -25,6 +25,9 @@ from .approvals import Approvals
 from .db import DB
 from .files import Files
 from .memory import TIDY, Memory, rules, rules_told
+from .projectchecks import ProjectChecks
+from .pulls import Pulls
+from .pullwatch import PullWatch
 from .redact import redact
 from .recall import Recall
 from .routines import Routines
@@ -232,6 +235,7 @@ class Core:
         self.accounts = Accounts(self)
         self.routines, self.search = Routines(self), Search(self)
         self.teams, self.tasks = SavedTeams(self), Tasks(self)
+        self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
 
     @property
@@ -342,7 +346,8 @@ class Core:
             for one in ids:
                 self.files.drop(one)
                 self.tasks.forget(one)
-                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "seen", "findings", "orders"):
+                self.db.run("DELETE FROM pull_events WHERE pull IN (SELECT id FROM pulls WHERE room=?)", one)
+                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs", "pulls", "seen", "findings", "orders"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM rooms WHERE id=?", one)
                 self.db.run("DELETE FROM rooms WHERE id=?", one)
@@ -1026,13 +1031,15 @@ class Core:
                 self.signals[turn].set()
 
     def wake(self, check: dict) -> int | None:
-        """Go on with a conversation because a member asked for that earlier. Never with more rights than it had then, or has now.
+        """Go on with a conversation because a member asked for that earlier, or because of news on its pull request. Never with more rights than it had then, or has now.
         None: nothing was started, because the conversation is at work or the check is gone."""
         room = self.db.one("SELECT * FROM rooms WHERE id=?", check["room"])
         if projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir():
             raise Refused("copy_gone", "The separate copy of this conversation was removed.", 409)
         self._readable(room["cwd"])
         now_tree = tree(room["cwd"])
+        about = json.loads(check["about"]) if check["about"] else None
+        ask_text = self.pull_watch.wording(about) if about else f"It is time to check on something, as you asked. Your note to yourself:\n\n{check['note']}"
         with self.db.tx():
             if (self.db.value("SELECT state FROM checks WHERE id=?", check["id"]) != "open"
                     or any(self._active(one) for one in self.family(room["id"]))):
@@ -1046,10 +1053,11 @@ class Core:
                     policy = self._policy(door, project, "ask" if ask else room["access"])
                 if not policy.get("ask") and self._loose(door, [seat]):
                     policy["write"] = False
-            ask = f"It is time to check on something, as you asked. Your note to yourself:\n\n{check['note']}"
-            run = self._begin(room["id"], "crewroom", ask, [seat["name"]], "parallel", policy, now_tree,
+            run = self._begin(room["id"], "crewroom", ask_text, [seat["name"]], "parallel", policy, now_tree,
                               notices=self._change_notice(room, now_tree))
             self.db.update("checks", check["id"], state="done")
+            if about:
+                self.pull_watch.told(about)
         return run
 
     # ---- the crew: named members, and which agents may be used --------------------------------------
@@ -1226,6 +1234,8 @@ class Core:
     def conversation(self, p: Principal, room_id: str) -> dict:
         """Everything of the conversation that a room belongs to: its rooms in full, the lead's first."""
         self._allow(p, "owner", "web")
+        ours = self.family(room_id)
+        unsent = self.pull_watch.unsent(self.db.all(f"SELECT * FROM pulls WHERE room IN ({','.join('?' * len(ours))})", *ours))
         with self.db.changed:
             room = self._room(p, room_id)
             parent = self.db.one("SELECT * FROM rooms WHERE id=?", room["parent_room"]) if room["parent_room"] else None
@@ -1233,7 +1243,7 @@ class Core:
             lead, teams = self._thread("web", ref)
             found = [lead] if lead else []
             return {"ref": ref, "rooms": [self.room(p, r["id"]) for r in found + teams],
-                    "checks": self.routines.checks([r["id"] for r in found + teams])}
+                    "checks": self.routines.checks([r["id"] for r in found + teams]), "pulls": self.pull_watch.of([r["id"] for r in found + teams], unsent)}
 
     def family(self, room_id: str) -> list[str]:
         """Every room of the conversation that a room belongs to."""
@@ -1494,7 +1504,7 @@ class Core:
                 "seats": [s["name"] for s in self._seats(room["id"])], "parent_room": room["parent_room"], "ref": self._ref(room),
                 "harnesses": {s["name"]: s["harness"] for s in self._seats(room["id"])},
                 "in_chat": self._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
-                "access": room["access"], "web": bool(room["web"]), "tasks": self.tasks.count(room["id"]),
+                "access": room["access"], "web": bool(room["web"]), "tasks": self.tasks.count(room["id"]), "pull": self.pull_watch.brief(room["id"]),
                 "approvals": self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])}
 
     def rooms(self, p: Principal, limit: int = 50) -> list[dict]:
@@ -1671,7 +1681,7 @@ class Core:
         own = config.saved_projects()
         until = {g["project"]: g["expires"] for g in self.grants() if g["write"] and g["door"] == p.scope}
         return {"version": __version__, "me": {"scope": p.scope},
-                "projects": [{"name": n, "write": self._may_write(p.scope, n), "until": until.get(n), "own": n in own, "folder": str(f) if p.scope not in CHATS else None,
+                "projects": [{"name": n, "write": self._may_write(p.scope, n), "until": until.get(n), "own": n in own, "checks": [c["name"] for c in config.project(n)["checks"]], "folder": str(f) if p.scope not in CHATS else None,
                               "blocked": blocked(str(Path(str(f)).expanduser().resolve()), 0.5)}
                              for n, f in loaded["projects"].items()],
                 "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.adapters.subs(name), "tools": self.adapters.tools(name)}
@@ -1679,7 +1689,7 @@ class Core:
                 "members": self.members(), "teams": self.teams.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
                 "lead": self._setting("lead"), "decide_from": self._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
                 "limits": loaded["limits"], "asks": [n for n in self._agents() if self._can_ask(n)], "device": p.device,
-                "approvals": len(self.approvals.pending()), "proposals": self.memory.count(), "routines_stuck": self.routines.stuck(),
+                "approvals": len(self.approvals.pending()), "proposals": self.memory.count(), "check_proposals": [w["project"] for w in self._setting("check_proposals", [])], "routines_stuck": self.routines.stuck(),
                 "questions": 0 if p.device else self.db.value("SELECT count(*) FROM desk_questions WHERE state='waiting' AND channel!=''"),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM turns WHERE started>?", day))}}
@@ -2005,7 +2015,7 @@ class Core:
         given = rules(room["cwd"], self.adapters.own_rules(seat["harness"])) if self._project(room) or run["policy"]["door"] == "owner" else None
         prompt = prompts.build(
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
-            attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.memory.told(room), rules=given and rules_told(*given), lately="" if session else self.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
+            attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.memory.told(room), checks=self.checks.told(self._project(room), write), rules=given and rules_told(*given), lately="" if session else self.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60),
             messaging=not room["lead"] and self.may_message(turn), stage=stage, shared=bool(room["lead"] and self.tasks.of(room["id"])),
             order=orders.told(self, {**turn, "seqs": json.dumps(seqs)}))
@@ -2192,6 +2202,7 @@ class Core:
         turns = self.db.all("SELECT * FROM turns WHERE state='running' OR pid IS NOT NULL")
         with ThreadPoolExecutor(8) as pool:  # each may take seconds to end, and the clients wait
             stopped = list(pool.map(lambda t: bool(t["pid"]) and kill_orphan(t["pid"], t["pid_started"]), turns))
+        self.checks.recover(kill_orphan)
         with self.db.tx():
             self.db.run("DELETE FROM tokens WHERE turn IS NOT NULL")
             self.db.run(f"UPDATE runs SET deadline=max(deadline,?) WHERE state IN {ACTIVE}",

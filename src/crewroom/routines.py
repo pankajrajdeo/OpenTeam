@@ -355,7 +355,7 @@ class Routines:
 
     def checks(self, rooms=None) -> list[dict]:
         rows = self.db.all("SELECT c.id, c.room, c.seat, c.note, c.at, r.name FROM checks c JOIN rooms r ON r.id=c.room "
-                           "WHERE c.state='open' ORDER BY c.at")
+                           "WHERE c.state='open' AND c.about IS NULL ORDER BY c.at")
         return rows if rooms is None else [r for r in rows if r["room"] in rooms]
 
     def cancel_check(self, p, ident: int) -> dict:
@@ -389,6 +389,9 @@ class Routines:
             if self.db.value("SELECT state FROM checks WHERE id=?", row["id"]) != "open":
                 return
             self.db.update("checks", row["id"], state=state)
+            if row["about"]:          # else it would be tried again and again
+                self.core.pull_watch.gave_up(json.loads(row["about"]))
+                return self.core._message(row["room"], None, "crewroom", "notice", f"{row['note']}: nobody goes on with it by itself any more, because {why}.", ["human"])
             self.core._message(row["room"], None, "crewroom", "notice",
                                f"The check at {_time(row['at'])} by {_who(row['seat'])} was not made: {why}.", ["human"])
 

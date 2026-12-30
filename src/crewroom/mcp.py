@@ -156,6 +156,9 @@ OVERVIEW = _tool("project_overview", "Where a project of the user's crew stands:
                  project=PROJECT)
 REWRITE = _tool("remember_rewrite", "Propose a tidied text for the whole memory of this project. The person sees the difference and decides.", ["text"], IN_ROOM,
                 text=_s("All lines of the new text."), why=_s("What you changed, in a few words."))
+PROPOSE_CHECK = _tool("propose_check", "Propose a command that checks this project, such as its tests, or `setup` for what brings its dependencies. The "
+                      "person decides whether it is kept. Only a command that you ran, or that the project's own files name.", ["name", "command"], IN_ROOM,
+                      name=_s("One or two words, such as Tests. `setup` for the setup."), command=_s("The command, run in the project folder."))
 CHECK_BACK = _tool(
     "check_back", "Look at this again later: once, after the given time, this conversation goes on with your note. For something that "
     "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them.",
@@ -198,8 +201,8 @@ TOOLS = {
     "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR] + [REMEMBER],
     # A lead never waits, and names projects instead of folders.
     "lead": [_without(t, "wait_seconds", "cwd", "share", *(["project"] if t in (OVERVIEW, RECALL) else [])) for t in COORDINATOR] + [
-        PLAN_TASKS, CHANGE_TASK, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, CHECK_BACK, ORDER, LEAD_SUBMIT],
-    "seat": [MESSAGE, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), CHECK_BACK, ORDER, SUBMIT],
+        PLAN_TASKS, CHANGE_TASK, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, PROPOSE_CHECK, CHECK_BACK, ORDER, LEAD_SUBMIT],
+    "seat": [MESSAGE, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), PROPOSE_CHECK, CHECK_BACK, ORDER, SUBMIT],
     "desk": [desk.SUBMIT],         # a channel agent has this one and nothing else
 }
 
@@ -301,6 +304,8 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         return core.recall.recall(p, **args, room=room, folder=meta.get("crewroom/cwd"))
     elif name == "project_overview":
         return core.recall.overview(p, **args, folder=meta.get("crewroom/cwd"))
+    elif name == "propose_check":
+        return core.checks.propose(p, **args)
     elif name == "check_back":
         return core.routines.check_back(p, **args)
     elif name == "order_changes":

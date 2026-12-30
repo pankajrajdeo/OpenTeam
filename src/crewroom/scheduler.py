@@ -16,6 +16,7 @@ from .core import Core
 log = logging.getLogger("crewroom")
 MARKER = "crewroom"  # CREWROOM_CHILD=crewroom is in the environment of every CLI that a turn starts
 TICK_S = 1.0
+PULLS_S = 5.0
 
 
 class Scheduler:
@@ -33,11 +34,13 @@ class Scheduler:
         # Routines have a thread of their own: starting one may read a large project, and turns must not wait for that.
         self.timer = threading.Thread(target=self._timer, name="routines", daemon=True)
         self.joiner = threading.Thread(target=self._shared, name="tasks", daemon=True)      # makes copies and joins them, which may take a while
+        self.pulls = threading.Thread(target=self._pulls, name="pulls", daemon=True)      # it waits for the network
 
     def start(self) -> None:
         self.main.start()
         self.timer.start()
         self.joiner.start()
+        self.pulls.start()
 
     def _shared(self) -> None:
         db = self.core.db
@@ -51,6 +54,14 @@ class Scheduler:
             with db.changed:
                 if db.commits == seen and not self.stopping.is_set():
                     db.changed.wait(TICK_S)
+
+    def _pulls(self) -> None:
+        while not self.stopping.is_set():
+            try:
+                self.core.pull_watch.tick()
+            except Exception:
+                log.exception("looking at the pull requests failed; it goes on")
+            self.stopping.wait(PULLS_S)
 
     def _timer(self) -> None:
         while not self.stopping.is_set():
@@ -77,6 +88,7 @@ class Scheduler:
     def stop(self, seconds: float = 15) -> None:
         self.stopping.set()
         self.core.closing = True
+        self.core.checks.stop_all()
         with self.core.db.changed:
             for signal in list(self.core.signals.values()):
                 signal.set()

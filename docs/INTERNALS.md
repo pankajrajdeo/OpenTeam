@@ -12,6 +12,9 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `adapters.py` | One class per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
 | `runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `preview.py` | What the page shows of a file (see Files on the page) |
+| `projectchecks.py` | The setup and checks of a project, and running them (see Checks of a project) |
+| `pulls.py`, `github.py` | Pull requests: what would be sent, and sending it; the calls of `gh` and git behind them (see Pull requests) |
+| `pullwatch.py` | What becomes of a pull request: its checks and comments, and who goes on with it |
 | `redact.py` | Secret patterns, used before storage and before anything is posted out |
 | `accounts.py` | Logins, limits and what was used ([ACCOUNTS.md](ACCOUNTS.md)) |
 | `server.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
@@ -287,6 +290,49 @@ In a saved team's check, `submit_result` also takes `points` (at most 20: `title
 The parts of a diff are its hunks, `file#1`, `file#2`; `changes.js` cuts patches the same way. `POST /api/rooms/ID/order {to, run?}` (scope `web`) sends that member an ordinary message of the person and notes the offered parts in the table `orders(room, run, tree, parts, seq, seat, steps, at)`. The turn that has this message gets the parts in its prompt and the tool `order_changes(steps: [{title, text, parts}])`, at most ten steps; a part that was not offered or stands twice is refused with the list. `/changes` returns `order` (`pending`, or `steps` naming parts by file and hash, and `current`). The page draws every step from the diff and adds all that no step names as "The rest". `tree` names the state of the files that was ordered; another state is shown as an order for an earlier state.
 
 "Seen" is now kept for each part: `/changes` gives each file `parts: [{id, hash, seen}]` and `POST /seen {path, hashes, on}` marks them, so the list of files and the reading order agree. A part's hash is of its lines, not their numbers.
+
+## Checks of a project (`projectchecks.py`)
+
+`core.checks` is a `ProjectChecks`. A project has a `setup` command and up to six `checks` `[{name, command}]`. `projects.json` holds `{NAME: FOLDER}` or `{NAME: {folder, setup, checks}}`, and `[projects.NAME]` in `config.toml` may do the same and wins. `config.load()["projects"]` is still `{name: folder}`; `config.project(name)` gives the rest.
+
+They run with the person's rights and outside every sandbox, so only a click on this computer starts one: `POST /api/rooms/ID/checks/run` `{names?, setup?}` takes names, never a command. Members that may change files are told the commands and run them in their own sandbox. The tool `propose_check` only adds to the setting `check_proposals`.
+
+A row of `check_runs` keeps `tree`, the id of the state of all files before it (`projects.files_tree`), and `after`, the one behind the last command of the same click unless a member wrote meanwhile. A result is `current` while the files are in one of the two states.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/projects/NAME/checks`, `POST` the same `{setup, checks}` or `{forget: ID}` | What is saved and proposed; changed by the page on this computer only |
+| `GET /api/rooms/ID/checks` | `{project, copy, running, files, setup, checks: [{name, command, last}]}` |
+| `POST /api/rooms/ID/checks/run`, `/stop` | The page on this computer only |
+
+## Pull requests (`pulls.py`, `github.py`)
+
+`core.pulls` is a `Pulls`. It works from a separate copy only, on the copy's own branch, while nobody works there. `github.py` holds every call to the network: `gh` with the sign-in of the person (`CREWROOM_GH_BIN` names another program, for tests), and git over https with `gh auth git-credential`. `gh` never runs inside the repository. No token is read.
+
+`preview` asks GitHub and gives everything the dialog shows: `{head, tree, branch, base, bases, repo, public, address, ssh, login, commits, files, careful, secrets, checks, pull, title, text, writer, written}`. `tree` is the state of all files, so `head` and `tree` together name exactly what the person sees. `send` makes the preview again and stops with `changed` if one of the two is another now. It then commits that tree (`commit-tree`, so nothing that is written meanwhile gets in), pushes that commit without force, looks for an open pull request of the branch, and opens one only when there is none. The address of a pull request is taken only from an answer of `gh`. After a failure it looks again; when nobody can tell, it says so (`unclear`).
+
+It is refused when `redact()` finds something in the added lines of the change, in a commit that was not sent before, in a commit message, the title or the text (`secret`); when the repository's own settings could start a program or lead elsewhere (`config_diverts`, see `github.origin`); and when a file under `.github/workflows`, one that `approvals.guarded` knows, or one that could not be looked through was not ticked (`careful`).
+
+"Let Codex write it" starts an ordinary run in which that member only reads. `rooms.pull_text` is the number of that run; its answer begins with `Title:`.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/rooms/ID/pull?base=` | The preview |
+| `POST /api/rooms/ID/pull` `{head, tree, title, text, base, draft, careful, pull, request_id}` | Send. `pull` is the number of the open one that only gets new commits |
+| `POST /api/rooms/ID/pull/write`, `GET /api/rooms/ID/pull/text` | Let a member write the text, and how far that is |
+
+All four are for the page on this computer (`web`, `here`): not for the owner's token, a member, a phone or a chat app. `pulls` holds one row for each pull request of a conversation, and `GET /api/conversations/ID` lists them as `pulls`.
+
+**What comes back (`pullwatch.py`).** `core.pull_watch` asks `gh` in a thread of the scheduler: every 2 minutes while checks run, else every 10, more slowly after a refusal, and no more once it is merged, closed or without a change for three days. `pulls.data` is the last answer in our form; `parts`, `tone` and `next` of `shown()` are worked out from it, without a model. `pull_events` (unique by `key`) holds each failed check of a commit and each comment. `told` is set in the transaction in which a run begins with it, so a restart loses and doubles nothing.
+
+A wake is a row in `checks` with `about` `{pull, head, checks: [event], comments: [event], person?, why?}`, and `core.wake` starts it with the rights that the member had. By itself that happens only while `pulls.auto` is on (off at first), and only for a failed check or a comment of an owner, member or collaborator who is no bot: once per failure and commit, 3 times per commit, 10 times for comments, 5 times in a row without a message of the person. Comments, logs and names go into one frame (`wording`). Nothing is sent by it.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/pulls/ID` | Everything for the panel, with checks and comments |
+| `POST /api/pulls/ID/look`, `/seen` | Ask GitHub now; the comments were read. Page and phone |
+| `POST /api/pulls/ID/ask` `{what: repair\|why\|comment, event?}` | Send the member to it. From a phone each change needs a yes |
+| `POST /api/pulls/ID/auto` `{on}`, `/ready` `{head}` | The page on this computer only |
 
 ## Phone access (`remote.py`, `qr.py`)
 

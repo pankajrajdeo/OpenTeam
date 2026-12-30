@@ -64,10 +64,13 @@ function waiting(m, held) {
 // Pictures that stand in the text already are not shown a second time below it.
 const below = (m) => (m.files ?? []).filter((f) => !(f.ref && m.text?.includes(`](${f.ref}`)));
 
+// A notice may repeat what a member wrote, so only the address of a pull request that Crewroom knows becomes a link.
+const linked = (text) => text.split(/(https:\/\/\S+)/).map((part) => (app.talk?.pulls?.some((p) => p.url === part) ? h('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part) : part));
+
 function entry(m, { same, last, open, turn }) {
   const key = `m${m.seq}`;
   const to = m.recipients.filter((r) => r !== 'human');
-  if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, m.text));
+  if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, linked(m.text)));
   if (m.sender === 'human') {
     const about = m.kind === 'answer' && m.reply_to ? 'Your answer' : m.home.room.lead ? '' : `To ${list((to.length ? to : m.home.seats.map((s) => s.name)).map(label))}`;
     const held = waits(m);
