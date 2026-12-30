@@ -414,12 +414,14 @@ class Core:
             return {"door": door, "write": True, "ask": True}
         return {"door": door, "write": access != "read" and self._may_write(door, project)}
 
-    def _access(self, p: Principal, access, project: str | None) -> str | None:
-        """Check what the person chose on the page."""
+    def _access(self, p: Principal, access, project: str | None, now: str | None = None) -> str | None:
+        """Check what the person chose on the page. `now` is what the conversation has already."""
         if access is None:
             return None
         if access not in ACCESS:
             raise Refused("invalid", f"No access {access!r}.", allowed=ACCESS)
+        if p.device and access not in ("read", now):
+            raise Refused("only_here", "Allowing changes to files is done on the computer that Crewroom runs on.", 403)
         if access == "write" and not self._may_write(p.scope, project):
             raise self._no_grant(p.scope, project)
         return access
@@ -990,7 +992,7 @@ class Core:
             for one in self.family(room_id):
                 room = self._room(p, one)
                 project = self._project(room)
-                self._access(p, access, project)
+                self._access(p, access, project, room["access"])
                 self.db.update("rooms", one, access=access)
                 seats = self._seats(one)
                 if access != "read" and len(seats) == 1 and not seats[0]["write"] and project and (

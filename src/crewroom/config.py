@@ -11,6 +11,7 @@ CHATS = ("slack", "teams", "telegram")      # the chat apps; each is also a scop
 
 DEFAULTS = {
     "port": 8790,
+    "remote": {"port": 8791},   # the listener for a paired phone, behind `tailscale serve`
     "projects": {},      # name = "/path/to/folder": the only folders the web page and the chat apps can use
     "accounts": {},      # [accounts.claude] name = "/path/to/login/folder"
     "lead": {"harness": None, "model": None, "effort": None, "account": None,

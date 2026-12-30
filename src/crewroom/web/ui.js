@@ -3,7 +3,7 @@ import { h } from './text.js';
 
 export const $ = (id) => document.getElementById(id);
 // What a module may ask of the page around it. app.js fills these in.
-export const hooks = { signedOut() {}, async reload() {}, refresh() {}, showPanel() {}, closePanel() {} };
+export const hooks = { signedOut() {}, async reload() {}, refresh() {}, showPanel() {}, closePanel() {}, stream() {}, reconnect() {} };
 
 export const icon = (name) => { const NS = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(NS, 'svg'); const use = document.createElementNS(NS, 'use'); use.setAttribute('href', `icons.svg#${name}`); svg.setAttribute('aria-hidden', 'true'); svg.append(use); return svg; };
 
@@ -28,7 +28,7 @@ export async function api(path, body) {
   try {
     reply = await fetch(path, { credentials: 'same-origin', ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
   } catch {
-    throw new Error('Crewroom does not answer. Check that it is running on this computer, then try again.');
+    throw new Error(app.me?.device ? 'The computer cannot be reached. Check that it is awake and that Tailscale is on, then try again.' : 'Crewroom does not answer. Check that it is running on this computer, then try again.');
   }
   const data = await reply.json().catch(() => null);
   if (reply.ok) return data;

@@ -1,0 +1,70 @@
+/* The page on a phone, and Settings > Phone and Notices. */
+
+/* settings */
+.choice { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.choice > div { min-width: 0; }
+.choice p { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.choice .switch { flex: none; }
+.choice .switch[aria-checked="true"]:hover:enabled { background: var(--ink); }
+.section > p.note, .section p.note { font-size: .8125rem; margin-top: 8px; }
+.section > div > p { color: var(--muted); max-width: 62ch; }
+.section > div > p.error { color: var(--bad); margin-top: 8px; }
+.section > div > h3 { margin: 24px 0 4px; font-size: .9375rem; }
+.command { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--side); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pairing { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; margin-top: 12px; }
+.pairing > div { flex: 1; min-width: 220px; display: grid; gap: 8px; justify-items: start; }
+.pairing p { color: var(--muted); overflow-wrap: anywhere; }
+.pairing .pair-code { color: var(--text); font: 600 1.75rem/1.2 var(--mono); letter-spacing: .06em; user-select: all; }
+svg.qr { width: 220px; height: 220px; flex: none; stroke: none; border: 1px solid var(--line); border-radius: 12px; }
+.member.phone { grid-template-columns: minmax(0, 1fr) auto; }
+
+/* the small page before a phone is paired */
+body.pair { overflow: auto; }
+.pair-page { max-width: 24rem; margin: 0 auto; padding: calc(12vh + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left)); }
+.pair-page img { display: block; margin-bottom: 20px; }
+.pair-page h1 { font-size: 1.375rem; }
+.pair-page p { margin-top: 8px; color: var(--muted); }
+.pair-page form { display: grid; gap: 12px; margin: 24px 0; }
+.pair-page input { min-height: 56px; font: 600 1.5rem var(--mono); letter-spacing: .08em; text-align: center; text-transform: uppercase; }
+.pair-page button { min-height: 48px; }
+.pair-page .error { margin: 0; color: var(--bad); }
+
+/* what only the computer may do is not offered on a phone (the server refuses it too) */
+body.on-phone .here-only,
+body.on-phone #delete, body.on-phone #rename,
+body.on-phone .settings-nav li:has(> a[href="#settings=phone"]) { display: none; }
+
+@media (pointer: coarse) {
+  /* Under 16px a phone zooms in when a field gets the focus. */
+  input, select, textarea, .composer textarea, .composer .project select, label.field > * { font-size: 16px; }
+  .settings-nav a { display: flex; align-items: center; min-height: 44px; }
+  .menu button, .mentions li { min-height: 44px; }
+  .brand { min-height: 44px; }
+}
+
+@media (max-width: 760px) {
+  .head { padding-left: calc(8px + env(safe-area-inset-left)); padding-right: calc(8px + env(safe-area-inset-right)); }
+  .scroll, .dock { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .settings-frame { padding-bottom: calc(48px + env(safe-area-inset-bottom)); }
+  .settings-nav a { flex: none; }
+  .member { grid-template-columns: auto minmax(0, 1fr); }
+  .member .acts { grid-column: 2; justify-self: start; margin-left: -12px; }
+  .member.phone { grid-template-columns: minmax(0, 1fr); }
+  .member.phone .acts { grid-column: 1; }
+  .pairing { justify-content: center; }
+  .project { min-width: 0; }
+  .composer .project select { max-width: 130px; }
+  /* The list of conversations says it in its foot; inside a conversation it is said above the message box. */
+  body.offline:not([data-view="list"]) .dock::before { content: "Connection lost. Trying again…"; display: block; padding: 6px 16px; color: var(--bad); font-size: .8125rem; }
+  dialog { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}
+
+/* the keyboard is open: the frame is as tall as what can be seen */
+body.keyboard .app { height: var(--seen); }
+body.keyboard .dock { padding-bottom: 8px; }
+body.keyboard .hint { display: none; }
+body.keyboard .composer textarea { max-height: calc(var(--seen) * .3); }
+body.keyboard .question { max-height: calc(var(--seen) * .22); }
+body.keyboard dialog { max-height: calc(var(--seen) - 16px); margin-top: 8px; }
+
+@media (pointer: coarse) { .list a { min-height: 44px; align-content: center; } }

@@ -94,6 +94,10 @@ CREATE TABLE files (
   id TEXT PRIMARY KEY, room TEXT, turn INTEGER, folder TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL,
   width INTEGER, height INTEGER, hash TEXT NOT NULL, source TEXT NOT NULL, caption TEXT, ref TEXT, at REAL NOT NULL);
 CREATE INDEX files_room ON files(room);
+""", """
+CREATE TABLE devices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, login TEXT NOT NULL, paired REAL NOT NULL,
+  seen REAL NOT NULL, push TEXT);
 """]
 
 

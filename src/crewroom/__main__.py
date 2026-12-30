@@ -258,6 +258,26 @@ def chat_(args):
         app.run()
 
 
+def remote_(args):
+    from . import remote
+    from .core import open_core
+
+    if args.action == "on":
+        done = remote.turn_on()
+        print(f"Ran: {done['command']}\nPhone access is on: {done['url']}\n"
+              "Next: open `crewroom open`, then Settings > Phone, and show a code to pair your phone.")
+    elif args.action == "off":
+        done = remote.turn_off()
+        print("\n".join(filter(None, [f"Ran: {done['command']}" if done.get("command") else "", done.get("note"), "Phone access is off."])))
+    else:
+        now = remote.status()
+        print(f"Phone access is {'on' if now['on'] else 'off'}." + (f" Address: {now['url']}" if now["on"] and now["url"] else ""))
+        if now["problem"]:
+            print(f"{now['problem']} {now['next'] or ''}".strip())
+        for d in remote.devices(open_core()):
+            print(printable(f"  {d['id']}  {d['name']}  paired {clock(d['paired'])}  last used {clock(d['seen'])}"))
+
+
 def parser() -> argparse.ArgumentParser:
     from . import adapters
 
@@ -300,6 +320,7 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument("room")
     sub.add_argument("--door", choices=config.CHATS, help="which one; default: the one that is on")
     sub.add_argument("--off", action="store_true")
+    add("remote", remote_, "use the page from a phone, over Tailscale").add_argument("action", choices=["on", "off", "status"])
     add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
     add("delete", delete, "delete rooms").add_argument("room", nargs="+")
     for name, text in (("slack", "talk to your rooms from Slack"), ("teams", "talk to your rooms from Microsoft Teams (a preview)"),

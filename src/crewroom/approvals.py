@@ -100,6 +100,8 @@ class Approvals:
                 raise Refused("too_late", words.get(row["state"], "The turn that asked has ended, so there is nothing to decide."), 409)
             scopes, detail = json.loads(row["scopes"]), json.loads(row["detail"])
             scope = scope or "once"
+            if p.device and (scope != "once" or (allow and edited not in (None, detail.get("command")))):
+                raise Refused("only_here", "From a phone, an action can only be allowed once, as it is, or refused.", 403)
             if scope not in ("once", "run") or scope not in scopes or (scope == "run" and p.scope in CHATS):
                 raise Refused("invalid", "This can only be allowed once.", allowed=["once"])
             if edited is not None and allow and edited != detail.get("command"):

@@ -3,6 +3,7 @@ import { h, markdown, plain } from './text.js';
 import { $, ago, api, app, cancel, clock, close, compact, date, dialog, face, form, hooks, label, lasted, list, named, ready, store, tokens, when } from './ui.js';
 import { drawSettings } from './settings.js';
 import './crew.js';
+import './phone.js';
 import { Dictation, correct, supported } from './voice.js';
 
 const ACTIVE = ['queued', 'running', 'needs_input'];
@@ -15,6 +16,7 @@ const narrow = matchMedia('(max-width: 760px)');
 /* ---------- requests ---------- */
 
 function signedOut(message) {
+  if (app.me?.device) return location.reload();  // a removed phone gets the pairing page
   app.source?.close();
   clearTimeout(app.retry);
   $('app').hidden = true;
@@ -504,6 +506,7 @@ async function dictate() {
   try {
     state = await api(`/api/voice?language=${encodeURIComponent(language())}`).catch(() => api('/api/voice?language=en'));
   } catch (error) { return fail(error.message); }
+  if (!state.ready && app.me?.device) return fail('Dictation is set up on the computer first. Until then, use the microphone on your keyboard.');
   if (!state.ready) return setUpVoice(state);
   dictating(true);
   const mine = app.dictating;
@@ -625,6 +628,7 @@ function draw() {
 
 function drawState() {
   const { me } = app;
+  document.body.classList.toggle('on-phone', !!me.device);
   const select = $('project');
   const chosen = select.options.length ? select.value : store.get('project');
   select.replaceChildren(h('option', { value: '' }, 'No project'), ...me.projects.map((p) => h('option', { value: p.name }, p.name)));
@@ -673,6 +677,7 @@ function refresh(delay = 0) {
 
 function online(value) {
   app.online = value;
+  document.body.classList.toggle('offline', !value);
   $('conn').textContent = value ? '' : 'Connection lost. Trying again…';
   $('conn').classList.toggle('off', !value);
   drawBox();
@@ -688,6 +693,7 @@ function connect() {
     refresh(120);
   };
   for (const type of EVENTS) source.addEventListener(type, changed);
+  hooks.stream(source);
   source.onopen = () => { online(true); loadState(); refresh(); };
   source.onerror = () => {
     online(false);
@@ -715,7 +721,7 @@ function closePanel() {
   } else { panel(false); $('details').focus(); }
 }
 
-Object.assign(hooks, { signedOut, reload: loadState, refresh, showPanel, closePanel });
+Object.assign(hooks, { signedOut, reload: loadState, refresh, showPanel, closePanel, reconnect: () => { if (app.source) connect(); } });
 
 /* ---------- moving about ---------- */
 
