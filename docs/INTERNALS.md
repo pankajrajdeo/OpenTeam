@@ -201,6 +201,9 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 | `POST /api/todo`, `POST /api/todo/ID {do}` | The person adds a task; `start`, `done`, `open`, `again`, `drop`, `stop`, `change` |
 | `POST /api/todo/done` | `done 3: …` in a chat thread |
 | `POST /api/projects/NAME/crew` | Lead, members and people of a project; on this computer only |
+| `GET /api/at-work` | What goes on in all projects at once: for each conversation `project`, `busy` (who works), `since`, `run`, `tasks`, `approvals`, `questions`, and `people` whose task is open. With `active: false` nobody works and it waits for one of them |
+| `GET /api/folders?at=` | The folders inside one, for the choice of a project: `branch` (null outside git), `project` when it is one already. The page on this computer only |
+| `POST /api/projects/new {name, within, from?}` | A project in a new folder: an empty git repository with a first commit, or a clone of `from` (`OWNER/REPO` or an address on GitHub). What fails leaves no folder. The page on this computer only, see `projects/begin.py` |
 | `POST /api/rooms/ID/bring {settle?}` | Bring the result into the project's own folder; the page only |
 
 ## Logins and limits

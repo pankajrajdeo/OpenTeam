@@ -8,8 +8,8 @@ from stage import WEB, Stage, git
 from test_server import site  # noqa: F401  the server inside the test
 
 from crewroom.crew import tasks
-from crewroom.projects import folders as projects
-from crewroom.system import config
+from crewroom.projects import begin, folders as projects  # noqa: F401  the first adds routes
+from crewroom.system import config, routes
 from crewroom.system.callers import OWNER, Refused
 
 
@@ -331,3 +331,38 @@ def test_a_folder_without_git_shows_no_changes_and_cannot_be_undone(stage, tmp_p
     with pytest.raises(Refused) as caught:
         undo(stage, room)
     assert caught.value.code == "no_snapshot" and (plain / "a.py").read_text() == "x\n"
+
+
+def test_a_project_begins_in_a_new_folder_or_from_github(stage, user, home, monkeypatch):
+    """What agents then work in: a repository with a first commit, inside the folder that was chosen, and nothing left over when it fails."""
+    def ask(method, path, **args):
+        function, scopes, here, _ = routes.find(method, path)
+        assert scopes == ("web",) and here                  # the page on this computer, no phone and no agent
+        try:
+            return function(routes.Call(None, stage.core, WEB, args))
+        except Refused as error:
+            return error.code
+
+    within = user / "code"
+    within.mkdir()
+    made = ask("POST", "/api/projects/new", name="fresh", within=str(within))
+    assert made == {"name": "fresh", "folder": str(within / "fresh")} and projects.branches(made["folder"])["current"] == "main"
+    assert projects.make_copy(made["folder"], None, "try")          # members can work apart from the first day
+
+    source = user / "sources" / "acme" / "shop.git"
+    source.mkdir(parents=True)
+    git(source, "init", "-q", "-b", "main")
+    git(source, "commit", "-q", "--allow-empty", "-m", "first")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(user / "gitconfig"))
+    (user / "gitconfig").write_text(f'[url "file://{user}/sources/"]\n\tinsteadOf = https://github.com/\n')
+    for address, name in (("acme/shop", None), ("https://github.com/acme/shop/tree/main", "shop-2")):
+        ask("POST", "/api/projects/new", **{"from": address, "name": name, "within": str(within)})
+    assert says(within / "shop-2", "log", "--format=%s") == "first" and "shop" in config.load()["projects"]
+
+    for body, code in (({"from": "acme/none"}, "not_fetched"), ({"from": "ext::sh -c id"}, "bad_address"), ({"name": "fresh"}, "bad_name"), ({"name": "../up"}, "bad_name"),
+                       ({"name": "other", "within": str(user / "no")}, "bad_folder")):
+        assert ask("POST", "/api/projects/new", **{"within": str(within), **body}) == code
+    assert not (within / "none").exists()
+
+    found = ask("GET", "/api/folders", at=str(within))
+    assert [(f["name"], f["branch"], f["project"]) for f in found["folders"]] == [("fresh", "main", "fresh"), ("shop", "main", "shop"), ("shop-2", "main", "shop-2")]
