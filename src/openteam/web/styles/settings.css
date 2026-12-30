@@ -6,19 +6,21 @@
 #settings-nav a { display: flex; align-items: center; min-height: var(--control); padding: 6px var(--s12); border-radius: var(--r-in); color: inherit; line-height: 1.35; text-decoration: none; outline-offset: -2px; }
 #settings-nav a[aria-current] { background: var(--chosen); font-weight: 500; }
 #settings-body > * + * { margin-top: var(--s12); }
-#settings-body > * + section, #settings-body .long-form section { margin-top: var(--s32); }
+#settings-body > * + section { margin-top: var(--s32); } #settings-body .long-form section { margin-top: var(--s16); }
+#settings-body > :is(h3, .sechead:has(h3)) { margin-top: var(--s24); }
 #settings-body section > * + * { margin-top: var(--s8); }
-#settings-body h2 { font-size: var(--t16); overflow-wrap: anywhere; } #settings-body > .sechead:first-of-type h2 { font-size: var(--t20); }
+#settings-body h2 { font-size: var(--t16); overflow-wrap: anywhere; } #settings-body :is(.way-back, .long-form > .way-back) + .sechead h2, #settings-body > .sechead:first-child h2 { font-size: var(--t20); }
 #settings-body p { max-width: 68ch; overflow-wrap: anywhere; }
 .way-back { display: inline-flex; align-items: center; gap: var(--s4); min-height: var(--small); margin-left: -3px; color: var(--quiet); font-weight: 400; text-decoration: none; } .way-back + .sechead { margin-top: 0 !important; }
 .sechead { display: flex; align-items: center; justify-content: space-between; gap: var(--s4) var(--s12); min-height: var(--control); } .sechead > :is(h2, h3) { flex: 1; min-width: 0; } .sechead > .b { flex: none; }
 
 /* rows: a name, a second line, and at most a button and a menu at the end */
-#settings-body .rows .what > small > span { display: block; } #settings-body .rows .what > small > .st { display: inline-flex; margin-top: 2px; }
+#settings-body .rows .what > span { color: inherit; font-size: var(--t14); }
+#settings-body .rows .what > small > span { display: block; } #settings-body .rows .what > small > .st { display: inline-flex; margin-top: 2px; } .rows .what > small .st { vertical-align: bottom; }
 .r.bare > svg:last-child { color: var(--quiet); } .r .acts { flex-wrap: nowrap; }
 .r:has(.open) { position: relative; } .r .open { color: inherit; text-decoration: none; } .r .open::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-in); } .r:has(.open) :is(button, .acts) { position: relative; z-index: 1; }      /* the whole row opens it */
 .r .open:focus-visible { outline: none; } .r .open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
-.rows > li > :is(.error, .more, p) { margin: 0 0 var(--s12); }
+.rows > li:not(.waits) > :is(.error, .more, p) { margin: 0 0 var(--s12); }
 .option { display: flex; align-items: center; justify-content: space-between; gap: var(--s16); padding: var(--s12) 0; } .option + .option { border-top: 1px solid var(--line); }
 .option > div { min-width: 0; } .option b { font-weight: 500; } .option p { color: var(--quiet); font-size: var(--t13); } .option > :last-child:not(div:first-child) { flex: none; } .option > select { max-width: 44%; }
 #settings-body section > .option { margin-top: 0; }
@@ -26,7 +28,7 @@
 .two { display: -webkit-box !important; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 
 /* what waits for a decision, and what was said: set off by the ground alone */
-.waits { display: grid; justify-items: start; gap: var(--s8); padding: var(--s12) 0 var(--s16); }
+.waits { display: grid; justify-items: start; gap: var(--s8); padding: var(--s12) 0 var(--s16); } #settings-body .waits > * { margin: 0; } .waits > .f, .waits > .more { width: 100%; }
 .asked { font-weight: 500; white-space: pre-wrap; } .said, .told { white-space: pre-wrap; }
 :is(.quoted, .tried) { display: grid; gap: var(--s8); width: 100%; padding: var(--s12) var(--s16); border-radius: var(--r); background: var(--side); overflow-wrap: anywhere; } .quoted { max-height: 32dvh; overflow: auto; }
 .dots { padding-left: 1.2em; list-style: disc; } .dots li + li { margin-top: var(--s4); }
@@ -66,6 +68,6 @@ dialog .keyrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 
   .option:has(> select) { flex-wrap: wrap; } .option > select { flex: 1 1 100%; max-width: none; }
   .facts { grid-template-columns: minmax(0, 1fr); gap: 0; } .facts dd { margin-bottom: var(--s8); }
 }
-@media (max-width: 520px) { dialog .keyrow { grid-template-columns: minmax(0, 1fr) auto; } dialog .keyrow input:first-child { grid-column: 1 / -1; } .copyline:has(> .copied:not(.large)) { flex-wrap: wrap; } .copyline > .copied:not(.large) { flex: 1 1 100%; } }
+@media (max-width: 520px) { dialog .keyrow { grid-template-columns: minmax(0, 1fr) auto; } dialog .keyrow input:first-child { grid-column: 1 / -1; } .copyline:has(> .letter) { flex-wrap: wrap; } .copyline > .letter { flex: 1 1 100%; } }
 @media (pointer: coarse) { .way-back, .more > summary, dialog summary, .filechange > summary { min-height: 44px; line-height: 44px; } }
 @media (forced-colors: active) { #settings-nav a[aria-current] { outline: 2px solid Highlight; } .copied, .quoted, .tried { border: 1px solid; } }

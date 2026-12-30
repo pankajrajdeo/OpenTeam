@@ -100,7 +100,7 @@ function slackChannels() {
         const { decide } = channels.data.slack;
         const access = h('select', { 'aria-label': `What the crew may do in ${one.name}`, onchange: (e) => save(one, { access: e.target.value }) }, h('option', { value: 'read' }, 'Read only'), h('option', { value: 'ask', disabled: !decide }, 'Ask before changes'));
         access.value = one.access;
-        return h('li', { class: 'channel' }, h('span', {}, h('b', {}, `#${one.name}`), one.gone ? h('small', { class: 'error' }, 'OpenTeam is no longer in it') : ''), project, one.project ? access : '');
+        return h('li', { class: 'channel' }, h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', { dir: 'auto' }, `#${one.name}`), one.gone ? h('small', { class: 'error' }, 'OpenTeam is no longer in it') : ''), project, one.project ? access : ''));
       }))]);
 }
 

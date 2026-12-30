@@ -14,7 +14,7 @@
 .b:disabled { border-color: var(--line); background: var(--side); color: var(--quiet); cursor: default; transform: none; }
 .b.plain:disabled { border-color: transparent; background: none; }
 .b[aria-busy="true"] { cursor: progress; }
-.b .chev { margin-right: -4px; color: var(--quiet); }
+.b .chev { color: var(--quiet); }
 /* a button that reads as a link: opens or unfolds something in the text */
 .linkish { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--accent); font-size: inherit; font-weight: 500; text-align: start; cursor: pointer; }
 .linkish:disabled { color: var(--quiet); cursor: default; }

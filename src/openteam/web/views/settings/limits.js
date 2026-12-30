@@ -21,9 +21,9 @@ export const onOrAt = (t) => `${isToday(t) ? 'at ' : ''}${moment(t)}`;
 export const amount = (s) => (s.turns ? `${compact.format(s.input + s.output)} tokens${s.cost_usd ? `, about ${money.format(s.cost_usd)}` : ''}` : 'Nothing');
 const span = (name) => name.replace(/^5 hours/, 'These 5 hours').replace(/^Week/, 'This week');
 
-// The meters of one account, with when each begins anew.
-export const meters = (login) => (login.limits?.windows.length ? h('div', { class: 'meters' }, login.limits.windows.map((w) => h('div', {}, meter(span(w.name), w.used, w.used == null ? 'New since it was read' : `${w.used}% used`),
-  w.used != null && w.resets_at ? h('small', { class: 'quiet' }, `New ${onOrAt(w.resets_at)}`) : ''))) : '');
+// The meters of one account, with when each starts again.
+export const meters = (login) => (login.limits?.windows.length ? h('div', { class: 'meters' }, login.limits.windows.map((w) => h('div', {}, meter(span(w.name), w.used, w.used == null ? 'Started again since it was read' : `${w.used}% used`),
+  w.used != null && w.resets_at ? h('small', { class: 'quiet' }, `Starts again ${onOrAt(w.resets_at)}`) : ''))) : '');
 export const reached = (login, name) => (login.limits?.hit ? `The limit is reached. ${login.members.length ? list(login.members.map(label)) : name} cannot work ${login.limits.hit.until ? `until ${moment(login.limits.hit.until)}` : 'for now'}.` : '');
 
 /* ---------- at the upper right ---------- */

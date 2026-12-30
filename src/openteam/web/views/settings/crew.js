@@ -39,13 +39,13 @@ function lead() {
   return [line('Who leads', 'Reads your message first, answers it or calls the others, and tells you the result', el), wrongAt('lead')];
 }
 
-const names = (all, none) => (all.length > 4 ? `${all.slice(0, 3).map(label).join(', ')} and ${all.length - 3} more` : all.length ? list(all.map(label)) : none);
+const names = (all, none) => (all.length > 4 ? `${all.slice(0, 3).join(', ')} and ${all.length - 3} more` : all.length ? list(all) : none);
 
 function shared() {
   const { teams = [], projects, tools = [], proposals, check_proposals: checks = [], device } = app.me;
   const to = (page, title, about, waits) => row({ href: address(page), title, about: [h('span', {}, about), waits ? state('yours', waits) : ''], end: icon('right', 's') });
   return rows(
-    to('teams', 'Teams', names(teams.map((t) => t.name), 'Members who work together the same way each time')),
+    to('teams', 'Teams', names(teams.map((t) => label(t.name)), 'Members who work together the same way each time')),
     to('projects', 'Projects', names(projects.map((p) => p.name), 'The folders the crew may work in'), checks?.length ? `${count(checks.length, 'check')} to decide` : ''),
     device ? '' : to('tools', 'Tools', names(tools.map((t) => t.name), 'Other services the members can use')),
     device ? '' : to('skills', 'Skills', 'Instructions for one kind of work'),
@@ -59,7 +59,7 @@ export function draw() {
   return [
     part('Members', here ? button('New member', () => editMember(null), { class: 'low' }) : null,
       here ? '' : only('The crew is changed'),
-      crew.length ? rows(crew.map(member)) : h('p', { class: 'quiet' }, `${names(Object.keys(app.me.harnesses).filter((n) => app.me.harnesses[n].ok), 'No program')} can work as ${Object.values(app.me.harnesses).filter((s) => s.ok).length === 1 ? 'it is' : 'they are'}. A member adds a name, a model and what it is good at. You can have as many as you want.`),
+      crew.length ? rows(crew.map(member)) : h('p', { class: 'quiet' }, `${names(Object.keys(app.me.harnesses).filter((n) => app.me.harnesses[n].ok).map(label), 'No program')} can work as ${Object.values(app.me.harnesses).filter((s) => s.ok).length === 1 ? 'it is' : 'they are'}. A member adds a name, a model and what it is good at. You can have as many as you want.`),
       here ? lead() : ''),
     part('Accounts', allAccounts(), accountLines()),
     part('Shared by the crew', null, shared()),

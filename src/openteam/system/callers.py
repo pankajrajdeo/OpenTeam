@@ -9,9 +9,10 @@ MAX_TEXT = 100_000        # one request or message
 class Refused(Exception):
     """An answer the caller can act on: what was wrong, what is allowed, what to do next."""
 
-    def __init__(self, code: str, message: str, status: int = 400, allowed=None, next: str | None = None):
+    def __init__(self, code: str, message: str, status: int = 400, allowed=None, next: str | None = None, field: str | None = None):
         super().__init__(message)
         self.code, self.message, self.status, self.allowed, self.next = code, message, status, allowed, next
+        self.field = field           # the field of a form it is about; the page marks it
 
     def body(self) -> dict:
         out = {"code": self.code, "message": self.message}
@@ -19,6 +20,8 @@ class Refused(Exception):
             out["allowed"] = list(self.allowed)
         if self.next:
             out["next"] = self.next
+        if self.field:
+            out["field"] = self.field
         return out
 
 

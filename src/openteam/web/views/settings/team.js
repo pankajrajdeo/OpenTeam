@@ -112,7 +112,7 @@ function build(given, key) {
     if (!works && rows.length && (team.way === 'review' || (team.way === 'relay' && !rows.some((r) => r.part === 'plans')))) rows[0].part = 'works';
   }
 
-  function seat(row, i) {
+  function mate(row, i) {
     const part = choose('Part', row.part, Object.entries(PARTS[team.way]), (value) => {
       if (value === 'works') for (const other of rows) if (other !== row && other.part === 'works') other.part = row.part === 'works' ? 'checks' : row.part;
       row.part = value;
@@ -123,7 +123,7 @@ function build(given, key) {
     const said = h('small', { class: 'quiet', dir: 'auto' });
     const drawSaid = () => {
       const member = row.member && named().find((m) => m.name === row.member);
-      said.textContent = member ? [label(member.harness), member.model, member.role].filter(Boolean).join(', ') : '';
+      said.textContent = member ? [[label(member.harness), member.model].filter(Boolean).join(', '), member.role].filter(Boolean).join('. ') : '';
       said.hidden = !said.textContent;
     };
     const person = h('select', { onchange: () => {
@@ -138,10 +138,10 @@ function build(given, key) {
     h('optgroup', { label: 'Without a name' }, Object.entries(app.me.harnesses).map(([n, s]) => h('option', { value: `a:${n}` }, label(n), s.ok ? '' : ' (not ready)'))));
     person.value = row.member ? `m:${row.member}` : `a:${row.harness}`;
     drawSaid();
-    return h('li', { class: 'seat', role: 'group', 'aria-label': `Member ${i + 1}` }, field('Who', person), part,
+    return h('li', { class: 'mate', role: 'group', 'aria-label': `Member ${i + 1}` }, field('Who', person), part,
       iconButton('close', `Take out member ${i + 1}`, () => { rows.splice(i, 1); fitParts(); drawRows(); who.children[Math.min(i, rows.length - 1)]?.querySelector('select')?.focus(); }, { disabled: rows.length < 2 }), said, inside.box);
   }
-  function drawRows() { who.replaceChildren(...rows.map(seat)); drawAlike(); }
+  function drawRows() { who.replaceChildren(...rows.map(mate)); drawAlike(); }
 
   // Everyone with one program, each with another of its models as far as there are any; or one program after another.
   async function refill(agent) {
@@ -161,11 +161,11 @@ function build(given, key) {
     number('Steps at most', 'turns', team.limits.turns, app.me.limits.turns, 'Then the team asks you whether to go on.', (v) => { team.limits.turns = v; }),
     number('Minutes at most', 'minutes', team.limits.minutes, app.me.limits.minutes, 'Waiting for you does not count.', (v) => { team.limits.minutes = v; }));
 
-  function begin({ who: seats, ...rest }) {
+  function begin({ who: mates, ...rest }) {
     Object.assign(team, { about: '', ask_me: {}, name: '' }, structuredClone(rest));
     name.value = team.name;
     about.value = team.about;
-    rows = seats.map((s, i) => ({ ...s, harness: agents[i % agents.length] }));
+    rows = mates.map((s, i) => ({ ...s, harness: agents[i % agents.length] }));
     fitParts(); drawWays(); drawAsks(); drawMore(); drawRows();
   }
   const starts = h('div', { class: 'acts', role: 'group', 'aria-label': 'Start from' }, h('span', { class: 'quiet' }, 'Start from'), STARTS.map(([title, start]) => button(title, (e) => {
@@ -183,7 +183,7 @@ function build(given, key) {
   return h('div', { class: 'long-form' }, backTo('teams', 'Teams'), titled(old ? `Change ${label(old)}` : 'New team'), form(send,
     old || given.copied ? '' : starts,
     h('div', { class: 'two-up' }, field('Name', name, 'One word of up to 24 letters'), field('What it is for (optional)', about, 'The crew reads it when it chooses a team.')),
-    h('section', {}, titled('Who', fill), who, alike,
+    h('section', {}, titled('Members', fill), who, alike,
       button('Add a member', () => { rows.push({ part: 'checks', harness: agents[rows.length % agents.length] }); drawRows(); who.lastElementChild.querySelector('select').focus(); }, { class: 'low' })),
     h('section', {}, titled('How they work'), ways),
     h('section', {}, titled('When they ask you'), asks),

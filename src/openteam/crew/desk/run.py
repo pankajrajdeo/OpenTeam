@@ -17,7 +17,7 @@ from .text import ANSWER, TEXT, addresses, day, line, refuse
 log = logging.getLogger("openteam.desk")
 
 RUN_S = 600
-FIRST = "Ask the core team first, with this as the draft."
+FIRST = "Ask your team first, with this as the draft."
 AI = "_An AI answered this. For a person, reply `human` to this message._"
 
 
@@ -211,7 +211,7 @@ class Run:
         sure = not reasons
         if agent["task"] == "sort":
             if trial:
-                return self.set(q, state="tried", why="", would="Tell the core team only. Nothing is posted in the channel.")
+                return self.set(q, state="tried", why="", would="Tell only your team. Nothing is posted in the channel.")
             self.set(q, state="sorted", why=f"Sorted: {line(draft['answer'], 200)}")
             self.ended(q, "sorted")
             return self.post(agent, q["id"], "core", f"*{agent['name']}* sorted a question from {q['who'] or 'someone'}:\n"

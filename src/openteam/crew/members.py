@@ -39,7 +39,7 @@ class Crew:
         """Members, saved teams and coding agents are all called with @, so no two share a name. `member` or `team` is the one that has it now."""
         taken = {m["name"].lower() for m in self.members() if m["name"] != member} | {t.lower() for t in self.core.teams.names() if t != team}
         if name.lower() in taken | set(self.core.adapters.available()) | RESERVED | NOT_A_SEAT:
-            raise Refused("bad_name", f"The name {name!r} is taken or reserved. Choose another one.")
+            raise Refused("bad_name", f"The name {name!r} is taken or reserved. Choose another one.", field="name")
 
     def save_member(self, p: Principal, *, name=None, harness=None, model=None, effort=None, role=None, account=None, skills=None, tools=None,
                     sub=None, web=False, was=None) -> dict:
@@ -53,9 +53,9 @@ class Crew:
                 raise Refused("not_found", f"There is no member {was!r}.", 404)
             self.name_free(seat["name"], member=old and old["name"])
             if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_\-]{0,23}", seat["name"]):
-                raise Refused("bad_name", "A name has up to 24 letters, digits, - and _, and begins with a letter.")
+                raise Refused("bad_name", "A name has up to 24 letters, digits, - and _, and begins with a letter.", field="name")
             if harness not in self.core.adapters.available():
-                raise Refused("invalid", f"No coding agent {harness!r}.", allowed=list(self.core.adapters.available()))
+                raise Refused("invalid", f"No coding agent {harness!r}.", allowed=list(self.core.adapters.available()), field="harness")
             [seat] = self._roster(p, [seat], config.load()["limits"], saved=True)
             values = {**{k: seat[k] for k in SEAT_FIELDS[:6]}, "skills": json.dumps(skills), "tools": json.dumps(tools), "web": int(bool(web)),
                       "sub": json.dumps(seat["sub"]) if seat["sub"] else None}

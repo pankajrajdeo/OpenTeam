@@ -42,6 +42,6 @@ export function draw(at) {
   return [head,
     h('p', { class: 'quiet' }, 'A channel agent answers questions of other people in a channel, from the files you name. When it is not sure, it asks you or your team, and it remembers what you say.'),
     data.waiting.length ? part('Waits for you', null, h('ul', { class: 'rows' }, data.waiting.map(waiting))) : '',
-    data.agents.length ? rows(data.agents.map(one)) : empty('No channel agent yet', 'You need a chat app that is connected, a channel there, and the files with the answers.', mainButton('New channel agent', () => go('agents', { do: 'new' }))),
+    data.agents.length ? (data.waiting.length ? part('Your channel agents', null, rows(data.agents.map(one))) : rows(data.agents.map(one))) : empty('No channel agent yet', 'You need a chat app that is connected, a channel there, and the files with the answers.', mainButton('New channel agent', () => go('agents', { do: 'new' }))),
     data.gaps.length ? part('Asked again and again, and not written down', null, h('p', { class: 'quiet' }, 'The files do not say it. Write it down once, and it is answered from there.'), h('ul', { class: 'rows' }, data.gaps.map(unwritten))) : ''];
 }

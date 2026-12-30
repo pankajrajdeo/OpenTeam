@@ -57,7 +57,7 @@ const remove = (r) => dialog(`Delete ${r.name}?`, form(async () => { await api(`
 
 function history(r) {
   const [last] = r.history;
-  if (!last) return h('p', { class: 'quiet small' }, 'It has not run yet.');
+  if (!last) return '';
   const looked = ['nothing', 'looking'].includes(last.state) || (r.look && last.state === 'failed' && !last.room);
   return h('details', { class: 'more', 'data-key': `history ${r.id}` }, h('summary', {}, `Last ${looked ? 'look' : 'run'} ${inWords(last.at)}: ${OUTCOME[last.state] ?? last.state}`),
     rows(r.history.map((one) => row({ title: inWords(one.at), about: [h('span', { class: ['failed', 'timeout', 'lost'].includes(one.state) ? 'error' : null }, one.looks > 1 ? `Looked ${one.looks} times, nothing new` : OUTCOME[one.state] ?? one.state), one.error && one.state !== 'done' ? h('span', {}, one.error) : ''],

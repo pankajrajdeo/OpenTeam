@@ -88,7 +88,7 @@ class SavedTeams:
         self.core._allow(p, "owner", "web")
         name = _text(name, "name")
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_\-]{0,23}", name):
-            raise refuse("bad_name", "A name has up to 24 letters, digits, - and _, and begins with a letter.")
+            raise refuse("bad_name", "A name has up to 24 letters, digits, - and _, and begins with a letter.", field="name")
         about = redact(_text(about, "about")).split("\n")[0][:200] if about else None
         if way not in WAYS:
             raise refuse("invalid", f"There is no way of working {way!r}.", allowed=WAYS)
@@ -104,7 +104,7 @@ class SavedTeams:
         limits = {k: _int(v, k, 1, int(most[k])) for k, v in limits.items() if v is not None}
         least = self._least(way, parts, bool(ask_me.get("plan")))
         if limits.get("turns", most["turns"]) < least:
-            raise refuse("limit_turns", f"This team needs at least {least} turns, and its limit is {limits.get('turns', int(most['turns']))}.")
+            raise refuse("limit_turns", f"This team needs at least {least} turns, and its limit is {limits.get('turns', int(most['turns']))}.", field="turns")
         spec = {"way": way, "rounds": _int(rounds, "rounds", 1, 3) if way == "review" else None, "members": members,
                 "ask_me": {"plan": bool(ask_me.get("plan")), "result": bool(ask_me.get("result")) and way != "share"},
                 "limits": {} if way == "share" else limits}

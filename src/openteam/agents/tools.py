@@ -68,7 +68,7 @@ def _pairs(value, what: str, key: str) -> dict:
 
 def checked(name, entry) -> dict:
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,23}", str(name)) or name in OURS:
-        raise _refuse("bad_name", "The name has up to 24 small letters, digits, - and _, begins with a letter, and is not `room`.")
+        raise _refuse("bad_name", "The name has up to 24 small letters, digits, - and _, begins with a letter, and is not `room`.", field="name")
     if not isinstance(entry, dict):
         raise _refuse("invalid", "A tool server has a `url` or a `command`.")
     out = {"free": entry.get("free") is True, "about": str(entry.get("about") or "").strip().replace("\n", " ")[:200]}
@@ -79,9 +79,9 @@ def checked(name, entry) -> dict:
     if entry.get("url"):
         url = str(entry["url"]).strip()
         if not re.fullmatch(r"https?://[^\s\"'<>\\]{1,2000}", url):
-            raise _refuse("invalid", "The address begins with https:// or http://.")
+            raise _refuse("invalid", "The address begins with https:// or http://.", field="url")
         if url.startswith("http://") and not re.match(r"http://(127\.0\.0\.1|localhost|\[::1\])[:/]", url + "/"):
-            raise _refuse("invalid", "Without encryption only an address on this computer is taken. Use https://.")
+            raise _refuse("invalid", "Without encryption only an address on this computer is taken. Use https://.", field="url")
         client = _pairs(entry.get("client"), "client", r"id|secret")
         if client and not client.get("id"):
             raise _refuse("invalid", "The client secret goes with a client ID. Give both, or neither.")
@@ -318,7 +318,7 @@ def save(args: dict, lent: dict | None = None) -> dict:
     """Add one or change one. `lent` is the entry it is taken from, when it comes from another program or from what was pasted."""
     name, was, own = str(args.get("name") or "").strip(), args.get("was"), config.saved_tools()
     if name in config.load()["mcp"] and name != was:
-        raise _refuse("bad_name", f"There is a tool server {name!r} already. Choose another name.")
+        raise _refuse("bad_name", f"There is a tool server {name!r} already. Choose another name.", field="name")
     if was and (was not in own or was != name):
         raise _refuse("not_found", "Only a tool server that was added here can be changed, and it keeps its name.", 404)
     given = {k: args.get(k) for k in ("url", "command", "args", "headers", "env", "client", "free", "about") if args.get(k) is not None}
@@ -326,7 +326,7 @@ def save(args: dict, lent: dict | None = None) -> dict:
         try:
             given["command"], *given["args"] = shlex.split(str(args["line"]))
         except ValueError:
-            raise _refuse("invalid", "A quotation mark is missing in the command.") from None
+            raise _refuse("invalid", "A quotation mark is missing in the command.", field="command") from None
     kept = lent or own.get(name) or {}
     if not given.get("url") and not given.get("command"):      # the page does not know an address with a key in it, and leaves it out
         given.update({k: kept[k] for k in ("url", "command", "args") if k in kept})

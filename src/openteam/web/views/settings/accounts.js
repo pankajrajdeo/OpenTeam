@@ -89,7 +89,7 @@ function agentPart(agent) {
 function used() {
   const { days, members } = usage.data.history;
   const all = days.reduce((n, d) => n + d.input + d.output, 0);
-  if (!all && !members.length) return part('Used by OpenTeam', null, h('p', { class: 'quiet' }, 'Nothing yet.'));
+  if (!all && !members.length) return part('Used by OpenTeam', null, h('p', { class: 'quiet' }, 'Nothing was used in the last two weeks. After the first task you see here how much each member read and wrote. ', h('a', { href: '#new' }, 'Start a conversation')));
   const most = Math.max(1, ...days.map((d) => d.input + d.output));
   const day = (d) => date.format(new Date(`${d.day}T12:00:00`));
   const said = (d) => `${day(d)}: ${compact.format(d.input + d.output)} tokens, ${count(d.runs, 'task')}`;

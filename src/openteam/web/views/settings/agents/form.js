@@ -128,7 +128,7 @@ function answering(a) {
   const cannot = coding.filter((c) => c.why && app.me.harnesses[c.name]?.ok);
   return {
     box: [members.length ? field('Is it a member of your crew?', member) : '', own, accountField, why, sure,
-      cannot.length ? h('details', { class: 'more' }, h('summary', {}, `Why not ${cannot.map((c) => label(c.name)).join(' or ')}?`), cannot.map((c) => h('p', { class: 'quiet small' }, `${label(c.name)}: ${c.why}`))) : ''],
+      cannot.length ? h('details', { class: 'more' }, h('summary', {}, `Why not ${new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(cannot.map((c) => label(c.name)))}?`), cannot.map((c) => h('p', { class: 'quiet small' }, `${label(c.name)}: ${c.why}`))) : ''],
     value: () => ({ member: member.value, account: account.value || null, confirm: confirm.checked, ...(member.value ? {} : { harness: picked.harness.value, model: picked.model.disabled ? null : picked.model.value || null, effort: picked.effort.value || null }) }),
   };
 }
