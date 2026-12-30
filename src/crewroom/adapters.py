@@ -267,6 +267,8 @@ class Adapter:
     web = "never"             # who can be given the web: "always", "writing" (only a seat that may write) or "never"
     writes_confined = False   # does the operating system keep a writing seat in its folder?
     asks = False              # can it wait for the person's yes before it changes something? See Parser.ask
+    confines_reads = False    # can a read-only turn be kept to named folders? Needed by a channel agent (desk.py)
+    unconfined = "It was never tried whether it can be kept to named folders."
 
     # ---- the person's login and settings ----
     account_var = ""          # the variable that names another login folder, if there is one
@@ -569,6 +571,7 @@ class Claude(Adapter):
     login, login_check = "claude auth login", ("auth", "status")
     parser = ClaudeParser
     asks = True
+    confines_reads = True
 
     kinds = ("bedrock", "api", "vertex")
     sign_in = ("auth", "login")
@@ -1019,6 +1022,7 @@ class CodexAsks(CodexParser):
 
 class Codex(Adapter):
     name = program = "codex"
+    unconfined = "Its read-only mode can read every file on this computer."
     label = "Codex"
     icon = ":large_green_circle:"
     needs = ("node",)
@@ -1238,6 +1242,7 @@ def brought(cwd: str, names) -> list[str]:
 
 
 class Antigravity(Adapter):
+    unconfined = "It cannot list or search folders, so it cannot look things up."
     name = "antigravity"
     label = "Antigravity"
     aliases = ("agy", "gemini")

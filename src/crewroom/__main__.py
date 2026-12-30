@@ -278,6 +278,11 @@ def remote_(args):
             print(printable(f"  {d['id']}  {d['name']}  paired {clock(d['paired'])}  last used {clock(d['seen'])}"))
 
 
+def desk_(args):
+    from . import desk
+    return desk.cli(args)
+
+
 def parser() -> argparse.ArgumentParser:
     from . import adapters
 
@@ -321,6 +326,9 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument("--door", choices=config.CHATS, help="which one; default: the one that is on")
     sub.add_argument("--off", action="store_true")
     add("remote", remote_, "use the page from a phone, over Tailscale").add_argument("action", choices=["on", "off", "status"])
+    sub = add("desk", desk_, "channel agents: list them, switch them on or off, check them")
+    sub.add_argument("action", choices=["list", "on", "off", "check"])
+    sub.add_argument("name", nargs="?")
     add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
     add("delete", delete, "delete rooms").add_argument("room", nargs="+")
     for name, text in (("slack", "talk to your rooms from Slack"), ("teams", "talk to your rooms from Microsoft Teams (a preview)"),

@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import __version__, accounts, approvals, channels, config, files, mcp, memory, preview, projects, routes, skills, steps, voice  # noqa: F401  the last ones add routes
+from . import __version__, accounts, approvals, channels, config, desk, files, mcp, memory, preview, projects, routes, skills, steps, voice  # noqa: F401  the last ones add routes
 from .core import WEB_SESSION_S, Core, Principal, Refused, open_core
 from .scheduler import Scheduler
 
@@ -375,6 +375,7 @@ def main() -> int:
         signal.signal(number, lambda *_: stop.set())
     server.scheduler = Scheduler(core, f"http://127.0.0.1:{server.server_port}/mcp")
     server.scheduler.start()
+    desk.of(core).start(f"http://127.0.0.1:{server.server_port}/mcp")
     phone = remote.start(server)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=_watch, args=(server,), daemon=True).start()
@@ -383,6 +384,7 @@ def main() -> int:
     log.info("stopping")
     phone.stop()
     server.scheduler.stop()
+    desk.of(core).stop()
     server.shutdown()
     core.db.close()
     return 0
