@@ -3,14 +3,28 @@ import { $, h, icon } from '../../../parts/element.js';
 
 const made = new Map();
 
-function tile(m, press) {
+// The first letter, or two where members share it: the first and the next one that nobody before has.
+function letters(members) {
+  const first = (m) => [...m.title][0].toLowerCase();
+  const used = new Set();
+  return new Map(members.map((m) => {
+    if (!members.some((x) => x !== m && x.look !== 'crew' && first(x) === first(m))) return [m, [...m.title][0]];
+    const [one, ...rest] = [...m.title];
+    const two = one + (rest.find((c) => !used.has(first(m) + c.toLowerCase())) ?? rest[0] ?? '').toLowerCase();
+    used.add(two.toLowerCase());
+    return [m, two];
+  }));
+}
+
+function tile(m, press, short) {
   let el = made.get(m.name);
   if (!el) {
     el = h('button', { type: 'button', class: 'tile', tabindex: -1, onclick: (e) => press(el.member, el, e) },
-      h('span', { class: 'one', 'aria-hidden': 'true' }, m.look === 'crew' ? icon('crew', 's') : [...m.title][0]), h('span', { class: 'full cut' }, m.title));
+      h('span', { class: 'one', 'aria-hidden': 'true' }, m.look === 'crew' ? icon('crew', 's') : ''), h('span', { class: 'full cut' }, m.title));
     made.set(m.name, el);
   }
   el.member = m;
+  if (m.look !== 'crew') el.firstChild.textContent = short.get(m);
   el.className = `tile ${m.look}${m.away ? ' away' : ''}`;
   el.setAttribute('aria-pressed', String(m.on));
   el.setAttribute('aria-disabled', String(!!m.away));
@@ -18,7 +32,7 @@ function tile(m, press) {
   if (busy) el.setAttribute('aria-haspopup', 'menu'); else { el.removeAttribute('aria-haspopup'); el.removeAttribute('aria-expanded'); }
   const about = m.away ? `cannot work now: ${m.away}` : m.asks ? 'waits for you' : m.work ? 'at work' : m.about;
   el.setAttribute('aria-label', [m.title, about].filter(Boolean).join(', '));
-  el.title = `${m.title}${about ? `: ${about}` : ''}`;
+  el.dataset.tip = [m.title, m.away || m.asks || m.work ? about : ''].filter(Boolean).join(', ');
   const job = m.asks ? 'asks' : m.work ? 'works' : '';
   if ((el.dataset.job ?? '') !== job) {
     el.dataset.job = job;
@@ -36,7 +50,8 @@ export function drawTiles(members, press, more) {
   const box = $('tiles');
   box.hidden = !members.length;
   if (!members.length) { box.replaceChildren(); return; }
-  const wanted = members.map((m) => tile(m, press));
+  const short = letters(members);
+  const wanted = members.map((m) => tile(m, press, short));
   const rest = made.get('+') ?? h('button', { type: 'button', class: 'tile rest', tabindex: -1, onclick: more });
   made.set('+', rest);
   const row = [...wanted, rest];

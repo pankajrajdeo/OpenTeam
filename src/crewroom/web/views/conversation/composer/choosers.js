@@ -25,7 +25,8 @@ const members = () => people().filter((p) => p.name !== 'crew' && !p.team && !p.
 export const without = (text, names) => names.reduce((t, n) => t.replace(new RegExp(`(^|[^\\w@./-])@${n}(?![\\w/@-]|\\.\\w)[ ]?`, 'gi'), '$1'), text);
 export function address(names) {
   const text = $('text').value;
-  write(names.map((n) => `@${n} `).join('') + without(text, mentioned(text)));
+  const written = (n) => people().find((p) => p.name.toLowerCase() === n.toLowerCase())?.name ?? n;
+  write(names.map((n) => `@${written(n)} `).join('') + without(text, mentioned(text)));
 }
 export function put(words) {
   const box = $('text');
@@ -43,7 +44,9 @@ function work(way) {
   const { to, team } = addressed();
   const names = team || to[0] === 'crew' ? [] : [...to];
   const able = members().filter((p) => app.me?.harnesses[p.harness]?.ok && !names.includes(p.name.toLowerCase()));
-  while (names.length < (way === 'relay' ? 3 : 2) && able.length && (names.length < 2 || !to.length)) names.push(able.shift().name);
+  const own = able.filter((p) => named().some((m) => m.name === p.name)).length;           // a program without a name only where members are missing
+  while (names.length < 2 && able.length) names.push(able.shift().name);
+  if (way === 'relay' && !to.length && own > 2) names.push(able.shift().name);
   mine().way = way;
   address(names);
 }
@@ -199,8 +202,10 @@ export function pickMore() {
 
 export function pickMember(member, tile) {
   const { on, name, title, room, run, with: others } = member;
+  const { to } = addressed();
+  const named = to.includes(name.toLowerCase());
   pick(tile, title, [
-    { title: on ? `Do not write to ${title}` : `Write to ${title}`, icon: 'say', act: () => toggle(name) },
+    on && !named ? null : { title: named ? `Do not write to ${title}` : `Write to ${title}`, icon: 'say', act: () => toggle(name) },
     room ? { title: 'See the work', icon: 'read', act: () => hooks.panels.member?.(room, member.seat) } : null,
     run ? { title: `Stop ${list(others)}`, icon: 'stop', act: () => stop(room, run) } : null,
   ]);

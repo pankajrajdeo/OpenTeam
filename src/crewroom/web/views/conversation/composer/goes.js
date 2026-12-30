@@ -1,6 +1,6 @@
 // Who gets the message, and the sentence that says what happens when it is sent. The usual way needs no sentence.
 import { label, list } from '../../../parts/words.js';
-import { inOrder, parts } from './ways.js';
+import { WAYS, inOrder, parts } from './ways.js';
 
 // The names in the text decide, so nothing else is kept. An open question gets the message, unless it names someone else.
 export function goes({ names, question, people, way }) {
@@ -23,12 +23,15 @@ function together(names, way, given, reads) {
   return names.length > 1 ? `${names.length > 3 ? `All ${names.length}` : list(names)} start at the same time` : `${names[0]} starts`;
 }
 
-// Returns { words, kind }: `way` and `when` can be changed there, `warn` stands out. Or null.
+// Where the whole sentence does not fit into one line.
+const brief = (way, n) => (way === 'parallel' ? `${n > 2 ? `All ${n}` : 'Both'} start at the same time` : way === 'share' ? 'One list of tasks' : WAYS[way][0]);
+
+// Returns { words, short, kind }: `way` and `when` can be changed there, `warn` stands out. Or null.
 export function sentence(s) {
-  const say = (words, kind = '') => ({ words, kind });
+  const say = (words, kind = '', short = words) => ({ words, kind, short });
   const { to, team, way, question } = s.goes;
-  if (s.offline) return say('No connection. What you write is kept here.', 'warn');
-  if (s.voice) return say({ wait: 'Getting the microphone ready…', on: s.touch ? 'Listening' : 'Listening. Enter ends it, Escape discards it.', end: 'Writing down the last words…' }[s.voice]);
+  if (s.offline) return say('No connection. What you write is kept here.', 'warn', 'No connection, text is kept');
+  if (s.voice) return say({ wait: 'Getting the microphone ready…', on: s.touch ? 'Listening' : 'Listening. Enter ends it, Escape discards it.', end: 'Writing down the last words…' }[s.voice], '', s.voice === 'on' ? 'Listening' : undefined);
   if (s.blocked) return say(`macOS does not let Crewroom read ${s.blocked}. Run crewroom doctor on this computer.`, 'warn');
   if (s.uploading) return say(`You can send when ${s.uploading > 1 ? `all ${s.uploading} files are` : 'the file is'} here`);
   if (s.reading) return say('You can send when the address is read');
@@ -36,21 +39,22 @@ export function sentence(s) {
   if (question) return null;
   if (team && to.length > 1) return say(`Write to ${label(team.name)} alone, without other names`, 'warn');
   if (team?.problem) return say(team.problem, 'warn');
-  const names = to.map(label);
-  const crew = !to.length || to[0] === 'crew';
-  if (s.busy.length && (s.full || !crew)) {
-    const at = s.busy.filter((n) => s.gets.includes(n));
+  const crew = s.gets.includes('lead');
+  const direct = !to.length && !crew;            // a conversation with these members alone
+  const names = (direct ? s.gets : to).map(label);
+  if (s.busy.length && (s.full || to.length)) {
+    const at = s.busy.filter((n) => s.gets.includes(n.toLowerCase()));
     const who = crew ? 'The crew' : list(at.map(label));
     if (s.now) return at.length ? say(`${list(at.map((n) => (n === 'lead' ? 'The lead' : label(n))))} ${several(at, 'stops and reads', 'stop and read')} it now`, 'when')
       : say(`Nobody you write to is working. To stop ${label(s.busy[0])}, write to @${s.busy[0]}`, 'when');
     const idle = crew ? [] : names.filter((n) => !at.map(label).includes(n));
-    if (crew || at.length) return say(`${who} ${crew || at.length < 2 ? 'reads' : 'read'} it after this step${idle.length ? `, ${list(idle)} ${several(idle, 'starts', 'start')}` : ''}`, 'when');
+    if (crew || at.length) return say(`${who} ${crew || at.length < 2 ? 'reads' : 'read'} it after this step${idle.length ? `, ${list(idle)} ${several(idle, 'starts', 'start')}` : ''}`, 'when', idle.length ? 'Who is free starts, the others follow' : undefined);
   }
   if (team) {
     const members = inOrder(team.members);
     const words = team.way === 'share' ? 'They share one list of tasks' : together(members.map((m) => label(m.name)), team.way, members.map((m) => m.part), s.reads);
-    return say(`${label(team.name)}: ${words}`, 'way');
+    return say(`${label(team.name)}: ${words}`, 'way', members.length > 1 ? `${label(team.name)}: ${brief(team.way, members.length).replace(/^\w/, (c) => c.toLowerCase())}` : undefined);
   }
-  if (!crew) return say(together(names, way ?? 'parallel', null, s.reads), s.choice ? 'way' : '');
+  if (!crew && !direct) return say(together(names, way ?? 'parallel', null, s.reads), s.choice ? 'way' : '', names.length > 1 ? brief(way ?? 'parallel', names.length) : undefined);
   return s.lead ? say(`${s.lead} leads`) : null;
 }

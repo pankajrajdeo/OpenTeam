@@ -8,6 +8,9 @@
 .tiles { display: flex; flex: none; gap: var(--s4); height: var(--stand); }
 .tile { position: relative; display: flex; justify-content: center; gap: 6px; flex: none; min-width: 32px; height: 40px; padding: 0 var(--s8); border: 0; border-radius: var(--r) var(--r) 0 0; background: var(--hover); color: var(--text); font-size: var(--t13); font-weight: 600; line-height: var(--sit); white-space: nowrap; cursor: pointer; touch-action: manipulation; transform: translateY(calc(var(--stand) - var(--sit))); transition: transform var(--quick) var(--ease); }
 .tile::after { content: ""; position: absolute; inset: -8px -2px 0; }
+/* Its whole name at once, without the delay of the browser. */
+.tile::before { content: attr(data-tip); position: absolute; bottom: calc(100% + 4px); left: 0; z-index: var(--z-float); display: none; max-width: 280px; padding: 4px var(--s8); overflow: hidden; border-radius: var(--r-in); background: var(--text); color: var(--ground); font-weight: 500; line-height: 1.4; text-overflow: ellipsis; pointer-events: none; }
+.tile:focus-visible::before { display: block; } .tile[aria-expanded="true"]::before { display: none; }
 .tile.m1 { background: var(--m1); color: var(--m1-text); } .tile.m2 { background: var(--m2); color: var(--m2-text); } .tile.m3 { background: var(--m3); color: var(--m3-text); } .tile.m4 { background: var(--m4); color: var(--m4-text); }
 .tile .full { display: none; max-width: 140px; } .tile .one { display: flex; align-items: center; height: var(--sit); }
 .tile[aria-pressed="true"] { padding: 0 var(--s12); line-height: var(--stand); transform: none; }
@@ -35,7 +38,7 @@ button.line { position: relative; color: var(--text); cursor: pointer; } button.
 .field textarea { position: relative; min-height: var(--slot); max-height: min(264px, 34dvh); overflow-y: auto; overscroll-behavior: contain; outline: 0; resize: none; field-sizing: content; scrollbar-width: thin; }
 .field textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mirror { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; }
-.mirror mark { margin: 0 -2px; padding: 1px 2px; border-radius: 4px; background: var(--chosen); color: transparent; font-weight: inherit; } .mirror .m1 { background: var(--m1); } .mirror .m2 { background: var(--m2); } .mirror .m3 { background: var(--m3); } .mirror .m4 { background: var(--m4); }
+.mirror mark { margin: 0 -1px; padding: 1px; border-radius: 4px; background: var(--chosen); color: transparent; font-weight: inherit; } .mirror .m1 { background: var(--m1); } .mirror .m2 { background: var(--m2); } .mirror .m3 { background: var(--m3); } .mirror .m4 { background: var(--m4); }
 .slot { display: grid; place-items: center; width: var(--slot); height: var(--slot); padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--quiet); cursor: pointer; touch-action: manipulation; transition: transform var(--press) var(--ease); }
 .slot:active { transform: scale(.96); } .slot[aria-expanded="true"] { background: var(--chosen); } .slot:disabled { opacity: .5; cursor: default; }
 .send { background: var(--hover); } .send.on { background: var(--accent); color: var(--on-accent); }
@@ -52,7 +55,7 @@ button.line { position: relative; color: var(--text); cursor: pointer; } button.
 /* The lists after @ and /, over the box. */
 .mentions { position: absolute; inset: auto auto calc(100% + 6px) 0; z-index: var(--z-float); width: min(420px, 100%); max-height: min(340px, 40dvh); padding: var(--s4); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-out); background: var(--raised); box-shadow: var(--float), 0 0 0 1px light-dark(transparent, var(--line)); }
 .mentions li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: var(--s4) var(--s8); border-radius: var(--r-in); line-height: 1.35; cursor: pointer; }
-.mentions li[aria-selected="true"] { background: var(--chosen); } .mentions li > span:not(.face) { flex: 1; min-width: 0; } .mentions li > svg.i { margin: 0 2px; color: var(--quiet); }
+.mentions li[aria-selected="true"] { background: var(--chosen); } .mentions li > span:not(.face) { flex: 1; min-width: 0; } .mentions li > svg.i { width: 48px; color: var(--quiet); }
 .mentions b, .mentions small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mentions b { font-weight: 500; } .mentions small { color: var(--quiet); font-size: var(--t13); }
 .way-fig { flex: none; width: 48px; height: 24px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .way-fig .full { fill: var(--accent); }
 .menu > button > .way-fig { color: inherit; }
@@ -63,6 +66,7 @@ button.line { position: relative; color: var(--text); cursor: pointer; } button.
 
 @media (hover: hover) and (pointer: fine) {
   .slot:enabled:not(.send):hover, .ground button:hover, button.line:hover { background: var(--hover); } .ground button:hover { color: var(--text); }
+  .tile:hover:not([aria-expanded="true"])::before { display: block; }
   .tile:hover:not([aria-pressed="true"]) { transform: translateY(calc(var(--stand) - var(--sit) - 3px)); }
   .send.on:hover { background: color-mix(in oklab, var(--accent) 88%, var(--text)); } .send.stop:hover { background: var(--chosen); }
 }

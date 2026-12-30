@@ -63,18 +63,25 @@ const leadNow = () => (typeof choice.lead === 'string' && app.me && ![...named()
 const waiting = new Map();      // conversation: its files that are not sent yet
 const files = () => waiting.get(app.id ?? '') ?? [];
 
+// A message that failed brings its files back in a new list, so the list is looked up here.
+function leave(key, one) {
+  waiting.set(key, (waiting.get(key) ?? []).filter((f) => f !== one));
+  drawFiles();
+  drawBox();
+  $('text').focus();
+}
+
 export function attach(chosen) {
   const key = app.id ?? '';
-  const mine = waiting.get(key) ?? [];
-  waiting.set(key, mine);
+  const list = waiting.get(key) ?? [];
+  waiting.set(key, list);
   fail('');
   for (const file of chosen) {
-    if (mine.length >= MOST) { fail(`One message can bring ${MOST} files.`); break; }
+    if (list.length >= MOST) { fail(`One message can bring ${MOST} files.`); break; }
     const one = { row: null, failed: false };
-    const drop = () => { mine.splice(mine.indexOf(one), 1); drawFiles(); drawBox(); $('text').focus(); };
-    one.el = thumb(file, { onRemove: drop, remove: drop });
+    one.el = thumb(file, { onRemove: () => leave(key, one) });
     one.done = upload(file, (part) => one.el.progress?.(part)).then((row) => { one.row = row; one.el.done?.(row); }, (error) => { one.failed = true; one.el.fail?.(error.message); }).then(() => drawBox());
-    mine.push(one);
+    list.push(one);
   }
   drawFiles();
   drawBox();
@@ -83,13 +90,12 @@ export function attach(chosen) {
 // The files of a message that was taken back, into the box again.
 export function bring(rows) {
   const key = app.id ?? '';
-  const mine = waiting.get(key) ?? [];
-  waiting.set(key, mine);
-  for (const row of rows.slice(0, MOST - mine.length)) {
+  const list = waiting.get(key) ?? [];
+  waiting.set(key, list);
+  for (const row of rows.slice(0, MOST - list.length)) {
     const one = { row, failed: false, done: Promise.resolve() };
-    const drop = () => { mine.splice(mine.indexOf(one), 1); drawFiles(); drawBox(); $('text').focus(); };
-    one.el = thumb(row, { onRemove: drop });
-    mine.push(one);
+    one.el = thumb(row, { onRemove: () => leave(key, one) });
+    list.push(one);
   }
   drawFiles();
 }
@@ -130,23 +136,33 @@ function crew(to) {
 function press(member, tile, e) {
   if (member.away) return;
   if (member.work || member.asks) { pickMember(member, tile); return; }
-  toggle(member.name);
+  // Whoever gets it anyway and alone needs no name.
+  if (member.on && !addressed().to.length && seats(addressed()).length === 1) $('text').focus(); else toggle(member.name);
   if (!e.detail) tile.focus();         // with the keyboard one goes on to the next
 }
 
 /* ---------- drawing ---------- */
 
+// One line: the whole sentence, or its short form.
+function fit(line, says) {
+  const words = line.querySelector('span');
+  if (!says || !words) return;
+  words.textContent = says.words;
+  if (says.short !== says.words && words.offsetHeight > 24) words.textContent = says.short;
+}
+
 // The sentence is a button where the way or the moment can be changed. The same sentence stays as it is.
 function drawLine(says) {
   const old = $('line');
   const key = says ? [says.words, says.kind].join('|') : '';
-  if ((old.dataset.key ?? '') === key) return;
+  if ((old.dataset.key ?? '') === key) { fit(old, says); return; }
   const menu = { way: pickWay, when: pickWhen }[says?.kind];
   const line = menu ? h('button', { type: 'button', id: 'line', class: 'line', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => menu(line) }, h('span', {}, says.words), icon('chevron', 's'))
-    : h('p', { id: 'line', class: `line ${says?.kind ?? ''}`, hidden: !says }, says?.kind === 'warn' ? icon('warn', 's') : '', says?.words);
+    : h('p', { id: 'line', class: `line ${says?.kind ?? ''}`, hidden: !says }, says?.kind === 'warn' ? icon('warn', 's') : '', h('span', {}, says?.words));
   line.dataset.key = key;
   const had = document.activeElement === old;
   old.replaceWith(line);
+  fit(line, says);
   if (had) (menu ? line : $('text')).focus();
 }
 
@@ -232,7 +248,7 @@ export function drawBox() {
   const members = app.me ? crew(to) : [];
   $('composer').classList.toggle('talks', !!app.dictating);
   $('text-label').textContent = question ? `Your answer to ${label(question.sender)}` : 'Message';
-  $('text').placeholder = app.dictating ? 'Your words appear here' : question ? question.options?.length ? 'Choose above, or write your answer' : 'Your answer' : app.id ? 'Write a message' : 'Describe the work';
+  $('text').placeholder = app.dictating ? 'Your words appear here' : question ? question.options?.length ? 'Or write your answer' : 'Your answer' : app.id ? 'Write a message' : 'Describe the work';
   $('plus').hidden = $('mic').hidden = !!app.dictating;
   $('plus').disabled = $('mic').disabled = !app.me;
   $('voice-cancel').hidden = $('meter').hidden = !app.dictating;
