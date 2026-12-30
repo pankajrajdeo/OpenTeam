@@ -9,11 +9,11 @@ import pytest
 from stage import SLACK, WEB, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
-from crewroom.agents.adapters import TurnResult
-from crewroom.crew import tasks
-from crewroom.projects import folders as projects
-from crewroom.system import config
-from crewroom.system.callers import Principal, Refused
+from openteam.agents.adapters import TurnResult
+from openteam.crew import tasks
+from openteam.projects import folders as projects
+from openteam.system import config
+from openteam.system.callers import Principal, Refused
 
 
 def mine(spec):

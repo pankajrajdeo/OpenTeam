@@ -7,11 +7,11 @@ import pytest
 from stage import AGENT, SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
-from crewroom.agents.adapters import TurnResult
-from crewroom.crew import saved_teams
-from crewroom.projects import folders as projects
-from crewroom.server import mcp
-from crewroom.system.callers import OWNER, Refused
+from openteam.agents.adapters import TurnResult
+from openteam.crew import saved_teams
+from openteam.projects import folders as projects
+from openteam.server import mcp
+from openteam.system.callers import OWNER, Refused
 
 BUILD = [{"harness": "codex", "part": "works"}, {"harness": "claude", "model": "big", "part": "checks"}]
 

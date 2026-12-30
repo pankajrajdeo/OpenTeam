@@ -33,7 +33,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `agents/accounts.py` | Logins, limits and what was used ([ACCOUNTS.md](ACCOUNTS.md)) |
 | `server/http.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
 | `server/mcp.py` | Tool definitions and JSON-RPC, over `core` |
-| `server/bridge.py` | `crewroom stdio` |
+| `server/bridge.py` | `openteam stdio` |
 | `channels/door.py` | What the chat apps share: the client of `/api/*`, saved state and link codes, commands and names, progress, cards, files and deliveries |
 | `channels/settings.py` | The routes behind Settings > Chat apps (page only, on this computer) |
 | `channels/slack.py`, `channels/teams.py`, `channels/telegram.py` | The process of each chat app. HTTP clients of `/api/*` only |
@@ -83,7 +83,7 @@ adapters.lists_files(harness), adapters.reads_web(harness, write), adapters.writ
 adapters.newer(version, tested) -> bool; adapters.labels() -> str    # the products, without the experimental ones
 ```
 
-Every process a turn starts has `CREWROOM_CHILD=crewroom` in its environment, so `crewroom` is the marker to pass to `kill_orphan`. `pid_started` is Unix seconds.
+Every process a turn starts has `OPENTEAM_CHILD=openteam` in its environment, so `openteam` is the marker to pass to `kill_orphan`. `pid_started` is Unix seconds.
 
 `TurnSpec`, `TurnResult` and `Invalid` are defined in `agents/adapters/base.py` and given by `agents.adapters` (also importable from `runner`).
 
@@ -91,15 +91,15 @@ Every process a turn starts has `CREWROOM_CHILD=crewroom` in its environment, so
 
 The runner asks `refuses(cwd)` before `build`, starts no read-only turn on a harness without a read-only mode, and gives a CLI only a session id that matches its `session_ids`.
 
-Tests replace the binaries through `CREWROOM_<PROGRAM>_BIN`, such as `CREWROOM_CLAUDE_BIN`; `tests/conftest.py` sets them all. `tests/fakes/` holds one scriptable fake per harness, controlled by directives in the prompt or by environment variables: answer text, delay, crash, hang, call a seat tool, quota error, lost session. The directives (`[[fake answer=...]]`, `[[fake:codex tool=submit_result {...}]]` and so on) are listed at the top of `tests/fakes/fake.py`.
+Tests replace the binaries through `OPENTEAM_<PROGRAM>_BIN`, such as `OPENTEAM_CLAUDE_BIN`; `tests/conftest.py` sets them all. `tests/fakes/` holds one scriptable fake per harness, controlled by directives in the prompt or by environment variables: answer text, delay, crash, hang, call a seat tool, quota error, lost session. The directives (`[[fake answer=...]]`, `[[fake:codex tool=submit_result {...}]]` and so on) are listed at the top of `tests/fakes/fake.py`.
 
 ## HTTP API for the web page and the chat apps
 
-Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and out. Errors are `{"error": {"code", "message", "allowed"?, "next"?}}` with a matching status. Every POST takes a `request_id`; repeating one returns the first result.
+Bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and out. Errors are `{"error": {"code", "message", "allowed"?, "next"?}}` with a matching status. Every POST takes a `request_id`; repeating one returns the first result.
 
 | Route | Purpose |
 |---|---|
-| `POST /api/session` `{code}` | Exchange the one-time code from `crewroom open` for a cookie |
+| `POST /api/session` `{code}` | Exchange the one-time code from `openteam open` for a cookie |
 | `GET /api/state` | `{version, me: {scope}, projects: [{name, write, blocked}], harnesses, members, lead, limits, usage_today}` |
 | `GET /api/rooms?limit=` | `[{id, name, origin, project, state, ask, seats: [name], parent_room, updated_at}]` |
 | `GET /api/rooms/ID` | `{room, seats, runs, turns, messages, children, last_event, steps, approvals, live}`. An approval has `until`: without an answer by then it is not done |
@@ -131,7 +131,7 @@ The `slack`, `teams` and `telegram` scopes (`config.CHATS`) each see only the ro
 
 `rooms.origin_ref` is a thread in a chat app. `rooms.talk` is the reference the page chose for a conversation that began there. `ref` in a room's summary is the one the page uses: `talk`, else `origin_ref`, else `room:ID`.
 
-The web page is the files in `web/`, served without sign-in: `app/` (`start.js` draws and moves about, `state.js`, `address.js`, `server.js`, `load.js`, `live.js`, and `hooks.js`: what a view may ask of the page around it), `views/` (one file for each place on the page), `parts/` (the one button, field, dialog, menu, row and so on, `text.js` for Markdown to elements), `voice/voice.js` (dictation) with `voice/voice-mic.js` (sound to 16 kHz), `voice/voice-worker.js` and `voice/voice-helper.js` (the engine and its threads), and `app/theme.js`, which runs before the page is drawn. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the `CREWROOM_*_BIN` variables set to `tests/fakes/`.
+The web page is the files in `web/`, served without sign-in: `app/` (`start.js` draws and moves about, `state.js`, `address.js`, `server.js`, `load.js`, `live.js`, and `hooks.js`: what a view may ask of the page around it), `views/` (one file for each place on the page), `parts/` (the one button, field, dialog, menu, row and so on, `text.js` for Markdown to elements), `voice/voice.js` (dictation) with `voice/voice-mic.js` (sound to 16 kHz), `voice/voice-worker.js` and `voice/voice-helper.js` (the engine and its threads), and `app/theme.js`, which runs before the page is drawn. To work on it without spending quota, run `openteam serve` with a scratch `OPENTEAM_HOME`, another `OPENTEAM_PORT` and the `OPENTEAM_*_BIN` variables set to `tests/fakes/`.
 
 **Rights of a run.** `_begin`, `say` and `_restrict` cap a run by the policy of its `parent_run` (`_under`), again before each turn, so work of a lead never has more than the lead. `_restrict(run, door, phone)` is called for everybody whose words reach a run; with `phone` the run asks from then on.
 
@@ -151,9 +151,9 @@ All routes that change something are for the page on this computer only.
 
 **Bringing in.** `GET /api/tools/elsewhere` asks each `Adapter.servers()`; `POST /api/tools/read` reads a pasted text. Both give rows without values. `POST /api/tools/bring {source, name, …}` names the source again (`{from, of, name, project}` or `{pasted, name}`), and the server takes the keys from there. `foreign.py` only parses: nothing in a text or a file is run, and variables are not looked up.
 
-**Sign-in.** `POST /api/tools/NAME/signin` fails with `own_client` where the service does not register Crewroom by itself. The person then enters a client ID and secret; `GET /api/tools/return-address` is what the service has to know.
+**Sign-in.** `POST /api/tools/NAME/signin` fails with `own_client` where the service does not register OpenTeam by itself. The person then enters a client ID and secret; `GET /api/tools/return-address` is what the service has to know.
 
-**Skills** of Crewroom are in `~/.crewroom/skills`, and `skills.json` says where each came from. `POST /api/skills/look` reads one from a folder, a zip file (the id of an upload), GitHub or a text into memory, within the limits at the top of `skill_sources.py`, and gives a token; `POST /api/skills {token, path}` keeps exactly what was shown. `POST /api/skills/newer` compares with GitHub and gives such a token as well.
+**Skills** of OpenTeam are in `~/.openteam/skills`, and `skills.json` says where each came from. `POST /api/skills/look` reads one from a folder, a zip file (the id of an upload), GitHub or a text into memory, within the limits at the top of `skill_sources.py`, and gives a token; `POST /api/skills {token, path}` keeps exactly what was shown. `POST /api/skills/newer` compares with GitHub and gives such a token as well.
 
 **Who has it.** `POST /api/give {what: skills|tools, name, members}` changes the lists of the members.
 
@@ -171,14 +171,14 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 
 Teams, members and coding agents share one set of names: `core.crew.name_free`. A member that is renamed is renamed in the teams. A team gives no rights: `ready(name, write)` returns the seats, of which only the one that `works` may write, and only if the caller may let it.
 
-**Starting.** `start_team(team=NAME, write=False)` on MCP and in the core, `@NAME` in `say_in_thread` (page, chat apps and `crewroom team run`). With several members, `@NAME` makes a lead room whose run waits and a team room under it; the lead's only turn is the summing up. `rooms.team` is the copy the room was made with. The same team called again in a conversation goes on in its room, unless its `version` is another one by then.
+**Starting.** `start_team(team=NAME, write=False)` on MCP and in the core, `@NAME` in `say_in_thread` (page, chat apps and `openteam team run`). With several members, `@NAME` makes a lead room whose run waits and a team room under it; the lead's only turn is the summing up. `rooms.team` is the copy the room was made with. The same team called again in a conversation goes on in its room, unless its `version` is another one by then.
 
 **Without saving.** `way` in a message makes a team of the members in `to` for this conversation (`unsaved`), with the rights and limits of a saved one. The order of the names gives the parts: `relay` with two works, checks; with more plans, works, checks; `review` works, then checks; `deliberation` all check. Its `version` comes from the members and the way, so the same members go on in the same room.
 
 **The run.** `runs.flow` holds the copy and how far the run has come: `todo` (`[[phase, [seat]]]`), `now`, `repairs`, `open`, `turns`, `minutes`, `ask`, `paused`, `wishes`. The phases are `plan`, `work`, `check`, `repair`, `open` (each answers alone) and `settle` (the checking round). A phase is a round. `core.advance` calls `step` when no turn is left in a round; `step` queues the next phase, asks the person or ends the run, in the same transaction. A run without `flow` works as before.
 
 - A checker gets the answer and what changed in the files (at most `CHANGES_CHARS`, from the trees before and now). Its `submit_result` needs `findings: "none"|"some"`; without it the check counts as not done, and the end of the run says so.
-- Questions of the team itself have no seat (`Crewroom asks`). `ask.about` is `plan`, `limit`, `result` or `back`. Only the option itself is a yes. While one is open the minutes stand still. A plan or limit question without an answer for `WAIT_S` ends the run as stopped; one about the result stays.
+- Questions of the team itself have no seat (`OpenTeam asks`). `ask.about` is `plan`, `limit`, `result` or `back`. Only the option itself is a yes. While one is open the minutes stand still. A plan or limit question without an answer for `WAIT_S` ends the run as stopped; one about the result stays.
 - Minutes are looked at between turns; a turn that runs is held by its own time limit.
 - `message_teammate` is not offered. What the person says in the middle goes to the members that work now and into the next turn of the others (`say(under=)` names the lead's message it belongs to).
 - What a member may use (`skills`, `tools`, `web`, `sub`) belongs to the member, named or not. A team has no such setting.
@@ -212,14 +212,14 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 
 ## Logins and limits
 
-`TurnSpec.account` is the login a turn runs under: the seat's, else the crew's default (setting `default_accounts`), else None for the CLI's usual one. `main` in a seat or member means the usual one. A session belongs to the login: `seats.session_key` holds it, and a change starts a new session. Logins added on the page are in `CREWROOM_HOME/logins.json`; `config.load()["accounts"]` merges them with `config.toml`, which wins. An entry is a folder, or `{dir, kind, region, profile, project, base_url, mantle, models, refresh, export, secrets}` with `kind` `bedrock`, `vertex` or `api` (none: the CLI's own sign-in). `secrets` names a file of mode 600.
+`TurnSpec.account` is the login a turn runs under: the seat's, else the crew's default (setting `default_accounts`), else None for the CLI's usual one. `main` in a seat or member means the usual one. A session belongs to the login: `seats.session_key` holds it, and a change starts a new session. Logins added on the page are in `OPENTEAM_HOME/logins.json`; `config.load()["accounts"]` merges them with `config.toml`, which wins. An entry is a folder, or `{dir, kind, region, profile, project, base_url, mantle, models, refresh, export, secrets}` with `kind` `bedrock`, `vertex` or `api` (none: the CLI's own sign-in). `secrets` names a file of mode 600.
 
 An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `identity(entry)` and the sign-in attributes beside them. `limits` returns `{plan, windows: [{name, used, resets_at}]}` from a command of the CLI that calls no model. Whoever reads an adapter's event stream calls `accounts.seen(core, harness, spec.account, event)`; `core.finish_turn` calls `accounts.turned`, which marks a limit that was hit, notes the login in the turn's usage (`login`) and reads the limits again after five minutes at the soonest. The newest record of each login is in the settings table as `limits:HARNESS:LOGIN`.
 
 `GET /api/usage` (also from a paired phone) gives limits and use, without folders or addresses. Every route under `/api/logins` is for the page on this computer.
 ## Chat apps from the page
 
-`channels/settings.py`, all scope `web` and `here`: `GET /api/channels` (state of each app, never a token), `POST /api/channels/APP/connect|code|start|disconnect|decide|install`, `GET /api/channels/slack/channels`, `POST /api/channels/slack/channels/ID` `{project, access: read|ask}`. `connect` calls `slack.connect(app_token, bot_token)`, `teams.connect(client_id, tenant_id, client_secret)` or `telegram.connect(token)`, which the command line uses too. A job is started or stopped only by the installed Crewroom (`channels.installed()`); elsewhere the page names the command. `install` runs pip for `install.SDKS`, after the click only.
+`channels/settings.py`, all scope `web` and `here`: `GET /api/channels` (state of each app, never a token), `POST /api/channels/APP/connect|code|start|disconnect|decide|install`, `GET /api/channels/slack/channels`, `POST /api/channels/slack/channels/ID` `{project, access: read|ask}`. `connect` calls `slack.connect(app_token, bot_token)`, `teams.connect(client_id, tenant_id, client_secret)` or `telegram.connect(token)`, which the command line uses too. A job is started or stopped only by the installed OpenTeam (`channels.installed()`); elsewhere the page names the command. `install` runs pip for `install.SDKS`, after the click only.
 
 `core.set_decide_from(principal, door, on)` keeps the setting `decide_from`; `GET /api/state` names it. A chat app may pass `access` `read` or `ask` to `/api/thread`, which never gives more than a grant or a yes does, and a team of a read-only chat conversation cannot write. `GET /api/files/ID` also serves the chat apps, for files of rooms they see.
 
@@ -229,7 +229,7 @@ An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `id
 
 `__main__.py` calls `slack.setup()`, `slack.run()` (the launchd job; it idles while Slack is off), `slack.link_status() -> dict`, `slack.on()` and `slack.off()`. What it relies on:
 
-- Its token (scope `slack`) is in `CREWROOM_HOME/slack-token`, mode 0600, written by the daemon when it starts. `CREWROOM_URL` and `CREWROOM_TOKEN` override the address and the token.
+- Its token (scope `slack`) is in `OPENTEAM_HOME/slack-token`, mode 0600, written by the daemon when it starts. `OPENTEAM_URL` and `OPENTEAM_TOKEN` override the address and the token.
 - `redact.redact(text) -> str` returns the text unchanged when it holds no secret. A changed text blocks the post.
 - `origin_ref` of a Slack room is `CHANNEL:THREAD_TS`. A delivery without one is the first of a shared room: it goes to the linked person as a new message with the room's name, and is settled with that message as `remote_id`, which gives the room its thread.
 - `GET /api/deliveries` returns `[delivery]`, the unsettled ones, oldest first. The Slack process settles each as `sent` (with `remote_id` `CHANNEL:TS`) or `failed` (with `error`); one it could not reach Slack for stays unsettled and is tried again.
@@ -266,7 +266,7 @@ An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `id
 
 `Desk` in `service.py` is the clock, joined from one class for each concern: `agents.py` (settings, logins, what is missing), `sources.py` (the reading copy, the check of quotes), `channel.py` (what a door hands over, the queue of posts), `team.py` (the draft and the decisions), `answers.py` (what the team said before), `run.py` (one turn and what becomes of it), `counts.py` (what became of the questions), `gaps.py` (what the sources do not say), `page.py`, `routes.py`.
 
-Not rooms: tables `desk_agents`, `desk_questions`, `desk_answers`, `desk_gaps`, `desk_posts`, `desk_runs`. A door posts what it reads in a watched channel to `POST /api/desk/door/message` (`{mine}`: then it does nothing else with it), button presses to `.../press`, and empties `GET .../outbox`, settling each post with its `remote_id` (scope: the chat app). The page and CLI use `/api/desk*` (`here`). The daemon's `Desk` thread runs one question as one turn through `runner.run_turn`, with a token of scope `desk` whose only MCP tool is `submit_answer`, the copy of the sources in `CREWROOM_HOME/desk/ID/public` as folder, and `internal/` added only when a person will read the draft. An adapter says with `confines_reads` whether it may answer a channel, else `unconfined` says why.
+Not rooms: tables `desk_agents`, `desk_questions`, `desk_answers`, `desk_gaps`, `desk_posts`, `desk_runs`. A door posts what it reads in a watched channel to `POST /api/desk/door/message` (`{mine}`: then it does nothing else with it), button presses to `.../press`, and empties `GET .../outbox`, settling each post with its `remote_id` (scope: the chat app). The page and CLI use `/api/desk*` (`here`). The daemon's `Desk` thread runs one question as one turn through `runner.run_turn`, with a token of scope `desk` whose only MCP tool is `submit_answer`, the copy of the sources in `OPENTEAM_HOME/desk/ID/public` as folder, and `internal/` added only when a person will read the draft. An adapter says with `confines_reads` whether it may answer a channel, else `unconfined` says why.
 
 - **A posted answer** is queued as `kind="answer"` (a door sees `say`); its place comes back as `answer_ref`. `take_back` queues an `edit` of that message and a new one for the person who asked: `card["to"]` is their id, and the door's `mention(user)` says how to name them, or nothing. A door's `edit_card` must therefore work on a message of `post`.
 - **The second look** is `stage="look"` of a question: the same queue and login, no session, an empty folder, and only the passages in the prompt. Anything but a handed-in `sure: true` goes to the team.
@@ -276,9 +276,9 @@ Not rooms: tables `desk_agents`, `desk_questions`, `desk_answers`, `desk_gaps`, 
 
 ## Core, as used by the command line and the front doors
 
-`config.load()` returns the whole config with defaults (read again on every call); `config.home()`, `config.path()`, `config.url()`, `config.write_private(path, text)`. `CREWROOM_PORT` overrides the port.
+`config.load()` returns the whole config with defaults (read again on every call); `config.home()`, `config.path()`, `config.url()`, `config.write_private(path, text)`. `OPENTEAM_PORT` overrides the port.
 
-`server.main()` runs the daemon in the foreground (SIGTERM is a clean stop). `bridge.main()` is `crewroom stdio`. Token files in `CREWROOM_HOME`, mode 0600, written by the daemon when missing: `token` (owner), `slack-token`, `teams-token` and `telegram-token`.
+`server.main()` runs the daemon in the foreground (SIGTERM is a clean stop). `bridge.main()` is `openteam stdio`. Token files in `OPENTEAM_HOME`, mode 0600, written by the daemon when missing: `token` (owner), `slack-token`, `teams-token` and `telegram-token`.
 
 Local commands open the same database with `core.open_core()` and need no running daemon:
 
@@ -303,7 +303,7 @@ A write from the web page or a chat app needs a grant for that project and door,
 
 **Whose rules apply.** Each run stores its door (`owner`, `web`, `slack`, `teams`) and whether it may write. A message or an answer from another door leaves the run only the rights that both doors have, and the run keeps the lower door (the chat apps below `web` below `owner`). The grant is checked again before every turn. From a chat app, a room whose folder is not a configured project is refused.
 
-**Turns.** A `round` turn gets the transcript since the seat's `last_seq_seen` up to its `input_to_seq` and moves that mark when its answer is saved. `handoff`, `followup` and `inbox` turns get only the entries listed in `seqs` and do not move it; one without a session also gets the transcript. A turn token works only while its turn runs. The bridge passes the client's folder and a request id in `params._meta` as `crewroom/cwd` and `crewroom/request_id`.
+**Turns.** A `round` turn gets the transcript since the seat's `last_seq_seen` up to its `input_to_seq` and moves that mark when its answer is saved. `handoff`, `followup` and `inbox` turns get only the entries listed in `seqs` and do not move it; one without a session also gets the transcript. A turn token works only while its turn runs. The bridge passes the client's folder and a request id in `params._meta` as `openteam/cwd` and `openteam/request_id`.
 
 A lead also has `ask_user` and `submit_result`. A question asked in a child room is copied to its lead's room, and an answer in either place closes both. Without `to` an answer goes to the oldest open question of the run, with `to` to the oldest of each named seat; `say` returns `answered` and `still_open`. A question gets its delivery only when it is the oldest one open.
 
@@ -313,7 +313,7 @@ A turn keeps its `pid` until its process has ended, also when it is cancelled, a
 
 `install.install(folders)` and `uninstall(folders)` take more login folders by harness; `install.json` remembers them. Without launchd nothing is started, and the person is told what to keep running.
 
-`install.daemon_python()` is `venv/bin/crewroomd`, the copy of the interpreter that launchd starts. `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
+`install.daemon_python()` is `venv/bin/openteamd`, the copy of the interpreter that launchd starts. `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
 
 `server/mcp.py` checks the types of all arguments against the tool schemas, so `"false"` is refused and never read as true.
 
@@ -359,13 +359,13 @@ On the page:
 
 `GET /api/conversations/ID` has `checks`, `GET /api/state` has `routines_stuck`, and an event of type `room` with state `routine` means both may have changed. The page opens a hit as `#room=ID&at=SEQ`.
 
-`projects/search.py` keeps the FTS5 table `search` (rowid is `messages.seq`) with two triggers, and indexes older messages in the background (setting `search`). It covers the titles and everything said except Crewroom's own notices, archived conversations too. Words that contain the one looked for, or are only like it (one wrong letter from 5 letters on, two from 8), are found in the list of all words of the index (`search_terms`) and count less. At least half of the words must be somewhere in the conversation. Without FTS5 it compares with `LIKE`.
+`projects/search.py` keeps the FTS5 table `search` (rowid is `messages.seq`) with two triggers, and indexes older messages in the background (setting `search`). It covers the titles and everything said except OpenTeam's own notices, archived conversations too. Words that contain the one looked for, or are only like it (one wrong letter from 5 letters on, two from 8), are found in the list of all words of the index (`search_terms`) and count less. At least half of the words must be somewhere in the conversation. Without FTS5 it compares with `LIKE`.
 
 `say` and `say_in_thread` take `now`. Then the running turn of each addressed member ends as `interrupted` (only the turn, not the run) and a new turn of the same kind is queued, with the message in `turns.told`; the session goes on and the note says that the last step may be half done. An interrupted turn does not count for the rounds or the result of its run. A queued turn gets the message with it, and a turn whose answer is handed in already is left alone.
 
 A message of the person waits while its `seq` is in the `seqs` or `told` of a turn that never began; `core.room` returns both for each turn. `POST /api/messages/SEQ/now` does for it what `now` would have done, and `/take-back` removes it from those turns and returns `{text, files}` (scope `web`, refused with `too_late` once a member read it). The message stays in the transcript with the notice `interrupt.TAKEN_BACK` in reply to it, and `interrupt.withdrawn(room)` keeps both out of prompts and of `read_room`. An inbox turn that is left empty is deleted, so it does not count as the member's last turn.
 
-A run that Crewroom started (the message it began with is from `crewroom`, or it stands in `routine_runs`) offers `submit_result` the argument `quiet`: there is nothing new. `core.room` marks a run `quiet` when every turn said so, it ended `done`, and it left no question, file, changed file or team. The page folds two or more quiet runs in a row into one row.
+A run that OpenTeam started (the message it began with is from `openteam`, or it stands in `routine_runs`) offers `submit_result` the argument `quiet`: there is nothing new. `core.room` marks a run `quiet` when every turn said so, it ended `done`, and it left no question, file, changed file or team. The page folds two or more quiet runs in a row into one row.
 
 ## Changes: remarks and seen marks (`projects/folders.py`, `web/views/panel/changes.js`)
 
@@ -405,7 +405,7 @@ A row of `check_runs` keeps `tree`, the id of the state of all files before it (
 
 ## Pull requests (`projects/pulls.py`, `projects/github.py`)
 
-`core.pulls` is a `Pulls`. It works from a separate copy only, on the copy's own branch, while nobody works there. `projects/github.py` holds every call to the network: `gh` with the sign-in of the person (`CREWROOM_GH_BIN` names another program, for tests), and git over https with `gh auth git-credential`. `gh` never runs inside the repository. No token is read.
+`core.pulls` is a `Pulls`. It works from a separate copy only, on the copy's own branch, while nobody works there. `projects/github.py` holds every call to the network: `gh` with the sign-in of the person (`OPENTEAM_GH_BIN` names another program, for tests), and git over https with `gh auth git-credential`. `gh` never runs inside the repository. No token is read.
 
 `preview` asks GitHub and gives everything the dialog shows: `{head, tree, branch, base, bases, repo, public, address, ssh, login, commits, files, careful, secrets, checks, pull, title, text, writer, written}`. `tree` is the state of all files, so `head` and `tree` together name exactly what the person sees. `send` makes the preview again and stops with `changed` if one of the two is another now. It then commits that tree (`commit-tree`, so nothing that is written meanwhile gets in), pushes that commit without force, looks for an open pull request of the branch, and opens one only when there is none. The address of a pull request is taken only from an answer of `gh`. After a failure it looks again; when nobody can tell, it says so (`unclear`).
 
@@ -432,7 +432,7 @@ A wake is a row in `checks` with `about` `{pull, head, checks: [event], comments
 | `POST /api/pulls/ID/ask` `{what: repair\|why\|comment, event?}` | Send the member to it. From a phone each change needs a yes |
 | `POST /api/pulls/ID/auto` `{on}`, `/ready` `{head}` | The page on this computer only |
 
-**From a link (`projects/links.py`).** An address of one issue or pull request in the text of a new conversation is read with `gh` (`core.links.read`), and the page shows a card. What was read stays in memory for an hour under the `id` of the answer, and `start` uses exactly that. It goes behind the message as `## What GitHub says`, in a frame; the page cuts it off there. For a pull request, `start` fetches the commit that was shown to `refs/crewroom/pull-N` and makes a copy from it, on `crewroom/review/N-…`. `links.strange(room)` knows such a copy by that branch: each change there needs a yes whatever the access is (Codex still runs what its read-only sandbox lets it), setup and checks are refused (`not_yours`), no `.worktreeinclude` files are copied, and no pull request can be sent from it. Its row in `pulls` has `kind` `review`.
+**From a link (`projects/links.py`).** An address of one issue or pull request in the text of a new conversation is read with `gh` (`core.links.read`), and the page shows a card. What was read stays in memory for an hour under the `id` of the answer, and `start` uses exactly that. It goes behind the message as `## What GitHub says`, in a frame; the page cuts it off there. For a pull request, `start` fetches the commit that was shown to `refs/openteam/pull-N` and makes a copy from it, on `openteam/review/N-…`. `links.strange(room)` knows such a copy by that branch: each change there needs a yes whatever the access is (Codex still runs what its read-only sandbox lets it), setup and checks are refused (`not_yours`), no `.worktreeinclude` files are copied, and no pull request can be sent from it. Its row in `pulls` has `kind` `review`.
 
 `review` and `send` are for "Send as a review…". The findings are the open rows of the table `findings` of the conversation. A finding on a line that the change shows becomes a remark there, any other goes into the text. The event is always `COMMENT`. When the pull request has another commit than the one that was read, nothing is sent (`changed`).
 
@@ -446,7 +446,7 @@ A wake is a row in `checks` with `about` `{pull, head, checks: [event], comments
 
 ## Phone access (`server/remote.py`, `server/qr.py`)
 
-- A second listener (`PhoneServer`, `[remote] port`) with its own `Host`, `Origin` and identity checks. `Door`, started by the daemon, opens and closes it as `~/.crewroom/remote.json` says.
+- A second listener (`PhoneServer`, `[remote] port`) with its own `Host`, `Origin` and identity checks. `Door`, started by the daemon, opens and closes it as `~/.openteam/remote.json` says.
 - A phone's session is in the table `devices`, not in `tokens`. Its principal is `Principal("web", device=ID)`, and `state` has `device`.
 - A phone may POST only what `PHONE_POSTS` names; any other route that changes something is refused without being listed. `here=True` closes a route to phones for GET too. Core refuses it more than one-time approvals and more than read access.
 - `notify(core, "waiting" | "ended", room)` tells the paired phones and sets what `GET /api/notice` returns. `Door` calls it from the events table, outside every transaction.

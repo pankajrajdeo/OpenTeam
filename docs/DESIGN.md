@@ -1,10 +1,10 @@
-# Crewroom design
+# OpenTeam design
 
-Crewroom puts the coding CLIs installed on one machine (Claude Code, Codex, Antigravity) into a shared room. They work on a task, message each other, and return attributed answers with their disagreements kept. A room is saved and can be continued days later. You reach it from any MCP client, a local web page, Slack, or (as a preview) Microsoft Teams.
+OpenTeam puts the coding CLIs installed on one machine (Claude Code, Codex, Antigravity) into a shared room. They work on a task, message each other, and return attributed answers with their disagreements kept. A room is saved and can be continued days later. You reach it from any MCP client, a local web page, Slack, or (as a preview) Microsoft Teams.
 
 What differs between the CLIs is declared on one class per CLI ([ADAPTERS.md](ADAPTERS.md)). The core asks what a harness can do and never looks at its name. A harness without an enforced read-only mode can only be a seat that may write.
 
-Crewroom contains no LLM and holds no model API keys. All the intelligence is in the CLIs. The server is deterministic: a queue, a transcript, limits and process management.
+OpenTeam contains no LLM and holds no model API keys. All the intelligence is in the CLIs. The server is deterministic: a queue, a transcript, limits and process management.
 
 ## 1. Shape
 
@@ -17,9 +17,9 @@ Slack, Teams --(socket mode, outbound only)------------------+      |
 
 - **One core, several front doors.** Every front door is a thin adapter over the core (`engine/core.py`), called as `core.start_team(principal, spec)`. A front door never writes to the database, never starts a process and never decides policy.
 - **Principals.** Every caller is a token with a scope: `owner`, `lead`, `seat`, `web`, or a chat app: `slack` or `teams`. The core resolves what that scope may do (write, projects, budget) and records the origin and the resolved policy on every room and run.
-- **One daemon**, kept alive by launchd, on 127.0.0.1:8790. It runs as its own copy of the Python interpreter (`crewroomd`), so that macOS asks for folder permission for Crewroom alone. State is in `~/.crewroom` (override with `CREWROOM_HOME`).
-- **A stdio bridge** (`crewroom stdio`) is what MCP clients install. It outlives daemon restarts: it retries with backoff, and attaches a request id to every call that changes something so a retry cannot run it twice.
-- **Standard library only.** Slack is an optional extra (`slack_sdk`, which has no dependencies of its own) and runs as a separate process with its own launchd label and a `slack` token, using the same local HTTP interface as the web page. A fault there cannot take the daemon down. Teams works the same way with Microsoft's SDK, which brings about 30 packages; they are installed only by `crewroom teams setup` or `on`.
+- **One daemon**, kept alive by launchd, on 127.0.0.1:8790. It runs as its own copy of the Python interpreter (`openteamd`), so that macOS asks for folder permission for OpenTeam alone. State is in `~/.openteam` (override with `OPENTEAM_HOME`).
+- **A stdio bridge** (`openteam stdio`) is what MCP clients install. It outlives daemon restarts: it retries with backoff, and attaches a request id to every call that changes something so a retry cannot run it twice.
+- **Standard library only.** Slack is an optional extra (`slack_sdk`, which has no dependencies of its own) and runs as a separate process with its own launchd label and a `slack` token, using the same local HTTP interface as the web page. A fault there cannot take the daemon down. Teams works the same way with Microsoft's SDK, which brings about 30 packages; they are installed only by `openteam teams setup` or `on`.
 
 ## 2. Concepts
 
@@ -73,7 +73,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 
 ## 5. Long conversations
 
-1. **A seat's own context** is compacted by its CLI. Crewroom does nothing.
+1. **A seat's own context** is compacted by its CLI. OpenTeam does nothing.
 2. **The transcript** is never edited or compacted. Only delivery is bounded: about 4,000 characters per entry and 24,000 per prompt. Older or longer entries become a one-line header that points to `read_room(seq)`. In the checking round, teammates' answers are given in full, up to 12,000 characters each.
 3. **The server writes no summaries.** A seat that joins late gets the room's first request and the transcript, bounded as above.
 
@@ -92,7 +92,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 - Seat messages carry an idempotency key, so a retry cannot send them twice.
 - Quota and sign-in errors are final, never retried, and never lead to a different model.
 - launchd restarts a crashed daemon. A frozen one exits by itself only after its own health check has failed for five minutes.
-- `crewroom prune` and `delete` remove old rooms. Logs rotate.
+- `openteam prune` and `delete` remove old rooms. Logs rotate.
 
 ## 7. Safety
 
@@ -109,7 +109,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 - Per run: 6 seats, 24 turns, 30 minutes, hand-off depth 1. Exceeding a limit is refused and recorded, never silently truncated. The daemon also limits active rooms and runs per hour.
 - Text from seats is marked as untrusted when it is returned to a coordinator.
 - Recognisable secrets are redacted before storage.
-- For the web page and the chat apps, a grant lets a harness write by itself only if its operating system sandbox keeps it in the folder (`writes_confined`, now Codex). Any other writer could run `crewroom grant` itself. A harness without a sandbox that can ask (`asks`, now Claude Code) edits ordinary project files by itself and asks before each command, before hidden files and files that guide agents, and before anything outside the folder. In a chat app it gets this only where the person may answer there (`decide_from`); else it reads.
+- For the web page and the chat apps, a grant lets a harness write by itself only if its operating system sandbox keeps it in the folder (`writes_confined`, now Codex). Any other writer could run `openteam grant` itself. A harness without a sandbox that can ask (`asks`, now Claude Code) edits ordinary project files by itself and asks before each command, before hidden files and files that guide agents, and before anything outside the folder. In a chat app it gets this only where the person may answer there (`decide_from`); else it reads.
 - A lead may not answer a question that a seat put to the person.
 - **Stated limits:** the sandboxes restrict writing more than reading, and a write seat with a shell runs with the user's own rights.
 
@@ -133,22 +133,22 @@ One static page served by the daemon, with no build step. Live updates are serve
 - **Dictation runs in the page**, in a worker. The daemon only fetches the engine and the model, at fixed versions with known SHA-256 sums, after the person asked for it. The content security policy adds `'wasm-unsafe-eval'` for the engine, which does not let text run as script. The model does not know names, so the page puts right the names of members and projects that it hears.
 - **Named members** are templates for a seat: harness, model, effort, role and account. They are kept in the database, because the page edits them. A name never carries write access or web access; those stay with the door and the grant. A room keeps the seats it was made with when a member is changed later.
 
-It listens on 127.0.0.1 only; `crewroom open` signs the browser in with a one-time link that sets a strict same-site cookie. Host and Origin are checked on every route, and the content security policy allows only the page's own files.
+It listens on 127.0.0.1 only; `openteam open` signs the browser in with a one-time link that sets a strict same-site cookie. Host and Origin are checked on every route, and the content security policy allows only the page's own files.
 
 ## 10. Slack: people and agents in one room
 
 - **Socket Mode**: the machine connects out. There is no public address. It works whenever the machine is awake and online.
 - **One model everywhere: a thread is a conversation with the crew**, in a direct message and in a private channel alike. At its centre is the lead. Teams and single members take part in the same thread.
-- **Who gets a message.** A name goes straight to that member: to the thread's latest team that has it, otherwise to a new team of just the members named. `@crew` is the lead. A message without a name goes to whoever asked something, else to the lead, else to the team the thread is about, else to a new lead. Names are plain words that Crewroom resolves, because Slack offers no autocomplete for members that are not separate apps.
+- **Who gets a message.** A name goes straight to that member: to the thread's latest team that has it, otherwise to a new team of just the members named. `@crew` is the lead. A message without a name goes to whoever asked something, else to the lead, else to the team the thread is about, else to a new lead. Names are plain words that OpenTeam resolves, because Slack offers no autocomplete for members that are not separate apps.
 - **Members speak under their own names** (`chat:write.customize`). Each posts its answer: whole when it is short, otherwise its summary. Hand-offs between members appear as "@codex can you check ...". Text that an agent writes never triggers anyone; routing is structural. The lead's reply is a new message, because an edit does not notify a phone.
 - **A private channel is a project.** The owner invites the bot and sends `project NAME`. People talk there too, so only a message that names a member, or a reply in a thread with an open question, is for the crew. Public channels are ignored.
-- **Linking**: `crewroom slack setup` prints an app manifest, takes the two tokens, stores them in a 0600 file, and shows a one-time code valid for ten minutes. Sending `link CODE` in a direct message links that one person. Only the linked person gives work or connects channels. Messages from everyone else, bots, edits and files are ignored and never reach an agent. The workspace id and user id are checked on every event.
+- **Linking**: `openteam slack setup` prints an app manifest, takes the two tokens, stores them in a 0600 file, and shows a one-time code valid for ten minutes. Sending `link CODE` in a direct message links that one person. Only the linked person gives work or connects channels. Messages from everyone else, bots, edits and files are ignored and never reach an agent. The workspace id and user id are checked on every event.
 - **Commands**: `stop`, `status`, `rooms`, `projects`, `help`. In a channel, `rooms` and `status` show only that project.
-- **Pick up work from elsewhere**: a room is shared with `crewroom share ROOM`, or with `share: true` in `start_team` and `continue_team`. It then gets its own thread in the direct message, and replies continue it. Rooms that are not shared are never visible from Slack. Sharing changes only visibility: work asked for from Slack still follows the Slack policy.
+- **Pick up work from elsewhere**: a room is shared with `openteam share ROOM`, or with `share: true` in `start_team` and `continue_team`. It then gets its own thread in the direct message, and replies continue it. Rooms that are not shared are never visible from Slack. Sharing changes only visibility: work asked for from Slack still follows the Slack policy.
 - **Updates**: an eyes reaction on receipt and one progress message that is edited in place. Questions and failures are posted at once. The full transcript is never copied to Slack.
 - **Projects** are named folders in the config. Only these can be used from Slack.
-- **Read-only unless granted on the machine**: `crewroom grant --project NAME --write --door slack --expires 8h`. A Slack message can never create a grant, because whoever controls the Slack account would control it too. Grants are checked before every turn. With a grant, a member that is named alone may change files; several named together may not.
-- **Outgoing text is filtered for secrets.** A match blocks the post and says so. There is a daily run budget; `crewroom slack off` is the local kill switch.
+- **Read-only unless granted on the machine**: `openteam grant --project NAME --write --door slack --expires 8h`. A Slack message can never create a grant, because whoever controls the Slack account would control it too. Grants are checked before every turn. With a grant, a member that is named alone may change files; several named together may not.
+- **Outgoing text is filtered for secrets.** A match blocks the post and says so. There is a daily run budget; `openteam slack off` is the local kill switch.
 - Events are acknowledged at once and deduplicated by event id. After a gap, the history since the last seen message is read once.
 - **Stated limit:** agents can read project files, and replies are stored in Slack, where the members of a channel and workspace administrators can read them.
 - Later: images and files as evidence, one Slack app per member for real autocomplete.

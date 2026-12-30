@@ -11,8 +11,8 @@ import pytest
 from stage import Stage
 from test_server import Client
 
-from crewroom.projects import preview
-from crewroom.server.http import WEB, Server
+from openteam.projects import preview
+from openteam.server.http import WEB, Server
 
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x02\x00\x00\x00\x03\x08\x02\x00\x00\x00\x00\x00\x00\x00")
 MAIN = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
@@ -157,7 +157,7 @@ def test_hostile_and_damaged_files_are_refused_quietly(tmp_path, monkeypatch):
 @pytest.fixture
 def site(tmp_path, monkeypatch):
     home, repo = tmp_path / "home", tmp_path / "repo"
-    monkeypatch.setenv("CREWROOM_HOME", str(home))
+    monkeypatch.setenv("OPENTEAM_HOME", str(home))
     (repo / "src").mkdir(parents=True)
     (repo / "src" / "price.py").write_text("a = 1\nb = 2\n")
     (repo / "src" / "p.png").write_bytes(PNG)

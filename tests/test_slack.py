@@ -15,7 +15,7 @@ from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.web import WebClient
 from stage import running, until
 
-from crewroom.channels import slack
+from openteam.channels import slack
 
 SECRET = "sk-ant-" + "a1B2" * 10
 
@@ -23,9 +23,9 @@ SECRET = "sk-ant-" + "a1B2" * 10
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     fake, api = FakeSlack(), FakeApi()
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path))
-    monkeypatch.setenv("CREWROOM_URL", api.url)
-    monkeypatch.delenv("CREWROOM_TOKEN", raising=False)
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path))
+    monkeypatch.setenv("OPENTEAM_URL", api.url)
+    monkeypatch.delenv("OPENTEAM_TOKEN", raising=False)
     monkeypatch.setattr(slack, "EDIT_EVERY", 0)
     (tmp_path / "slack-token").write_text("slack-secret\n")
     slack._save(on=True, bot_token="xoxb-1", app_token="xapp-1", team=TEAM, since=time.time() - 1,
@@ -502,7 +502,7 @@ def test_run_connects_acknowledges_and_reconnects(world, monkeypatch):
 
 def test_missing_package(monkeypatch):
     monkeypatch.setitem(__import__("sys").modules, "slack_sdk.web", None)
-    with pytest.raises(SystemExit, match=r"crewroom\[slack\]"):
+    with pytest.raises(SystemExit, match=r"openteam\[slack\]"):
         slack._sdk()
 
 

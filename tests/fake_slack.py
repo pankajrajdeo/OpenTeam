@@ -90,7 +90,7 @@ class FakeSlack:
             return failure or {"ok": True, **answer}       # "lost": done, but the answer never arrives
 
     def do_auth_test(self, args):
-        return {"team_id": TEAM, "team": "Sample", "user": "crewroom", "user_id": BOT, "bot_id": "B1"}
+        return {"team_id": TEAM, "team": "Sample", "user": "openteam", "user_id": BOT, "bot_id": "B1"}
 
     def do_apps_connections_open(self, args):
         return {"url": self.url.replace("http", "ws") + "/socket?ticket=1"}

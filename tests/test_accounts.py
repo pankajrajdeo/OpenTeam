@@ -1,4 +1,4 @@
-"""Logins, limits and what Crewroom used, with the fake CLIs. No network, no model, no real login."""
+"""Logins, limits and what OpenTeam used, with the fake CLIs. No network, no model, no real login."""
 import json
 import os
 import stat
@@ -8,13 +8,13 @@ from pathlib import Path
 import pytest
 from stage import until
 
-from crewroom.agents import accounts, adapters
-from crewroom.engine.core import Core
-from crewroom.engine.db import DB
-from crewroom.engine.scheduler import Scheduler
-from crewroom.system import config, routes
-from crewroom.system.callers import Principal, Refused
-from crewroom.system.redact import redact
+from openteam.agents import accounts, adapters
+from openteam.engine.core import Core
+from openteam.engine.db import DB
+from openteam.engine.scheduler import Scheduler
+from openteam.system import config, routes
+from openteam.system.callers import Principal, Refused
+from openteam.system.redact import redact
 
 WEB = Principal("web")
 
@@ -23,14 +23,14 @@ WEB = Principal("web")
 def core(tmp_path, monkeypatch):
     for name in ("home", "user", "repo"):
         (tmp_path / name).mkdir()
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("HOME", str(tmp_path / "user"))
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "log"))
     for name in list(os.environ):
         if name.startswith(("ANTHROPIC_", "AWS_", "CLAUDE_", "CODEX_HOME")):
             monkeypatch.delenv(name)
     monkeypatch.setattr(adapters, "_available", (0.0, {}))
-    core = Core(DB(tmp_path / "home" / "crewroom.db"))
+    core = Core(DB(tmp_path / "home" / "openteam.db"))
     core.tmp = tmp_path
     scheduler = Scheduler(core, "http://127.0.0.1:1/mcp")
     scheduler.start()
@@ -223,7 +223,7 @@ def test_a_login_waits_for_its_code_and_a_wrong_or_cancelled_one_leaves_nothing(
     assert 'cli_auth_credentials_store = "file"' in (folder / "config.toml").read_text()
 
 
-def test_logins_found_here_can_be_used_and_only_crewrooms_own_folders_are_deleted(core):
+def test_logins_found_here_can_be_used_and_only_openteams_own_folders_are_deleted(core):
     theirs = core.tmp / "user" / ".codex-personal"
     theirs.mkdir()
     (theirs / "auth.json").write_text("{}")
@@ -232,7 +232,7 @@ def test_logins_found_here_can_be_used_and_only_crewrooms_own_folders_are_delete
     assert listed["codex"]["found"] == [{"folder": "~/.codex-personal", "name": "personal"}] and listed["claude"]["found"] == []
     assert listed["antigravity"]["by_hand"][0].endswith(" logout") and not listed["antigravity"]["several"]
     route(core, "POST", "/api/logins/use", harness="codex", folder="~/.codex-personal")
-    with pytest.raises(Refused, match="outside Crewroom"):
+    with pytest.raises(Refused, match="outside OpenTeam"):
         route(core, "POST", "/api/logins/again", harness="codex", account="personal")
     core.save_member(WEB, name="Cy", harness="codex", account="personal")
     route(core, "POST", "/api/logins/default", harness="codex", account="personal")
@@ -257,7 +257,7 @@ def test_every_change_to_logins_is_for_this_computer_only():
         assert here and scopes == ("web",), path
 
 
-def test_what_crewroom_used_is_counted_by_day_and_member(core):
+def test_what_openteam_used_is_counted_by_day_and_member(core):
     core.save_member(WEB, name="Ada", harness="claude")
     say(core, "one", to=["Ada"])
     say(core, "two", ref="web:b", to=["codex"])

@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from crewroom.agents import adapters
-from crewroom.agents.adapters import TurnSpec
-from crewroom.engine import runner
+from openteam.agents import adapters
+from openteam.agents.adapters import TurnSpec
+from openteam.engine import runner
 
 FAKES = Path(__file__).parent / "fakes"
 asking = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.asks])
@@ -15,7 +15,7 @@ asking = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.ite
 
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(runner, "GRACE_S", 1.0)
     (tmp_path / "work").mkdir()
 
@@ -142,7 +142,7 @@ def test_a_step_that_cannot_be_kept_does_not_end_the_turn(tmp_path):
 
 
 def test_a_command_that_sends_something_out_is_marked():
-    from crewroom.engine.acts import sends_out
+    from openteam.engine.acts import sends_out
     out = ["git push", "git -C x push origin main", "cd a && git push", "FOO=1 sudo git push", "bash -lc 'make && git push'", "echo $(gh pr create -t x)", "gh api user", "gh -R a/b issue comment 3",
            "npm publish", "curl -d @f https://x.org", "curl -XPOST https://x.org", "curl -sF a=@b x.org", "scp a h:b", "rsync -av . me@h:/srv", "x=`git push`", "git push 'unclosed"]
     home = ["git stash push", "git status", "echo git push", "gh pr view 3", "gh -R a/b pr list", "gh pr diff", "npm test", "curl https://x.org", "curl -d a http://localhost:3000/x", "rsync -a a/ b/", "grep -r 'git push' ."]

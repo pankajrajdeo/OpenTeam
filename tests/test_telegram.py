@@ -10,8 +10,8 @@ from fake_api import FakeApi
 from fake_telegram import BOT, TOKEN, USER, FakeTelegram
 from stage import running, until
 
-from crewroom.channels import door, telegram
-from crewroom.system import redact
+from openteam.channels import door, telegram
+from openteam.system import redact
 
 SECRET = "sk-ant-" + "a1B2" * 10
 CHAT = str(USER)
@@ -20,10 +20,10 @@ CHAT = str(USER)
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     fake, api = FakeTelegram(), FakeApi("telegram")
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path))
-    monkeypatch.setenv("CREWROOM_URL", api.url)
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path))
+    monkeypatch.setenv("OPENTEAM_URL", api.url)
     monkeypatch.setenv("no_proxy", "127.0.0.1")
-    monkeypatch.delenv("CREWROOM_TOKEN", raising=False)
+    monkeypatch.delenv("OPENTEAM_TOKEN", raising=False)
     monkeypatch.setattr(telegram, "API", fake.url)
     monkeypatch.setattr(telegram, "EDIT_EVERY", 0)
     (tmp_path / "telegram-token").write_text("telegram-secret\n")

@@ -10,15 +10,15 @@ import pytest
 from stage import SLACK, WEB, Stage, git, until
 from test_server import Client, site  # noqa: F401  the server inside the test
 
-from crewroom.projects import files
-from crewroom.system.callers import OWNER, Refused
+from openteam.projects import files
+from openteam.system.callers import OWNER, Refused
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 7, 3) + b"\x08\x02\x00\x00\x00\x00\x00\x00\x00"
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     return tmp_path / "home"
 
 
@@ -255,7 +255,7 @@ def test_the_page_fetches_files_and_a_seat_or_a_chat_app_does_not_fetch_those_of
     assert (status, data, reply.getheader("Content-Disposition").split(";")[0]) == (200, PNG, "inline")
     _, _, reply = site.owner.call("GET", f"/api/files/{page['id']}")          # never shown as a page of this server
     assert reply.getheader("Content-Type") == "application/octet-stream" and reply.getheader("Content-Disposition").startswith("attachment")
-    slack = Client(site.port, (Path(os.environ["CREWROOM_HOME"]) / "slack-token").read_text().strip())
+    slack = Client(site.port, (Path(os.environ["OPENTEAM_HOME"]) / "slack-token").read_text().strip())
     for ident in (picture["id"], loose["id"]):
         assert slack.call("GET", f"/api/files/{ident}")[0] == 404
     core.share_room(OWNER, room, True, SLACK.scope)

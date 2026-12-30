@@ -1,7 +1,7 @@
-# Copy this file to ~/.crewroom/config.toml. Everything is optional; the values shown are the defaults.
+# Copy this file to ~/.openteam/config.toml. Everything is optional; the values shown are the defaults.
 # Changes apply at once, except the port.
 
-# After changing the port run `crewroom install` again.
+# After changing the port run `openteam install` again.
 port = 8790
 
 # The only folders that the web page, Slack, Teams and Telegram can use, by name.
@@ -47,7 +47,7 @@ runs_per_day = 40
 [telegram]
 runs_per_day = 40
 
-# Extra environment variables for every CLI that Crewroom starts. The daemon does not see what your shell sets, and
+# Extra environment variables for every CLI that OpenTeam starts. The daemon does not see what your shell sets, and
 # it removes SSL_CERT_FILE and NODE_EXTRA_CA_CERTS unless they are named here.
 [env]
 # HTTPS_PROXY = "http://proxy.example:8080"
