@@ -460,7 +460,7 @@ def test_bridge_uses_a_seat_token(daemon):
     db.close()
     bridge = Bridge(daemon, CREWROOM_TOKEN="seat-token")
     try:
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 7
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 8
         reply = tool_body(bridge.ask("tools/call", name="start_team", arguments={"task": "x"}))
         assert reply["error"]["code"] == "not_allowed"
         assert tool_body(bridge.ask("tools/call", name="submit_result", arguments={"answer": "x"}))["accepted"]

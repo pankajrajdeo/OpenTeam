@@ -80,9 +80,8 @@ def test_new_commits_after_the_look_are_not_used(given):
 def test_a_review_goes_out_once_as_a_comment_on_the_commit_that_was_read(given):
     core, room = given.core, begin(given, PULL)
     ident = core.db.value("SELECT id FROM pulls")
-    core.db.run("CREATE TABLE IF NOT EXISTS findings (id INTEGER PRIMARY KEY, room, path, line, \"end\", title, why, fix, state)")
     for path, line in (("a.py", 2), ("b.py", 5)):
-        core.db.insert("findings", room=room, path=path, line=line, end=None, title="Wrong", why="It lies", fix=None, state="open")
+        core.db.insert("findings", room=room, run=1, turn=1, seat="codex", path=path, line=line, title="Wrong", why="It lies", fix="", weight="must", state="open", at=0)
     seen = core.links.review(WEB, ident)
     assert [(f["path"], f["inside"]) for f in seen["findings"]] == [("a.py", True), ("b.py", False)] and seen["current"] and seen["login"] == "sam"
     picked = [{"path": f["path"], "line": f["line"], "end": f["end"], "text": "Wrong"} for f in seen["findings"]]
