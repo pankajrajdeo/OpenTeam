@@ -62,6 +62,8 @@ def make_copy(folder: str, base: str | None, title: str) -> tuple[str, str, str]
     top = Path(git(folder, "rev-parse", "--show-toplevel").stdout.strip()).resolve()
     words = "-".join(re.findall(r"[a-z0-9]+", title.lower())[:5])[:40].strip("-") or "task"
     branch = f"crewroom/{words}-{secrets.token_hex(2)}"
+    if base == "HEAD":     # no branch is checked out: keep the commit, or "what changed" would compare the copy with itself
+        base = git(folder, "rev-parse", "HEAD").stdout.strip() or base
     target = copies() / f"{top.name}-{branch.partition('/')[2]}"
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     done = git(str(top), "worktree", "add", "-b", branch, "--", str(target), base, timeout=300)
@@ -138,7 +140,7 @@ def undo(folder: str, run: int, names: list[str]) -> dict:
     back, gone = [], []
     for name in names:
         path = Path(top) / name
-        if not path.parent.resolve().is_relative_to(Path(top).resolve()):
+        if name.endswith("/") or not path.parent.resolve().is_relative_to(Path(top).resolve()):   # "/": a repository inside it
             continue
         if git(top, "cat-file", "-e", f"{ref}:{name}").returncode == 0:
             back.append(name)
