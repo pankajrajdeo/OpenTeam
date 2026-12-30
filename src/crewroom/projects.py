@@ -1,6 +1,7 @@
 """Projects: the folders that agents work in, their branches, separate copies of them, and what changed there."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from . import config
@@ -277,6 +279,19 @@ def changed(cwd: str, before: dict, after: dict) -> list[str]:
     return [n for n in tree_changes(cwd, before, after) if not n.startswith("(HEAD moved")]
 
 
+def mark(top: str, file: dict) -> str:
+    """What a "Seen" mark holds on to: the changed lines. Where they are not all shown, the file's size and time stand in."""
+    at = file["patch"].find("@@")
+    of = [file["patch"][at:] if at >= 0 else "", file["added"], file["removed"], file["new"], file["gone"]]
+    if at < 0 or len(file["patch"]) >= MAX_DIFF:
+        try:
+            info = os.lstat(os.path.join(top, file["name"]))
+            of += [info.st_size, info.st_mtime_ns]
+        except OSError:
+            pass
+    return hashlib.sha256(json.dumps(of).encode()).hexdigest()[:16]
+
+
 def of_run(cwd: str, run: dict, now: dict | None = None) -> dict:
     """The files that a run changed, with their patches; `saved` is the state from before it, if there is one."""
     from .core import tree
@@ -308,13 +323,34 @@ def _changes(call, ident):
     out = {"git": here["git"], "branch": here["current"], "base": room["base"], "copy": is_copy(room["cwd"]), "files": [], "cut": False}
     if not here["git"]:
         return out
+    top = git(room["cwd"], "rev-parse", "--show-toplevel").stdout.strip()
+    seen = {(r["path"], r["hash"]) for r in core.db.all("SELECT path, hash FROM seen WHERE room=?", ident)}
+
+    def marked(files: list[dict]) -> list[dict]:
+        return [{**f, "hash": (h := mark(top, f)), "seen": (f["name"], h) in seen} for f in files]
     if call.args.get("run"):
         run = core._pick(ident, int(call.args["run"]) if str(call.args["run"]).isdigit() else 0)
         found = of_run(room["cwd"], run)
         return {**out, "undo": bool(found["saved"] and found["names"] and run["state"] not in ("queued", "running", "needs_input")),
-                "files": found["files"], "cut": found["cut"]}
+                "files": marked(found["files"]), "cut": found["cut"]}
     base = git(room["cwd"], "merge-base", room["base"], "HEAD").stdout.strip() if out["copy"] and room["base"] else "HEAD"
-    return {**out, **diff(room["cwd"], base or "HEAD")}
+    found = diff(room["cwd"], base or "HEAD")
+    return {**out, "files": marked(found["files"]), "cut": found["cut"]}
+
+
+@route("POST", "/api/rooms/([^/]+)/seen", "owner", "web")
+def _seen(call, ident):
+    """Mark a file of the changes as seen, or take the mark away. It lasts as long as these lines are changed."""
+    core = call.core
+    core._room(call.p, ident)
+    path, hashed, on = call.args.get("path"), call.args.get("hash"), call.args.get("on")
+    if not isinstance(path, str) or not 0 < len(path) <= 1000 or not re.fullmatch(r"[0-9a-f]{16}", str(hashed)) or not isinstance(on, bool):
+        raise refuse("invalid", "Say which file, its `hash` and whether it is seen.")
+    with core.db.tx():
+        core.db.run("DELETE FROM seen WHERE room=? AND path=? AND hash=?", ident, path, hashed)
+        if on:
+            core.db.insert("seen", room=ident, path=path, hash=hashed, at=time.time())
+    return {"path": path, "seen": on}
 
 
 @route("POST", "/api/rooms/([^/]+)/undo", "owner", "web")

@@ -274,6 +274,10 @@ A message of the person waits while its `seq` is in the `seqs` or `told` of a tu
 
 A run that Crewroom started (the message it began with is from `crewroom`, or it stands in `routine_runs`) offers `submit_result` the argument `quiet`: there is nothing new. `core.room` marks a run `quiet` when every turn said so, it ended `done`, and it left no question, file, changed file or team. The page folds two or more quiet runs in a row into one row.
 
+## Changes: remarks and seen marks (`projects.py`, `web/changes.js`)
+
+`GET /api/rooms/ID/changes` gives each file a `hash` of its changed lines and `seen`. `POST /api/rooms/ID/seen {path, hash, on}` (scope `web`) keeps the mark in the table `seen(room, path, hash, at)`, so it holds on every device and goes when the lines change. Remarks on lines stay in the browser (`localStorage.remarks`, by conversation) until they are sent as one ordinary message through `/api/thread`, each as `path:from-to`, the quoted lines and the words. Another module adds a part to the panel with `hooks.changesParts.push((box, room, changes) => ...)`: it gets an empty box, the room and what `/changes` answered (with `run`, or null), each time the panel is drawn.
+
 ## Phone access (`remote.py`, `qr.py`)
 
 - A second listener (`PhoneServer`, `[remote] port`) with its own `Host`, `Origin` and identity checks. `Door`, started by the daemon, opens and closes it as `~/.crewroom/remote.json` says.

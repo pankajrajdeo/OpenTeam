@@ -397,9 +397,6 @@ dialog[open] { animation: rise .18s var(--ease); }
 .path-of { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: .875rem; } .path-of svg { width: 12px; height: 12px; color: var(--muted); transform: rotate(-90deg); }
 .task summary { cursor: pointer; color: var(--muted); font-size: .875rem; } .task .prose { margin-top: 6px; }
 .panel .command { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.file summary { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; list-style: none; } .file summary::-webkit-details-marker { display: none; }
-.file summary svg { width: 14px; height: 14px; transform: rotate(-90deg); transition: transform .14s var(--ease); } .file[open] summary svg { transform: none; }
-.file .mono { min-width: 0; overflow-wrap: anywhere; }
 .tag { padding: 1px 7px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); font-size: .75rem; }
 .row.wrap { display: flex; flex-wrap: wrap; gap: 8px; }
 .small { min-height: 28px; padding: 2px 8px; font-size: .8125rem; }

@@ -137,6 +137,8 @@ CREATE TABLE saved_teams (
   name TEXT PRIMARY KEY COLLATE NOCASE, about TEXT, spec TEXT NOT NULL, version TEXT NOT NULL, created REAL NOT NULL);
 ALTER TABLE rooms ADD COLUMN team TEXT;
 ALTER TABLE runs ADD COLUMN flow TEXT;
+""", """
+CREATE TABLE seen (room TEXT NOT NULL, path TEXT NOT NULL, hash TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (room, path, hash));
 """]
 
 class DB:

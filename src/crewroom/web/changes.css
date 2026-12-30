@@ -1,0 +1,34 @@
+/* The panel of changed files: each file with its "Seen" box, lines that can be picked, and remarks. */
+.changes .file-head { display: flex; align-items: center; gap: 12px; }
+.changes .file-head .name { flex: 1; min-width: 0; justify-content: flex-start; gap: 8px; padding: 0; border: 0; background: none; font-weight: 400; text-align: start; white-space: normal; }
+.changes .file-head .name:hover:enabled { background: none; }
+.changes .file-head svg { width: 14px; height: 14px; transform: rotate(-90deg); transition: transform .14s var(--ease); }
+.changes .file-head .name[aria-expanded="true"] svg { transform: none; }
+.changes .file .mono { min-width: 0; overflow-wrap: anywhere; }
+.changes .file { scroll-margin-top: 8px; }
+.seen-box { display: flex; flex: none; align-items: center; gap: 6px; min-height: 36px; color: var(--muted); font-size: .8125rem; cursor: pointer; }
+.seen-box input { width: 16px; height: 16px; min-height: 0; accent-color: var(--accent); }
+
+.diff.picking { container-type: inline-size; }
+.diff.picking .n { cursor: pointer; }
+.diff.picking .n button { display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; text-align: right; }
+.diff.picking .n button:hover:enabled { background: var(--hover); color: var(--text); }
+.diff.picking .picked { background: color-mix(in oklab, var(--accent) 22%, transparent); }
+.diff .remarking td, .diff .remarked td { padding: 0; }
+.remark-box { position: sticky; left: 0; display: grid; gap: 8px; justify-items: start; width: 100cqw; padding: 10px 12px; border-block: 1px solid var(--line); background: var(--side); font-family: Inter, system-ui, sans-serif; font-size: .875rem; line-height: 1.45; white-space: normal; }
+.remark-box textarea { width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--control); border-radius: 9px; background: var(--raised); resize: vertical; }
+.remark-title { color: var(--muted); font-size: .8125rem; }
+.remark-box .words { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The panel keeps a margin below; without the negative place the changes would show through under the foot. */
+.remarks-foot { position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); display: grid; gap: 8px; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+.remarks-foot .row { align-items: center; justify-content: flex-end; }
+.remarks-foot p { overflow-wrap: anywhere; }
+
+@media (pointer: coarse) {
+  .diff.picking .n { min-width: 44px; }
+  .diff.picking .n button { display: flex; align-items: center; justify-content: flex-end; min-height: 44px; }
+  .seen-box { min-height: 44px; padding: 0 4px; }
+  .seen-box input { width: 22px; height: 22px; }
+  .changes .keys { display: none; }
+}

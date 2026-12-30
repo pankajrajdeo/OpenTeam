@@ -15,7 +15,7 @@ from crewroom.core import OWNER, _hash
 from crewroom.db import DB
 from crewroom.redact import redact
 from crewroom.server import Server
-from stage import Stage, until
+from stage import Stage, git, until
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -465,3 +465,30 @@ def test_bridge_uses_a_seat_token(daemon):
         assert tool_body(bridge.ask("tools/call", name="submit_result", arguments={"answer": "x"}))["accepted"]
     finally:
         bridge.close()
+
+
+def test_a_seen_mark_holds_while_the_changed_lines_stay(site, monkeypatch):
+    repo = Path(site.repo)
+    git(repo, "init", "-qb", "main")
+    for name in ("a.py", "b.py"):
+        (repo / name).write_text("one\ntwo\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "start")
+    for name in ("a.py", "b.py"):
+        (repo / name).write_text("one\nTWO\n")
+    room = site.team(repo, "a")["room"]
+    site.finish(room)
+    guest = Client(site.port)
+    cookie = guest.call("POST", "/api/session", {"code": site.core.login_code()})[2].getheader("Set-Cookie")
+    crumb = {"Cookie": cookie.split(";")[0], "Origin": f"http://127.0.0.1:{site.port}"}
+    files = lambda: {f["name"]: f for f in guest.call("GET", f"/api/rooms/{room}/changes", **crumb)[1]["files"]}
+    mark = lambda name, on=True: guest.call("POST", f"/api/rooms/{room}/seen", {"path": name, "hash": files()[name]["hash"], "on": on}, **crumb)
+    assert mark("a.py")[0] == mark("b.py")[0] == 200
+    assert [f["seen"] for f in files().values()] == [True, True]
+    (repo / "a.py").write_text("one\nThree\n")
+    assert [f["seen"] for f in files().values()] == [False, True]
+    (repo / "a.py").write_text("one\nTWO\n")          # as it was when it was looked at
+    assert files()["a.py"]["seen"]
+    assert mark("a.py", False)[0] == 200 and not files()["a.py"]["seen"]
+    assert guest.call("POST", f"/api/rooms/{room}/seen", {"path": "a.py", "hash": "x", "on": True}, **crumb)[0] == 400
+    assert site.slack.call("POST", f"/api/rooms/{room}/seen", {"path": "a.py", "hash": "0" * 16, "on": True})[0] == 403
