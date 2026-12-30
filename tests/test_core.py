@@ -1084,10 +1084,12 @@ def test_a_named_writer_follows_the_same_rule(stage, repo, home):
     core.save_member(WEB, name="Ada", harness="claude")
     core.save_member(WEB, name="Cody", harness="codex")
     core.grant("site", "web")
-    for name, writes in (("ada", False), ("cody", True)):
-        room = core.say_in_thread(WEB, origin_ref=f"web:{name}", text="change it", to=[name], project="site")["room"]
-        assert core.room(WEB, room)["seats"][0]["write"] is writes
-        stage.finish(room)
+    core.grant("site", "slack")
+    for p, ref, ada in ((WEB, "web:", True), (SLACK, "D1:", False)):  # in Slack nobody could answer Claude's questions
+        for name, writes in (("ada", ada), ("cody", True)):
+            room = core.say_in_thread(p, origin_ref=ref + name, text="change it", to=[name], project="site")["room"]
+            assert core.room(p, room)["seats"][0]["write"] is writes, (ref, name)
+            stage.finish(room)
 
 
 def test_who_leads_and_who_is_off(stage, repo, home):
@@ -1109,6 +1111,8 @@ def test_who_leads_and_who_is_off(stage, repo, home):
     refused("invalid", core.set_crew, WEB, lead="nobody")
     refused("invalid", core.set_crew, WEB, off=["nobody"])
     assert core.state(WEB)["harnesses"]["claude"]["off"] is True
+
+
 def test_no_chat_app_sees_the_rooms_of_another(stage, repo, home):
     configure(home, repo)
     core = stage.start().core
@@ -1277,3 +1281,23 @@ def test_the_example_config_shows_the_defaults(home):
     (home / "config.toml").write_text((Path(__file__).parent.parent / "config.example.toml").read_text())
     expected = {**config.DEFAULTS, "accounts": {"claude": {}, "codex": {}}}
     assert config.load() == expected
+
+
+def test_where_changes_are_allowed_a_member_without_a_sandbox_edits_and_asks_beyond(stage, repo, home):
+    """Claude has no sandbox. On the page it may still work; in a chat app only where the person can say yes."""
+    configure(home, repo)
+    core = stage.start().core
+    for door in ("web", "slack"):
+        core.grant("site", door)
+
+    def spec(p, ref):
+        stage.finish(core.say_in_thread(p, origin_ref=ref, text="fix it", to=["claude"], project="site", **({"access": "write"} if p is WEB else {}))["room"])
+        return stage.turns[-1][1]
+    one = spec(WEB, "web:1")
+    assert (one.write, one.ask, one.edits) == (True, True, True) and "that needs no question" in one.prompt
+    assert spec(SLACK, "D1:1").write is False
+    core.set_decide_from(WEB, "slack", True)
+    assert spec(SLACK, "D1:2").edits
+    codex = core.say_in_thread(WEB, origin_ref="web:3", text="fix it", to=["codex"], project="site", access="write")["room"]
+    stage.finish(codex)
+    assert (stage.turns[-1][1].write, stage.turns[-1][1].ask, stage.turns[-1][1].edits) == (True, False, False)

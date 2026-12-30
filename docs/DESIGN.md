@@ -109,7 +109,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 - Per run: 6 seats, 24 turns, 30 minutes, hand-off depth 1. Exceeding a limit is refused and recorded, never silently truncated. The daemon also limits active rooms and runs per hour.
 - Text from seats is marked as untrusted when it is returned to a coordinator.
 - Recognisable secrets are redacted before storage.
-- For the web page and the chat apps, a grant lets only a harness write whose operating system sandbox keeps it in the folder (`writes_confined`, now Codex). Any other writer could run `crewroom grant` itself. `web` is refused for these doors, since an address can carry file contents out.
+- For the web page and the chat apps, a grant lets a harness write by itself only if its operating system sandbox keeps it in the folder (`writes_confined`, now Codex). Any other writer could run `crewroom grant` itself. A harness without a sandbox that can ask (`asks`, now Claude Code) edits ordinary project files by itself and asks before each command, before hidden files and files that guide agents, and before anything outside the folder. In a chat app it gets this only where the person may answer there (`decide_from`); else it reads.
 - A lead may not answer a question that a seat put to the person.
 - **Stated limits:** the sandboxes restrict writing more than reading, and a write seat with a shell runs with the user's own rights.
 

@@ -61,7 +61,7 @@ def _seat_line(seat: dict) -> str:
     return f"- {seat['name']} ({model}){': ' + seat['role'] if seat['role'] else ''}"
 
 
-def _identity(room: dict, seat: dict, seats: list[dict], write: bool, asks: bool) -> str:
+def _identity(room: dict, seat: dict, seats: list[dict], write: bool, asks: bool, edits: bool) -> str:
     lines = [f"You are {seat['name']}, in the Crewroom room \"{room['name']}\"."]
     if seat["role"]:
         lines.append(f"Your role: {seat['role']}")
@@ -73,6 +73,9 @@ def _identity(room: dict, seat: dict, seats: list[dict], write: bool, asks: bool
                  "it. So prepare it well, do it in few and complete steps, and use your reading tools instead of commands to look at "
                  "files. If the person says no, do not try it another way: go on without it, or ask with `ask_user`. No other seat may "
                  "change files." if asks else
+                 "You may edit files in the working folder; that needs no question. Each command, and each change of a hidden file or outside the "
+                 "folder, waits until the person allows it: use your reading tools instead of commands to look at files, and run few and complete "
+                 "commands. If the person says no, do not try it another way. No other seat may change files." if edits else
                  "You may edit files in the working folder. No other seat may." if write else
                  "Your access is read-only. Do not try to change files; describe the change instead.")
     return "\n".join(lines)
@@ -209,10 +212,10 @@ def _round(run: dict, alone: bool) -> str:
 
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
-          files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, skills=(), memory: str = "", sub: dict | None = None,
+          files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, edits: bool = False, skills=(), memory: str = "", sub: dict | None = None,
           web: bool = False, tools=None, withheld=(), stage: dict | None = None) -> str:
     lead = bool(room["lead"])
-    parts = [_identity(room, seat, seats, write, asks), instructions("lead" if lead else "seat")]
+    parts = [_identity(room, seat, seats, write, asks, edits), instructions("lead" if lead else "seat")]
     if skills:
         parts.append("## Your skills\nEach is a folder with instructions. When one fits the task, read its file first and follow it as far as your "
                      "access allows.\n" + "\n".join(f"- {s['name']}: {s['description']} ({s['folder']}/SKILL.md)" for s in skills))

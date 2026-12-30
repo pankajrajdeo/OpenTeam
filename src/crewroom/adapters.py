@@ -45,6 +45,7 @@ class TurnSpec:
     write: bool = False
     web: bool = False
     ask: bool = False           # with write: the person is asked before each change and command
+    edits: bool = False         # with ask: changes of files in the folder need no yes, except the guarded ones
     tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, see tools.py
     sub: dict | None = None     # the sub-agents it may start, see check_sub; None: none
     reads: list = field(default_factory=list)   # folders that may be read beside the working folder
@@ -570,6 +571,9 @@ class ClaudeParser(Parser):
             detail["why"], title = given.get("description") or "", detail["command"]
         elif path:
             detail["outside"] = guarded(self.spec.cwd, str(path))
+            if self.spec.edits and kind == "edit" and not detail["outside"]:
+                answer({"behavior": "allow", "updatedInput": given})
+                return
 
         def reply(decision):
             if decision["allow"]:

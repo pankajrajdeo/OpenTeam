@@ -447,10 +447,16 @@ class Core:
                        next=f"On the machine itself: crewroom grant --project {project or 'NAME'} --write "
                             f"--door {door} --expires 8h")
 
+    def _asks_beyond(self, door: str, harness: str) -> bool:
+        """No sandbox keeps this one in the folder, but it can ask. So where changes are allowed it edits the files of the project by
+        itself, and asks before each command and everything else."""
+        return (door != "owner" and not self.adapters.writes_confined(harness) and self._can_ask(harness)
+                and (door not in CHATS or door in self._setting("decide_from", [])))
+
     def _loose(self, door: str, seats) -> str | None:
         """The writing seat that `door` may not have. With all rights of the user it could run `crewroom grant` itself."""
         return next((s["name"] for s in seats if s["write"] and door != "owner"
-                     and not self.adapters.writes_confined(s["harness"])), None)
+                     and not self.adapters.writes_confined(s["harness"]) and not self._asks_beyond(door, s["harness"])), None)
 
     def _held_back(self, door: str, policy: dict, seat: dict) -> str | None:
         """Why this seat may not change files, although the conversation allows changes."""
@@ -873,7 +879,7 @@ class Core:
         before = tree(where["cwd"]) if project else {}
         policy = self._policy(door, project, access or self._usual_access(door, project), bool(p.device))
         seat = self._lead_seat(lead)
-        if policy["write"] and (policy.get("ask") and self._can_ask(seat["harness"]) or self.adapters.writes_confined(seat["harness"])):
+        if policy["write"] and not self._held_back(door, policy, seat):
             seat = {**seat, "write": True}         # a small change needs no team
         origin, thread, talk = self._place(door, origin_ref)
 
@@ -1839,6 +1845,7 @@ class Core:
         broken = self._broken_write(run["id"], seat["name"])
         write = bool(seat["write"] and run["policy"]["write"] and not broken and self.teams.may_write(run, seat["name"]))
         asks = write and bool(run["policy"].get("ask"))
+        edits = write and not asks and self._asks_beyond(run["policy"]["door"], seat["harness"])
         if asks and not self._can_ask(seat["harness"]):
             write = asks = False
         before = tree(room["cwd"]) if write else None
@@ -1898,12 +1905,12 @@ class Core:
         skills, sub = self.skills.of_seat(seat, room), json.loads(seat["sub"] or "null")
         prompt = prompts.build(
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
-            attached=attached, write=write, asks=asks, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.memory.told(self._project(room)), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
+            attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.memory.told(self._project(room)), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60),
             messaging=not room["lead"] and self.may_message(turn), stage=stage)
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
                 "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
-                "session_id": session, "token": token, "ask": asks, "sub": sub,
+                "session_id": session, "token": token, "ask": asks or edits, "edits": edits, "sub": sub,
                 "reads": [*self.files.reads(room["id"]), *(s["folder"] for s in skills)],
                 "timeout_s": timeout_s,
                 "usage_before": (json.loads(before_usage).get("cumulative") if before_usage else None)}

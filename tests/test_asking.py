@@ -57,6 +57,12 @@ def test_what_steers_agents_is_never_allowed_in_one_go(tmp_path, harness):
     assert [q["wide"] for q in questions] == [True, False, False, False]
 
 
+def test_where_changes_are_allowed_claude_asks_only_beyond_the_files_of_the_project(tmp_path):
+    _, questions, steps, _ = run(tmp_path, "claude", "[[fake edit=a.txt]][[fake edit=CLAUDE.md]][[fake edit=../out.txt]][[fake do=touch b.txt]]", lambda q: False, edits=True)
+    assert [q["title"] for q in questions][0] == "CLAUDE.md" and len(questions) == 3 and "touch b.txt" in questions[2]["title"]
+    assert [p.name for p in (tmp_path / "work").iterdir()] == ["a.txt"] and [s["state"] for s in steps.values()] == ["done", "denied", "denied", "denied"]
+
+
 def test_a_changed_command_runs_as_the_person_wrote_it(tmp_path):
     run(tmp_path, "claude", "[[fake do=touch theirs.txt]]", lambda q: {"allow": True, "message": "", "edited": "touch mine.txt"})
     assert [p.name for p in (tmp_path / "work").iterdir()] == ["mine.txt"]

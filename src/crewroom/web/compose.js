@@ -110,8 +110,8 @@ function pickAccess(button) {
   pick(button, 'What the crew may do', [
     { title: 'Read only', about: 'Reads the project and changes nothing.', icon: 'lock', checked: access === 'read', act: () => set('read') },
     { title: 'Ask me first', about: asks.length ? `${list(asks.map(label))} ${asks.length > 1 ? 'wait' : 'waits'} for your yes before each change and command. Others only read.` : 'No agent on this computer can wait for a yes.', icon: 'hand', off: !asks.length, checked: access === 'ask', act: () => set('ask') },
-    project.write ? { title: `Changes allowed${project.until ? ` until ${clock.format(project.until * 1000)}` : ''}`, about: 'Agents in a sandbox, such as Codex, change files without asking.', icon: 'edit', checked: access === 'write', act: () => set('write') }
-      : app.me?.device ? null : { title: 'Allow changes without asking…', about: 'For some hours, for agents in a sandbox such as Codex.', icon: 'edit', act: () => allowChanges(project.name, () => set('write')) },
+    project.write ? { title: `Changes allowed${project.until ? ` until ${clock.format(project.until * 1000)}` : ''}`, about: 'Codex works without asking, in its sandbox. Claude changes files of the project without asking, and asks before commands.', icon: 'edit', checked: access === 'write', act: () => set('write') }
+      : app.me?.device ? null : { title: 'Allow changes without asking…', about: 'For some hours. Claude still asks before it runs a command.', icon: 'edit', act: () => allowChanges(project.name, () => set('write')) },
     project.write && project.until && !app.me?.device ? { title: 'End that permission now', icon: 'close', act: () => endChanges(project.name) } : null,
   ]);
 }
