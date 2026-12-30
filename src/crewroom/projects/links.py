@@ -231,7 +231,7 @@ def _read(call):
 
 @route("POST", "/api/link/start", "web")
 def _start(call):
-    keys = ("link", "origin_ref", "text", "to", "project", "access", "lead", "files", "request_id")
+    keys = ("link", "origin_ref", "text", "to", "project", "access", "lead", "files", "request_id", "way")
     return call.core.links.start(call.p, **{k: call.args.get(k) for k in keys}, web=call.args.get("web") is True)
 
 

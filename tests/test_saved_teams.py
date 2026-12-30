@@ -550,6 +550,25 @@ def test_a_room_keeps_the_team_it_was_made_with(stage, repo, home):
         start(core)
 
 
+def test_members_named_in_a_message_work_in_a_way_without_a_saved_team(stage, repo, home):
+    configure(home, repo)
+    core, log = stage.start().core, []
+    core.save_member(WEB, name="Kay", harness="claude")
+    stage.act = worker(repo, ["some"], log)
+    pair = dict(origin_ref="web:1", to=["codex", "Kay"], project="site", access="ask")
+    done = core.say_in_thread(WEB, text="repair it", way="review", **pair)
+    ended(core, done["room"])
+    assert [seat for seat, _ in log] == ["codex", "Kay", "codex", "Kay", "lead"] and not any(write for seat, write in log if seat == "Kay")
+    assert run_of(core, done["team_room"])["team"]["team"] == "Codex and Kay" and core.teams.names() == []
+    again = core.say_in_thread(WEB, text="and the tests", way="review", **pair)
+    assert again["team_room"] == done["team_room"]
+    ended(core, done["room"])
+    other = core.say_in_thread(WEB, text="and now you", way="relay", **{**pair, "to": ["Kay", "codex"]})
+    assert other["team_room"] != done["team_room"]
+    with pytest.raises(Refused):
+        core.say_in_thread(WEB, text="alone", way="review", **{**pair, "origin_ref": "web:2", "to": ["Kay"]})
+
+
 # ---- together with the rest --------------------------------------------------------------------------------
 
 def test_each_member_of_a_team_has_its_own_helpers_web_and_tools(stage, repo, home):
