@@ -126,10 +126,10 @@ export function checksPart(roomId) {
     const [how, words] = some ? overall(found) : ['none', ''];
     const open = shown ?? (running || bad.length > 0);
     const lines = found.closed || !some ? '' : [setup && found.copy ? line('Setup', setup.command, setup.last) : '', checks.map((c) => line(c.name, c.command, c.last))];
-    const buttons = !here || found.closed ? '' : running ? button('Stop', act('stop'), { class: 'low' }) : [unset ? button('Set up this copy', act('run', { setup: true }), { class: 'low' }) : '',
+    const buttons = !here || found.closed ? '' : !some ? button('Add its tests…', () => editChecks(found.project, load), { class: 'low' }) : running ? button('Stop', act('stop'), { class: 'low' }) : [unset ? button('Set up this copy', act('run', { setup: true }), { class: 'low' }) : '',
       checks.length ? button(checks.some((c) => c.last) ? 'Run checks again' : 'Run checks', act('run'), { class: 'low', title: 'Runs the project’s own code, with your rights' }) : ''];
     const unfold = some && !found.closed ? h('button', { type: 'button', class: 'unfold', 'aria-expanded': String(!!open), onclick: () => { shown = !open; draw(); } }, icon('right', 's'), sign(how), h('b', {}, 'Checks'), h('span', { class: 'came' }, words))
-      : h('p', { class: 'quiet' }, found.closed ? found.closed : ['This project has no checks yet. ', here ? linkButton('Add its tests…', () => editChecks(found.project, load)) : '']);
+      : h('p', { class: 'quiet' }, found.closed || 'This project has no checks yet.');
     keyed(el, [{ key: 'head', sign: JSON.stringify([found, open, wrong]), make: () => h('div', { class: 'line-of-checks' }, unfold, h('div', { class: 'acts' }, buttons)) },
       ...(wrong ? [{ key: 'wrong', sign: wrong, make: () => h('p', { class: 'error', role: 'alert' }, wrong) }] : []),
       ...(open && lines ? [{ key: 'lines', sign: JSON.stringify([setup, checks]), make: () => h('ul', {}, lines) },

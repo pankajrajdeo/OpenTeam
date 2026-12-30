@@ -95,7 +95,7 @@ export function fileView(file, i, all, view) {
     // A remark that is being written is not taken away; the new lines wait until the person asks for them.
     update(next) {
       if (!lines?.holds() || next.patch === f.patch) { take(next); return; }
-      if (!late) body.prepend(note('This file has changed since you began to write.', linkButton('Show the new lines', () => take(late))));
+      if (!late) body.prepend(note('This file has changed since you began to write.', linkButton('Show the new lines', () => { take(late); toggle.focus(); })));
       late = next;
     },
   };

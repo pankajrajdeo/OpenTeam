@@ -100,6 +100,7 @@ function showFile(target, siblings, back) {
       body.replaceChildren();
       (SHOW[data.kind] ?? SHOW.none)(view, data);
     } catch (error) {
+      if (error.status === 404 && target.path) error.message = 'This file is not in the folder. It may have been renamed or deleted.';
       download.hidden = !target.id;       // a file of the folder that is refused is refused as a download too
       body.replaceChildren(h('div', { class: 'viewer-state' }, failed(error, load)));
     }
