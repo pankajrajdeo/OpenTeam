@@ -616,15 +616,16 @@ class Tasks:
                 self.db.changed.notify_all()
 
     def _repair(self, task: dict, child: dict, names: list[str]) -> None:
-        from .core import tree
-        core, run = self.core, self.core._active(task["room"])
-        last = core._latest(child["id"])
+        from .core import Principal, tree
+        core, run = self.core, self.core._latest(task["room"])
+        rules = core._latest(child["id"])["policy"]
+        rules = core._under(rules, self._policy(Principal(rules["door"]), child))      # as far as it is allowed now
         ask = (f"Your work on task {task['number']} is done, but others changed the same lines meanwhile. Their work is now in your copy, and git marked where the two meet "
                f"(<<<<<<<, =======, >>>>>>>) in: {', '.join(names[:20])}. Settle each place so that both intentions hold, remove the marks, and check the result. "
                "Do not undo what the others did. Then hand in what you settled and how.")
         before = tree(child["cwd"])
         with self.db.tx():
-            begun = core._begin(child["id"], "lead", ask, [s["name"] for s in core._seats(child["id"])], "parallel", last["policy"], before, parent_run=run and run["id"])
+            begun = core._begin(child["id"], "lead", ask, [s["name"] for s in core._seats(child["id"])], "parallel", rules, before, parent_run=run["id"])
             self.db.update("tasks", task["id"], state="doing", child_run=begun, repairs=task["repairs"] + 1)
             self._changed(task["room"])
 
