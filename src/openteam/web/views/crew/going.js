@@ -18,7 +18,7 @@ function says(r) {
   const theirs = r.people?.filter((t) => t.who) ?? [];
   return [
     mine.length || (!r.people && r.tasks?.yours) ? state('yours', mine.length === 1 ? `Waits for you: ${mine[0].title}` : 'Waits for you') : '',
-    r.busy?.length ? state('doing', r.busy.length > 3 ? `${r.busy.length} at work` : `${list(r.busy.map(label))} ${r.busy.length === 1 ? 'works' : 'work'}`) : r.state === 'queued' ? state('next', STATES.queued[1]) : '',
+    r.busy?.length ? state('doing', r.busy.length > 3 ? `${r.busy.length} at work` : `${list(r.busy.map(label))} ${r.busy.length === 1 ? 'works' : 'work'}`) : r.state === 'queued' ? state('next', r.waits === 'place' ? 'Waits for a free place' : STATES.queued[1]) : '',
     theirs.length ? h('span', {}, `Waits for ${list([...new Set(theirs.map((t) => t.who))])}`) : '',
   ];
 }
@@ -27,7 +27,7 @@ export function goingRow(r, { where = false, stop = null } = {}) {
   const far = r.tasks?.all ? h('span', {}, `${r.tasks.done} of ${count(r.tasks.all, 'task')} done`) : '';
   const project = where ? h('span', { class: 'with-icon' }, r.project ? [icon('folder', 's'), h('a', { href: projectHref(r.project) }, r.project)] : 'No project') : '';
   return h('li', { class: 'going' }, icon('say'),
-    h('div', { class: 'what' }, h('a', { class: 'name', href: hrefOf(r.room), dir: 'auto' }, r.name), h('div', { class: 'stands' }, says(r), far, project)),
+    h('div', { class: 'what' }, h('a', { class: 'name', href: hrefOf(r.room), dir: 'auto' }, r.name), h('div', { class: 'stands' }, project, says(r), far)),
     r.since && r.busy?.length ? ticking(r.since) : '',
     stop && r.active !== false ? button('Stop', (e) => stop(e.currentTarget, r), { class: 'low', 'aria-label': `Stop “${r.name}”` }) : '');
 }

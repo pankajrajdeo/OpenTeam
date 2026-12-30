@@ -1,5 +1,5 @@
 /* The page of a project with its tabs, what goes on in all of them, and the choice of a folder for a new one. */
-.project-frame { max-width: 1120px; margin: 0 auto; padding: 0 var(--s24) var(--s48); }
+.project-frame { max-width: 1120px; padding: 0 var(--s24) var(--s48); }
 .project-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s12); margin-bottom: var(--s16); border-bottom: 1px solid var(--line); } .project-top .tabs { margin-left: -10px; } .project-top .tabs .st { gap: 4px; }
 .project-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s32); }
 .project-frame h2 { font-size: var(--t16); }
@@ -29,6 +29,7 @@ dialog > .seg { margin-top: var(--s16); }
 @media (max-width: 1000px) { .halves { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
   .project-frame { padding: 0 calc(var(--s16) + env(safe-area-inset-right)) calc(var(--s48) + env(safe-area-inset-bottom)) calc(var(--s16) + env(safe-area-inset-left)); }
+  .part-head > p { order: 1; flex-basis: 100%; }
   .project-top { flex-wrap: wrap; gap: 0; } .project-top > .b { order: -1; margin: var(--s8) 0; }
 }
 @media (pointer: coarse) { .going-link, .folders button { min-height: 44px; } }
