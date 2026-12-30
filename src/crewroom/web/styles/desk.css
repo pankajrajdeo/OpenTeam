@@ -31,6 +31,7 @@
 .desk-recent .desk-asked, .desk-said { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 400; }
 .desk-form, .desk-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .desk-group { gap: 10px; }
+.desk-form .desk-heard { margin-top: -6px; }
 .desk-form h4 { margin-top: 10px; font-size: var(--t14); }
 .desk-form label.f > small { color: var(--quiet); font-size: var(--t13); }
 .desk-legend { font-size: var(--t14); font-weight: 500; }

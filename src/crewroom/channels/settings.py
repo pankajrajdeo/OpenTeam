@@ -21,7 +21,7 @@ from . import door
 APPS = "(slack|teams|telegram)"
 # What `setup` saved, forgotten by Disconnect.
 FORGET = {"slack": ("bot_token", "app_token", "team", "bot_user", "bot", "workspace", "scopes"),
-          "teams": ("client_id", "tenant_id", "client_secret"),
+          "teams": ("client_id", "tenant_id", "client_secret", "places", "in_teams", "people", "desk_at"),
           "telegram": ("token", "bot_id", "bot")}
 CONFIGURED = {"slack": "bot_token", "teams": "client_secret", "telegram": "token"}
 INSTALLS: dict[str, dict] = {}

@@ -21,7 +21,7 @@ The back end is `src/crewroom/`, one package for each concern. `engine/core.py` 
 | Package | What it holds |
 |---|---|
 | `server/` | The ways in: `http.py` (page, `/api`, `/mcp`), `mcp.py` (the tools), `bridge.py` (`crewroom stdio`), `remote.py` (phones), `voice.py` |
-| `channels/` | `slack.py`, `teams.py`, `telegram.py`: a separate process each, clients of the local HTTP API. `door.py` is what they share, `settings.py` the page's part |
+| `channels/` | `slack.py`, `teams.py` (with `teams_places.py` for its channels), `telegram.py`: a separate process each, clients of the local HTTP API. `project_channel.py` is a channel that belongs to a project, `door.py` is what they share, `settings.py` the page's part |
 | `engine/` | `core.py` (the one door: who may do what, the transaction rule, writing rows), and what it does by subject: `work.py` (start, continue, stop), `runs.py`, `turns.py`, `questions.py`, `seat_tools.py`, `conversations.py`, `reading.py`, `posts.py` (to a chat app), `sessions.py` (tokens). `scheduler.py` (threads for turns), `runner.py` (one CLI process from start to end), `prompts.py` with `instructions/`, `db.py`, `approvals.py`, `steps.py` |
 | `crew/` | How members and people work together: `members.py` (the named members, and the check of seats), `tasks.py` (shared work), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `memory.py`, `recall.py`, `skills.py`, `skill_sources.py`, `giving.py`, `desk/` (channel agents) |
 | `projects/` | `folders.py` (git, separate copies, the state of a folder, changes), `checks.py`, `pulls.py`, `pullwatch.py`, `links.py`, `github.py`, `files.py`, `preview.py`, `search.py` |
