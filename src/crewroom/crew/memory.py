@@ -13,11 +13,13 @@ from pathlib import Path
 
 from ..engine import prompts
 from ..system import config
+from ..system.callers import Principal, Refused, _text
 from ..system.redact import redact
 from ..system.routes import route
 
 MAX_TEXT = 6_000
 MAX_EVERYWHERE = 2_000   # goes into every turn of every project
+MAX_FILE = 200_000       # a guard only: a file that is edited by hand may be longer than the limits, and nothing of it is dropped
 MAX_LINE = 400
 OPEN = 20                # proposals that may wait for one project
 KEPT_VERSIONS = 200      # of one project
@@ -26,19 +28,20 @@ STAMP = re.compile(r"\s*\((\d{4}-\d\d-\d\d)(?:, [^()]{1,60})?\)$")
 INSIDE = Path(".crewroom") / "memory.md"     # in the project's own folder, when the person wants to share it there
 
 HEAD = ("## What the crew remembers\nThe person keeps these lines. Each may end with the day it was written. A line can be out of date: the files and the "
-        "person's words in this conversation come first. If one is wrong, propose the correction with `remember` and `replaces`.")
+        "person's words in this conversation come first. If one is wrong, propose the correction with `remember` and `replaces`. "
+        "When it is nearly full, propose a line with `replaces` instead of one more.")
 
 TIDY = ("Tidy what the crew remembers about this project. Its lines are above, under \"What the crew remembers\"; leave \"Everywhere\" as it is.\n"
         "- Join lines that say the same, and keep the newer one where two contradict each other.\n"
         "- Take out what the files say anyway, what was only true for one task, and what is no longer true. Check it in the files before you do.\n"
         "- Keep every decision with its reason. Keep the date at the end of a line; a line that you join gets the latest date of its parts.\n"
         "- One line is one fact that can be understood alone, beginning with \"- \". Add nothing that is not there now.\n"
+        "- Newer work does not make an older decision wrong. Take a line out as contradicted only when a newer line or the files say the opposite.\n"
         "Then call `remember_rewrite` once with the whole new text and, in `why`, what you changed. The person sees the difference and decides. "
         "If nothing needs a change, do not call it. End with `submit_result`: what you propose, in one or two sentences.")
 
 
 def _refuse(code, message, status=400, **more):
-    from ..engine.core import Refused
     return Refused(code, message, status, **more)
 
 
@@ -50,6 +53,13 @@ def bare(line: str) -> str:
 def stamped(line: str, who: str | None = None) -> str:
     line = " ".join(line.strip().removeprefix("- ").split())
     return "- " + (line if STAMP.search(line) else f"{line} ({time.strftime('%Y-%m-%d')}{', ' + who if who else ''})")
+
+
+def cut(text: str, most: int) -> str:
+    """The copy for the prompt, in whole lines, saying that it is one."""
+    if len(text) <= most:
+        return text
+    return f"{text[:most].rsplit(chr(10), 1)[0]}\n[The memory is longer than {most:,} characters and is cut here. The person has to shorten it.]"
 
 
 def difference(before: str, after: str) -> list[list[str]]:
@@ -76,20 +86,27 @@ class Memory:
 
     def read(self, project: str | None) -> str:
         try:
-            return self.file(project).read_text(errors="replace")[:MAX_TEXT].strip()
+            return self.file(project).read_text(errors="replace").strip()[:MAX_FILE]
         except OSError:
             return ""
 
-    def _save(self, project, text: str, action: str, by: str = "you", room=None) -> None:
+    def _all(self, project: str | None) -> str:
+        """What a writer starts from: never a part of the file."""
+        text = self.read(project)
+        if len(text) >= MAX_FILE:
+            raise _refuse("too_long", "The memory file is too long to change here. Shorten the file on the computer, then try again.")
+        return text
+
+    def _save(self, project, text: str, action: str, by: str = "you", room=None, why=None, seq=None) -> None:
         """The only place that changes a memory. Keeps the version before it."""
         most = MAX_TEXT if project else MAX_EVERYWHERE
         text = redact(text).strip()
-        if len(text) > most:
-            raise _refuse("too_long", f"This memory may have {most} characters; with that it would have {len(text)}. Take something out first.")
-        before = self.read(project)
+        before = self._all(project)
         if text == before:
             return
-        self.db.insert("memory_history", project=project, at=time.time(), by_who=by, room=room, action=action, before=before, after=text)
+        if len(text) > most and len(text) >= len(before):     # a longer file can be shortened line by line
+            raise _refuse("too_long", f"This memory may have {most:,} characters; with that it would have {len(text):,}. Take something out first.")
+        self.db.insert("memory_history", project=project, at=time.time(), by_who=by, room=room, action=action, before=before, after=text, why=why, seq=seq)
         self.db.run("DELETE FROM memory_history WHERE project IS ? AND id NOT IN (SELECT id FROM memory_history WHERE project IS ? ORDER BY id DESC LIMIT ?)",
                     project, project, KEPT_VERSIONS)
         if self.inside(project):
@@ -109,9 +126,8 @@ class Memory:
             self._save(project, "\n".join(stamped(line) if line.startswith("- ") and line not in old and line[2:].strip() else line for line in lines), "edited")
         return {"project": project, "text": self.read(project)}
 
-    def add(self, project: str | None, text, by: str = "you", replaces: str | None = None, room=None, action="added") -> dict:
+    def add(self, project: str | None, text, by: str = "you", replaces: str | None = None, room=None, action="added", why=None, seq=None) -> dict:
         """One line: what the person said themselves, or a proposal that they accepted."""
-        from ..engine.core import _text
         line = " ".join(_text(text, "text").split())
         if len(line) > MAX_LINE:
             raise _refuse("too_long", f"One thing to remember may have {MAX_LINE} characters; this has {len(line)}.")
@@ -123,7 +139,7 @@ class Memory:
                 lines[found] = line
             elif bare(line) not in map(bare, lines):
                 lines.append(line)
-            self._save(project, "\n".join(lines), "replaced" if found is not None else action, by, room)
+            self._save(project, "\n".join(lines), "replaced" if found is not None else action, by, room, why, seq)
         return {"project": project, "line": line, "kept": bare(line) in map(bare, self.read(project).splitlines())}
 
     def take_out(self, project: str | None, line) -> dict:
@@ -137,16 +153,17 @@ class Memory:
     def told(self, room: dict) -> str:
         """For the prompt. What holds everywhere is the person's own: it is left out where other people read the answers."""
         project = self.core._project(room)
-        parts = [] if self.core.read_by_others(room) else [("### Everywhere", self.read(None))]
-        parts += [(f"### {project}", self.read(project))] if project else []
-        said = "\n".join(f"{head}\n{text}" for head, text in parts if text)
+        parts = [] if self.core.read_by_others(room) else [("### Everywhere", self.read(None), MAX_EVERYWHERE)]
+        if project:
+            text = self.read(project)
+            parts.append((f"### {project} ({len(text):,} of {MAX_TEXT:,} characters)", text, MAX_TEXT))
+        said = "\n".join(f"{head}\n{cut(text, most)}" for head, text, most in parts if text)
         return f"{HEAD}\n{said}" if said else ""
 
     # ---- proposals
 
     def propose(self, p, *, text=None, why=None, replaces=None, project=None, folder=None) -> dict:
         """The tool `remember`, for members and for the person's own coding agent. Nothing counts before the person has said yes."""
-        from ..engine.core import _text
         self.core._allow(p, "seat", "lead", "owner")
         said = " ".join(_text(text, "text").split())
         why = " ".join(str(why or "").split())[:200]
@@ -172,14 +189,14 @@ class Memory:
     def _wait(self, turn: dict | None, project, text: str, why, **more) -> None:
         """Keep a proposal, with what the person should know about where it comes from."""
         used = {r["kind"] for r in self.db.all("SELECT DISTINCT s.kind FROM steps s JOIN turns t ON t.id=s.turn WHERE t.run=?", turn["run"])} if turn else set()
-        self.db.insert("memory_proposals", project=project, text=text, why=why, by=turn["seat"] if turn else "your own agent", room=turn and turn["room"],
+        said = turn and self.db.value("SELECT max(seq) FROM messages WHERE room=? AND sender='human'", turn["room"])      # what the person had said last
+        self.db.insert("memory_proposals", project=project, text=text, why=why, by=turn["seat"] if turn else "your own agent", room=turn and turn["room"], seq=said,
                        door=self.core._run(turn["run"])["policy"]["door"] if turn else "owner", read_web="web" in used, used_tools="tool" in used, at=time.time(), **more)
         if turn:
             self.core._event("room", turn["room"], None, {"room": turn["room"], "state": "proposal"})
 
     def rewrite(self, p, *, text=None, why=None) -> dict:
         """The tool of a tidying run: a whole new text, which waits for the person like any other proposal."""
-        from ..engine.core import _text
         self.core._allow(p, "lead", "seat")
         turn = self.core._turn(p)
         project = self.core._run(turn["run"])["policy"].get("tidy")
@@ -217,18 +234,20 @@ class Memory:
             if keep and one["rewrite"]:
                 if self.read(one["project"]) != one["base"]:
                     raise _refuse("changed", "The memory changed since this was proposed. Drop it and tidy again.", 409)
-                self._save(one["project"], str(text or one["text"]), "tidied", one["by"], one["room"])
+                self._save(one["project"], str(text or one["text"]), "tidied", one["by"], one["room"], one["why"], one["seq"])
             elif keep:
-                self.add(one["project"], text or one["text"], one["by"], one["replaces"], one["room"], "accepted")
+                self.add(one["project"], text or one["text"], one["by"], one["replaces"], one["room"], "accepted", one["why"], one["seq"])
             self.db.run("DELETE FROM memory_proposals WHERE id=?", ident)
         return {"kept": keep}
 
     # ---- earlier versions
 
     def history(self, project: str | None) -> list[dict]:
-        return [{"id": r["id"], "at": r["at"], "by": r["by_who"], "action": r["action"], "room": r["room"],
+        return [{"id": r["id"], "at": r["at"], "by": r["by_who"], "action": r["action"], "why": r["why"], "seq": r["seq"],
+                 "room": r["room"] if r["name"] is not None else None, "name": r["name"],      # not a link to a deleted conversation
                  "lines": [d for d in difference(r["before"], r["after"]) if d[0] != " " and d[1].strip()]}
-                for r in self.db.all("SELECT * FROM memory_history WHERE project IS ? ORDER BY id DESC LIMIT 50", project)]
+                for r in self.db.all("SELECT h.*, r.name AS name FROM memory_history h LEFT JOIN rooms r ON r.id=h.room "
+                                     "WHERE h.project IS ? ORDER BY h.id DESC LIMIT 50", project)]
 
     def restore(self, ident: int) -> dict:
         """Undo one change: what it took out comes back, what it brought goes."""
@@ -246,7 +265,7 @@ class Memory:
         gone = bare(str(line))
         clean = lambda text: "\n".join(x for x in text.splitlines() if bare(x) != gone)      # noqa: E731
         with self.db.tx():
-            text = clean(self.read(project))
+            text = clean(self._all(project))
             config.write_private(self.file(project), text + "\n" if text else "")
             if self.inside(project):
                 self._put_inside(project, text)
@@ -255,7 +274,8 @@ class Memory:
                 if before == after:
                     self.db.run("DELETE FROM memory_history WHERE id=?", row["id"])
                 else:
-                    self.db.update("memory_history", row["id"], before=before, after=after)
+                    brought = gone in {*map(bare, row["after"].splitlines())} - {*map(bare, row["before"].splitlines())}
+                    self.db.update("memory_history", row["id"], before=before, after=after, **({"why": None} if brought else {}))   # it may repeat the line
         return {"project": project, "text": self.read(project)}
 
     # ---- a copy in the project's own folder, for teammates who use the repository
@@ -285,7 +305,7 @@ class Memory:
             return None
         path = self._inside_file(project)
         try:
-            text = path.read_text(errors="replace")[:MAX_TEXT * 2].removeprefix("# What the crew remembers").strip() if path else ""
+            text = path.read_text(errors="replace")[:MAX_FILE].removeprefix("# What the crew remembers").strip() if path else ""
         except OSError:
             return None
         return text if text and text != self.read(project) else None
@@ -311,9 +331,10 @@ class Memory:
 
     def tidy(self, project: str) -> dict:
         """A read-only run of the lead that may propose a shorter text."""
-        from ..engine.core import Principal
         if not self.read(project):
             raise _refuse("nothing", "Nothing is remembered about this project yet.")
+        if len(self.read(project)) > MAX_TEXT:
+            raise _refuse("too_long", f"The memory is longer than {MAX_TEXT:,} characters, so a member cannot read all of it. Take lines out first.")
         with self.db.tx():
             self.core._set("memory_tidied", {**self.core._setting("memory_tidied", {}), project: time.time()})
         return self.core.start_task(Principal("web"), text=f"Tidy what the crew remembers about {project}.", project=project, access="read", tidy=project)
@@ -329,7 +350,7 @@ class Memory:
         done = self.core._setting("memory_tidied", {})
         for project in self.core._setting("memory_weekly", []):
             last = done.get(project, 0)
-            if (project in config.load()["projects"] and time.time() - last > WEEK
+            if (project in config.load()["projects"] and time.time() - last > WEEK and len(self.read(project)) <= MAX_TEXT
                     and self.db.value("SELECT count(*) FROM memory_history WHERE project=? AND at>? AND action!='tidied'", project, last) >= 5):
                 self.tidy(project)
 
@@ -410,7 +431,6 @@ def _erase(call):
 
 @route("POST", "/api/memory/tidy", "owner", "web")
 def _tidy(call):
-    from ..engine.core import _text
     project = _text(_project(call), "project")
     if "weekly" in call.args:
         return call.core.memory.weekly(project, call.args["weekly"] is True)
@@ -419,7 +439,6 @@ def _tidy(call):
 
 @route("POST", "/api/memory/inside", "web", here=True)
 def _inside(call):
-    from ..engine.core import _text
     project = _text(_project(call), "project")
     if "take" in call.args:
         return call.core.memory.take_over(project, call.args["take"] is True)
@@ -428,7 +447,6 @@ def _inside(call):
 
 @route("GET", "/api/memory/found", "web", here=True)
 def _found(call):
-    from ..engine.core import _text
     return {"found": call.core.memory.found(_text(_project(call), "project"))}
 
 
@@ -437,6 +455,6 @@ def _restore(call, ident):
     return call.core.memory.restore(int(ident))
 
 
-@route("POST", r"/api/memory/(\d+)", "owner", "web")
+@route("POST", r"/api/memory/(\d+)", "web")       # not the owner's token: a coding agent works with it, and could say yes to itself
 def _settle(call, ident):
     return call.core.memory.settle(int(ident), call.args.get("keep") is True, call.args.get("text"))

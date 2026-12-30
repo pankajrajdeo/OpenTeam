@@ -10,6 +10,11 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
+# the states of a run that is not over, and of one that is at work
+ACTIVE = ("queued", "running", "needs_input")
+LIVE = "('queued','running')"
+TEAM_RUNS = "WHERE parent_run=? AND room NOT IN (SELECT child_room FROM tasks WHERE child_room IS NOT NULL)"   # the tasks of the list are no teams
+
 MIGRATIONS = ["""
 CREATE TABLE rooms (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, cwd TEXT NOT NULL, project TEXT, parent_room TEXT,
@@ -195,6 +200,15 @@ CREATE TABLE pull_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT, pull INTEGER NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, told REAL,
   at REAL NOT NULL, UNIQUE (pull, key));
 ALTER TABLE checks ADD COLUMN about TEXT;
+""", """
+UPDATE approvals SET key=NULL;
+""", """
+ALTER TABLE rooms ADD COLUMN archived REAL;
+ALTER TABLE rooms ADD COLUMN pinned REAL;
+""", """
+ALTER TABLE memory_history ADD COLUMN why TEXT;
+ALTER TABLE memory_history ADD COLUMN seq INTEGER;
+ALTER TABLE memory_proposals ADD COLUMN seq INTEGER;
 """]
 
 

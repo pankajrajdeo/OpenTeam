@@ -11,6 +11,8 @@ import { addSection, redraw } from './settings.js';
 const DAY = /\s*\((\d{4}-\d\d-\d\d)(?:, ([^()]{1,60}))?\)$/;
 const OLD = 180 * 86400;
 const DID = { added: 'Added', accepted: 'Proposed, and you said yes', replaced: 'Corrected', removed: 'Taken out', edited: 'Edited', tidied: 'Tidied', 'put back': 'Put back', 'taken from the project': 'Taken over from the project’s folder' };
+const count = (n) => n.toLocaleString('en');
+const filled = (text, most) => `${count([...text].length)} of ${count(most)} characters`;
 const query = (project) => (project ? `?project=${encodeURIComponent(project)}` : '');
 
 let about = '';
@@ -48,6 +50,13 @@ function proposal(p, act) {
     h('p', { class: 'quiet small' }, from, p.room ? [' · ', h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation')] : ''),
     h('div', { class: 'acts' }, h('button', { type: 'button', class: 'b', onclick: () => act(() => api(`/api/memory/${p.id}`, { keep: true, text: p.rewrite ? undefined : line.value })) }, p.rewrite ? 'Use the tidied text' : 'Remember'),
       h('button', { type: 'button', class: 'b plain', onclick: () => act(() => api(`/api/memory/${p.id}`, { keep: false })) }, 'No')));
+}
+
+// Why a line is there, and where it came from.
+function source(c) {
+  if (!c.why && !c.room) return '';
+  const link = c.room ? h('a', { href: `#room=${encodeURIComponent(c.room)}${c.seq ? `&at=${c.seq}` : ''}` }, h('bdi', {}, c.name)) : '';
+  return h('p', { class: 'quiet small' }, c.why ? [h('bdi', {}, `Why: ${c.why}`), link ? ' · ' : ''] : '', link ? ['From: ', link] : '');
 }
 
 function forget(line, act) {
@@ -91,9 +100,11 @@ function lines(found, act) {
 }
 
 function asText(found, act) {
-  const text = h('textarea', { class: 'memo', rows: 12, maxlength: found.most, 'aria-label': 'What the crew remembers' });
+  // No maxlength: it would cut what is pasted without saying so, and Crewroom refuses a text that is too long.
+  const full = h('span', {}, filled(found.text, found.most));
+  const text = h('textarea', { class: 'memo', rows: 12, 'aria-label': 'What the crew remembers', 'aria-describedby': 'memo-rule', oninput: () => { full.textContent = filled(text.value.trim(), found.most); } });
   text.value = found.text;
-  return h('div', {}, text, h('p', { class: 'quiet small' }, 'One line for each thing, beginning with “- ”. A new line gets the date of today.'), h('div', { class: 'acts' },
+  return h('div', {}, text, h('p', { class: 'quiet small', id: 'memo-rule' }, 'One line for each thing, beginning with “- ”. A new line gets the date of today. ', full, '.'), h('div', { class: 'acts' },
     h('button', { type: 'button', class: 'b main', onclick: () => act(async () => { await api('/api/memory', { project: about || null, text: text.value, seen: found.text }); writing = false; }) }, 'Save'),
     h('button', { type: 'button', class: 'b', onclick: () => { writing = false; redraw(); } }, 'Cancel')));
 }
@@ -108,7 +119,7 @@ addSection({ id: 'memory', title: 'Memory', order: 14, live: false, draw(box) {
   const fresh = h('input', { maxlength: 400, autocomplete: 'off', placeholder: 'Prices are kept in cents', 'aria-label': 'Something to remember' });
   const act = async (work) => {
     said.hidden = true;
-    try { await work(); } catch (error) { said.textContent = error.message; said.hidden = false; return; }
+    try { await work(); } catch (error) { said.textContent = error.message; said.hidden = false; said.scrollIntoView({ block: 'nearest' }); return; }
     await Promise.all([load(), hooks.reload()]);
   };
   const load = async () => {
@@ -117,22 +128,24 @@ addSection({ id: 'memory', title: 'Memory', order: 14, live: false, draw(box) {
     try { found = await api(`/api/memory${query(want)}`); } catch (error) { said.textContent = error.message; said.hidden = false; return; }
     if (want !== about) return;
     const here = !app.me.device && about;
+    const over = [...found.text].length > found.most;
     waiting.replaceChildren(...(found.proposals.length ? [h('h3', {}, 'Waiting for your yes'), ...found.proposals.map((p) => proposal(p, act))] : []));
     const setting = (words, note, on, change) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: on, onchange: (e) => act(() => change(e.target.checked)) }), h('span', {}, words, h('small', {}, ` · ${note}`)));
     spot.replaceChildren(...[
       found.changed_inside ? h('div', { class: 'proposal' }, h('strong', {}, 'The copy in the project’s folder was changed by somebody else'), changes(found.changed_inside), h('div', { class: 'acts' },
         here ? [h('button', { type: 'button', class: 'b', onclick: () => act(() => api('/api/memory/inside', { project: about, take: true })) }, 'Take it over'), h('button', { type: 'button', class: 'b plain', onclick: () => act(() => api('/api/memory/inside', { project: about, take: false })) }, 'Write ours over it')] : h('p', { class: 'quiet small' }, 'Decide this on the computer.'))) : '',
+      over ? h('div', { class: 'note memo-over' }, h('p', {}, `The memory is longer than ${count(found.most)} characters and is cut for the members. You have to shorten it.`)) : '',
       writing ? asText(found, act) : lines(found, act),
+      writing || !found.text ? '' : h('p', { class: 'quiet small' }, filled(found.text, found.most), !over && [...found.text].length > found.most * 0.8 ? '. Nearly full: tidy it, or take something out.' : ''),
       writing ? '' : h('form', { class: 'memo-add', onsubmit: (e) => { e.preventDefault(); if (fresh.value.trim()) act(async () => { await api('/api/memory/add', { project: about || null, text: fresh.value }); fresh.value = ''; }); } }, fresh, h('button', { type: 'submit', class: 'b' }, 'Add')),
       writing ? '' : h('div', { class: 'acts memo-more' }, h('button', { type: 'button', class: 'b plain', onclick: () => { writing = true; load(); } }, 'Edit as text'),
         here ? h('button', { type: 'button', class: 'b plain', onclick: () => bring(act) }, 'Bring in from Claude Code…') : '',
-        about && found.text ? h('button', { type: 'button', class: 'b plain', onclick: async (e) => { e.currentTarget.disabled = true; try { location.hash = `room=${(await api('/api/memory/tidy', { project: about })).room}`; } catch (error) { said.textContent = error.message; said.hidden = false; load(); } } }, 'Tidy it now') : ''),
-      found.text.length > found.most * 0.8 ? h('p', { class: 'quiet small' }, `${Math.round((found.text.length / found.most) * 100)}% full. Tidy it, or take something out.`) : '',
+        about && found.text && !over ? h('button', { type: 'button', class: 'b plain', onclick: async (e) => { e.currentTarget.disabled = true; try { location.hash = `room=${(await api('/api/memory/tidy', { project: about })).room}`; } catch (error) { said.textContent = error.message; said.hidden = false; load(); } } }, 'Tidy it now') : ''),
       about ? h('div', { class: 'stack' }, h('h3', {}, 'Upkeep'),
         setting('Tidy it once a week', 'a member proposes a shorter text, and you decide', found.weekly, (on) => api('/api/memory/tidy', { project: about, weekly: on })),
         here ? setting('Keep a copy in the project’s folder', '.crewroom/memory.md, for teammates who use the same repository. Put nothing private in it', found.inside, (on) => api('/api/memory/inside', { project: about, on })) : '') : '',
       found.history.length ? h('details', { class: 'memo-history' }, h('summary', {}, 'Earlier changes'), found.history.map((c) => h('div', {}, h('p', {}, h('strong', {}, DID[c.action] ?? c.action), ' · ', when(c.at), c.by === 'you' ? '' : ` · ${label(c.by)}`),
-        changes(c.lines), h('button', { type: 'button', class: 'b plain', onclick: () => act(() => api(`/api/memory/history/${c.id}`, {})) }, 'Undo this')))) : '',
+        changes(c.lines), source(c), h('button', { type: 'button', class: 'b plain', onclick: () => act(() => api(`/api/memory/history/${c.id}`, {})) }, 'Undo this')))) : '',
     ].filter(Boolean));
   };
   box.append(h('h2', {}, 'Memory'), h('p', {}, 'What every member knows when it begins, whichever agent it is. Members can propose something; only you decide. In a conversation you can write “remember: …”.'),

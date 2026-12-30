@@ -5,8 +5,9 @@ import pytest
 from stage import SLACK, WEB, FakeAdapters, Stage, git, until
 
 from crewroom.engine import approvals
-from crewroom.engine.core import OWNER, Core, Principal, Refused
+from crewroom.engine.core import Core
 from crewroom.engine.db import DB
+from crewroom.system.callers import OWNER, Principal, Refused
 
 
 @pytest.fixture

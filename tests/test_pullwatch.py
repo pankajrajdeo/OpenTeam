@@ -9,10 +9,11 @@ from stage import WEB, FakeAdapters, git, until
 from test_core import home, refused, repo, stage  # noqa: F401  fixtures
 from test_pulls import KEY, PHONE, cwd, hub, ready, send, work  # noqa: F401  fixtures
 
-from crewroom.engine.core import OWNER, Core
+from crewroom.engine.core import Core
 from crewroom.engine.db import DB
 from crewroom.projects.pullwatch import PullWatch
 from crewroom.server import remote
+from crewroom.system.callers import OWNER
 
 look_again = PullWatch.tick
 

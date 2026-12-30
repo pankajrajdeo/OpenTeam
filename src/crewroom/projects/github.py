@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from ..agents import adapters
 from ..system import config
+from ..system.install import search_path
 from ..system.redact import redact
 from . import folders as projects
 
@@ -46,7 +47,6 @@ class Repo(NamedTuple):
 
 
 def binary() -> str:
-    from ..system.install import search_path
     found = os.environ.get("CREWROOM_GH_BIN") or shutil.which("gh") or shutil.which("gh", path=search_path())
     if not found:
         raise Trouble("missing", "The program `gh`, with which Crewroom reaches GitHub, is not on this computer.",

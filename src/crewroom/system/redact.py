@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from itertools import groupby
 
 _PATTERNS = [
     ("private key", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[A-Za-z0-9+/=\\\s:,\-]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?=[^A-Za-z0-9+/=\\\s:,\-]|\Z))"),
@@ -52,3 +53,18 @@ def redact(text: str) -> str:
     for rule in _NAMED:
         text = rule.sub(r"\1[secret removed]", text)
     return text
+
+
+def marked(text: str) -> list[tuple[str, bool]]:
+    """The whole text in pieces: (piece, would it be removed as a secret). For the person at the computer only."""
+    secret = [False] * len(text)
+    for rule, part in [(rule, 0) for _, rule in _RULES] + [(rule, 1) for rule in (*(rule for _, rule in _CONTEXT), *_NAMED)]:
+        for m in rule.finditer(text):
+            start = m.end(1) if part else m.start()
+            secret[start:m.end()] = [True] * (m.end() - start)
+    out, at = [], 0
+    for hidden, run in groupby(secret):
+        end = at + len(list(run))
+        out.append((text[at:end], hidden))
+        at = end
+    return out

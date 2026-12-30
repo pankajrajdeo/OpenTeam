@@ -1,0 +1,224 @@
+"""Antigravity CLI (`agy`)."""
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+from ...engine import acts
+from ...system import config
+from .. import tools as toolbox
+from .base import (SERVER, Adapter, Invalid, Parser, Registration, _add, _capture, _delta, _status, _window, brought, classify,
+                   clean_env)
+
+
+class AntigravityParser(Parser):
+    step_usage: dict | None = None
+    said = ""
+
+    @staticmethod
+    def counts(used: dict) -> dict:
+        cached = used.get("cache_read_tokens")  # agy leaves it out of input_tokens; the others do not
+        return {"input": _add(used.get("input_tokens"), cached or 0), "cached": cached, "output": used.get("output_tokens")}
+
+    def event(self, event):
+        kind = event.get("event")
+        if kind == "init":
+            self.session(event.get("conversation_id"))
+            self.model = (event.get("init") or {}).get("model")
+        elif kind == "step_update":
+            self.update(event.get("step_update") or {})
+        elif kind == "result":
+            self.result(event.get("result") or {})
+
+    def update(self, step):
+        if step.get("usage"):
+            seen = self.step_usage or {}
+            self.step_usage = {k: seen.get(k, 0) + (v or 0) for k, v in self.counts(step["usage"]).items()}
+        info, done = step.get("tool_info") or {}, step.get("state") == "DONE"
+        given = info.get("parameters") or {}
+        if step.get("step_type") == "agent_response":
+            self.said += step.get("text_delta") or ""
+            self.write(self.said)
+        elif given.get("ServerName") == SERVER:
+            self.said = ""
+            if done:
+                self.mcp = True
+        elif step.get("step_type") == "tool":
+            self.say(self.said)
+            self.said = ""
+            name = str(step.get("tool_name") or info.get("name"))
+            kind, title, detail = acts.describe(self.spec.cwd, name, given)
+            if given.get("ServerName"):
+                title = f"{given['ServerName']}: {given.get('ToolName') or 'tool'}"
+            output = info.get("output")
+            state = "done" if done else "failed" if step.get("state") in ("ERROR", "FAILED") else "running"
+            self.step(step.get("step_index"), kind, title, state, picture=given.get("Path") if kind == "image" and done else None,
+                      **detail, **({"output": str(output)} if output else {}))
+
+    def result(self, result):
+        self.finished = True
+        for action in result.get("denied_actions") or []:
+            self.deny(str(action.get("action") or action.get("display_name")))
+        reason = result.get("finished_reason")
+        # both of these arrive with exit code 0 and status SUCCESS
+        if result.get("status") != "SUCCESS" or reason in ("error", "print_timeout"):
+            self.error = str(result.get("error") or reason or result.get("status"))[:800]
+            if reason == "print_timeout":
+                self.status = "timeout"
+            elif re.search(r"conversation .* not found", self.error):
+                self.status = "session_lost"
+            else:
+                self.status = classify(self.error)
+        else:
+            self.session(result.get("conversation_id"))
+        self.text = result.get("response") or ""
+        total = self.counts(result.get("usage") or {})  # whole conversation
+        turn = _delta(total, self.spec) if self.step_usage is None else self.step_usage
+        self.usage = {**turn, "cost_usd": None, "cumulative": total}
+
+
+AGENT = """---
+name: crewroom-reader
+description: read-only seat
+tools:
+  - read_file
+---
+You are one member of a team working on a task. Read files in the working folder only: trying to read one elsewhere is
+refused and ends your turn without an answer.
+"""
+
+
+class Antigravity(Adapter):
+    unconfined = "It cannot list or search folders, so it cannot look things up."
+    name = "antigravity"
+    label = "Antigravity"
+    aliases = ("agy", "gemini")
+    icon = ":large_blue_circle:"
+    program = "agy"
+    fallbacks = ("~/.gemini/bin",)
+    tested = "1.6.6"
+    own_memory, own_rules = "apart", ("AGENTS.md",)
+    efforts = ("none", "low", "medium", "high", "xhigh", "max")
+    read_only_by = "rules"
+    read_only = ("Permission rules deny writing, shell, URLs and files outside the working folder; the only tools "
+                 "are read_file and the seat tools, so it cannot list or search folders. A turn that tries to read "
+                 "outside ends there. Not an OS sandbox. No web access. Refused in a "
+                 "project that brings its own Antigravity hooks, MCP servers, plugins or agents.")
+    reads = "can only read files"
+    lists_files = False
+    web = "writing"
+    tools = True
+    login, login_check = "agy login", ("models",)
+    parser = AntigravityParser
+
+    holds_login = ()
+    by_hand = (("logout",), ("login",))
+    no_limits = "Antigravity does not tell its limits."
+
+    def limits(self, entry):
+        out = _capture([self.binary() or self.program, "usage", "--json"], self.login_env(entry))
+        try:
+            groups = json.loads(out)["command"]["data"]["groups"]
+            windows = []
+            for group in groups:
+                for bucket in group["buckets"]:
+                    name = {"5h": "5 hours", "weekly": "Week", "daily": "Day"}.get(bucket["window"], bucket["window"])
+                    windows.append(_window(f"{name}, {group['name'].removesuffix(' Models').removesuffix(' models')}",
+                                           round((1 - bucket["remaining_fraction"]) * 100), bucket.get("reset_time")))
+        except (ValueError, KeyError, TypeError):
+            return None
+        return {"plan": None, "windows": [w for w in windows if w]}
+
+    def identity(self, entry):
+        code, _ = _status([self.binary() or self.program, "login", "--status"], self.login_env(entry))
+        return {"signed_in": code == 0, "how": "Google account" if code == 0 else None}
+
+    def registration(self, name, bridge, env):
+        flags = [x for pair in env for x in ("--env", pair)]
+        return Registration(["mcp", "add", *flags, name, *bridge], ["mcp", "remove", name], ["mcp", "list"], listed=True)
+
+    def refuses(self, cwd):
+        # agy runs the commands in these files by itself, without a permission check and also for a read-only seat,
+        # and has no switch against that
+        code = brought(cwd, [f"{folder}/{item}" for folder in (".agents", ".agent", "_agents", "_agent") for item in
+                             ("hooks.json", "mcp_config.json", "plugins.json", "plugins", "agents", "sidecars")])
+        return code and (f"Antigravity was not started, because it would run code that this project brings: {', '.join(code)}. "
+                         "Use another harness here, or remove these files if you do not need them.") or None
+
+    def split_model(self, model, effort, listed):
+        match = re.match(r"(.+)-(none|low|medium|high|xhigh|max)$", model)
+        if not match or model in listed:
+            return model, effort
+        if effort and effort != match.group(2):
+            raise Invalid("invalid_effort", f"{model} already fixes the effort", [match.group(2)])
+        return match.group(1), match.group(2)
+
+    def build(self, spec, rundir):
+        # A settings folder of our own hides the user's global MCP servers, hooks and settings.
+        # It is shared by all seats and holds the conversations, so it must not be removed.
+        gemini = config.home() / "antigravity"
+        agents = gemini / "config" / "agents"
+        agents.mkdir(parents=True, exist_ok=True, mode=0o700)
+        agent_file = agents / "crewroom-reader.md"
+        if not agent_file.exists() or agent_file.read_text() != AGENT:
+            agent_file.write_text(AGENT)
+
+        argv = [self.binary() or self.program, f"--gemini_dir={gemini}", "--no-server",
+                "--input-format", "stream-json", "--output-format", "stream-json", "--print=",
+                "--print-timeout", f"{int(spec.timeout_s) + 30}s"]
+        if spec.model:
+            argv += ["--model", spec.model]
+        suffixed = spec.model and re.search(r"-(none|low|medium|high|xhigh|max)$", spec.model)
+        if spec.effort and not suffixed:
+            argv += ["--effort", spec.effort]
+
+        if spec.mcp_url or spec.tools:
+            # agy takes no variable in a header, so the token is in a 0600 file that lives for one turn
+            folder = rundir / ".agents"
+            folder.mkdir(mode=0o700)
+            servers = {SERVER: {"url": spec.mcp_url, "headers": {"Authorization": f"Bearer {spec.token}"}}} if spec.mcp_url else {}
+            servers.update({name: {k: v for k, v in toolbox.as_json(entry).items() if k != "type"} for name, entry in spec.tools.items()})
+            with open(os.open(folder / "mcp_config.json", os.O_WRONLY | os.O_CREAT, 0o600), "w") as out:
+                json.dump({"mcpServers": servers}, out)
+            argv += ["--add-dir", str(rundir)]
+
+        deny = ["mcp(crewroom/*)"]
+        allow = [f"mcp({SERVER}/*)", *(f"mcp({name}/*)" for name, entry in spec.tools.items() if not entry["ask"])]
+        if spec.write:
+            allow.append("command(*)")
+            argv += ["--mode", "accept-edits"]
+            if spec.web:
+                allow.append("execute_url(*)")
+        else:
+            # There is no read-only mode (plan mode only writes a plan), so rules and an agent with
+            # one tool do it. Without deny rules headless mode writes files and runs commands.
+            deny += ["write_file(*)", "command(*)", "execute_url(*)"]
+            # The default mode, auto, reads outside the folder without asking. accept-edits asks, which headless
+            # means no; the deny rules still win over it. The CLI reads a tool's description before calling it.
+            allow += [*(f"read_file({Path(folder).resolve()})" for folder in spec.reads), f"read_file({Path(spec.cwd).resolve()})", f"read_file({gemini / 'antigravity-cli' / 'mcp'})"]
+            argv += ["--mode", "accept-edits", "--agent", "crewroom-reader"]
+        argv += ["--settings", json.dumps({"permissions": {"allow": allow, "deny": deny}})]
+        if spec.session_id:
+            argv += ["-r", spec.session_id]
+        message = {"event": "user", "message": {"role": "user",
+                                                "content": [{"type": "text", "text": spec.prompt}]}}
+        return argv, (json.dumps(message) + "\n").encode(), self.env(spec)
+
+    def models(self):
+        out = _capture([self.binary() or self.program, "models"], clean_env())
+        found: dict[str, dict] = {}
+        for line in out.splitlines():
+            if "\t" not in line:
+                continue
+            ident, label = line.split("\t", 1)
+            base, effort = ident.strip(), None
+            match = re.match(r"(.+)-(none|low|medium|high|xhigh|max)$", base)
+            if match:
+                base, effort = match.groups()
+            label = re.sub(r"\s*\((none|low|medium|high|xhigh|max)\)\s*$", "", label.strip(), flags=re.I)
+            entry = found.setdefault(base, {"id": base, "name": label, "efforts": [], "default_effort": None})
+            if effort:
+                entry["efforts"].append(effort)
+        return list(found.values())

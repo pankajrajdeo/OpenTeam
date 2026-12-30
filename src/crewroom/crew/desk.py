@@ -27,6 +27,7 @@ from ..agents.adapters import TurnSpec
 from ..engine import prompts
 from ..projects import files
 from ..system import config
+from ..system.callers import Refused
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -67,8 +68,11 @@ SUBMIT = {"name": "submit_answer",
               "note": {"type": "string", "description": "Anything else for the team only. It is never posted."}}}}
 
 
+ADDRESS = re.compile(r"""[a-z][a-z0-9+.\-]*://[^\s<>|"'`)\]]+ | [^\s<>|"'`()\[\]:/@]*@\w[\w.\-]* |
+    (?:[\w\-]+\.)+[^\W\d_]{2,}(?::\d+)?(?:[/?\#][^\s<>|"'`)\]]*)?""", re.I | re.X)
+
+
 def refuse(message, code="invalid", status=400):
-    from ..engine.core import Refused
     return Refused(code, message, status)
 
 
@@ -79,6 +83,11 @@ def line(text, most=200):
 
 def words(text):
     return {w for w in re.findall(r"[a-z0-9_]{2,}", str(text).lower()) if w not in STOP}
+
+
+def addresses(text) -> set[str]:
+    """The links, web addresses, mail addresses and @names in a text."""
+    return {re.sub(r"^https?://(www\.)?", "", a.lower()).rstrip(".,;:!?*_~/") for a in ADDRESS.findall(text)}
 
 
 def slug(text):
@@ -497,6 +506,8 @@ class Desk:
             return self.set(q, text=f"{q['text']}\n\nThen: {text}"[-TEXT:], why=why)
         self.db.insert("desk_runs", agent=agent["id"], user=user, at=self.now())
         self.retire_card(agent, q, "A follow-up came in, so this draft is replaced.")
+        if q["fix"]:                       # what the team said among themselves, also in the session, is not for the one who asks
+            self.set(q, fix=None, session=None, widened=1)
         self.set(q, text=f"{q['text']}\n\nThen: {text}"[-TEXT:], state="queued", why="", turn=q["turn"] + 1, draft_no=q["draft_no"] + 1)
 
     def set(self, q, **values):
@@ -751,7 +762,7 @@ class Desk:
 
     def scope_of(self, agent, q) -> str:
         """What a run may read. Without a person to look at it, only what may be quoted."""
-        if agent["review"] == "sure" and agent["task"] == "answer" and not q["widened"]:
+        if agent["review"] == "sure" and agent["task"] == "answer" and not q["widened"] and not q["fix"]:
             return "public"
         return "all"
 
@@ -810,22 +821,26 @@ class Desk:
         self.set(q, draft=None)
         self.ask_team(agent, q, why, tell=True)
 
-    def check_quotes(self, agent, sources, saved) -> list[dict]:
-        """Each cited passage, checked against the file it names."""
+    def check_quotes(self, agent, sources, saved, known: set) -> list[dict]:
+        """Each cited passage, checked against the file it names. The addresses of the files that count are added to `known`."""
         public, internal = self.roots(agent)
         answers = {f"saved:{a['id']}": a["text"] for a in saved}
         out = []
-        for one in sources[:20] if isinstance(sources, list) else []:
-            path, quote = str((one or {}).get("path") or ""), " ".join(str((one or {}).get("quote") or "").split())
+        for one in [s for s in sources if isinstance(s, dict)][:20] if isinstance(sources, list) else []:
+            path, quote = str(one.get("path") or ""), " ".join(str(one.get("quote") or "").split())
             name, problem, text = path, "", None
             if path in answers:
                 text = answers[path]
             else:
-                found = Path(path).expanduser()
                 for root in (public, internal):
-                    target = (found if found.is_absolute() else root / found).resolve()
                     top = root.resolve()
-                    if top in target.parents and target.is_file():
+                    try:
+                        found = Path(path).expanduser()
+                        target = (found if found.is_absolute() else root / found).resolve()
+                        there = top in target.parents and target.is_file()
+                    except (OSError, ValueError, RuntimeError):       # no such user, a path that cannot be
+                        break
+                    if there:
                         name = str(target.relative_to(top))
                         name = name.removesuffix(".txt") if Path(name.removesuffix(".txt")).suffix in (".docx", ".pptx", ".xlsx", ".pdf") else name
                         text = target.read_text(encoding="utf-8", errors="replace")
@@ -837,6 +852,8 @@ class Desk:
                 name = line(Path(path).name, 60)
             elif len(quote) < 8 or quote not in " ".join(text.split()):
                 problem = problem or "the quote is not in it"
+            if not problem:
+                known |= addresses(text) | {name.lower(), Path(name).name.lower()}
             out.append({"path": name, "quote": quote[:600], "ok": not problem, "problem": problem})
         return out
 
@@ -850,7 +867,8 @@ class Desk:
         answer = str(handed.get("answer") or "").strip()
         long, answer = len(answer) > ANSWER, answer[:ANSWER]
         secret = redact(answer) != answer
-        sources = self.check_quotes(agent, handed.get("sources"), saved)
+        known: set[str] = set()
+        sources = self.check_quotes(agent, handed.get("sources"), saved, known)
         internal = scope == "all" and any(not s["public"] for s in agent["sources"])
         reasons = [] if handed.get("sure") is True else [line(handed.get("unsure_why"), 300) or "It is not sure."]
         if secret:
@@ -863,6 +881,9 @@ class Desk:
             if not sources:
                 reasons.append("It named no source.")
             reasons += [f"{s['path']}: {s['problem']}." for s in sources if not s["ok"]]
+            strange = sorted(addresses(answer) - known)
+            if strange:
+                reasons.append(f"It names {line(', '.join(strange), 200)}, which is not in its sources.")
         draft = {"answer": redact(answer), "sources": sources, "note": redact(line(handed.get("note"), 600)), "internal": internal}
         self.set(q, draft=json.dumps(draft))
         sure = not reasons

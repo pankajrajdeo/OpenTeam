@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ..engine import prompts
 from ..system import config
+from ..system.callers import _text
 from ..system.routes import route
 from . import folders as projects, github
 from .pulls import _secret, _sections, told
@@ -72,7 +73,6 @@ class Links:
 
     def start(self, p, *, link=None, text=None, project=None, access=None, place=None, request_id=None, **more) -> dict:
         """The first message of a conversation about it."""
-        from ..engine.core import _text
         self.core._allow(p, "web")
         if self.core._seen(p, request_id):
             return self.core._once(p, request_id, dict)

@@ -12,8 +12,8 @@ import subprocess
 import threading
 from pathlib import Path
 
-from ..engine.core import Refused
 from ..system import config
+from ..system.callers import Refused
 
 ENGINE = "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/web/"
 MODELS = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/"

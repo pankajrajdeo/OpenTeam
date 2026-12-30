@@ -9,8 +9,8 @@ from stage import AGENT, SLACK, WEB, git
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 from test_server import Client, site  # noqa: F401
 
-from crewroom.engine.core import OWNER, Principal
 from crewroom.projects import folders as projects, github
+from crewroom.system.callers import OWNER, Principal
 
 PHONE = Principal("web", device=1)
 KEY = "ghp_" + "a1B2" * 9

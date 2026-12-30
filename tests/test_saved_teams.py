@@ -9,10 +9,9 @@ from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtu
 
 from crewroom.agents.adapters import TurnResult
 from crewroom.crew import saved_teams
-from crewroom.engine import core as core_module
-from crewroom.engine.core import OWNER, Refused
 from crewroom.projects import folders as projects
 from crewroom.server import mcp
+from crewroom.system.callers import OWNER, Refused
 
 BUILD = [{"harness": "codex", "part": "works"}, {"harness": "claude", "model": "big", "part": "checks"}]
 
@@ -365,11 +364,14 @@ def test_discard_puts_a_separate_copy_back(stage, repo, home):
     room, team = start(core, place={})
     folder = projects.Path(core.room(OWNER, team)["room"]["cwd"])
     assert question(core, team, "result")["options"] == ["Keep", "Send back", "Discard"]
+    core.share_room(OWNER, room, True, "slack")
+    refused("not_allowed", core.say, SLACK, room, text="Discard")       # no write grant, and nothing is decided from there
+    assert (folder / "new.py").exists()
     (folder / "a.py").write_text("the person was here\n")
     refused("changed_since", core.say, WEB, room, text="Discard")
     (folder / "a.py").write_text("one\nmore\n")
     git(folder, "status")
-    core.db.update("runs", core._latest(team)["id"], tree_after=json.dumps(core_module.tree(str(folder))))
+    core.db.update("runs", core._latest(team)["id"], tree_after=json.dumps(projects.tree(str(folder))))
     core.say(WEB, room, text="Discard")
     ended(core, room, "cancelled")
     assert (folder / "a.py").read_text() == "one\n" and not (folder / "new.py").exists()

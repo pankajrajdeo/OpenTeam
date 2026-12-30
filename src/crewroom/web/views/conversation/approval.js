@@ -14,6 +14,22 @@ const WANTS = { command: 'wants to run a command', edit: 'wants to change', read
 const careful = (words) => h('p', { class: 'careful' }, icon('warn'), words);
 const code = (text) => h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(text)));
 
+// A part was cut or taken out as a secret. The yes is possible only here, once all of it is on the screen.
+function whole(a, yes, problem) {
+  const box = h('div', { class: 'whole' }, h('p', { class: 'quiet small', role: 'status' }, 'Loading all of it…'));
+  const parts = (text) => h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, text.map(([piece, secret]) => (secret ? h('mark', { title: 'Looks like a secret' }, visible(piece)) : visible(piece)))));
+  const cut = () => box.replaceChildren(careful('A part of this is not shown here. To allow it, open Crewroom on the computer it runs on.'),
+    ...['command', 'path', 'diff', 'input'].filter((k) => a.detail[k]).map((k) => parts([[a.detail[k], false]])));
+  for (const b of yes) b.hidden = true;
+  if (app.me?.device) { cut(); return box; }
+  api(`/api/approvals/${a.id}/original`).then((all) => {
+    box.replaceChildren(careful('This is all of it, as it would be done. What looks like a secret is marked. It is shown only on this computer and not saved.'),
+      ...Object.entries(all).filter(([k]) => !['step', 'why', a.kind === 'command' ? 'title' : ''].includes(k)).map(([, text]) => parts(text)));
+    for (const b of yes) b.hidden = false;
+  }, (error) => { cut(); if (error.code !== 'only_here') { problem.textContent = error.message; problem.hidden = false; } });
+  return box;
+}
+
 export function approvalCard(a, many) {
   const { detail } = a;
   const early = unread();
@@ -21,8 +37,8 @@ export function approvalCard(a, many) {
   const place = homeOf(a.room)?.room;
 
   /* what may be changed before it is allowed */
-  const shown = detail.command ? code(detail.command) : '';
-  const edited = detail.command && a.scopes.includes('edit') ? h('textarea', { class: 'mono', rows: Math.min(8, detail.command.split('\n').length + 1), spellcheck: 'false', 'aria-label': 'Command', hidden: true }) : null;
+  const shown = detail.command && !detail.hidden ? code(detail.command) : '';
+  const edited = detail.command && !detail.hidden && a.scopes.includes('edit') ? h('textarea', { class: 'mono', rows: Math.min(8, detail.command.split('\n').length + 1), spellcheck: 'false', 'aria-label': 'Command', hidden: true }) : null;
   const edit = edited ? plainButton('Edit', () => {
     edited.hidden = !edited.hidden;
     shown.hidden = !edited.hidden;
@@ -59,6 +75,7 @@ export function approvalCard(a, many) {
   const once = mainButton('Allow once', decide(true, 'once'));
   const acts = h('div', { class: 'acts' }, plainButton('Deny…', () => { acts.hidden = true; deny.hidden = false; why.focus(); }, { class: 'first' }), edit,
     a.scopes.includes('run') && !app.me?.device ? button(a.kind === 'edit' ? 'Allow all changes in this task' : 'Allow it for this task', decide(true, 'run'), { class: 'wide-b' }) : '', once);
+  const all = detail.hidden ? whole(a, [...acts.children].slice(1), problem) : '';
   const deny = h('div', { class: 'deny', hidden: true }, field(`Tell ${label(a.seat)} why not (optional)`, why),
     h('div', { class: 'acts' }, plainButton('Back', () => { deny.hidden = true; acts.hidden = false; once.focus(); }), button('Deny', decide(false))));
 
@@ -67,8 +84,8 @@ export function approvalCard(a, many) {
       h('span', { class: 'small num' }, many > 1 ? `1 of ${many}` : '')),
     h('div', { class: 'inner', tabindex: '0', role: 'region', 'aria-label': 'What will happen' },
       detail.why && detail.why !== a.title ? h('p', { dir: 'auto' }, detail.why) : '',
-      shown, edited ?? '',
-      detail.diff ? diffView(detail.diff) : '', detail.input ? code(detail.input) : '',
+      all, shown, edited ?? '',
+      detail.diff && !detail.hidden ? diffView(detail.diff) : '', detail.input && !detail.hidden ? code(detail.input) : '',
       detail.outside ? careful('This file is outside the project, hidden, or tells agents what to do. Look twice.') : '',
       detail.sends ? careful('This sends something out of this computer.') : '',
       detail.host ? careful(`It connects to ${visible(detail.host)}.`) : '',

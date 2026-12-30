@@ -20,8 +20,9 @@ import time
 from http.client import HTTPSConnection
 from urllib.parse import urlsplit
 
-from ..engine.core import WEB_SESSION_S, Principal, Refused, _hash
+from ..engine.sessions import WEB_SESSION_S, _hash
 from ..system import config
+from ..system.callers import Principal, Refused
 from ..system.routes import route
 from . import qr
 from .http import Handler, Server
@@ -33,7 +34,7 @@ ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"      # without 0 O 1 I L, which loo
 CODE_S, CODE_TRIES = 600, 5
 APP_PATH = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 # Everything else that changes something is refused to a phone, also a route that is added later.
-PHONE_POSTS = re.compile(r"/api/(thread|link/start|pulls/\d+/(look|seen|ask)|tasks|files|push|rooms/[^/]+/(say|cancel)|conversations/[^/]+/(access|web)|approvals/\d+)")
+PHONE_POSTS = re.compile(r"/api/(thread|link/start|pulls/\d+/(look|seen|ask)|tasks|files|push|rooms/[^/]+/(say|cancel)|conversations/[^/]+/(access|web|shelf|rename)|approvals/\d+)")
 # What a phone sees before it is paired: the small page for the code, and what installing it needs.
 OPEN_FILES = re.compile(r"/(views/pair\.js|app/theme\.js|styles/(tokens|base|parts|pair)\.css|assets/icon\.svg|assets/icon-[\w-]+\.png|manifest\.webmanifest|sw\.js|offline\.html|assets/fonts/[\w.-]+\.woff2)")
 PUSH_HOSTS = re.compile(r"(.+\.push\.apple\.com|fcm\.googleapis\.com|(.+\.)?push\.services\.mozilla\.com)")

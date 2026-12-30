@@ -14,13 +14,13 @@ import re
 import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import unquote
 from xml.etree import ElementTree
 from xml.parsers import expat
 
 from ..system.redact import redact
 from ..system.routes import Download, route
-from .files import PICTURES, SECRET, dimensions, picture, refuse
+from .files import SECRET, dimensions, picture, refuse
+from .folders import _files
 
 ROWS = 500                      # in one page of a table
 COLUMNS = 200
@@ -724,7 +724,6 @@ def inside(folder: str, target: str) -> Path:
 
 def _only(base: Path, name: str) -> Path | None:
     """An answer often names `price.py` for src/price.py: that file, when the folder has exactly one such."""
-    from ..engine.core import _files
     found = [f for f in _files(str(base), 20_000) if f == name or f.endswith(f"/{name}")]
     return (base / found[0]).resolve() if len(found) == 1 else None
 

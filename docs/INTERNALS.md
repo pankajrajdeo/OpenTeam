@@ -5,11 +5,21 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | Module | Owns |
 |---|---|
 | `engine/db.py` | Schema, migrations by `user_version`, short transactions, one writer lock |
-| `engine/core.py` | Every operation and every policy decision. The only module that writes to the database |
+| `engine/core.py` | The one door. Who may see and do what, answering a request once (`_once`), and writing rows. It makes the objects below and gives them itself; only they and the core write to the database. `DOORS` lists the operations that are called on the core itself, such as `core.say` |
+| `engine/work.py` | `core.work`: starting a team or a task, going on with a room, waking it, stopping it |
+| `engine/runs.py` | `core.runs`: a run begins, takes its next step after each turn, and ends |
+| `engine/turns.py` | `core.turns`: who is next, what a turn is told (`prepare`), what becomes of its answer, recovery |
+| `engine/questions.py` | `core.questions`: what a member asks the person, and the answer |
+| `engine/seat_tools.py` | `core.seat_tools`: what a member can do from inside its turn |
+| `engine/conversations.py` | `core.conversations`: the lead's room and its teams as one conversation; its access, web, name and deletion |
+| `engine/reading.py` | `core.reading`: rooms, results, transcript, state for the page, and waiting for news |
+| `engine/posts.py` | `core.posts`: which chat app shows a room, and the posts that wait for it |
+| `engine/sessions.py` | `core.sessions`: the tokens of the doors and of the page |
+| `crew/members.py` | `core.crew`: named members, which agents may be used, who leads, and the check of seats (`_roster`) |
 | `crew/saved_teams.py` | Saved teams: the list, who may be in them, the ways of working and the questions to the person (see Saved teams). `channels/teams.py` is Microsoft Teams |
 | `engine/scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `engine/prompts.py`, `engine/instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
-| `agents/adapters.py` | One class per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
+| `agents/adapters/` | One file per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
 | `engine/runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `projects/preview.py` | What the page shows of a file (see Files on the page) |
 | `projects/checks.py` | The setup and checks of a project, and running them (see Checks of a project) |
@@ -26,6 +36,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `channels/slack.py`, `channels/teams.py`, `channels/telegram.py` | The process of each chat app. HTTP clients of `/api/*` only |
 | `system/install.py`, `__main__.py` | launchd, client registration, doctor, command line |
 | `system/config.py` | `config.toml`, defaults, paths |
+| `system/callers.py` | `Principal` (who calls), `Refused` (the answer no), and the checks of a text and a number. It uses no other module |
 
 ## Adapters and runner
 
@@ -69,7 +80,7 @@ adapters.newer(version, tested) -> bool; adapters.labels() -> str    # the produ
 
 Every process a turn starts has `CREWROOM_CHILD=crewroom` in its environment, so `crewroom` is the marker to pass to `kill_orphan`. `pid_started` is Unix seconds.
 
-`TurnSpec`, `TurnResult` and `Invalid` are defined in `agents/adapters.py` (also importable from `runner`).
+`TurnSpec`, `TurnResult` and `Invalid` are defined in `agents/adapters/base.py` and given by `agents.adapters` (also importable from `runner`).
 
 `input` includes the cached part. Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`.
 
@@ -92,6 +103,8 @@ Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and o
 | `POST /api/rooms/ID/cancel` `{run?, request_id}` | Stop the active run; with `run`, only that one (else `not_active`) |
 | `GET /api/conversations/ID` | `{ref, rooms: [room in full]}`: everything of the conversation that a room belongs to. Owner and page only, like the next two |
 | `POST /api/conversations/ID/rename` `{name}`, `/delete` | Rename its room; delete all of it |
+| `POST /api/conversations/ID/shelf` `{archived?, pinned?}` | Archive (`busy` while the crew is at work) or pin. `GET /api/rooms` leaves archived ones out, `?archived=1` gives only those. The next message in one brings it back (trigger `unarchive`). Pinned ones are never deleted for age |
+| `GET /api/conversations/ID/export` | `{name, text}`: the whole conversation as Markdown |
 | `GET /api/models?harness=` | The catalogue of each harness, or of one |
 | `POST /api/members` `{name, harness, model?, effort?, role?, account?, was?}` | Add a named member, or change the one named `was` |
 | `POST /api/members/NAME/delete`, `POST /api/crew` `{lead?, off?}` | Remove one; choose who leads and which harnesses are off |
@@ -115,6 +128,12 @@ The `slack`, `teams` and `telegram` scopes (`config.CHATS`) each see only the ro
 
 The web page is the files in `web/`, served without sign-in: `app/` (`start.js` draws and moves about, `state.js`, `address.js`, `server.js`, `load.js`, `live.js`, and `hooks.js`: what a view may ask of the page around it), `views/` (one file for each place on the page), `parts/` (the one button, field, dialog, menu, row and so on, `text.js` for Markdown to elements), `voice/voice.js` (dictation) with `voice/voice-mic.js` (sound to 16 kHz), `voice/voice-worker.js` and `voice/voice-helper.js` (the engine and its threads), and `app/theme.js`, which runs before the page is drawn. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the `CREWROOM_*_BIN` variables set to `tests/fakes/`.
 
+**Rights of a run.** `_begin`, `say` and `_restrict` cap a run by the policy of its `parent_run` (`_under`), again before each turn, so work of a lead never has more than the lead. `_restrict(run, door, phone)` is called for everybody whose words reach a run; with `phone` the run asks from then on.
+
+**Approvals.** `detail.hidden` says that something was cut or removed as a secret. The original is in `Approvals.originals` while it waits, never in the database; `GET /api/approvals/ID/original` (this computer only) gives each text as `[[piece, is it a secret], ...]`. Only the page on this computer may then allow it. `key` is a hash.
+
+**git.** Everything runs through `projects.git`, which starts no program that the repository names (`_without_programs`), and `projects.add`. Do not call git in another way. A tool server that is a command is started through `tools.start`, which passes only `PASSED` and its own keys.
+
 ## Saved teams
 
 `core.teams` is a `SavedTeams`. A team is a row of `saved_teams`: name, about, a `spec` and a `version` that changes with each save.
@@ -125,7 +144,7 @@ way: parallel | deliberation | review | relay      rounds: 1 to 3, repairs at mo
 ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 ```
 
-Teams, members and coding agents share one set of names: `core._name_free`. A member that is renamed is renamed in the teams. A team gives no rights: `ready(name, write)` returns the seats, of which only the one that `works` may write, and only if the caller may let it.
+Teams, members and coding agents share one set of names: `core.crew.name_free`. A member that is renamed is renamed in the teams. A team gives no rights: `ready(name, write)` returns the seats, of which only the one that `works` may write, and only if the caller may let it.
 
 **Starting.** `start_team(team=NAME, write=False)` on MCP and in the core, `@NAME` in `say_in_thread` (page, chat apps and `crewroom team run`). With several members, `@NAME` makes a lead room whose run waits and a team room under it; the lead's only turn is the summing up. `rooms.team` is the copy the room was made with. The same team called again in a conversation goes on in its room, unless its `version` is another one by then.
 
@@ -227,7 +246,7 @@ A lead also has `ask_user` and `submit_result`. A question asked in a child room
 
 A turn keeps its `pid` until its process has ended, also when it is cancelled, and `recover` stops every process that still has one. `start_team` and `continue_team` of a lead turn that runs again return `already_started` with what the earlier attempt started.
 
-`continue_team` is `core.say`. A deliberation has two rounds (`core.ROUNDS`). `core.may_message` decides whether a turn is offered `message_teammate`. `core.blocked(folder)` says why the daemon cannot read a folder; `start_team` and `say` turn that into `folder_blocked` (503).
+`continue_team` is `core.say`. A deliberation has two rounds (`ROUNDS` in `engine/runs.py`). `core.seat_tools.may_message` decides whether a turn is offered `message_teammate`. `blocked(folder)` in `projects/folders.py` says why the daemon cannot read a folder; `start_team` and `say` turn that into `folder_blocked` (503).
 
 `install.install(folders)` and `uninstall(folders)` take more login folders by harness; `install.json` remembers them. Without launchd nothing is started, and the person is told what to keep running.
 
@@ -259,18 +278,18 @@ On the page:
 
 ## Routines, check-backs, search, interrupting
 
-`crew/routines.py` owns `routines`, `routine_runs` and `checks`. A thread of the scheduler calls `core.routines.tick()` every second; tests set `core.routines.clock`. The next time is claimed in one transaction before anything starts. A routine starts through `core.say_in_thread` as `Principal("web")` with access `read` or `ask`, never `write`; its conversation is `web:routine-ID` or `web:routine-ID-TIME`. A check-back (seat tool `check_back`) continues its room through `core.wake`, with no more rights than the run that set it had and the room has now; it waits while the conversation is at work.
+`crew/routines.py` owns `routines`, `routine_runs` and `checks`. A thread of the scheduler calls `core.routines.tick()` every second; tests set `core.routines.clock`. The next time is claimed in one transaction before anything starts. A routine starts through `core.say_in_thread` as `Principal("web")` with access `read` or `ask`, never `write`; its conversation is `web:routine-ID` or `web:routine-ID-TIME`. A check-back (seat tool `check_back`) continues its room through `core.work.wake`, with no more rights than the run that set it had and the room has now; it waits while the conversation is at work.
 
 | Route | Purpose |
 |---|---|
 | `GET /api/routines` | `{routines, checks, targets}`; `targets()` says who besides the crew a routine can be for |
 | `POST /api/routines` | Make or change one (`id`); the page only |
 | `POST /api/routines/NAME_OR_ID/run\|pause\|resume\|delete`, `POST /api/checks/ID/cancel` | The page and the owner, on this computer |
-| `GET /api/search?q=` | `[{room, name, seq, sender, at, line: [[text, hit]]}]`, newest first |
+| `GET /api/search?q=` | one entry for each conversation, the best first: `[{room, name, title: [[text, hit]], archived, messages, seq, sender, at, line: [[text, hit]]}]`. `messages` is how many fit (0: only the title, and `line` is how it began); `seq` is null in an empty conversation |
 
 `GET /api/conversations/ID` has `checks`, `GET /api/state` has `routines_stuck`, and an event of type `room` with state `routine` means both may have changed. The page opens a hit as `#room=ID&at=SEQ`.
 
-`projects/search.py` keeps the FTS5 table `search` (rowid is `messages.seq`) with two triggers, and indexes older messages in the background (setting `search`). Without FTS5 it compares with `LIKE`.
+`projects/search.py` keeps the FTS5 table `search` (rowid is `messages.seq`) with two triggers, and indexes older messages in the background (setting `search`). It covers the titles and everything said except Crewroom's own notices, archived conversations too. Words that contain the one looked for, or are only like it (one wrong letter from 5 letters on, two from 8), are found in the list of all words of the index (`search_terms`) and count less. At least half of the words must be somewhere in the conversation. Without FTS5 it compares with `LIKE`.
 
 `say` and `say_in_thread` take `now`. Then the running turn of each addressed member ends as `interrupted` (only the turn, not the run) and a new turn of the same kind is queued, with the message in `turns.told`; the session goes on and the note says that the last step may be half done. An interrupted turn does not count for the rounds or the result of its run. A queued turn gets the message with it, and a turn whose answer is handed in already is left alone.
 
@@ -281,6 +300,12 @@ A run that Crewroom started (the message it began with is from `crewroom`, or it
 ## Changes: remarks and seen marks (`projects/folders.py`, `web/views/panel/changes.js`)
 
 `GET /api/rooms/ID/changes` gives each file its `parts` and `seen`. `POST /api/rooms/ID/seen {path, hashes, on}` (scope `web`) keeps the marks in the table `seen(room, path, hash, at)`, so it holds on every device and goes when the lines change. Remarks on lines stay in the browser (`localStorage.remarks`, by conversation) until they are sent as one ordinary message through `/api/thread`, each as `path:from-to`, the quoted lines and the words. Another module adds a part to the panel with `hooks.changesParts.push((box, room, changes) => ...)`: it gets an empty box, the room and what `/changes` answered (with `run`, or null), each time the panel is drawn.
+
+## Memory (`crew/memory.py`)
+
+One file for each project and one for all, under `memory/` in the data folder. A project's may have 6,000 characters, the one for all 2,000. No writer cuts a file: `read` returns the whole of it (200,000 characters as a guard, and beyond that nothing may write), and a text over the limit is saved only when it is shorter than the one before, so that a file that grew by hand can be shortened line by line. Only `told`, the copy for the prompt, is cut, in whole lines and saying so; the heading of the project says how full it is. A memory over the limit is not tidied, because the member would not see all of it.
+
+A proposal keeps its `why` and `seq`, the newest message of a person in that conversation at the time. On a yes both go into `memory_history`; the page shows the reason and links to `#room=ID&at=SEQ`. Nothing of it goes into a prompt, and `erase` drops the reason of a change that brought the erased line.
 
 ## Findings (`crew/findings.py`)
 
@@ -326,7 +351,7 @@ All four are for the page on this computer (`web`, `here`): not for the owner's 
 
 **What comes back (`projects/pullwatch.py`).** `core.pull_watch` asks `gh` in a thread of the scheduler: every 2 minutes while checks run, else every 10, more slowly after a refusal, and no more once it is merged, closed or without a change for three days. `pulls.data` is the last answer in our form; `parts`, `tone` and `next` of `shown()` are worked out from it, without a model. `pull_events` (unique by `key`) holds each failed check of a commit and each comment. `told` is set in the transaction in which a run begins with it, so a restart loses and doubles nothing.
 
-A wake is a row in `checks` with `about` `{pull, head, checks: [event], comments: [event], person?, why?}`, and `core.wake` starts it with the rights that the member had. By itself that happens only while `pulls.auto` is on (off at first), and only for a failed check or a comment of an owner, member or collaborator who is no bot: once per failure and commit, 3 times per commit, 10 times for comments, 5 times in a row without a message of the person. Comments, logs and names go into one frame (`wording`). Nothing is sent by it.
+A wake is a row in `checks` with `about` `{pull, head, checks: [event], comments: [event], person?, why?}`, and `core.work.wake` starts it with the rights that the member had. By itself that happens only while `pulls.auto` is on (off at first), and only for a failed check or a comment of an owner, member or collaborator who is no bot: once per failure and commit, 3 times per commit, 10 times for comments, 5 times in a row without a message of the person. Comments, logs and names go into one frame (`wording`). Nothing is sent by it.
 
 | Route | Purpose |
 |---|---|

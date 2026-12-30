@@ -8,8 +8,8 @@ from stage import SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
 from crewroom.engine import interrupt
-from crewroom.engine.core import OWNER, Refused
 from crewroom.system import routes
+from crewroom.system.callers import OWNER, Refused
 
 
 def at(*when):
@@ -259,6 +259,21 @@ def test_search_finds_what_was_said_and_answered(searching):
     refused("not_allowed", stage.core.search.find, SLACK, "invoice")
     stage.core.forget(WEB, room)
     assert not search(stage, "invoice") and not search(stage, "charges")
+
+
+def test_search_finds_the_conversation_by_its_title_parts_of_words_and_misspelt_words(stage):
+    stage.act = lambda seat, spec, tools: "computeCartTotal() forgets the receipt of customers in Zürich." if "empty" in spec.prompt else "Nothing about it."
+    stage.start()
+    pdf = stage.core.start_task(WEB, text="Why is the PDF empty?")["room"]
+    other = stage.core.start_task(WEB, text="Mention the exporter once")["room"]
+    stage.finish(pdf), stage.finish(other)
+    stage.core.rename(WEB, pdf, "Exporter of invoices"), stage.core.rename(WEB, other, "Something else")
+    rooms = lambda query: [f["room"] for f in stage.core.search.find(WEB, query)]
+    assert rooms("exporter") == [pdf, other]                    # a title counts more than a mention
+    for query in ("total", "zurich", "reciept", "invioces", "pdf zurich"):      # the last: words from two messages
+        assert rooms(query) == [pdf], query
+    assert not rooms("124")
+    assert ["Exporter", True] in stage.core.search.find(WEB, "exporter")[0]["title"]
 
 
 def test_old_messages_are_indexed_at_the_first_start(stage, home):

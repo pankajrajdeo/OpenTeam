@@ -8,8 +8,8 @@ from stage import SLACK, WEB, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 from test_server import Client, site  # noqa: F401
 
-from crewroom.engine.core import OWNER, Principal
 from crewroom.system import config
+from crewroom.system.callers import OWNER, Principal
 
 SEAT = Principal("seat", room="r", seat="a", turn=1)
 PHONE = Principal("web", device=1)

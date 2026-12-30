@@ -1,6 +1,6 @@
 # Security
 
-Crewroom starts coding agents on your computer, with your own logins. This page says what each agent can read, write and run, and with which options it is started. The options are in [`agents/adapters.py`](src/crewroom/agents/adapters.py), and the tests check that they are set on every turn, also when a session is resumed.
+Crewroom starts coding agents on your computer, with your own logins. This page says what each agent can read, write and run, and with which options it is started. The options are in [`agents/adapters/`](src/crewroom/agents/adapters/), and the tests check that they are set on every turn, also when a session is resumed.
 
 ## Report a problem
 
@@ -24,11 +24,11 @@ The options that matter:
 - **Antigravity**: `--mode accept-edits --agent crewroom-reader`, and `--settings` with the rules `deny: write_file(*), command(*), execute_url(*)` and `allow: read_file(FOLDER)`. The deny rules win over the mode. The default mode is not used, because it reads files anywhere. It runs with its own settings folder. It is not started in a project that brings its own hooks, MCP servers, plugins or agents, because it would run them without asking.
 - **GitHub Copilot**: `--available-tools=view,grep,rg,glob,room-...`, `--deny-tool=shell,write,memory,url`, `--allow-tool=room`, `--disallow-temp-dir`, `--disable-builtin-mcps`. It runs with its own settings folder, in which no project is trusted. It is not started in a project that brings its own language servers.
 
-With `web` an agent can also read web pages: `WebFetch,WebSearch` for Claude Code, `--web-search live` for Codex, `web_fetch` and `--allow-all-urls` for GitHub Copilot, and nothing for a read-only Antigravity. **The address of a page can carry out what the agent has read.** It is off by default, and never on for work from Slack or the web page.
+With `web` an agent can also read web pages: `WebFetch,WebSearch` for Claude Code, `--web-search live` for Codex, `web_fetch` and `--allow-all-urls` for GitHub Copilot, and nothing for a read-only Antigravity. **The address of a page can carry out what the agent has read.** It is off by default, never on for work from a chat app, and on the page only where you switched it on for that conversation or gave it to a member. A lead cannot open it: what it starts or goes on with reads the web only if its own conversation may.
 
 ## An agent that may write
 
-At most one in a team, only when it was asked for, and always in a folder that was named.
+At most one at a time in a folder, only when it was asked for, and always in a folder that was named. Where a crew shares a list of tasks, each member that writes has a separate copy of the project.
 
 | | Can write and run | Options |
 |---|---|---|
@@ -37,11 +37,42 @@ At most one in a team, only when it was asked for, and always in a folder that w
 | Antigravity | **Anything that you can** | `--mode accept-edits`, rule `allow: command(*)` |
 | GitHub Copilot (experimental) | **Anything that you can** | `--allow-tool=shell,write,room` |
 
-For work from Slack or the web page only Codex may write, and only during a grant that was made on the computer: `crewroom grant --project NAME --write`. The others could run that command themselves.
+For work from a chat app or the page, changes without a question need a grant that was made on the computer: `crewroom grant --project NAME --write`, or the switch on the page there. Codex then works in its sandbox. Claude Code has none, so it changes files of the project by itself and asks before each command and anything else; in a chat app it does so only where you can decide from there. The others stay read-only. With **Ask me first**, every change and command waits for your yes, and a member that cannot ask stays read-only.
+
+**Rights only shrink while work is under way.**
+
+- A lead never gives a team or a task more than its own run has: not to write, not to skip the question, not to read the web. This also holds when it goes on with the team of another conversation, and when its own rights shrink later.
+- Every door that takes part counts. After a message from a chat app without a grant, the rest of the run is read-only. After a message from a phone, every further change in that run waits for a yes.
+- **Not protected:** the step that is running at that moment ends with the rights it began with. Stop it if that matters.
+
+## Your yes
+
+- An approval shows the action as it will be done. Known forms of secrets are removed before it is stored, and very long texts are cut. Then the card says so, and the action can be allowed only on the page on this computer, where all of it is shown and the secret is marked. That text is held in memory while it waits, and never stored. A phone and a chat app can then only refuse.
+- For "Allow it for this task" Crewroom keeps a fingerprint of the command, not the command.
+- **Not protected:** a secret in a form that Crewroom does not know is stored and shown like any other text, also to a phone or a chat app that shows the conversation. So is a command that you change yourself before you allow it. A command that you allow runs with all your rights, and so does what it starts. A copy of the database from before an update (`crewroom.before-N.db`) can hold commands that older versions stored whole.
+
+## Git
+
+An agent, or whoever made a repository, can write programs into its `.git/config`. When Crewroom itself runs git, to see changes, make a copy, save or join work, none of them is started: no filter, merge driver, hook, external comparison, text conversion, file monitor, signing program or pager, and no command inside a submodule.
+
+- Filters from your own git settings go on working. **Git LFS** does too, also when it was set up only in the repository with its usual commands. If the repository tells LFS to start programs of its own (extensions, transfer agents, sign-in helpers, an ssh command), LFS stays off there: a separate copy then has the small pointer files instead of the real ones.
+- Where a filter is off (git-crypt, or nbstripout set up in the repository), files that need it are shown as they are stored. Crewroom refuses to save or undo changes to them and says which filter was missing, because it would save the wrong content. Save them with git yourself.
+- Commits of Crewroom are not signed. Changes that were not committed inside a submodule are not shown.
+- **Not protected:** git that an agent runs itself, or that you run in the same folder afterwards, does start those programs. Look at `.git/config` of a repository that you do not trust.
+
+## Tool servers
+
+- A key belongs to one address, or to one program with exactly its arguments. When either changes, the page asks for the key again.
+- A program gets the keys you gave it and a few variables of the system: the home folder, the search path, the user, the language, the time zone, the folder for temporary files, certificates and the proxy. It gets neither the login of the agent nor the token of its turn.
+- **Not protected:** the program runs as you and can read your files, those of Crewroom included. Its file can be replaced by whoever may write there, without a new question. A key written into the arguments is visible to every program on the computer and to clients of Crewroom: put it into the field for keys.
 
 ## Channel agents
 
-A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in front of an agent. It runs Claude Code read-only (as above, with no web) in a private copy of the named sources, with one tool, `submit_answer`. Code checks each quoted passage. An answer is posted without a person only when you chose that, and such a run sees only sources marked as public. A draft made with internal sources can repeat their content in other words: a person has to read it. Secrets of known forms are removed from the copy; others are not recognised. Questions and answers are kept in the database for the days you set.
+A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in front of an agent. It runs Claude Code read-only (as above, with no web) in a private copy of the named sources, with one tool, `submit_answer`. Code checks each quoted passage. An answer is posted without a person only when you chose that, and such a run sees only sources marked as public. It is held back for a person when it names a link, a web or mail address or an @name that is not in the sources it cites. After `fix: …` the new draft always comes back to you, and what you wrote there is not in any later prompt for the person who asked.
+
+**Not protected:** the check proves that a quoted passage exists, not that the answer follows from it. A wrong answer with a true quote can be posted, also with a telephone number that is in no source.
+
+ A draft made with internal sources can repeat their content in other words: a person has to read it. Secrets of known forms are removed from the copy; others are not recognised. Questions and answers are kept in the database for the days you set.
 
 ## The rest of the program
 
@@ -63,5 +94,7 @@ A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in
 - Slack: the computer connects out, and only the one linked person can give work. What the agents answer is stored by Slack.
 - Telegram: the same, with one linked account in a private chat. Bot chats are not end-to-end encrypted, and Telegram stores them.
 - Rooms are kept in a database that is not encrypted, until you run `crewroom prune` or `delete`. Known forms of secrets are removed first; other secrets are not recognised.
+- Previews of HTML that an agent wrote run in a frame without access to the page, and without network. **Not protected:** a script in such a preview can still send out what the preview itself contains, through a video call connection (WebRTC) from a frame inside it. Chrome, where we tried it, offers no way to forbid that.
+- Only the page accepts what an agent proposes to remember. The file `token` is the owner's: a client that is connected with it can write to the memory directly.
 - Text in a file or on a web page can mislead an agent. Answers of agents are marked as untrusted, but a person has to judge them.
 - What an agent reads goes to its vendor, under the terms of your own account.

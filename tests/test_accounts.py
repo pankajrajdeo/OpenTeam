@@ -9,10 +9,11 @@ import pytest
 from stage import until
 
 from crewroom.agents import accounts, adapters
-from crewroom.engine.core import Core, Principal, Refused
+from crewroom.engine.core import Core
 from crewroom.engine.db import DB
 from crewroom.engine.scheduler import Scheduler
 from crewroom.system import config, routes
+from crewroom.system.callers import Principal, Refused
 from crewroom.system.redact import redact
 
 WEB = Principal("web")

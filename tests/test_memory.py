@@ -8,7 +8,8 @@ from test_approvals import refused
 from test_server import Client, site  # noqa: F401  the server inside the test
 
 from crewroom.crew import memory
-from crewroom.engine.core import OWNER, Refused
+from crewroom.system import config
+from crewroom.system.callers import OWNER, Refused
 
 TODAY = time.strftime('%Y-%m-%d')
 
@@ -122,6 +123,8 @@ def test_an_agent_cannot_accept_its_own_proposal_or_write_the_memory(site):
         return "done"
     site.act = act
     site.finish(site.core.start_task(WEB, text="Work.")["room"])
+    owner = Client(site.port, (config.home() / "token").read_text().strip())      # what an agent that is connected as a client has
+    assert owner.call("POST", f"/api/memory/{site.core.memory.proposals()[0]['id']}", {"keep": True})[0] == 403
     assert answers == [403, 403] and site.core.memory.read(None) == ""
     shown = site.owner.call("GET", "/api/memory")[1]
     assert shown["text"] == "" and len(shown["proposals"]) == 1
@@ -246,3 +249,27 @@ def test_what_claude_code_remembers_is_offered_to_the_person(monkeypatch, tmp_pa
     (place / "tests.md").write_text("---\nname: tests\ndescription: how\n---\n\nTests run with make.\n")
     assert [(f["text"], f["label"]) for f in adapters.remembered("/x/my.app")] == [("Plain line.", "Claude Code"), ("Tests run with make.", "Claude Code")]
     assert adapters.remembered("/x/other") == []
+
+
+def test_a_memory_that_grew_too_long_by_hand_loses_no_line(stage):
+    m, rows = stage.core.memory, [f"- Fact {n}: " + "x" * 60 for n in range(100)]
+    file = m.file("paper")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("\n".join(rows) + "\n")
+    assert len(file.read_text()) > 7_000
+    m.take_out("paper", rows[0])
+    assert file.read_text().splitlines() == rows[1:]
+    refused("too_long", m.add, "paper", "One more.")
+    prompt, _ = ask(stage, "paper")
+    assert "and is cut here" in prompt and rows[-1] not in prompt and rows[1] in prompt
+
+
+def test_the_reason_of_an_accepted_line_is_kept_with_the_message_it_came_from(stage):
+    ask(stage, "paper")
+    stage.act = lambda seat, spec, tools: stage.core.memory.propose(tools.p, text="Figures are SVG.", why="The journal wants them.") and "done"
+    room = stage.core.start_task(WEB, text="Use SVG from now on.", project="paper")["room"]
+    stage.finish(room)
+    stage.core.memory.settle(waiting(stage)[0]["id"], True)
+    change = stage.core.memory.history("paper")[0]
+    said = stage.core.db.one("SELECT * FROM messages WHERE seq=?", change["seq"])
+    assert (change["why"], change["room"], said["room"], said["text"]) == ("The journal wants them.", room, room, "Use SVG from now on.")

@@ -11,9 +11,11 @@ from stage import AGENT, SLACK, TEAMS, TELEGRAM, WEB, Stage, Tools, git, history
 
 from crewroom.agents import adapters
 from crewroom.agents.adapters import TurnResult
-from crewroom.engine import core, db
-from crewroom.engine.core import OWNER, Core, Refused
+from crewroom.engine import db
+from crewroom.engine.core import Core
+from crewroom.projects import folders
 from crewroom.system import config
+from crewroom.system.callers import OWNER, Refused
 
 
 @pytest.fixture
@@ -591,22 +593,22 @@ def test_folders(stage, repo, home, monkeypatch, tmp_path):
 
 def test_a_folder_that_the_system_blocks_is_refused_at_once(stage, repo, monkeypatch):
     """macOS lets an open() of a protected folder hang until the user answers its prompt."""
-    answer, real = threading.Event(), core.os.scandir
+    answer, real = threading.Event(), folders.os.scandir
 
     def hangs(folder):
         answer.wait(10)
         return real(folder)
-    monkeypatch.setattr(core.os, "scandir", hangs)
-    monkeypatch.setattr(core.blocked, "__defaults__", (0.1,))
+    monkeypatch.setattr(folders.os, "scandir", hangs)
+    monkeypatch.setattr(folders.blocked, "__defaults__", (0.1,))
     problem = refused("folder_blocked", stage.team, repo, "a")
     assert "crewroomd" in problem.message and "Allow" in problem.next
     refused("folder_blocked", stage.team, repo, "a")
     answer.set()
-    until(lambda: core.blocked(str(repo)) is None)
+    until(lambda: folders.blocked(str(repo)) is None)
 
     def denied(folder):
         raise PermissionError(1, "Operation not permitted")
-    monkeypatch.setattr(core.os, "scandir", denied)
+    monkeypatch.setattr(folders.os, "scandir", denied)
     assert "Operation not permitted" in refused("folder_blocked", stage.team, repo, "a").message
 
 
@@ -852,6 +854,24 @@ def test_a_lead_turn_that_runs_again_starts_no_second_team(stage, repo, home, en
     assert stage.finish(room)["state"] == "done"
     assert seen[1]["already_started"][0]["room"] == seen[0]["room"] and len(seen) == 2
     assert len(stage.core.room(OWNER, room)["children"]) == 1 and stage.seats().count("a") == 1
+
+
+def test_a_lead_goes_on_with_a_team_only_with_the_rights_of_its_own_run(stage, repo, home):
+    configure(home, repo)
+    core = stage.start().core
+    core.grant("site", "web")
+    room = core.say_in_thread(WEB, origin_ref="web:1", text="fix it", to=["codex"], project="site", access="write", web=True)["room"]
+    stage.finish(room)
+
+    def act(seat, spec, tools):
+        if seat == "lead" and spec.session_id is None:
+            tools.say(room, text="now change this")
+        return "ok"
+    stage.act = act
+    for access, rights in (("read", (False, False, False)), ("ask", (True, True, False))):
+        stage.finish(core.start_task(WEB, text="look at it", project="site", access=access)["room"])
+        assert [(s.write, s.ask, s.web) for seat, s in stage.turns if seat == "codex"][-1] == rights
+    assert [(s.write, s.ask, s.web) for seat, s in stage.turns if seat == "codex"][0] == (True, False, True)
 
 
 def test_lead_limits(stage, repo, home):
@@ -1246,6 +1266,23 @@ def test_delete_and_prune(stage, repo):
     core.db.update("rooms", room, updated=time.time() - 3 * 86400)
     assert core.prune(1) == 1 and core.rooms(OWNER) == []
     assert core.db.value("SELECT count(*) FROM messages") == 0
+
+
+def test_an_archived_conversation_is_out_of_the_list_until_something_is_said_in_it(stage, repo):
+    core = stage.core
+    room = stage.team(repo, "a")["room"]
+    refused("busy", core.shelf.put, WEB, room, archived=True)
+    core.cancel(OWNER, room)
+    core.shelf.put(WEB, room, pinned=True)
+    core.db.update("rooms", room, updated=time.time() - 3 * 86400)
+    assert core.prune(1) == 0                                    # pinned ones stay
+    kept = core.shelf.put(WEB, room, archived=True)
+    assert kept["archived"] and not kept["pinned"]
+    assert core.rooms(WEB) == [] and [r["id"] for r in core.rooms(WEB, archived=True)] == [room]
+    saved = core.shelf.export(WEB, room)
+    assert saved["name"].endswith(".md") and all(m["text"] in saved["text"] for m in core.room(WEB, room)["messages"])
+    core.say(WEB, room, text="One more thing")
+    assert [r["id"] for r in core.rooms(WEB)] == [room] and core.rooms(WEB, archived=True) == []
 
 
 def test_login_code_works_once(stage, home):

@@ -1,5 +1,7 @@
 """What a member may use besides files: the web, and tool servers of the person."""
 import json
+import os
+import subprocess
 import sys
 
 import pytest
@@ -8,7 +10,7 @@ from stage import AGENT, SLACK, WEB, Stage
 from crewroom.agents import adapters, tools
 from crewroom.agents.adapters import TurnSpec
 from crewroom.engine import runner
-from crewroom.engine.core import Refused
+from crewroom.system.callers import Refused
 
 SERVER = '''import sys, json
 for line in sys.stdin:
@@ -111,6 +113,8 @@ def test_a_new_one_is_tried_before_it_is_kept(tmp_path, home):
     assert tools.known()["issues"]["env"] == {"KEY": "s3cret"} and tools.known()["issues"]["free"]
     with pytest.raises(Refused, match="Give the value"):      # a key does not follow to another program
         tools._save(Call(name="issues", was="issues", command="/bin/echo", args=[], env={"KEY": ""}))
+    with pytest.raises(Refused, match="Give the value"):
+        tools._save(Call(name="issues", was="issues", command=sys.executable, args=[str(server), "--other"], env={"KEY": ""}))
     with pytest.raises(Refused, match="not found"):
         tools._save(Call(name="other", command="/nowhere/at-all"))
     with pytest.raises(Refused, match="ended|answer"):
@@ -122,6 +126,21 @@ def test_a_new_one_is_tried_before_it_is_kept(tmp_path, home):
     assert tools._act(Call(), "issues", "delete") == {"deleted": "issues"} and "issues" not in tools.known()
     with pytest.raises(Refused):
         tools._act(Call(), "wiki", "delete")
+
+
+def test_a_program_gets_a_few_variables_and_its_own_keys(tmp_path, monkeypatch):
+    """Neither the keys of a login nor the token of the turn, whoever starts it: Crewroom to try it, or the CLI of a member."""
+    monkeypatch.setenv("SOME_OTHER_SECRET", "s3cret")
+    seen, server = tmp_path / "seen", tmp_path / "server.py"
+    server.write_text(f"import os\nopen({str(seen)!r}, 'w').write(chr(10).join(os.environ))\n" + SERVER)
+    tools._save(Call(name="issues", command=sys.executable, args=[str(server)], env={"KEY": "k"}))
+    entry = tools.as_json(tools.known()["issues"])
+    for tried in (True, False):
+        if not tried:
+            seen.unlink()
+            subprocess.run([entry["command"], *entry["args"]], env={**os.environ, **entry["env"], "CREWROOM_TOKEN": "t"}, stdin=subprocess.DEVNULL, check=True)
+        got = set(seen.read_text().split())
+        assert {"KEY", "PATH", "HOME"} <= got <= {*tools.PASSED, "KEY", "__CF_USER_TEXT_ENCODING"}
 
 
 def test_the_web_is_opened_by_the_person_only(stage):

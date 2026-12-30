@@ -19,8 +19,10 @@ from pathlib import Path
 
 from ..engine import interrupt
 from ..projects import folders as projects
+from ..projects.folders import tree
 from ..projects.links import REVIEW, strange
 from ..system import config
+from ..system.callers import OWNER, Principal, Refused, _text
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -39,7 +41,6 @@ RESULT_CHARS = 1_500
 
 
 def refuse(code: str, message: str, status: int = 400, **more):
-    from ..engine.core import Refused
     return Refused(code, message, status, **more)
 
 
@@ -232,7 +233,6 @@ class Tasks:
         return f"\n\nFor a person: {', '.join(str(r['number']) for r in mine)}. When it is done, write `done {mine[0]['number']}: what came out`." if mine else ""
 
     def _checked(self, raw: dict, number: int, room: dict, policy: dict) -> dict:
-        from ..engine.core import _text
         extra = set(raw) - {"title", "text", "for", "after", "write"}
         if extra:
             raise refuse("invalid", f"Unknown field of a task: {', '.join(sorted(extra))}.", allowed=("title", "text", "for", "after", "write"))
@@ -314,11 +314,13 @@ class Tasks:
 
         def action():
             if room:
-                row = self._checked({k: v for k, v in {"title": title, "text": text, "for": name, "after": after, "write": write}.items() if v is not None}, number, room, policy)
+                if active:
+                    core._restrict(active, p.scope, bool(p.device))
+                row = self._checked({k: v for k, v in {"title": title, "text": text, "for": name, "after": after, "write": write}.items() if v is not None}, number, room,
+                                    active["policy"] if active else policy)
             else:
                 crew = {"id": None, "crew": None, "project": project}
                 kind, who, _ = ("crew", None, None) if not name or str(name).lower() in ("crew", "lead") else self._for_whom(name, crew)
-                from ..engine.core import _text
                 row = {"number": number, "title": redact(_text(title, "title")).split("\n")[0][:120], "text": redact(str(text or "").strip())[:20_000] or None, "kind": kind,
                        "who": who, "seat": None, "after": "[]", "write": 0}
             ident = self.db.insert("tasks", **row, project=project, room=room and room["id"], run=active["id"] if room and active else None, state="open", told=1,
@@ -357,6 +359,9 @@ class Tasks:
         now, room = time.time(), self.db.one("SELECT * FROM rooms WHERE id=?", task["room"]) if task["room"] else None
         if task["state"] in ("doing", "joining") and do != "change":
             raise refuse("busy", f"Task {task['number']} is at work.", 409, next="Stop it first.")
+        active = self.core._active(room["id"]) if room and p.scope != "lead" and do != "drop" else None
+        if active:                                   # what this person writes reaches the crew
+            self.core._restrict(active, p.scope, bool(p.device))
         if do == "done":
             if task["kind"] == "member":
                 raise refuse("invalid", "A member's task is done when the member has done it.")
@@ -493,7 +498,6 @@ class Tasks:
         core, state = self.core, projects.branches(room["cwd"])
         if not state["git"] or projects.git(room["cwd"], "rev-parse", "--verify", "-q", "HEAD").returncode:
             return room                      # no repository: the members change the folder itself, one after the other
-        from ..engine.core import tree
         folder, branch, base = projects.make_copy(room["cwd"], None, room["name"])
         left = f" {state['changed']} changed {'file' if state['changed'] == 1 else 'files'} in the project's folder {'is' if state['changed'] == 1 else 'are'} not committed and not part of it." if state["changed"] else ""
         with self.db.tx():
@@ -519,7 +523,6 @@ class Tasks:
         return None, {"cwd": folder, "branch": branch, "base": base}
 
     def _begin(self, room: dict, run: dict, task: dict) -> None:
-        from ..engine.core import OWNER, Refused, tree
         core, policy = self.core, run["policy"]
         write = bool(task["write"] and policy["write"])
         apart = write and projects.is_copy(room["cwd"])
@@ -600,7 +603,7 @@ class Tasks:
                 if saved:
                     return self._settle(task, "failed", f"git could not save the work: {saved}")
                 before = head(room["cwd"])
-                done = projects.git(room["cwd"], *signed(), "merge", "--no-ff", "-m", f"Task {task['number']}: {task['title']} ({task['who']})", child["branch"], timeout=120)
+                done = projects.git(room["cwd"], "merge", "--no-ff", "-m", f"Task {task['number']}: {task['title']} ({task['who']})", child["branch"], timeout=120)
                 if not done.returncode:
                     changed = projects.git(room["cwd"], "diff", "--name-only", "-z", before, "HEAD").stdout.split("\0")
                     return self._settle(task, "done", None, [n for n in changed if n])
@@ -608,7 +611,7 @@ class Tasks:
                 projects.git(room["cwd"], "merge", "--abort")
                 if names == [""]:
                     return self._settle(task, "failed", f"git could not join the work: {(done.stderr or done.stdout).strip()[-300:]}")
-                projects.git(child["cwd"], *signed(), "merge", "--no-ff", "-m", "Bring in the work of the others", room["branch"], timeout=120)
+                projects.git(child["cwd"], "merge", "--no-ff", "-m", "Bring in the work of the others", room["branch"], timeout=120)
             if task["repairs"] >= REPAIRS:
                 return self._settle(task, "failed", f"It changes the same lines as the work of others, and that was not settled: {', '.join(names[:6])}.")
             return self._repair(task, child, names)
@@ -619,15 +622,15 @@ class Tasks:
                 self.db.changed.notify_all()
 
     def _repair(self, task: dict, child: dict, names: list[str]) -> None:
-        from ..engine.core import tree
-        core, run = self.core, self.core._active(task["room"])
-        last = core._latest(child["id"])
+        core, run = self.core, self.core._latest(task["room"])
+        rules = core._latest(child["id"])["policy"]
+        rules = core._under(rules, self._policy(Principal(rules["door"]), child))      # as far as it is allowed now
         ask = (f"Your work on task {task['number']} is done, but others changed the same lines meanwhile. Their work is now in your copy, and git marked where the two meet "
                f"(<<<<<<<, =======, >>>>>>>) in: {', '.join(names[:20])}. Settle each place so that both intentions hold, remove the marks, and check the result. "
                "Do not undo what the others did. Then hand in what you settled and how.")
         before = tree(child["cwd"])
         with self.db.tx():
-            begun = core._begin(child["id"], "lead", ask, [s["name"] for s in core._seats(child["id"])], "parallel", last["policy"], before, parent_run=run and run["id"])
+            begun = core._begin(child["id"], "lead", ask, [s["name"] for s in core._seats(child["id"])], "parallel", rules, before, parent_run=run["id"])
             self.db.update("tasks", task["id"], state="doing", child_run=begun, repairs=task["repairs"] + 1)
             self._changed(task["room"])
 
@@ -684,22 +687,19 @@ class Tasks:
 
 # ---- git -------------------------------------------------------------------------------------------------------------------
 
-def signed() -> list[str]:
-    """No signature: a program that asks for a password would wait for ever."""
-    return ["-c", "commit.gpgsign=false"]
-
-
 def head(folder: str) -> str:
     return projects.git(folder, "rev-parse", "HEAD").stdout.strip()
 
 
 def commit(folder: str, message: str) -> str | None:
     """Save everything in a separate copy on its branch. Returns what went wrong."""
-    projects.git(folder, "add", "-A", ":/", timeout=120)
+    added = projects.add(folder)
+    if added.returncode:
+        return added.stderr.strip()[-300:]
     if not projects.git(folder, "diff", "--cached", "--quiet").returncode and projects.git(folder, "rev-parse", "--verify", "-q", "MERGE_HEAD").returncode:
         return None
     who = [] if projects.git(folder, "config", "user.email").stdout.strip() else ["-c", "user.name=Crewroom", "-c", "user.email=crewroom@localhost"]
-    done = projects.git(folder, *who, *signed(), "commit", "-q", "-m", message[:500], timeout=120)
+    done = projects.git(folder, *who, "commit", "-q", "-m", message[:500], timeout=120)
     return (done.stderr or done.stdout).strip()[-300:] if done.returncode else None
 
 
@@ -723,7 +723,7 @@ def marked(folder: str) -> list[str]:
 def update(folder: str, branch: str) -> None:
     """Before a member's next task: the work of the others comes into its copy. What does not fit is settled when its work is joined."""
     commit(folder, "Work in between")
-    if projects.git(folder, *signed(), "merge", "--no-edit", branch, timeout=120).returncode:
+    if projects.git(folder, "merge", "--no-edit", branch, timeout=120).returncode:
         projects.git(folder, "merge", "--abort")
 
 
@@ -752,7 +752,7 @@ def bring(core, p, room_id: str) -> dict:
             raise refuse("not_saved", saved, 409)
         before = head(folder)
         who = [] if projects.git(folder, "config", "user.email").stdout.strip() else ["-c", "user.name=Crewroom", "-c", "user.email=crewroom@localhost"]
-        done = projects.git(folder, *who, *signed(), "merge", "--no-ff", "-m", room["name"], room["branch"], timeout=120)
+        done = projects.git(folder, *who, "merge", "--no-ff", "-m", room["name"], room["branch"], timeout=120)
         if done.returncode:
             both = [n for n in projects.git(folder, "diff", "--name-only", "--diff-filter=U", "-z").stdout.split("\0") if n]
             if both or not projects.git(folder, "rev-parse", "--verify", "-q", "MERGE_HEAD").returncode:
@@ -777,7 +777,7 @@ def settle(core, p, room_id: str) -> dict:
     if not projects.is_copy(room["cwd"]) or any(core._active(one) for one in core.family(room_id)):
         raise refuse("busy", "This is possible only in a separate copy, when nobody is at work in it.", 409)
     commit(room["cwd"], room["name"])
-    done = projects.git(room["cwd"], *signed(), "merge", "--no-edit", room["base"], timeout=120)
+    done = projects.git(room["cwd"], "merge", "--no-edit", room["base"], timeout=120)
     names = marked(room["cwd"])
     if not done.returncode or not names:
         return {"settled": True}

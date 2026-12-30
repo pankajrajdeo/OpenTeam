@@ -19,11 +19,13 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from ..system import config
+from ..system.callers import Refused, _text
 from ..system.routes import Download, route
 
 MAX_FILE = 50_000_000
 MAX_SHOWN = 25_000_000
 PER_MESSAGE = 10
+OFFICE = 40_000_000         # bytes of XML that are read of one Office file, all its parts together
 PER_TURN = 60               # pictures and files that one turn may show
 UNUSED_S = 86400            # an upload that no message took is deleted after a day
 PICTURES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
@@ -31,7 +33,6 @@ SECRET = re.compile(r"^(\.env.*|\.netrc|\.npmrc|\.pypirc|id_[a-z0-9]+|.*\.(pem|k
 
 
 def refuse(code: str, message: str, status: int = 400, **more):
-    from ..engine.core import Refused
     return Refused(code, message, status, **more)
 
 
@@ -83,7 +84,8 @@ def clean_name(name) -> str:
 # ---- Word, Excel and PowerPoint: a text copy, because most CLIs cannot open them --------------------------------
 
 def _xml(package: zipfile.ZipFile, name: str):
-    if package.getinfo(name).file_size > 80_000_000:
+    package.used = getattr(package, "used", 0) + package.getinfo(name).file_size
+    if package.used > OFFICE:
         raise ValueError("too large")
     data = package.read(name)
     if b"<!DOCTYPE" in data[:2000]:       # these formats have none; one could name other files or grow without end
@@ -213,6 +215,10 @@ class Files:
         rows = [self.db.one("SELECT * FROM files WHERE id=? AND source='person'", str(i)) for i in ids]
         if not all(rows):
             raise refuse("not_found", "One of the files is not here any more. Add it again.", 404)
+        for path in (self.path(r) for r in rows if r["room"] is None):       # it may take a while, so not in the transaction of `attach`
+            words = path.parent / f".{path.name}.txt"
+            if path.is_file() and not words.exists():
+                words.write_text((office_text(path) or pdf_text(path) or "")[:5_000_000])
         return rows
 
     def attach(self, rows: list[dict], room: str) -> list[dict]:
@@ -226,10 +232,10 @@ class Files:
                     number += 1
                     name = f"{Path(row['name']).stem}-{number}{Path(row['name']).suffix}"
                 os.rename(self.path(row), home / name)
+                words = self.root / row["folder"] / f".{row['name']}.txt"
+                if words.is_file() and words.stat().st_size:
+                    os.rename(words, home / f"{name}.txt")
                 shutil.rmtree(self.root / row["folder"], ignore_errors=True)
-                words = office_text(home / name) or pdf_text(home / name)
-                if words:
-                    (home / f"{name}.txt").write_text(words[:5_000_000])
                 self.db.run("UPDATE files SET room=?, folder=?, name=? WHERE id=?", room, folder, name, row["id"])
                 row = {**row, "room": room, "folder": folder, "name": name}
             out.append(self.shown(row))
@@ -328,7 +334,6 @@ class Files:
 
     def share(self, p, *, path=None, caption=None) -> dict:
         """The seat tool share_file."""
-        from ..engine.core import _text
         self.core._allow(p, "seat", "lead")
         turn, room = self.core._turn(p), self.db.one("SELECT * FROM rooms WHERE id=?", p.room)
         found = self.inside(room, _text(path, "path"))

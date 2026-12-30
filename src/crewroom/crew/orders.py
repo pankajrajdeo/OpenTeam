@@ -12,6 +12,7 @@ import time
 
 from ..engine import prompts
 from ..projects import folders as projects
+from ..system.callers import _text
 from ..system.routes import route
 
 STEPS = 10
@@ -48,11 +49,6 @@ def state(files: list[dict]) -> str:
     return hashlib.sha256(json.dumps(sorted((f["name"], p["hash"]) for f in files for p in f["parts"])).encode()).hexdigest()[:16]
 
 
-def _text(value, name: str) -> str:
-    from ..engine.core import _text as text  # core imports this module
-    return text(value, name)
-
-
 def _working(core, row: dict) -> bool:
     """Whether the member still has the request before it."""
     for turn in core.db.all("SELECT t.seqs, r.base_seq FROM turns t JOIN runs r ON r.id=t.run WHERE t.seat=? AND "
@@ -74,7 +70,7 @@ def ask(core, p, ident: str, to: str, run: int) -> dict:
     if last and last["steps"] is None and _working(core, last):
         raise projects.refuse("busy", "The changes are being put in order already.", 409, next="Wait for it, or stop the work.")
     before = core.db.value("SELECT max(seq) FROM messages") or 0
-    core.say_in_thread(p, origin_ref=core._ref(room), text="Put these changes in an order to read.", to=["crew" if to == "lead" else to])
+    core.say_in_thread(p, origin_ref=core.conversations.ref(room), text="Put these changes in an order to read.", to=["crew" if to == "lead" else to])
     family = core.family(ident)
     marks = ",".join("?" * len(family))
     seq = core.db.value(f"SELECT max(seq) FROM messages WHERE kind='ask' AND seq>? AND room IN ({marks})", before, *family)

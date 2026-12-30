@@ -21,8 +21,8 @@ from slack_sdk.web import WebClient
 from stage import WEB, Stage, until
 
 from crewroom.channels import door, settings as channels, slack, teams, telegram
-from crewroom.engine.core import OWNER
 from crewroom.server.http import Server
+from crewroom.system.callers import OWNER
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + b"\0\0\0\x02\0\0\0\x02" + b"\x08\x06\0\0\0" + b"0" * 40
 

@@ -21,10 +21,12 @@ from ..agents import accounts, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
 from ..crew import desk, memory, orders, recall, routines, saved_teams, skills, tasks  # noqa: F401
 from ..engine import approvals, steps  # noqa: F401
-from ..engine.core import WEB_SESSION_S, Core, Principal, Refused, open_core
+from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
+from ..engine.sessions import WEB_SESSION_S
 from ..projects import checks as projectchecks, files, folders as projects, links, preview, pulls, pullwatch, search  # noqa: F401
 from ..system import config, routes  # noqa: F401  the last ones add routes
+from ..system.callers import Principal, Refused
 from . import mcp, voice  # noqa: F401
 
 log = logging.getLogger("crewroom")
@@ -229,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             return self._send(200, core.state(p))
         if path == "/api/rooms":
-            return self._send(200, core.rooms(p, number("limit", 50)))
+            return self._send(200, core.rooms(p, number("limit", 50), query.get("archived") == "1"))
         if path == "/api/models":
             return self._send(200, core.models(p, query.get("harness")))
         if path == "/api/thread":

@@ -8,10 +8,12 @@ import secrets
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 from ..system import config
+from ..system.callers import OWNER, Refused
 from ..system.routes import route
 
 MAX_DIFF = 400_000
@@ -19,18 +21,75 @@ NAME = re.compile(r"[A-Za-z0-9][\w.\-]{0,47}")
 
 
 def refuse(code: str, message: str, status: int = 400, **more):
-    from ..engine.core import Refused
     return Refused(code, message, status, **more)
 
 
-def git(cwd: str, *args, timeout: float = 30, env=None) -> subprocess.CompletedProcess:
-    # A repository can name programs that git runs for these jobs, and an agent could have put one there. None of them runs here.
-    quiet = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+# Settings that name a program. In a repository's own configuration an agent, or whoever made the folder, could have put one.
+NAMES_A_PROGRAM = (r"^(filter\..+\.(clean|smudge|process|required)|merge\..+\.driver|hook\..+\.command|remote\..+\.(uploadpack|vcs)|core\.(sshcommand|askpass)|"
+                   r"credential\.(.+\.)?helper|lfs\.(extension|customtransfer|standalonetransferagent).*)$")
+LFS = re.compile(r"git-lfs (clean|smudge|filter-process)( --skip)?( -- %f)?")
+QUIET = [x for setting in ("core.hooksPath=/dev/null", "core.fsmonitor=false", "commit.gpgSign=false", "merge.verifySignatures=false", "log.showSignature=false",
+                           "gpg.program=false", "gc.auto=0", "maintenance.auto=false", "submodule.recurse=false", "diff.ignoreSubmodules=dirty") for x in ("-c", setting)]
+
+
+def _without_programs(cwd: str, writes: bool) -> dict | None:
+    """The environment in which git uses the programs of the user's own configuration and none of the repository's. A filter
+    that is left out makes a command that `writes` fail: without it, git would save or bring back the wrong content."""
     try:
-        return subprocess.run(["git", "--no-optional-locks", *quiet, "-C", cwd, *args], capture_output=True, text=True, errors="replace",
+        listed = subprocess.run(["git", "-C", cwd, "config", "--show-scope", "-z", "--get-regexp", NAMES_A_PROGRAM], capture_output=True, text=True,
+                                errors="surrogateescape", timeout=15, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if listed.returncode not in (0, 1):      # 1: there are none
+        return None
+    fields = listed.stdout.split("\0")
+    # The git of Apple calls the scope of its own settings "unknown".
+    found = [(scope not in ("local", "worktree"), *entry.partition("\n")[::2]) for scope, entry in zip(fields[::2], fields[1::2])]
+    users = {key: value for mine, key, value in found if mine}
+    theirs = [(key, value) for mine, key, value in found if not mine]
+    lfs = not any(not key.startswith(("filter.", "merge.", "hook.")) for key, _ in theirs)      # else git-lfs would start one of them
+    now: dict[str, str] = {}
+    for key, value in theirs:
+        kind, last = key.split(".")[0], key.rsplit(".", 1)
+        if kind == "filter" and last[1] != "required" and users.get(key) != value and not (lfs and key.startswith("filter.lfs.") and LFS.fullmatch(value)):
+            now |= {key: users.get(key, ""), **({} if key in users else {f"{last[0]}.required": "true" if writes else "false"})}
+        elif kind == "merge":
+            now[key] = users.get(key, "git merge-file %A %O %B")         # what git does itself
+        elif kind == "hook":
+            now[f"{last[0]}.enabled"] = "false"
+    if not lfs:
+        now |= {f"filter.lfs.{part}": "" for part in ("clean", "smudge", "process")} | {"filter.lfs.required": "true" if writes else "false"}
+    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+    pairs = {f"GIT_CONFIG_{word}_{n}": text for n, pair in enumerate(now.items(), count) for word, text in zip(("KEY", "VALUE"), pair)}
+    return {**pairs, "GIT_CONFIG_COUNT": str(count + len(now)), "GIT_ALLOW_PROTOCOL": "https:http:ssh" if lfs else "none"}
+
+
+def git(cwd: str, *args, timeout: float = 30, env=None) -> subprocess.CompletedProcess:
+    """Run git without any program that the repository itself names: hooks, filters, comparisons, signatures and pagers."""
+    at = 0
+    while args[at] == "-c":
+        at += 2
+    does = args[at]
+    if does == "diff":
+        args = (*args[:at + 1], "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", *args[at + 1:])
+    elif does == "status":
+        args = (*args[:at + 1], "--ignore-submodules=dirty", *args[at + 1:])
+    if does in ("status", "diff", "add", "commit", "merge", "restore", "reset", "worktree", "update-index"):       # the others read no file of the folder
+        safe = _without_programs(cwd, does in ("add", "restore"))
+        if safe is None:                 # rather nothing than a program we know nothing of
+            return subprocess.CompletedProcess(args, 1, "", "The configuration of this repository could not be read.")
+        env = {**(env or os.environ), **safe}
+    try:
+        return subprocess.run(["git", "--no-optional-locks", "--no-pager", *QUIET, "-C", cwd, *args], capture_output=True, text=True, errors="replace",
                               timeout=timeout, stdin=subprocess.DEVNULL, env=env)
     except (OSError, subprocess.SubprocessError) as error:
         return subprocess.CompletedProcess(args, 1, "", str(error))
+
+
+def add(folder: str, env=None) -> subprocess.CompletedProcess:
+    """Put every change into the index. First files that only look changed are settled, so that a filter that is left out stops only real changes."""
+    git(folder, "update-index", "-q", "--refresh", env=env, timeout=120)
+    return git(folder, "add", "-A", ":/", env=env, timeout=120)
 
 
 def copies() -> Path:
@@ -121,7 +180,7 @@ def files_tree(folder: str) -> str | None:
         own = Path(git(top, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip())
         if own.is_file():
             shutil.copy2(own, index)         # unchanged files are not read again
-        if git(top, "add", "-A", env=env, timeout=120).returncode:
+        if add(top, env).returncode:
             return None
         return git(top, "write-tree", env=env).stdout.strip() or None
     finally:
@@ -202,16 +261,11 @@ def save(name, folder, was=None) -> dict:
 def _save(call):
     path = Path(str(call.args.get("folder") or "")).expanduser()
     if path.is_absolute():
-        call.core._folder(_owner(), str(path), None)      # the same rules as for any working folder
+        call.core._folder(OWNER, str(path), None)      # the same rules as for any working folder
     was, made = call.args.get("was"), save(call.args.get("name") or path.name, path, call.args.get("was"))
     if was and was != made["name"]:
         call.core.tasks.moved(was, made["name"])
     return made
-
-
-def _owner():
-    from ..engine.core import OWNER
-    return OWNER
 
 
 @route("POST", "/api/projects/([^/]+)/delete", "owner", "web", here=True)
@@ -253,6 +307,100 @@ def _branches(call, name):
     return branches(folder)
 
 
+# ---- the state of a folder -------------------------------------------------------------------------------------
+
+def _git(cwd: str, *args) -> str | None:
+    done = git(cwd, *args, timeout=15)
+    return done.stdout if done.returncode == 0 else None
+
+
+def tree(cwd: str) -> dict:
+    """HEAD and the state of every changed file; empty outside a git repository."""
+    # every new file by its name: a folder as one entry would hide edits inside it, and undo would put back the whole folder
+    status = _git(cwd, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+    if status is None:
+        return {}
+    top = (_git(cwd, "rev-parse", "--show-toplevel") or cwd).strip()
+    files = {}
+    for line in filter(None, status.split("\0")):
+        try:
+            info = (Path(top) / line[3:]).stat()
+            files[line[3:]] = f"{line[:2]} {info.st_size} {info.st_mtime_ns}"
+        except OSError:
+            files[line[3:]] = line[:2]
+    return {"head": (_git(cwd, "rev-parse", "HEAD") or "").strip(), "files": files}
+
+
+def tree_changes(cwd: str, before: dict, after: dict) -> list[str]:
+    """Names of the files that differ between two states, commits included."""
+    if not before or not after or before == after:
+        return []
+    names = {n for n in before["files"].keys() | after["files"].keys()
+             if before["files"].get(n) != after["files"].get(n)}
+    if before["head"] != after["head"]:
+        between = _git(cwd, "diff", "--name-only", "-z", before["head"], after["head"], "--") if before["head"] else None
+        names.update(filter(None, (between or "").split("\0")))
+        names.add(f"(HEAD moved from {before['head'][:9] or 'nothing'} to {after['head'][:9]})")
+    return sorted(names)
+
+
+_probes: dict[str, tuple[threading.Thread, list]] = {}
+
+
+def blocked(folder: str, seconds: float = 3) -> str | None:
+    """Why this process cannot read a folder, or None. While macOS shows its permission prompt, opening a folder
+    such as Desktop does not return at all, so a thread tries it; one that still waits is asked again."""
+    thread, found = _probes.get(folder) or (None, [])
+    if not thread or not thread.is_alive():
+        found = []
+
+        def probe():
+            try:
+                with os.scandir(folder) as entries:
+                    next(entries, None)
+                found.append(None)
+            except OSError as error:
+                found.append(error)
+        thread = threading.Thread(target=probe, daemon=True)
+        _probes[folder] = thread, found
+        thread.start()
+    thread.join(seconds)
+    if not found:
+        return (f"The system does not let Crewroom read {folder} yet. macOS is probably showing a prompt about "
+                "`crewroomd` on the computer's screen.")
+    return f"Crewroom may not read {folder}: {found[0].strerror}." if found[0] else None
+
+
+BLOCKED_NEXT = ("The user has to click Allow on that prompt, or switch the folder on for crewroomd in System Settings > "
+                "Privacy & Security > Files and Folders. Then try again. Do not work around it.")
+
+
+def _files(cwd: str, most: int = 300) -> list[str]:
+    listed = _git(cwd, "ls-files", "-co", "--exclude-standard")
+    if listed is not None:
+        files = listed.splitlines()
+    else:
+        files = []
+        for folder, folders, names in os.walk(cwd):
+            folders[:] = sorted(f for f in folders if not f.startswith("."))
+            files += [os.path.relpath(os.path.join(folder, n), cwd) for n in sorted(names) if not n.startswith(".")]
+            if len(files) > 10 * most:
+                break
+    return files[:most] + ([f"... and {len(files) - most} more"] if len(files) > most else [])
+
+
+def _names(items: list[str], most: int = 30) -> str:
+    return ", ".join(items[:most]) + (f" and {len(items) - most} more" if len(items) > most else "")
+
+
+def _same(a: Path, b: Path) -> bool:
+    """The same folder, whatever the spelling: macOS ignores letter case and has aliases such as /System/Volumes/Data."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 # ---- what changed ----------------------------------------------------------------------------------------------
 
 def diff(folder: str, base: str, names: list[str] | None = None) -> dict:
@@ -260,13 +408,13 @@ def diff(folder: str, base: str, names: list[str] | None = None) -> dict:
     top = git(folder, "rev-parse", "--show-toplevel").stdout.strip()
     within = str(Path(folder).resolve().relative_to(Path(top).resolve())) if top else "."
     limit = ["--", *(names or [within])]
-    counted = git(top or folder, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z", base, *limit)
+    counted = git(top or folder, "diff", "--no-renames", "--numstat", "-z", base, *limit)
     if counted.returncode:
         return {"files": [], "cut": False}
     files, used, cut = [], 0, False
     for line in filter(None, counted.stdout.split("\0")):
         added, removed, name = line.split("\t", 2)
-        patch = "" if used > MAX_DIFF else git(top, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", base, "--", name).stdout
+        patch = "" if used > MAX_DIFF else git(top, "diff", "--no-renames", base, "--", name).stdout
         used += len(patch)
         cut = cut or used > MAX_DIFF
         files.append({"name": name, "added": int(added) if added.isdigit() else None, "removed": int(removed) if removed.isdigit() else None,
@@ -288,13 +436,11 @@ def diff(folder: str, base: str, names: list[str] | None = None) -> dict:
 
 
 def changed(cwd: str, before: dict, after: dict) -> list[str]:
-    from ..engine.core import tree_changes
     return [n for n in tree_changes(cwd, before, after) if not n.startswith("(HEAD moved")]
 
 
 def of_run(cwd: str, run: dict, now: dict | None = None) -> dict:
     """The files that a run changed, with their patches; `saved` is the state from before it, if there is one."""
-    from ..engine.core import tree
     before = json.loads(run["tree_before"] or "{}")
     names = changed(cwd, before, json.loads(run["tree_after"]) if run["tree_after"] and now is None else now or tree(cwd))
     saved = git(cwd, "rev-parse", "--verify", "-q", f"refs/crewroom/{run['id']}").stdout.strip()
@@ -303,7 +449,6 @@ def of_run(cwd: str, run: dict, now: dict | None = None) -> dict:
 
 def take_back(cwd: str, run: dict) -> dict:
     """Undo what a run changed. Refused for a file that was changed again after it."""
-    from ..engine.core import tree
     before, after = json.loads(run["tree_before"] or "{}"), json.loads(run["tree_after"] or "{}")
     names, now = changed(cwd, before, after), tree(cwd)
     left = changed(cwd, before, now)
@@ -323,7 +468,7 @@ def shown(core, room: dict, run_id: int = 0) -> dict:
         return out
     out["top"] = top = git(room["cwd"], "rev-parse", "--show-toplevel").stdout.strip()
     if run_id:
-        run = core._pick(room["id"], run_id)
+        run = core.reading.pick(room["id"], run_id)
         found = of_run(room["cwd"], run)
         out["undo"] = bool(found["saved"] and found["names"] and run["state"] not in ("queued", "running", "needs_input"))
     else:
@@ -340,7 +485,7 @@ def _changes(call, ident):
     asked = str(call.args.get("run") or "")
     run = int(asked) if asked.isdigit() else 0
     if asked:
-        core._pick(ident, run)
+        core.reading.pick(ident, run)
     out = shown(core, core._room(call.p, ident), run)
     top = out.pop("top", None)
     if not top:
@@ -375,7 +520,7 @@ def _seen(call, ident):
 def _undo(call, ident):
     """Take back what one run changed. Refused for a file that was changed again after it."""
     core, room = call.core, call.core._room(call.p, ident)
-    run = core._pick(ident, int(call.args.get("run") or 0))
+    run = core.reading.pick(ident, int(call.args.get("run") or 0))
     if run["state"] in ("queued", "running", "needs_input") or core.writing(room["cwd"]):
         raise refuse("busy", "The crew is still at work in this folder.", 409, next="Wait for it to finish, or stop it.")
     done = take_back(room["cwd"], run)

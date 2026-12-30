@@ -5,8 +5,8 @@ from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtu
 from test_saved_teams import ended, save, start
 
 from crewroom.crew import findings
-from crewroom.engine.core import OWNER
 from crewroom.server import mcp
+from crewroom.system.callers import OWNER
 
 POINT = {"title": "The total is rounded twice", "file": "price.py", "line": 2, "end": 3, "why": "Two roundings add up.", "fix": "Round once.", "weight": "must"}
 CODE = "def total(lines):\n    subtotal = [round(p * n, 2) for p, n in lines]\n    return round(sum(subtotal), 2)\n"

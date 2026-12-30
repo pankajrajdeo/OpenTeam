@@ -4,9 +4,9 @@ from stage import WEB, git
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
 from crewroom.crew import orders
-from crewroom.engine.core import OWNER, Refused
 from crewroom.projects import folders as projects
 from crewroom.server import mcp
+from crewroom.system.callers import OWNER, Refused
 
 LINES = "".join(f"line {i}\n" for i in range(40))
 

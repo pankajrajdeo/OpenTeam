@@ -5,6 +5,7 @@ import json
 import time
 from pathlib import Path
 
+from ..system.callers import Refused
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -97,7 +98,6 @@ class Steps:
 
 @route("GET", r"/api/steps/(\d+)", "owner", "web")
 def _step(call, ident):
-    from .core import Refused
     row = call.core.db.one("SELECT * FROM steps WHERE id=?", int(ident))
     if not row:
         raise Refused("not_found", "This step is not here any more.", 404)

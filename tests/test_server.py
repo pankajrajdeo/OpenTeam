@@ -13,9 +13,10 @@ from pathlib import Path
 import pytest
 from stage import Stage, git, until
 
-from crewroom.engine.core import OWNER, _hash
+from crewroom.engine.sessions import _hash
 from crewroom.engine.db import DB
 from crewroom.server.http import Server
+from crewroom.system.callers import OWNER
 from crewroom.system.redact import redact
 
 ROOT = Path(__file__).resolve().parent.parent
