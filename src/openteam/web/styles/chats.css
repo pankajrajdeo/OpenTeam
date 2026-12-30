@@ -1,0 +1,16 @@
+/* The phone, the chat apps with their steps, and the channel agents. */
+.pairing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s24); } .pairing > div { display: grid; flex: 1 1 260px; justify-items: start; gap: var(--s8); }
+.pair-code { font: 600 var(--t24)/1.2 var(--mono); user-select: all; -webkit-user-select: all; }
+svg.qr { width: 200px; height: 200px; flex: none; border-radius: var(--r-out); }
+
+.steps { display: grid; gap: var(--s24); counter-reset: step; }
+.steps > li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s8); padding-left: 36px; counter-increment: step; } .steps > li > .stacked, .steps > li > details { width: 100%; }
+.steps > li::before { content: counter(step); position: absolute; top: -2px; left: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-full); background: var(--hover); font-size: var(--t12); font-weight: 600; font-variant-numeric: tabular-nums; }
+.steps .stacked { justify-items: start; } .steps .f { width: 100%; max-width: 420px; }
+
+.channel > .r { grid-template-columns: minmax(0, 1fr) minmax(0, 170px) minmax(0, 170px); }
+.quotes { display: grid; gap: var(--s12); } .quotes blockquote { color: var(--quiet); overflow-wrap: anywhere; }
+.may-read { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s4) var(--s8); padding: var(--s12) 0; } .may-read > .pick { grid-column: 1 / -1; }
+.where { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); align-items: center; gap: var(--s8); min-width: 0; }
+
+@media (max-width: 700px) { .channel > .r { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s8); padding: var(--s12) 0; } .channel > .r > .what { grid-column: 1 / -1; } .pairing { justify-content: center; } }

@@ -40,3 +40,7 @@ body.keyboard .dock { padding-bottom: var(--s8); }
 body.keyboard dialog { max-height: calc(var(--seen) - 16px); margin-top: var(--s8); }
 @media (prefers-reduced-motion: reduce) { .answer:active { transform: none; } }
 @media (forced-colors: active) { .yours-card { border: 1px solid; } }
+
+/* over the message box: what is looked at again by itself, and a message that was kept */
+.checks { padding: var(--s4) 0; } .checks li { display: flex; align-items: center; gap: 10px; min-height: var(--small); color: var(--quiet); } .checks li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kept { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s12); margin-bottom: var(--s8); padding: 6px var(--s12); border-radius: var(--r); background: var(--side); }

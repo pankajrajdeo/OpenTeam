@@ -1,5 +1,5 @@
 // What was found in a folder, a zip file, on GitHub or in a text, to be read before it is added.
-import { $, h, icon } from '../../../parts/element.js';
+import { h, icon } from '../../../parts/element.js';
 import { count } from '../../../parts/words.js';
 import { button, linkButton, mainButton, plainButton } from '../../../parts/button.js';
 import { row, rows } from '../../../parts/row.js';
@@ -53,5 +53,5 @@ export function paintReading(box) {
   const s = look.skills.length === 1 ? look.skills[0] : look.skills.find((x) => x.path === look.reading);
   if (s) { one(box, look, s); return; }
   box.append(backTo('skills', 'Skills'), titled(`${look.skills.length} skills found`), h('p', {}, `In ${place(look.source)}. Read the ones you want, and add them one by one.`),
-    rows(look.skills.map((x) => row({ title: x.name, about: h('span', { class: 'two' }, x.description || 'No description'), end: x.added ? h('span', { class: 'quiet' }, 'Added') : button('Read', () => { look.reading = x.path; redraw(); scrollUp(); $('settings-body').querySelector('h2')?.focus(); }, { 'aria-label': `Read ${x.name}` }) }))));
+    rows(look.skills.map((x) => row({ title: x.name, about: h('span', { class: 'two' }, x.description || 'No description'), end: x.added ? h('span', { class: 'quiet' }, 'Added') : button('Read', () => { look.reading = x.path; redraw(); scrollUp(); }, { 'aria-label': `Read ${x.name}` }) }))));
 }

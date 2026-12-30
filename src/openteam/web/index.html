@@ -26,13 +26,10 @@
 <link rel="stylesheet" href="/styles/pulls.css">
 <link rel="stylesheet" href="/styles/project.css">
 <link rel="stylesheet" href="/styles/settings.css">
-<link rel="stylesheet" href="/styles/usage.css">
-<link rel="stylesheet" href="/styles/channels.css">
-<link rel="stylesheet" href="/styles/routines.css">
-<link rel="stylesheet" href="/styles/desk.css">
-<link rel="stylesheet" href="/styles/teams.css">
-<link rel="stylesheet" href="/styles/memory.css">
+<link rel="stylesheet" href="/styles/people.css">
+<link rel="stylesheet" href="/styles/chats.css">
 <link rel="stylesheet" href="/styles/tools.css">
+<link rel="stylesheet" href="/styles/find.css">
 <link rel="stylesheet" href="/assets/vendor/temml-0.14.1.css">
 <script type="module" src="/app/start.js"></script>
 </head>
@@ -120,6 +117,7 @@
 
     <div id="settings" class="scroll sheet" hidden>
       <div class="set">
+        <span class="with-i"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#search"/></svg><input id="settings-find" type="search" aria-label="Search the settings" placeholder="Search the settings" autocomplete="off" spellcheck="false" aria-controls="settings-body"></span>
         <nav aria-label="Settings"><ul id="settings-nav"></ul></nav>
         <div id="settings-body"></div>
       </div>
