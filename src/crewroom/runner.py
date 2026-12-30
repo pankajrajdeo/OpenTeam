@@ -1,0 +1,228 @@
+"""Runs one turn: one CLI process in its own process group, streamed, bounded and always reaped."""
+from __future__ import annotations
+
+import os
+import queue
+import shutil
+import signal
+import subprocess
+import threading
+import time
+import uuid
+from collections import deque
+
+from .adapters import Invalid, TurnResult, TurnSpec, clean_env, get, home
+
+__all__ = ["run_turn", "kill_orphan", "TurnSpec", "TurnResult", "Invalid"]
+
+MAX_LINE = 8_000_000   # a longer output line is dropped
+STDERR_LINES = 60
+GRACE_S = 5.0          # between TERM and KILL
+LINGER_S = 2.0         # output still open this long after the CLI exited: something it started holds it
+
+
+def _start_time(pid: int) -> float | None:
+    try:
+        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
+                             env={**os.environ, "LC_ALL": "C"}, timeout=10).stdout.strip()
+        return time.mktime(time.strptime(out, "%a %b %d %H:%M:%S %Y")) if out else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _group_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except (ProcessLookupError, PermissionError):  # macOS says EPERM when only zombies are left
+        return False
+
+
+def _kill_group(pgid: int, proc: subprocess.Popen | None = None) -> None:
+    """TERM the whole group, wait, then KILL what is left."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(pgid, sig)
+        except (ProcessLookupError, PermissionError):
+            break
+        end = time.monotonic() + GRACE_S
+        while time.monotonic() < end:
+            if proc:
+                proc.poll()  # reap the leader, or it keeps the group alive
+            if not _group_alive(pgid):
+                break
+            time.sleep(0.05)
+        else:
+            continue
+        break
+    if proc:
+        try:
+            proc.wait(timeout=GRACE_S)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def kill_orphan(pid: int, pid_started: float, marker: str) -> bool:
+    """Stop the group of a turn left behind by a crashed daemon. The pid may since belong to someone
+    else, so the start time and a marker in the command line or environment must both match."""
+    if not pid or pid <= 1 or not pid_started or not marker:
+        return False
+    started = _start_time(pid)
+    if started is None or abs(started - float(pid_started)) > 1:
+        return False
+    try:
+        if os.getpgid(pid) != pid:  # we always start a turn as a group leader
+            return False
+        shown = subprocess.run(["ps", "eww", "-o", "command=", "-p", str(pid)], capture_output=True,
+                               text=True, errors="replace", timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if marker not in shown:
+        return False
+    _kill_group(pid)
+    return True
+
+
+def _feed(pipe, data: bytes) -> None:
+    try:
+        pipe.write(data)
+        pipe.close()
+    except (OSError, ValueError):
+        pass  # the CLI exited without reading; its own error says why
+
+
+def _read_lines(pipe, put) -> None:
+    """Lines of any length without unbounded memory."""
+    skipping = False
+    try:
+        while True:
+            line = pipe.readline(MAX_LINE)
+            if not line:
+                break
+            whole = line.endswith(b"\n") or len(line) < MAX_LINE
+            if whole and not skipping:
+                put(line.decode("utf-8", "replace"))
+            skipping = not whole
+    except (OSError, ValueError):
+        pass
+    put(None)
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        return str(uuid.UUID(value)) == value.lower()
+    except ValueError:
+        return False
+
+
+def run_turn(spec: TurnSpec, *, on_start=None, on_session=None,
+             cancel: threading.Event | None = None) -> TurnResult:
+    """Run one turn to its end. The callbacks are called on the calling thread.
+
+    on_start(pid, pid_started) comes right after launch, on_session(session_id) as soon as the CLI
+    names its session.
+    """
+    cancel = cancel or threading.Event()
+    if cancel.is_set():
+        return TurnResult("cancelled", session_id=spec.session_id, error="cancelled before it started")
+    # codex silently starts a new session for an unknown id that is not a UUID
+    if spec.session_id and not _is_uuid(spec.session_id):
+        return TurnResult("session_lost", error="the saved session id is not a UUID")
+    rundir = home() / "run" / uuid.uuid4().hex
+    try:
+        rundir.mkdir(parents=True, mode=0o700)
+        return _run(spec, rundir, on_start, on_session, cancel)
+    except Invalid as error:
+        return TurnResult("failed", error=error.message)
+    finally:
+        shutil.rmtree(rundir, ignore_errors=True)
+
+
+def _run(spec, rundir, on_start, on_session, cancel) -> TurnResult:
+    adapter = get(spec.harness)
+    argv, stdin, env = adapter.build(spec, rundir)
+    parser = adapter.parser(spec)
+    try:
+        proc = subprocess.Popen(argv, cwd=spec.cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, start_new_session=True)
+    except OSError as error:
+        return TurnResult("failed", error=f"could not start {spec.harness}: {error}")
+
+    lines: queue.Queue = queue.Queue(maxsize=200)  # a full queue slows the CLI instead of growing
+    closed = threading.Event()
+    errors: deque = deque(maxlen=STDERR_LINES)
+
+    def put(item):
+        while not closed.is_set():
+            try:
+                return lines.put(item, timeout=0.2)
+            except queue.Full:
+                pass
+
+    def read_errors():
+        try:
+            for raw in iter(lambda: proc.stderr.readline(4096), b""):
+                errors.append(raw.decode("utf-8", "replace"))
+        except (OSError, ValueError):
+            pass
+
+    threads = [threading.Thread(target=_feed, args=(proc.stdin, stdin), daemon=True),
+               threading.Thread(target=_read_lines, args=(proc.stdout, put), daemon=True),
+               threading.Thread(target=read_errors, daemon=True)]
+    stopped = None
+    try:
+        for thread in threads:
+            thread.start()
+        if on_start:
+            on_start(proc.pid, _start_time(proc.pid) or float(int(time.time())))
+        deadline = time.monotonic() + spec.timeout_s
+        exited = None
+        reported = False
+        while True:
+            now = time.monotonic()
+            if cancel.is_set():
+                stopped = "cancelled"
+                break
+            if now > deadline:
+                stopped = "timeout"
+                break
+            if proc.poll() is not None:
+                exited = exited or now
+                if now - exited > LINGER_S:
+                    break
+            try:
+                line = lines.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if line is None:
+                # stdout is closed; the process may still be working towards its exit
+                while proc.poll() is None and not cancel.is_set() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                if proc.poll() is None:
+                    stopped = "cancelled" if cancel.is_set() else "timeout"
+                break
+            parser.feed(line)
+            if parser.session_id and not reported:
+                reported = True
+                if on_session:
+                    on_session(parser.session_id)
+            if parser.abort:
+                break
+    finally:
+        closed.set()
+        _kill_group(proc.pid, proc)  # also sweeps up anything the CLI left running
+        for thread in threads:
+            thread.join(timeout=2)
+        for index, pipe in ((1, proc.stdout), (2, proc.stderr)):
+            if not threads[index].is_alive():  # closing under a blocked reader would hang
+                pipe.close()
+
+    code = proc.returncode if proc.returncode is not None else -1
+    result = parser.finish(code, "".join(errors))
+    if stopped:
+        result.status = stopped
+        result.error = (f"no result within {int(spec.timeout_s)} s" if stopped == "timeout"
+                        else "cancelled")
+    if result.error and spec.token:
+        result.error = result.error.replace(spec.token, "***")
+    return result
