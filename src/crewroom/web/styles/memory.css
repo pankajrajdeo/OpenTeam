@@ -3,6 +3,8 @@
 .memo-list li > p { grid-column: 1; margin: 0; overflow-wrap: anywhere; }
 .memo-list li > p:first-child { color: var(--text); }
 .memo-list li > button { grid-column: 2; grid-row: 1 / span 2; }
+.memo-over { margin-top: 12px; }
+.memo-over + .memo-list { margin-top: 4px; }
 .memo-add { display: flex; gap: 8px; margin-top: 12px; }
 .memo-add input { flex: 1; min-width: 0; }
 .section .memo-more { flex-wrap: wrap; margin-top: 12px; }
