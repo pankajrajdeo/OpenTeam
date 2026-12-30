@@ -78,8 +78,8 @@ function line(name, command, last) {
   const old = olderWords(last);
   const head = [sign(old ? 'old' : last?.state ?? 'none'), h('b', {}, name),
     h('span', { class: 'came' }, last?.state === 'running' ? [WORDS.running, ', ', ticking(last.started)] : checkWords(last), old ? h('span', { class: 'older' }, old) : '')];
-  if (!last || last.state === 'running') return h('li', { class: 'checkup' }, h('div', { class: 'line' }, head));
-  const box = h('details', { open: opened.has(last.id) }, h('summary', { class: 'line' }, head, icon('right', 's')),
+  if (!last || last.state === 'running') return h('li', { class: 'checkup' }, h('div', { class: 'check-line' }, head));
+  const box = h('details', { open: opened.has(last.id) }, h('summary', { class: 'check-line' }, head, icon('right', 's')),
     h('div', { class: 'inside' }, h('p', { class: 'quiet small' }, 'It ran ', h('code', {}, visible(last.command)), last.command === command ? '' : '. The saved command is another one now.'),
       last.output ? h('pre', { tabindex: '0', dir: 'ltr', role: 'region', 'aria-label': `What ${name} wrote` }, h('code', {}, output(last.output))) : h('p', { class: 'quiet small' }, 'It wrote nothing.')));
   box.addEventListener('toggle', () => (box.open ? opened.add(last.id) : opened.delete(last.id)));

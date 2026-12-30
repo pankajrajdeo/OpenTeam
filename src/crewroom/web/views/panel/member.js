@@ -1,63 +1,67 @@
-// The panel of one member: what they do now, what they did before, and how to go on with them in a terminal.
+// All the work of one member: what it does now, what it did before, and how to go on with it in a terminal.
 import { h } from '../../parts/element.js';
-import { button, copyButton } from '../../parts/button.js';
-import { label, ticking, when } from '../../parts/words.js';
+import { copyButton } from '../../parts/button.js';
 import { face } from '../../parts/face.js';
+import { keyed } from '../../parts/keyed.js';
 import { update as refill } from '../../parts/text.js';
+import { label, ticking, tokens, visible, when } from '../../parts/words.js';
 import { hooks } from '../../app/hooks.js';
 import { panelId } from '../../app/address.js';
-import { active, homeOf, seatOf, stepsOf } from '../conversation/talk.js';
+import { stepsOf } from '../conversation/talk.js';
 import { own, stepList, summary } from '../conversation/steps.js';
 import { Writing } from '../conversation/writing.js';
-import { stop } from '../head.js';
+import { actOf, crew, crewPanel, program, rights, room } from './crew.js';
+import { todo } from './todo.js';
 import { fileContext } from './viewer.js';
 
-export function memberPanel(roomId, name) {
-  const draw = (box) => {
-    const room = homeOf(roomId);
-    const seat = room && seatOf(room, name);
-    if (!seat) return box.replaceChildren(h('p', { class: 'quiet small' }, 'This member is not here any more.'));
-    if (!box.built) {
-      box.built = { head: h('div', { class: 'member-head' }), turns: h('div', { class: 'turns' }), foot: h('div', {}) };
-      box.replaceChildren(box.built.head, box.built.turns, box.built.foot);
-    }
-    const { head, turns, foot } = box.built;
-    const mine = room.turns.filter((t) => t.seat === name);
-    const last = mine.at(-1);
-    const run = active(room);
-    const sign = JSON.stringify([last?.state, last?.model, seat]);
-    if (head.dataset.sign !== sign) {
-      head.dataset.sign = sign;
-      head.replaceChildren(face(seat.name, 'big'),
-        h('div', {}, h('strong', {}, label(seat.name)), h('p', { class: 'quiet small' }, [label(seat.harness), last?.model ?? seat.model, seat.effort && `${seat.effort} effort`, seat.write ? 'may change files' : 'reads only'].filter(Boolean).join(' · ')), seat.role ? h('p', { class: 'quiet small' }, seat.role) : ''),
-        run && last?.state === 'running' && room.seats.length === 1 ? button('Stop', () => stop(roomId, run.id), { class: 'low' }) : '');
-      foot.replaceChildren(seat.resume ? h('section', {}, h('h3', {}, 'Go on in a terminal'), h('p', { class: 'quiet small' }, `This is an ordinary ${label(seat.harness)} session of yours. This command opens it:`), h('div', { class: 'command' }, h('code', {}, seat.resume), copyButton(seat.resume))) : '');
-    }
-    const kept = new Map([...turns.children].map((el) => [el.dataset.turn, el]));
-    const shown = mine.slice(-12).reverse().map((t) => {
-      let el = kept.get(String(t.id));
-      if (!el) {
-        el = h('section', { 'data-turn': t.id }, h('h3', {}), h('ol', { class: 'steps' }), h('div', { class: 'prose' }));
-        el.writing = new Writing(el.lastElementChild);
-      }
-      const [title, list] = el.children;
-      const steps = stepsOf(room, t.id);
-      const live = t.state === 'running';
-      const sign = `${t.state}${steps.length}`;
-      if (title.dataset.sign !== sign) {
-        title.dataset.sign = sign;
-        title.replaceChildren(live ? 'Now' : t.started ? when(t.started) : 'Waiting', h('span', { class: 'quiet small' }, live ? ticking(t.started) : steps.length ? summary(steps, t) : { queued: 'starts soon', done: 'answered without steps', interrupted: 'stopped to hear you' }[t.state] ?? t.state));
-      }
-      stepList(list, own(steps), room);
-      const answer = live ? room.live?.[t.id]?.text ?? '' : room.messages.findLast((m) => m.turn === t.id && m.kind === 'answer')?.text ?? '';
-      if (live) el.writing.set(answer);
-      else if (el.dataset.answer !== String(answer.length)) { el.dataset.answer = answer.length; clearInterval(el.writing.timer); el.lastElementChild.hidden = !answer; refill(el.lastElementChild, answer, { ...fileContext(roomId, [], { root: room.room.cwd }), live: false }); }
-      return el;
-    });
-    if (shown.length !== turns.children.length || shown.some((el, i) => turns.children[i] !== el)) turns.replaceChildren(...shown);
-    if (!mine.length) turns.replaceChildren(h('p', { class: 'quiet small' }, 'Has not begun yet.'));
-  };
-  hooks.showPanel({ id: panelId('member', roomId, name), title: label(name), draw, update: draw });
+const MOST = 12;
+const ENDED = { queued: 'starts when there is a place', done: 'answered without steps', interrupted: 'stopped to hear you', cancelled: 'stopped', failed: 'failed', timeout: 'ran out of time' };
+
+function turn({ t: first, r: home }) {
+  const title = h('h3', {});
+  const list = h('ol', { class: 'steps' });
+  const text = h('div', { class: 'prose', dir: 'auto' });
+  const context = fileContext(home.room.id, [], { root: home.room.cwd });
+  const writing = new Writing(text, context);
+  let drawn = null;
+  return { el: h('section', {}, title, list, text), update({ t, r }) {
+    const steps = stepsOf(r, first.id);
+    const live = t.state === 'running';
+    const task = todo().tasks.find((x) => x.child_run === t.run);
+    keyed(title, [{ key: 'title', sign: `${t.state}${steps.length}${task?.title}`, make: () => h('span', {}, live ? 'Now' : t.started ? when(t.started) : 'Waiting', task ? `, ${task.title}` : '',
+      h('span', { class: 'quiet small' }, live ? ticking(t.started) : steps.length ? summary(steps, t) : ENDED[t.state] ?? t.state)) }]);
+    stepList(list, own(steps), r);
+    list.hidden = !steps.length;
+    const answer = live ? r.live?.[t.id]?.text ?? '' : r.messages.findLast((m) => m.turn === t.id && m.kind === 'answer')?.text ?? '';
+    if (live) { writing.set(answer); return; }
+    if (drawn === answer) return;
+    drawn = answer;
+    clearInterval(writing.timer);
+    text.hidden = !answer;
+    refill(text, answer, { ...context, live: false });
+  } };
 }
 
+export function memberPanel(roomId, name) {
+  const head = h('div', { class: 'member-head' });
+  const list = h('div', { class: 'turns' });
+  const foot = h('div', { class: 'loose' });
+  const turns = new Map();
+  const update = () => {
+    const one = crew().find((x) => x.name === name);
+    if (!one) { keyed(head, []); keyed(list, [{ key: 'gone', sign: '', make: () => h('p', { class: 'quiet' }, 'This member is not here any more.') }]); return; }
+    keyed(head, [{ key: 'who', sign: `${program(one)}${!!one.now}${face(name).className}`, make: () => h('div', { class: 'card-head' }, face(name, 'big'), h('div', {}, h('p', {}, program(one), ' ', rights(one)), one.seat.role ? h('p', { class: 'quiet small', dir: 'auto' }, one.seat.role) : ''), actOf(one)) }]);
+    const shown = one.turns.slice(-MOST).reverse();
+    keyed(list, shown.length ? shown.map((x) => ({ key: x.t.id, sign: '', make: () => { const made = turn(x); turns.set(x.t.id, made); return made.el; } })) : [{ key: 'none', sign: '', make: () => h('p', { class: 'quiet' }, 'Has not begun yet.') }]);
+    shown.forEach((x) => turns.get(x.t.id).update(x));
+    const sum = {};
+    for (const { t } of one.turns) for (const [key, n] of Object.entries(t.usage ?? {})) if (typeof n === 'number') sum[key] = (sum[key] ?? 0) + n;
+    const full = room(one);
+    const { resume } = (one.last?.r ?? one.home).seats.find((s) => s.name === name) ?? {};
+    keyed(foot, [...(full ? [{ key: 'room', sign: full.textContent, make: () => full }] : []),
+      ...(tokens(sum) ? [{ key: 'used', sign: tokens(sum), make: () => h('p', { class: 'quiet small' }, `Tokens: ${tokens(sum)}.`) }] : []),
+      ...(resume ? [{ key: 'terminal', sign: resume, make: () => h('section', {}, h('h3', {}, 'Go on in a terminal'), h('p', { class: 'quiet small' }, `This is an ordinary ${label(one.seat.harness)} session of yours. This command opens it:`), h('div', { class: 'command' }, h('code', {}, visible(resume)), copyButton(resume))) }] : [])]);
+  };
+  hooks.showPanel({ id: panelId('member', roomId, name), title: label(name), tab: 'crew', under: true, up: crewPanel, draw: (box) => { box.append(head, list, foot); update(); }, update });
+}
 hooks.panels.member = memberPanel;

@@ -6,5 +6,5 @@ const SIGNS = { doing: ring, done: () => icon('done'), waits: () => icon('after'
 const SAYS = { doing: 'Being done: ', done: 'Done: ', waits: 'Waits: ', yours: 'Waits for you: ', failed: 'Failed: ', stopped: 'Stopped: ' };
 
 // `end` stands at the right, such as the time it takes. With `act` the strip is a button.
-export const bar = (kind, title, about = '', end = '', act = null) => h(act ? 'button' : 'div', { ...(act && { type: 'button', onclick: act }), class: `bar ${kind}` },
+export const bar = (kind, title, about = '', end = '', act = null) => h(act ? 'button' : 'div', { ...(act && { type: 'button', onclick: act }), class: `taskbar ${kind}` },
   h('span', { class: 'sr' }, SAYS[kind] ?? ''), SIGNS[kind]?.() ?? '', h('span', { class: 'what' }, h('b', { dir: 'auto' }, title), about ? h('small', {}, about) : ''), end);

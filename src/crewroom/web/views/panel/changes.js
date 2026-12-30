@@ -33,14 +33,15 @@ const sum = (files, what) => files.reduce((n, f) => n + (f[what] ?? 0), 0);
 
 // Everything, or one task or piece of work that changed files, the newest first.
 function scope(roomId, run) {
-  const works = rooms().flatMap((r) => r.runs.filter((x) => x.edits).map((x) => ({ r, x }))).sort((a, b) => b.x.created - a.x.created);
+  const wrote = new Set(rooms().flatMap((r) => (r.steps ?? []).filter((x) => x.kind === 'edit' && x.state === 'done').map((x) => x.run)));
+  const works = rooms().flatMap((r) => r.runs.filter((x) => wrote.has(x.id)).map((x) => ({ r, x }))).sort((a, b) => b.x.id - a.x.id);
   const whole = workRoom()?.room.id ?? roomId;
   if (!works.length || (works.length === 1 && !run)) return '';
   const words = ({ r, x }) => {
     const task = todo().tasks.find((t) => t.child_run === x.id);
     const said = task?.title ?? r.messages.find((m) => m.run === x.id && m.kind === 'ask')?.text.replace(/^@\S+\s+/, '').split('\n')[0];
     const who = task?.by ?? changer(x.id);
-    return `${label(who)}: ${said ? said.slice(0, 70) : when(x.created).textContent}`;
+    return `${label(who)}: ${said ? said.slice(0, 70) : x.started ? when(x.started).textContent : ''}`;
   };
   const value = run ? `${roomId}:${run}` : '';
   return h('select', { 'aria-label': 'Which changes to show', onchange: (e) => { const [room, one] = e.target.value.split(':'); changesPanel(room || whole, one ? Number(one) : undefined); } },
@@ -77,6 +78,7 @@ function build(box, roomId, run) {
     remarks: () => { items().forEach((f) => f.redraw()); drawFoot(); },
     count: () => { drawLead(); drawSide(); },
   };
+  const open = () => items().some((f) => !f.folded());
   const redraw = (focus) => { drawAll(); if (focus) box.querySelector(focus)?.focus(); };
 
   function drawLead() {
@@ -88,7 +90,8 @@ function build(box, roomId, run) {
     keyed(lead, [
       ...(works ? [{ key: 'scope', sign: works.textContent + key, make: () => works }] : []),
       ...(about && all.length ? [{ key: 'about', sign: h('p', {}, about).textContent, make: () => h('p', { class: 'about' }, about) }] : []),
-      ...(all.length ? [{ key: 'seen', sign: all.map((f) => f.seen).join(), make: () => h('p', { class: 'quiet small num', role: 'status' }, `${all.filter((f) => f.seen).length} of ${all.length} seen`) }] : [])]);
+      ...(all.length ? [{ key: 'seen', sign: all.map((f) => f.seen).join(), make: () => h('p', { class: 'quiet small num', role: 'status' }, `${all.filter((f) => f.seen).length} of ${all.length} seen`) }] : []),
+      ...(all.length > 1 && !stepped && files.size ? [{ key: 'fold', sign: String(open()), make: () => plainButton(open() ? 'Fold all' : 'Open all', () => { const on = open(); items().forEach((f) => f.fold(on)); drawLead(); }, { class: 'low' }) }] : [])]);
     lead.hidden = !lead.childElementCount;
   }
 
@@ -100,12 +103,10 @@ function build(box, roomId, run) {
 
   function tools() {
     const { order } = found;
-    const many = found.files.length > 1 && !stepped;
-    const fold = many ? plainButton(items().some((f) => !f.folded()) ? 'Fold all' : 'Open all', () => { const on = items().some((f) => !f.folded()); items().forEach((f) => f.fold(on)); drawTop(); }, { class: 'low' }) : '';
     const read = order?.pending ? state('doing', `${label(order.seat)} puts it in order`) : order?.steps ? [turnTo(!steps.on, steps.on ? 'All files' : 'Read in order'), order.current ? '' : askOrder('Order it again')]
       : large(found.files) ? askOrder('Read in order') : '';
     const about = order?.pending ? '' : order?.steps ? order.current ? '' : 'This order is for an earlier state.' : order ? `${label(order.seat)} did not hand in an order.` : read ? `${label(changer(run))} sorts it into steps.` : '';
-    return read || fold ? h('div', { class: 'acts tools-of' }, read, about ? h('span', { class: 'quiet small' }, about) : '', fold) : null;
+    return read ? h('div', { class: 'acts' }, read, about ? h('span', { class: 'quiet small' }, about) : '') : null;
   }
 
   function drawTop() {
@@ -117,7 +118,7 @@ function build(box, roomId, run) {
       ...(result ? [{ key: 'outcome', sign: JSON.stringify(outcomeOf(roomId)), make: () => result }] : []),
       ...(wrong ? [{ key: 'wrong', sign: wrong, make: () => note(h('span', { class: 'error', role: 'alert' }, wrong), plainButton('Close', () => view.fail(''), { class: 'low' })) }] : []),
       ...(more ? [{ key: 'tools', sign: `${more.textContent}${steps.on}`, make: () => more }] : []),
-      ...(view.findings.length ? [{ key: 'tally', sign: tally(view.findings), make: () => h('p', { class: 'quiet small' }, `${tally(view.findings)}.`) }] : []),
+      ...(view.findings.some((f) => !isOpen(f)) ? [{ key: 'tally', sign: tally(view.findings), make: () => h('p', { class: 'quiet small' }, `${tally(view.findings)}.`) }] : []),
       ...elsewhere.map((f) => ({ key: `finding ${f.id}`, sign: f.state, make: () => findingCards([f], view, meant)[0] }))]);
   }
 
@@ -207,8 +208,8 @@ function build(box, roomId, run) {
 
   function drawAll() {
     if (!found) return;
-    drawLead();
     drawFiles();
+    drawLead();
     drawTop();
     drawSide();
     drawEnd();
@@ -246,7 +247,7 @@ function build(box, roomId, run) {
 
 export function changesPanel(roomId, run) {
   let update = null;
-  hooks.showPanel({ id: panelId('changes', roomId, run), title: 'Changes', tab: 'changes', draw: (box) => { update = build(box, roomId, run); update(); }, update: () => update() });
+  hooks.showPanel({ id: panelId('changes', roomId, ...(run ? [run] : [])), title: 'Changes', tab: 'changes', draw: (box) => { update = build(box, roomId, run); update(); }, update: () => update() });
 }
 hooks.panels.changes = (room, run) => changesPanel(room, /^\d+$/.test(run) ? Number(run) : run || undefined);
 

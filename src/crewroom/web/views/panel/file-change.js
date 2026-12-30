@@ -7,9 +7,10 @@ import { path } from '../../parts/path.js';
 import { state } from '../../parts/state.js';
 import { count } from '../../parts/words.js';
 import { api } from '../../app/server.js';
+import { pictureOf } from './file-names.js';
+import { openFile } from './files.js';
 import { findingCards, isOpen, meant, standing } from './findings.js';
 import { picking } from './remarks.js';
-import { openFile, pictureOf } from './viewer.js';
 
 const opened = new Map();      // conversation and file: folded or not, as the person left it
 
