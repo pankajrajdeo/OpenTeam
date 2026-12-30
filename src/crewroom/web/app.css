@@ -148,6 +148,10 @@ label.field > * { font-weight: 400; font-size: 1rem; width: 100%; }
 .mine .bubble { max-width: min(80%, 620px); padding: 10px 14px; border-radius: 16px 16px 5px 16px; background: var(--bubble); }
 .mine .about { margin-top: 4px; color: var(--muted); font-size: .8125rem; }
 .mine.sending { opacity: .6; }
+.mine.waits .bubble, .mine.gone .bubble { border: 1px dashed var(--control); background: none; }
+.mine.gone .bubble { color: var(--muted); }
+.mine .held { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 14px; }
+.mine .held > :last-child { display: flex; gap: 14px; }
 .line { padding-top: 12px; color: var(--muted); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
 .line .body, .line > details, .line > p { padding-left: 34px; }
 .line summary { width: fit-content; min-height: 24px; cursor: pointer; border-radius: 6px; }

@@ -30,6 +30,20 @@ export function questions() {
 
 export const approvals = () => rooms().flatMap((room) => (room.approvals ?? []).filter((a) => a.state === 'pending').map((a) => ({ ...a, home: room }))).sort((a, b) => a.id - b.id);
 
+export const TAKEN_BACK = 'Taken back before anyone read it.';
+
+// A message of the person that was sent to wait: who has not read it, whether one of them is at work, and whether nobody has.
+export function waits(m) {
+  if (m.sender !== 'human' || m.kind !== 'ask') return null;
+  const { turns, messages } = m.home;
+  if (messages.some((x) => x.reply_to === m.seq && x.text === TAKEN_BACK)) return { gone: true };
+  const holding = turns.filter((t) => t.run === m.run && (t.seqs?.includes(m.seq) || t.told?.includes(m.seq)));
+  const unread = holding.filter((t) => t.state === 'queued' && !t.started);
+  if (!unread.length) return null;
+  const seats = [...new Set(unread.map((t) => t.seat))];
+  return { seats, busy: turns.some((t) => t.state === 'running' && seats.includes(t.seat)), back: unread.length === holding.length };
+}
+
 // The same words are kept in more than one room when a team works for the lead: show them once.
 export function timeline() {
   const all = rooms().flatMap((room) => room.messages.map((m) => ({ ...m, home: room })));
@@ -38,6 +52,7 @@ export function timeline() {
   const shown = new Set(rooms().flatMap((r) => r.runs.map((run) => run.id)));
   const errors = new Map(rooms().flatMap((r) => r.runs.filter((run) => run.state === 'failed').map((run) => [run.id, run.error ?? ''])));
   return all.filter((m) => !copies.has(m.seq) && !(m.sender === 'human' && copies.has(m.reply_to))
+    && !(m.kind === 'notice' && m.text === TAKEN_BACK)            // the message itself says it
     && !(m.kind === 'notice' && m.ref_run && shown.has(m.ref_run))
     && !(m.kind === 'notice' && / did not answer \(/.test(m.text) && errors.get(m.run)))   // the end of the run says it
     .sort((a, b) => a.seq - b.seq);

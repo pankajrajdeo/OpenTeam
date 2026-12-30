@@ -1312,7 +1312,8 @@ class Core:
         """What was said in a thread before a new member joins it."""
         said = self._messages(f"room IN ({','.join('?' * len(rooms))}) AND kind IN ('ask','answer') AND sender!='coordinator'",
                               *[r["id"] for r in rooms])[-12:] if rooms else []
-        lines = "\n\n".join(f"{m['sender']}: {m['text'] if len(m['text']) <= SPOKEN_CHARS else gist(m)}" for m in said)
+        gone = {s for r in rooms for s in interrupt.withdrawn(self, r["id"])}
+        lines = "\n\n".join(f"{m['sender']}: {m['text'] if len(m['text']) <= SPOKEN_CHARS else gist(m)}" for m in said if m["seq"] not in gone)
         return "\n\n" + prompts.frame("Earlier in this conversation", lines) if said else ""
 
     def _own_folder(self) -> str:
@@ -1488,7 +1489,8 @@ class Core:
                                                "started", "ended", "error")}, "team": self.teams.shown(json.loads(r["flow"] or "null"))} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
                                                 "error", "started", "ended")},
-                           "usage": json.loads(t["usage"] or "{}")} for t in turns],
+                           "usage": json.loads(t["usage"] or "{}"),
+                           **{k: json.loads(t[k] or "[]") for k in ("seqs", "told")}} for t in turns],
                 "steps": self.steps.of_room(room_id), "approvals": self.approvals.of_room(room_id),
                 "live": {str(t): v for t, v in self.live.items() if any(x["id"] == t for x in turns)},
                 "messages": messages, "children": [self._summary(c) for c in children if self._visible(p, c)],
@@ -1551,7 +1553,7 @@ class Core:
         out = {"room": room_id, "run": run["id"], "state": run["state"], "answers": answers, "not_done": missing,
                "error": run["error"],
                "questions": [{"from": q["sender"], "text": q["text"]} for q in self._open_questions(run["id"])],
-               "notices": [m["text"] for m in self._messages("run=? AND kind IN ('notice','refused')", run["id"])],
+               "notices": [m["text"] for m in self._messages("run=? AND kind IN ('notice','refused')", run["id"]) if m["text"] != interrupt.TAKEN_BACK],
                "usage": self._usage(self.db.all("SELECT usage FROM turns WHERE run=?", run["id"])), "warning": UNTRUSTED}
         if run["state"] == "needs_input":
             out["next"] = ("Ask the user, then pass the answer with continue_team. With several questions, send one answer each "
@@ -1578,6 +1580,9 @@ class Core:
             rows = self._messages("room=? AND seq=?", room_id, _int(seq, "seq", 1, 2**60))
         else:
             rows = self._messages("room=? AND seq>?", room_id, _int(after, "after", 0, 2**60))
+        if p.scope in ("seat", "lead"):
+            gone = interrupt.withdrawn(self, room_id)
+            rows = [m for m in rows if m["seq"] not in gone]
         if p.scope == "seat":
             turn = self._turn(p)
             rows = [m for m in rows if self._seat_sees(turn, m)]
@@ -1866,6 +1871,7 @@ class Core:
             seqs = json.loads(turn["seqs"])
             start = seat["last_seq_seen"] if session else 0
             entries, note = [], [turn["note"]] if turn["note"] else []
+            gone = interrupt.withdrawn(self, room["id"])
             if turn["told"]:
                 note.append(interrupt.note(self, turn, before))
             if broken:
@@ -1875,6 +1881,8 @@ class Core:
                 handled = self._handled(room["id"], seat["name"]) | set(seqs)
                 for m in self._messages("room=? AND seq>? AND seq<=? AND seq!=?", room["id"], start, turn["input_to_seq"],
                                         run["base_seq"]):
+                    if m["seq"] in gone:
+                        continue
                     if m["sender"] == "crewroom" and m["run"] == run["id"]:
                         if not m["recipients"] or seat["name"] in m["recipients"]:
                             note.append(m["text"])

@@ -1,7 +1,8 @@
 // The conversation: messages, what was done for them, and the work that runs now.
 import { h, markdown, plain } from './text.js';
-import { $, app, face, hooks, icon, label, lasted, list, when } from './ui.js';
-import { ACTIVE, WORDS, questions, rooms, seatOf, stepsOf, timeline, working } from './talk.js';
+import { $, api, app, face, hooks, icon, label, lasted, list, when } from './ui.js';
+import { ACTIVE, WORDS, TAKEN_BACK, questions, rooms, seatOf, stepsOf, timeline, waits, working } from './talk.js';
+import { bring, fail, write } from './compose.js';
 import { changesPanel, doneSteps, liveTurn, memberPanel, reveal } from './work.js';
 import { fileCards, fileContext } from './viewer.js';
 
@@ -39,6 +40,26 @@ function folded(key, summary, m) {
   return h('li', { class: 'line' }, box);
 }
 
+// Below a message that waits: what happens to it, and what the person can still do.
+function waiting(m, held) {
+  const who = list(held.seats.map(label));
+  const many = held.seats.length > 1;
+  const words = held.busy ? `${who} ${many ? 'read' : 'reads'} this after ${many ? 'their step' : 'its step'}.` : `${who} ${many ? 'read' : 'reads'} this next.`;
+  const act = (name, path, done) => h('button', { type: 'button', class: 'unfold', onclick: async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    fail('');
+    try { done(await api(`/api/messages/${m.seq}/${path}`, {})); } catch (error) { fail(error.message); button.disabled = false; }
+    hooks.refresh();
+  } }, name);
+  const back = (was) => {
+    const typed = $('text').value.trimEnd();
+    bring(was.files);
+    write(typed ? `${typed}\n\n${was.text}` : was.text);
+  };
+  return h('span', { class: 'about held' }, h('span', {}, words), h('span', {}, held.busy ? act('Tell now', 'now', () => {}) : '', held.back ? act('Take back', 'take-back', back) : ''));
+}
+
 // Pictures that stand in the text already are not shown a second time below it.
 const below = (m) => (m.files ?? []).filter((f) => !(f.ref && m.text?.includes(`](${f.ref}`)));
 
@@ -48,8 +69,10 @@ function entry(m, { same, last, open, turn }) {
   if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, m.text));
   if (m.sender === 'human') {
     const about = m.kind === 'answer' && m.reply_to ? 'Your answer' : m.home.room.lead ? '' : `To ${list((to.length ? to : m.home.seats.map((s) => s.name)).map(label))}`;
-    return h('li', { class: 'msg mine' }, h('span', { class: 'sr' }, 'You said'), m.files?.length ? fileCards(m.files, { room: m.home.room.id }) : '',
-      h('div', { class: 'bubble' }, prose(key, said(m), 16)), h('span', { class: 'about' }, about, about ? ' · ' : '', when(m.at)));
+    const held = waits(m);
+    return h('li', { class: `msg mine${held ? (held.gone ? ' gone' : ' waits') : ''}` }, h('span', { class: 'sr' }, 'You said'), m.files?.length ? fileCards(m.files, { room: m.home.room.id }) : '',
+      h('div', { class: 'bubble' }, prose(key, said(m), 16)), h('span', { class: 'about' }, about, about ? ' · ' : '', when(m.at), held?.gone ? ` · ${TAKEN_BACK}` : ''),
+      held && !held.gone ? waiting(m, held) : '');
   }
   if (m.kind === 'note') return folded(key, `${label(m.sender)} to ${list(to.map(label))}: ${m.text.split('\n')[0].slice(0, 90)}${m.text.length > 90 ? '…' : ''}`, m);
   if (m.kind === 'ask') return folded(key, `${m.sender === 'coordinator' ? 'The terminal' : label(m.sender)} asked ${list(to.map(label))}`, m);
@@ -112,7 +135,7 @@ export function drawLog() {
     const count = turn ? stepsOf(m.home, turn.id).length : 0;
     const same = !!before && !count && before.sender === m.sender && before.home === m.home && before.kind === m.kind && !['notice', 'note', 'ask'].includes(m.kind) && m.sender !== 'human' && m.at - before.at < 300;
     const open = waiting[0]?.seq === m.seq;
-    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}`, () => entry(m, { same, last, open, turn: count ? turn : null }));
+    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(waits(m))}`, () => entry(m, { same, last, open, turn: count ? turn : null }));
     before = m;
     const run = ends.get(m.seq);
     if (run) {

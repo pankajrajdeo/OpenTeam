@@ -191,6 +191,20 @@ export function attach(chosen) {
   drawBox();
 }
 
+// The files of a message that was taken back, into the box again.
+export function bring(rows) {
+  const key = app.id ?? '';
+  const mine = waiting.get(key) ?? [];
+  waiting.set(key, mine);
+  for (const row of rows.slice(0, MOST - mine.length)) {
+    const one = { row, failed: false, done: Promise.resolve() };
+    const drop = () => { mine.splice(mine.indexOf(one), 1); drawFiles(); drawBox(); $('text').focus(); };
+    one.el = thumb(row, { onRemove: drop });
+    mine.push(one);
+  }
+  drawFiles();
+}
+
 export function drawFiles() {
   $('attached').hidden = !files().length;
   $('attached').replaceChildren(...files().map((f) => h('li', {}, f.el)));
@@ -233,7 +247,7 @@ function hint(goes, team) {
   const to = goes ? `To ${goes}. ` : '';
   if (project?.blocked) return `macOS does not let Crewroom read ${project.name}. Run crewroom doctor on this computer.`;
   if (!project) return `${to}${app.id ? '' : 'Without a project, the crew reads no files.'}`;
-  if (access === 'read' && team?.members.some((m) => m.part === 'works')) return `${to}It only proposes changes, because this conversation is read only.`;
+  if (access === 'read' && team?.members?.some((m) => m.part === 'works')) return `${to}It only proposes changes, because this conversation is read only.`;
   return to + { read: `Nothing in ${project.name} is changed.`, ask: `You are asked before anything in ${project.name} is changed.`, write: `Codex may change files in ${project.name} without asking.` }[access];
 }
 
@@ -309,7 +323,7 @@ export function write(text) {
 /* ---------- sending ---------- */
 
 // `option` is a choice of the open question that was pressed.
-export async function send(option) {
+export async function send(option, other) {
   const own = typeof option !== 'string';
   const sent = own ? files().filter((f) => f.row) : [];
   const text = own ? $('text').value.trim() || (sent.length ? `Look at the attached ${sent.length > 1 ? 'files' : 'file'}.` : '') : option;
@@ -321,7 +335,7 @@ export async function send(option) {
   const { project, access, web } = setting();
   const fresh = id ? {} : { web: web || undefined, project: project?.name, access: project ? access : undefined, place: project && choice.copy ? { branch: choice.branch ?? undefined } : undefined, lead: !to?.length || to[0] === 'crew' ? choice.lead ?? undefined : undefined };
   // The same message sent again keeps its number, so it cannot start twice.
-  const now = !question && interrupting() ? true : undefined;
+  const now = !question && interrupting(other) ? true : undefined;
   const sign = JSON.stringify([id, fresh, text, ids, question?.seq, now]);
   if (app.sent?.sign !== sign) app.sent = { sign, request_id: crypto.randomUUID(), ref: `web:${crypto.randomUUID()}` };
   const { request_id, ref } = app.sent;

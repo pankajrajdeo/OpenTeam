@@ -425,7 +425,7 @@ $('text').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); take(menu.at); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); menu.closed = menu.from; suggest(); return; }
   }
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && !touch.matches))) { e.preventDefault(); send(); }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && !touch.matches))) { e.preventDefault(); send(undefined, e.ctrlKey || e.metaKey); }
 });
 $('mic').addEventListener('click', dictate);
 $('voice-cancel').addEventListener('click', dropDictation);
