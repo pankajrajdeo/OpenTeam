@@ -20,9 +20,17 @@ def mine(spec):
     return int(ask.split("Your task is number ")[1].split(":")[0]) if "Your task is number" in ask else None
 
 
-def crew(stage, repo, home, plan, work, then=None):
+PROOF = "`make test` passes"
+
+
+def told(*tasks):
+    """The tasks of a plan, each with something by which it can be seen that it is finished."""
+    return [{"done_when": PROOF, **t} for t in tasks]
+
+
+def crew(stage, repo, home, plan, work, then=None, **tables):
     """A lead that makes this plan, members that do `work(number, spec, tools)`, and a lead that ends it."""
-    configure(home, repo)
+    configure(home, repo, **tables)
     stage.core.grant("site", "web", hours=1)
     for name, harness in (("Ada", "codex"), ("Grace", "codex"), ("Lin", "claude")):
         stage.core.save_member(WEB, name=name, harness=harness)
@@ -32,7 +40,7 @@ def crew(stage, repo, home, plan, work, then=None):
         if seat != "lead":
             return work(mine(spec), spec, tools) or f"done by {seat}"
         if not planned:
-            planned.append(tools.call("plan_tasks", tasks=plan))
+            planned.append(tools.call("plan_tasks", tasks=told(*plan)))
             return "The crew is at it."
         return (then and then(spec, tools)) or "All is there."
     stage.act = act
@@ -55,9 +63,10 @@ def test_members_work_at_the_same_time_and_their_work_comes_together(stage, repo
         if number in (1, 2):
             both.wait()                                   # neither gets on without the other
             write(spec, f"part{number}.py", f"part {number}\n")
-            return f"I wrote part {number}."
+            assert f"## Done when\n{PROOF}" in spec.prompt
+            return f"I wrote part {number}." + "x" * 5_000 + " The end."
         assert (Path(spec.cwd) / "part1.py").exists() and (Path(spec.cwd) / "part2.py").exists()
-        assert "I wrote part 1." in spec.prompt and "I wrote part 2." in spec.prompt
+        assert "I wrote part 1." in spec.prompt and spec.prompt.count("x The end.\nChanged, and joined into the files you have: part") == 2
         return "Checked: both parts fit."
     room = crew(stage, repo, home, [{"title": "Part one", "for": "Ada"}, {"title": "Part two", "for": "grace"},
                                     {"title": "Check the whole", "for": "Lin", "after": [1, 2], "write": False}], work)
@@ -151,7 +160,7 @@ def test_the_person_sees_the_plan_first_if_they_want(stage, repo, home):
             return "ok"
         if plans:
             assert "Ana Lima (statistics)" in spec.prompt
-            tools.call("plan_tasks", tasks=plans.pop(0))
+            tools.call("plan_tasks", tasks=told(*plans.pop(0)))
             return "planned"
         return "All is there."
     stage.act = act
@@ -226,13 +235,14 @@ def test_what_a_plan_may_not_say(stage, repo, home):
     said = []
 
     def then(spec, tools):
-        for bad in ([{"title": "x", "for": "Nobody"}], [{"title": "x", "for": "Ada", "after": [9]}], [{"for": "Ada"}], [{"title": "x", "for": "Ada", "who": 1}], []):
+        for bad in ([{"title": "x", "for": "Nobody"}], [{"title": "x", "for": "Ada", "after": [9]}], [{"for": "Ada"}], [{"title": "x", "for": "Ada", "who": 1}], [],
+                    [{"title": "x", "for": "Ada"}], [{"title": "x", "for": "Ada", "done_when": "it works"}]):
             with pytest.raises(Refused) as caught:
                 tools.core.tasks.plan(tools.p, tasks=bad)
             said.append(caught.value.code)
     room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}], lambda *_: None, then)
     stage.finish(room, 20)
-    assert said == ["not_found", "invalid", "invalid", "invalid", "invalid"]
+    assert said == ["not_found"] + ["invalid"] * 6
     read = stage.core.say_in_thread(WEB, origin_ref="web:read", text="x", project="site", access="read")["room"]
     stage.finish(read)
     refused("busy", tasks.bring, stage.core, WEB, room) if stage.core._active(room) else None
@@ -308,8 +318,8 @@ def test_a_saved_team_with_one_task_list(stage, repo, home):
         if seat == "lead" and not planned:
             assert spec.harness == "claude" and "Ben (codex)" in spec.prompt
             refused("not_found", tools.core.tasks.plan, tools.p, tasks=[{"title": "x", "for": "antigravity"}])
-            refused("read_only_member", tools.core.tasks.plan, tools.p, tasks=[{"title": "x", "for": "Tom", "write": True}])
-            planned.append(tools.call("plan_tasks", tasks=[{"title": "A", "for": "Ben"}, {"title": "B", "for": "Eva"}, {"title": "Check", "for": "Tom", "after": [1, 2]}]))
+            refused("read_only_member", tools.core.tasks.plan, tools.p, tasks=[{"title": "x", "for": "Tom", "write": True, "done_when": PROOF}])
+            planned.append(tools.call("plan_tasks", tasks=told({"title": "A", "for": "Ben"}, {"title": "B", "for": "Eva"}, {"title": "Check", "for": "Tom", "after": [1, 2]})))
         elif seat in ("Ben", "Eva"):
             write(spec, f"{seat}.py", "x\n")
         return f"{seat} is done"

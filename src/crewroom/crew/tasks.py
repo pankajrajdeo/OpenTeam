@@ -35,7 +35,9 @@ SETTLED = ("done", "failed", "stopped", "dropped")
 WORDS = {"planned": "waits for the person's yes", "open": "not begun", "doing": "at work", "joining": "being joined", "done": "done",
          "failed": "failed", "stopped": "stopped", "dropped": "left out"}
 PERSON = ("person", "me", "you", "user", "human", "the person")
-RESULT_CHARS = 1_500
+RESULT_CHARS = 20_000   # what a task came to, as it is kept
+BUILT_ON_CHARS = 6_000  # of it, for each task that builds on it
+DONE_WHEN = (10, 600)   # characters
 
 
 def refuse(code: str, message: str, status: int = 400, **more):
@@ -140,7 +142,7 @@ class Tasks:
     def shown(self, task: dict, tasks: list[dict]) -> dict:
         seat = self.db.value("SELECT name FROM seats WHERE room=? ORDER BY position LIMIT 1", task["child_room"]) if task["child_room"] else None
         before = self._open_before(task, tasks) if task["state"] == "open" else []
-        return {**{k: task[k] for k in ("id", "project", "room", "number", "title", "text", "kind", "who", "state", "result", "error", "child_room", "child_run",
+        return {**{k: task[k] for k in ("id", "project", "room", "number", "title", "text", "done_when", "kind", "who", "state", "result", "error", "child_room", "child_run",
                                         "created", "started", "ended")},
                 "by": seat, "from": task["by_who"], "after": json.loads(task["after"]), "waits_for": before, "files": json.loads(task["files"] or "[]"),
                 "yours": task["kind"] == "person" and task["state"] == "open" and not before, "write": bool(task["write"])}
@@ -208,7 +210,7 @@ class Tasks:
             if len(there) + len(tasks) > TOTAL:
                 raise refuse("limit_tasks", f"One conversation may have {TOTAL} tasks.", 429, next="Make fewer and larger tasks.")
             last = max((t["number"] for t in there), default=0)
-            rows = [self._checked(raw, last + i, room, run["policy"]) for i, raw in enumerate(tasks, 1)]
+            rows = [self._checked(raw, last + i, room, run["policy"], proof=True) for i, raw in enumerate(tasks, 1)]
             own = json.loads(room["crew"] or "null") or self.crew(room["project"])
             first = own.get("plan_first") and any(r["kind"] == "member" for r in rows)
             for row in rows:
@@ -231,16 +233,22 @@ class Tasks:
         mine = [r for r in rows if r["kind"] == "person" and r["after"] == "[]"]
         return f"\n\nFor a person: {', '.join(str(r['number']) for r in mine)}. When it is done, write `done {mine[0]['number']}: what came out`." if mine else ""
 
-    def _checked(self, raw: dict, number: int, room: dict, policy: dict) -> dict:
+    def _checked(self, raw: dict, number: int, room: dict, policy: dict, proof: bool = False) -> dict:
+        """One task as it is kept. With `proof` a member's task must say how anybody can see that it is finished."""
         from ..engine.core import _text
-        extra = set(raw) - {"title", "text", "for", "after", "write"}
+        fields = ("title", "text", "done_when", "for", "after", "write")
+        extra = set(raw) - set(fields)
         if extra:
-            raise refuse("invalid", f"Unknown field of a task: {', '.join(sorted(extra))}.", allowed=("title", "text", "for", "after", "write"))
+            raise refuse("invalid", f"Unknown field of a task: {', '.join(sorted(extra))}.", allowed=fields)
         title = redact(_text(raw.get("title"), "title")).split("\n")[0][:120]
         after = raw.get("after") or []
         if not isinstance(after, list) or not all(isinstance(n, int) and 0 < n < number for n in after):
             raise refuse("invalid", f"`after` of task {number} may name only tasks that stand before it.", next=f"The first task of this call has the number {number}." if not after else None)
         kind, who, seat = self._for_whom(raw.get("for"), room)
+        done_when = redact(str(raw.get("done_when") or "").strip())
+        if (proof and kind == "member" or done_when) and not DONE_WHEN[0] <= len(done_when) <= DONE_WHEN[1]:
+            raise refuse("invalid", f"Task {number} has no `done_when`." if not done_when else f"`done_when` of task {number} needs {DONE_WHEN[0]} to {DONE_WHEN[1]} characters.",
+                         next="Say how anybody can see that it is finished: a command and what it must print, or what to open and what must be there.")
         write = raw.get("write")
         reads = bool(seat and seat.get("reads"))            # a member of a saved team that only checks
         if raw.get("write") and reads:
@@ -252,7 +260,7 @@ class Tasks:
             held = self.core._held_back(policy["door"], policy, seat)
             if held:
                 raise refuse("read_only_member", f"{who} cannot change files here: {held}", 403, next="Give it `write: false`, or give the task to another member.")
-        return {"number": number, "title": title, "text": redact(str(raw.get("text") or "").strip())[:20_000] or None, "kind": kind, "who": who,
+        return {"number": number, "title": title, "text": redact(str(raw.get("text") or "").strip())[:20_000] or None, "done_when": done_when or None, "kind": kind, "who": who,
                 "seat": json.dumps(seat) if seat else None, "after": json.dumps(sorted(set(after))), "write": int(write)}
 
     def _for_whom(self, name, room: dict) -> tuple[str, str | None, dict | None]:
@@ -435,7 +443,7 @@ class Tasks:
                 return False
         room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
         answers = [m for _, m in self.core._final(run).values() if m]
-        result = "\n\n".join(m.get("summary") or m["text"] for m in answers)
+        result = "\n\n".join(m["text"] for m in answers)
         apart = bool(task["room"]) and projects.is_copy(room["cwd"]) and room["cwd"] != self.db.value("SELECT cwd FROM rooms WHERE id=?", task["room"])
         now = {"done": "joining" if apart else "done", "cancelled": "stopped"}.get(state, "failed")
         self.db.update("tasks", task["id"], state=now, result=result[:RESULT_CHARS] or None, ended=time.time(), told=0 if task["room"] else 1,
@@ -572,15 +580,25 @@ class Tasks:
         """What a member is asked: its task, what it builds on, and what the others do."""
         tasks = self.of(room["id"])
         goal = self.db.value("SELECT ask FROM runs WHERE room=? ORDER BY id LIMIT 1", room["id"]) or ""
-        before = [t for t in tasks if t["number"] in json.loads(task["after"]) and t["result"]]
+        before = [t for t in tasks if t["number"] in json.loads(task["after"]) and t["state"] == "done" and t["result"]]
         parts = [f"Your task is number {task['number']}: {task['title']}", task["text"]]
+        if task["done_when"]:
+            parts.append(f"## Done when\n{task['done_when']}\n\nHand in the proof: the command you ran and its last lines, or the file and lines to look at. If you cannot "
+                         "reach this, say exactly what is missing and stop. Do not replace it with something easier.")
         if before:
-            parts.append("## What you build on\n" + "\n\n".join(f"Task {t['number']}, {t['title']} ({self._for(t)}):\n{t['result']}" for t in before))
+            parts.append("## What you build on\n" + "\n\n".join(self._handed_on(t) for t in before))
         parts.append(f"## The whole job, for orientation\n{goal[:3_000]}")
         parts.append(f"## The tasks of the crew\n{self.words(room['id'])}\n\nDo only yours. The others work at the same time" +
                      (", each in a separate copy. Finished work is joined with yours afterwards, so stay with the files that your task needs, and leave the committing to Crewroom." if task["write"] else ".") +
                      " If something in your task depends on what another one does, agree on it with `message_teammate`. Hand in what you did, how you checked it, and what is still open or should become a task of its own.")
         return "\n\n".join(filter(None, parts))
+
+    def _handed_on(self, task: dict) -> str:
+        """What a finished task gives to one that builds on it."""
+        result, files = task["result"], json.loads(task["files"] or "[]")
+        cut = f"\n[cut after {BUILT_ON_CHARS} of {len(result)} characters; ask the lead if you need the rest]" if len(result) > BUILT_ON_CHARS else ""
+        return (f"Task {task['number']}, {task['title']} ({self._for(task)}):\n{result[:BUILT_ON_CHARS]}{cut}" +
+                (f"\nChanged, and joined into the files you have: {', '.join(files[:60])}{' and more' if len(files) > 60 else ''}." if files else ""))
 
     def _join(self, room: dict, task: dict) -> None:
         """Bring the finished work of a member into the copy of the conversation. Doing it twice changes nothing."""

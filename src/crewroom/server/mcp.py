@@ -126,6 +126,9 @@ TASK = {"type": "object", "required": ["title", "for"], "additionalProperties": 
     "title": _s("What will be there when it is done, in a few words."),
     "text": _s("All that the member needs to do it without asking: where to start, what belongs to it and what does not, how the result is checked. It sees the "
                "person's request and the list too, but not your thoughts."),
+    "done_when": _s("Required for a member's task: how anybody can see that it is finished, without asking its author. A command and what it prints "
+                    "(\"`pytest tests/test_x.py` passes\"), or what to open and what must be there (\"docs/API.md lists every route in routes.py\"). Not \"works well\" "
+                    "and not \"is implemented\"."),
     "for": _s("Who does it: a name from your notes, or \"person\" for what only a human can do or decide."),
     "after": {"type": "array", "items": {"type": "integer"}, "description": "Numbers of tasks that must be done first, because this one builds on their result. "
               "Tasks are numbered in the order given, from 1, or on from the last number of the list. Leave it out for whatever can go on at the same time."},
