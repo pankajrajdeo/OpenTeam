@@ -7,7 +7,7 @@ import os
 import tomllib
 from pathlib import Path
 
-CHATS = ("slack", "teams")      # the chat apps; each is also a scope, a door and the name of its files
+CHATS = ("slack", "teams", "telegram")      # the chat apps; each is also a scope, a door and the name of its files
 
 DEFAULTS = {
     "port": 8790,
@@ -20,6 +20,7 @@ DEFAULTS = {
                "active_runs": 8, "runs_per_hour": 40, "parallel_turns": 8},
     "slack": {"runs_per_day": 40},
     "teams": {"runs_per_day": 40},
+    "telegram": {"runs_per_day": 40},
     "env": {},           # extra environment variables for every CLI that Crewroom starts
 }
 

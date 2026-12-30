@@ -13,8 +13,8 @@ Crewroom runs installed coding CLIs as seats of a saved room. Read [docs/DESIGN.
 | `server.py`, `mcp.py`, `bridge.py` | HTTP, the MCP tools, and `crewroom stdio` |
 | `web/` | The page: plain HTML, CSS and JavaScript, no build step |
 | `voice.py` | Fetches the pinned speech model for dictation |
-| `slack.py`, `teams.py` | A separate process each, and clients of the local HTTP API |
-| `door.py` | What these two share |
+| `slack.py`, `teams.py`, `telegram.py` | A separate process each, and clients of the local HTTP API |
+| `door.py` | What these share |
 | `install.py`, `__main__.py` | launchd, registration, `doctor`, the command line |
 | `db.py`, `config.py`, `redact.py` | Schema and transactions, settings, secret patterns |
 | `tests/fakes/` | Scriptable stand-ins for the CLIs. The directives are listed in `fake.py` |

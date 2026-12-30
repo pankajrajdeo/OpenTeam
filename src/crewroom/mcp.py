@@ -40,7 +40,7 @@ ROOM = _s("Room id, such as r-1a2b3c4d.")
 MODE = _s("parallel (default): each seat answers on its own and nobody sees the others. Enough for most tasks. deliberation: "
           "after that, one checking round in which each seat checks the others' claims and answers again. Twice the turns; "
           "for when a wrong answer is costly.", enum=list(MODES))
-SHARE = _b("Show this room in the user's Slack or Teams too: its results and questions arrive there, and replies continue it. "
+SHARE = _b("Show this room in the user's Slack, Teams or Telegram too: its results and questions arrive there, and replies continue it. "
            "Only if the user wants that. Default false.")
 WAIT = {"type": "number", "description": f"Seconds to wait for the end, at most {MAX_WAIT_S}. Many clients drop a call after 60."}
 SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False, "properties": {

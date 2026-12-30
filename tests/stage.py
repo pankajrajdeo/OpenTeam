@@ -12,7 +12,7 @@ from crewroom.db import DB
 from crewroom.scheduler import Scheduler
 
 AGENT = Principal("owner", via="mcp")
-WEB, SLACK, TEAMS = Principal("web"), Principal("slack"), Principal("teams")
+WEB, SLACK, TEAMS, TELEGRAM = (Principal(scope) for scope in ("web", "slack", "teams", "telegram"))
 
 
 class FakeAdapters:

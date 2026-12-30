@@ -115,7 +115,7 @@ function talks() {
 }
 
 function row(talk) {
-  const from = { slack: 'Slack', teams: 'Teams', cli: 'Terminal' }[talk.origin];
+  const from = { slack: 'Slack', teams: 'Teams', telegram: 'Telegram', cli: 'Terminal' }[talk.origin];
   const state = WORDS[talk.state] && talk.state !== 'done' ? h('span', { class: `st-${talk.state}` }, WORDS[talk.state]) : '';
   return h('li', {}, h('a', { href: `#room=${encodeURIComponent(talk.id)}`, 'aria-current': talk.ids.includes(app.id) ? 'page' : null },
     h('span', { class: 'name', dir: 'auto' }, talk.name), h('time', { datetime: new Date(talk.at * 1000).toISOString() }, ago(talk.at)),
@@ -331,7 +331,7 @@ function drawHead() {
   const talk = talks().find((t) => t.ids.includes(app.id));
   $('title').textContent = app.view === 'crew' ? 'Crew' : !app.id ? 'New conversation' : lead?.room.name || talk?.name || 'Conversation';
   const project = rooms().find((r) => r.room.project)?.room.project;
-  $('meta').textContent = app.id && app.view !== 'crew' && lead ? [project ?? 'No project', { slack: 'from Slack', teams: 'from Teams', cli: 'from a terminal' }[lead.room.origin]].filter(Boolean).join(' · ') : '';
+  $('meta').textContent = app.id && app.view !== 'crew' && lead ? [project ?? 'No project', { slack: 'from Slack', teams: 'from Teams', telegram: 'from Telegram', cli: 'from a terminal' }[lead.room.origin]].filter(Boolean).join(' · ') : '';
   const seats = new Map(rooms().flatMap((r) => r.seats.map((s) => [s.name, [s, r]])));
   const waits = questions();
   $('room-faces').replaceChildren(...[...seats.values()].slice(0, 5).map(([s, r]) => face(s.name, s.harness, waits.some((q) => q.room === r && q.sender === s.name) ? 'asks' : r.turns.some((t) => t.seat === s.name && t.state === 'running') ? 'busy' : '')));
@@ -755,7 +755,7 @@ function drawCrew() {
   const at = box.scrollTop;
   box.replaceChildren(h('div', { class: 'column' },
     h('h2', {}, 'Named members'),
-    h('p', {}, 'Give an agent a name, a model and something it is good at. Then write @name here, in Slack or in Teams, and the crew can call on them too.'),
+    h('p', {}, 'Give an agent a name, a model and something it is good at. Then write @name here or in a chat app, and the crew can call on them too.'),
     named().map((m) => h('div', { class: 'member' }, face(m.name, m.harness, `big${app.me.harnesses[m.harness]?.ok ? '' : ' off'}`),
       h('div', {}, h('strong', {}, label(m.name)), h('p', {}, [label(m.harness), m.model, m.effort && `${m.effort} effort`].filter(Boolean).join(' · ')), m.role ? h('p', {}, m.role) : ''),
       h('div', { class: 'acts' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Change ${label(m.name)}`, onclick: () => editMember(m) }, 'Change'), h('button', { type: 'button', class: 'quiet bad', 'aria-label': `Remove ${label(m.name)}`, onclick: () => removeMember(m) }, 'Remove')))),

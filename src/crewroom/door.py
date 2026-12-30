@@ -138,15 +138,15 @@ def api(door, method, path, **body):
 
 # ---- text ----------------------------------------------------------------------------------------------------
 
-def pages(text, style, part, most, width, cut):
+def pages(text, style, part, most, width, cut, size=len):
     """Markdown to a list of messages: at most `most` of `part` characters, each with its code fences closed.
-    `style(line, code)` writes one line in the way of the chat app."""
+    `style(line, code)` writes one line in the way of the chat app, and `size` counts as it does."""
     parts, now, fence = [], "", False
     lines = [line[i:i + width] for line in text.strip().split("\n") for i in range(0, max(len(line), 1), width)]
     for line in lines:
         mark = line.lstrip().startswith("```")
         line = style("```" if mark and not fence else line, fence or mark)     # some apps would print the language name
-        if len(now) + len(line) > part and now.strip("`\n"):
+        if size(now) + size(line) > part and now.strip("`\n"):
             parts.append(now + ("\n```" if fence else ""))
             now = "```" if fence else ""
         fence ^= mark
@@ -190,6 +190,7 @@ class Bot:
     final), `reason(error)`, `known(channel)` and `post_delivery(delivery, channel, thread)`."""
     name = help = store = None
     edit_every = 4.0      # least seconds between edits of a progress message
+    which_to_stop = "Reply `stop` in the thread of the one to stop."
 
     def api(self, method, path, **body):
         return api(self.name, method, path, **body)
@@ -247,7 +248,7 @@ class Bot:
             if command == "status":
                 return self.say(channel, "\n\n".join(self.describe(r, named=not here["rooms"])[0] for r in rooms[:10]), thread)
             if len(rooms) > 1 and not here["rooms"]:
-                return self.say(channel, f"{len(rooms)} rooms are running. Reply `stop` in the thread of the one to stop.", thread)
+                return self.say(channel, f"{len(rooms)} rooms are running. {self.which_to_stop}", thread)
             for room in rooms:
                 self.api("POST", f"/api/rooms/{room}/cancel", request_id=f"{request_id}:{room}")
             return True                     # the daemon queues a post about the end of the run
@@ -353,7 +354,7 @@ class Bot:
                 self.settle(d, "failed", error="That conversation is no longer linked.")
             elif d["kind"] == "ack":       # the progress message already says it
                 p = self.store.load().get("progress", {}).get(str(d["room"]))
-                self.settle(d, "sent", remote_id=p and self.ref(channel, p["ts"]))
+                self.settle(d, "sent", remote_id=p and self.ref_of_delivery(channel, p["ts"]))
             else:
                 try:
                     first = self.post_delivery(d, channel, thread)
@@ -362,9 +363,13 @@ class Bot:
                         raise              # stays queued, tried again
                     self.settle(d, "failed", error=self.reason(e))
                 else:
-                    self.settle(d, "sent", remote_id=self.ref(channel, first))
+                    self.settle(d, "sent", remote_id=self.ref_of_delivery(channel, first))
                     if not thread:
                         return             # the room has its thread now; the next look puts the rest there
+
+    def ref_of_delivery(self, channel, first):
+        """The reference of a room whose thread a delivery has just opened."""
+        return self.ref(channel, first)
 
     def wording(self, d, thread, hint="Reply in this thread to answer."):
         text = self.checked(d["text"], "The reply")      # before the split, so that no half of a secret gets through

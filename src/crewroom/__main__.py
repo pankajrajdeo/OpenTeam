@@ -296,13 +296,14 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument("--door", choices=["web", *config.CHATS], default="slack")
     sub.add_argument("--expires", type=hours, default=8.0, metavar="TIME", help="30m, 8h (default) or 2d")
     sub.add_argument("--revoke", action="store_true")
-    sub = add("share", share, "give a room its own thread in Slack or Teams")
+    sub = add("share", share, "show a room in Slack, Teams or Telegram")
     sub.add_argument("room")
     sub.add_argument("--door", choices=config.CHATS, help="which one; default: the one that is on")
     sub.add_argument("--off", action="store_true")
     add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
     add("delete", delete, "delete rooms").add_argument("room", nargs="+")
-    for name, text in (("slack", "talk to your rooms from Slack"), ("teams", "talk to your rooms from Microsoft Teams (a preview)")):
+    for name, text in (("slack", "talk to your rooms from Slack"), ("teams", "talk to your rooms from Microsoft Teams (a preview)"),
+                       ("telegram", "talk to your rooms from Telegram")):
         sub = add(name, chat_, text)
         sub.add_argument("action", choices=["setup", "on", "off", "status", "run"])
         sub.add_argument("--dry-run", action="store_true")
