@@ -203,6 +203,8 @@ ALTER TABLE desk_questions ADD COLUMN taken_back REAL;
 ALTER TABLE desk_questions ADD COLUMN stage TEXT;
 ALTER TABLE desk_questions ADD COLUMN outcome TEXT;
 ALTER TABLE desk_questions ADD COLUMN decided REAL;
+ALTER TABLE desk_answers ADD COLUMN used INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE desk_answers ADD COLUMN checked REAL;
 """]
 
 

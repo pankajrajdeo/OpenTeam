@@ -266,6 +266,19 @@ def test_fix_writes_again_ok_sends_and_it_is_remembered(world):
     assert world.rows()[-1]["state"] == "waiting" and world.cards()[-1]["text"].count("saved:") == 1
 
 
+def test_an_old_answer_of_the_team_is_asked_about_before_it_is_used_alone_again(world):
+    agent = world.agent(review="sure")
+    db = world.core.db
+    old = db.insert("desk_answers", agent=agent["id"], question_id=0, question="How long can I ask for a refund?", text="A refund within 30 days.",
+                    by_who="Ann", channel=CORE, at=time.time() - 100 * 86400)
+    world.monkeypatch.setenv("FAKE_CLI", reply(path=f"saved:{old}", quote="refund within 30 days"))
+    world.say("How long can I ask for a refund?")
+    assert not world.posted() and "Is that still true?" in world.cards()[-1]["text"]
+    world.press("Send")
+    world.say("How long can I ask for a refund?", user=OTHER)
+    assert len(world.posted()) == 2 and not world.cards() and world.desk.learned(agent)[0]["used"] == 2
+
+
 def test_after_a_correction_the_team_sees_the_draft_and_the_asker_never_the_correction(world):
     world.agent(review="sure")
     world.monkeypatch.setenv("FAKE_CLI", reply(sure=False, unsure_why="unclear"))

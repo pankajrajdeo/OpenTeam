@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import json
 import re
-import time
 
 from ...system.redact import redact
-from .text import ANSWER, OPEN, PAGE, TEXT, line
+from .text import ANSWER, OPEN, PAGE, TEXT, day, line
 
 # Said to the person who asked while the team looks: why it waits, and no promise of a time.
 UNSURE = "I am not sure about this one, so I asked the team."
@@ -111,6 +110,8 @@ class Team:
         names = self.shown_sources(draft)
         self.post(agent, q["id"], "open", "\n\n".join(filter(None, [draft["answer"], f"Sources: {names}" if names else "", CHECKED])), kind="answer")
         self.retire_card(agent, q, f"Sent by {line(by, 40)}.")
+        self.used(draft)
+        self.renew(draft, self.now())
         if q["fix"]:
             self.learn(agent, q, draft["answer"], by)
         self.set(q, state="posted", why=f"{line(by, 40)} sent it.", answer=draft["answer"])
@@ -123,17 +124,16 @@ class Team:
             return "There is no posted answer to take back."
         if q["id"] in self.busy:
             self.busy[q["id"]].set()
-        day = time.localtime(self.now())
-        day = f"{day.tm_mday} {time.strftime('%B', day)}"
         if text:
-            here = f"_The team corrected this answer on {day}._\n\n{text if len(text) <= ANSWER else 'The right answer is in the next message.'}"
+            here = f"_The team corrected this answer on {day(self.now())}._\n\n{text if len(text) <= ANSWER else 'The right answer is in the next message.'}"
             told = f"The answer above was wrong. This is right:\n\n{text}"
         else:
-            here = f"_This answer was wrong. The team took it back on {day}._"
+            here = f"_This answer was wrong. The team took it back on {day(self.now())}._"
             told = "The answer above was wrong. The team took it back and looks at your question again."
         self.post(agent, q["id"], "open", here, kind="edit", target=q["answer_ref"])
         self.post(agent, q["id"], "open", told, to=q["user"])
         self.db.run("DELETE FROM desk_answers WHERE question_id=?", q["id"])
+        self.renew(draft, 0)              # what it rested on is asked about before it is used alone again
         # the session still holds the wrong answer
         self.set(q, taken_back=self.now(), answer=text, draft=None, session=None, told=1, turn=q["turn"] + 1)
         if text:

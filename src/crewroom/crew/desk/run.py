@@ -12,7 +12,7 @@ from ...agents.adapters import TurnSpec
 from ...engine import prompts
 from ...system.redact import redact
 from .team import ASKED, CHECKING, UNSURE
-from .text import ANSWER, TEXT, addresses, line, refuse
+from .text import ANSWER, TEXT, addresses, day, line, refuse
 
 log = logging.getLogger("crewroom.desk")
 
@@ -173,6 +173,7 @@ class Run:
         names = self.shown_sources(draft)
         self.post(agent, q["id"], "open", "\n\n".join(filter(None, [draft["answer"], f"Sources: {names}" if names else "", AI])), kind="answer")
         self.set(q, state="posted", why="Answered alone.", answer=draft["answer"])
+        self.used(draft)
         self.ended(q, "alone")
 
     def finish(self, agent, q, scope, handed, said, saved):
@@ -217,7 +218,10 @@ class Run:
         widen = scope == "public" and not sure and any(not s["public"] for s in agent["sources"])
         if widen:        # a draft for the team may use what is internal
             return self.set(q, state="queued", widened=1)
-        if sure and agent["review"] == "sure" and scope == "public":
+        old = self.only_old(sources, saved)
+        if old:
+            reasons.append(f"It rests only on an answer of the team from {day(old)}. Is that still true?")
+        if not reasons and agent["review"] == "sure" and scope == "public":
             return self.set(q, state="queued", stage="look", attempts=0) if agent["second_look"] else self.alone(agent, q)
         if trial:
             return self.set(q, state="tried", why=" ".join(reasons), would=FIRST)

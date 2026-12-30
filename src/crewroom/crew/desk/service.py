@@ -73,7 +73,7 @@ class Desk(Agents, Sources, Answers, Channel, Team, Run, Counts, Page):
                 if agent["on"]:
                     self.weekly(agent)
                 old = now - agent["keep_days"] * 86400
-                self.db.run("DELETE FROM desk_answers WHERE agent=? AND at<?", agent["id"], old)
+                self.db.run("DELETE FROM desk_answers WHERE agent=? AND max(at, coalesce(checked, 0))<?", agent["id"], old)
                 self.db.run("DELETE FROM desk_questions WHERE agent=? AND updated<? AND state NOT IN ('queued','running','waiting')", agent["id"], old)
             self.db.run("DELETE FROM desk_posts WHERE at<?", now - 30 * 86400)
             self.db.run("DELETE FROM desk_runs WHERE at<?", now - 2 * 86400)

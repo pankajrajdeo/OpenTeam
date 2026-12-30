@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 
 TEXT = 4_000                          # of a question, a correction or an answer
 ANSWER = 2_000                        # of a draft, so that the team reads all of it in one message before "ok"
@@ -28,6 +29,11 @@ def line(text, most=200):
 
 def words(text):
     return {w for w in re.findall(r"[a-z0-9_]{2,}", str(text).lower()) if w not in STOP}
+
+
+def day(at) -> str:
+    t = time.localtime(at)
+    return f"{t.tm_mday} {time.strftime('%B', t)}" + ("" if t.tm_year == time.localtime().tm_year else f" {t.tm_year}")
 
 
 def addresses(text) -> set[str]:
