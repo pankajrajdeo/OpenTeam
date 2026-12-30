@@ -89,4 +89,3 @@ dialog .keyrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 
 :is(dialog, .team-kit) ul.picks { margin: 0; padding: 0; list-style: none; } :is(dialog, .team-kit) ul.picks li { display: grid; padding: 6px 4px; }
 @media (max-width: 520px) { dialog .keyrow { grid-template-columns: minmax(0, 1fr) auto; } dialog .keyrow input:first-child { grid-column: 1 / -1; } }
 dialog form > div:has(> :empty:only-child) { display: none; }
-.services { display: flex; flex-wrap: wrap; gap: 6px; }

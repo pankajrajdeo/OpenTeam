@@ -1,8 +1,12 @@
 """Skills: folders with a SKILL.md that a member of the crew is given."""
+import io
+import stat
+import zipfile
+
 import pytest
 from stage import WEB, Stage
 
-from crewroom.crew import skills
+from crewroom.crew import skill_sources, skills
 from crewroom.system.callers import OWNER, Refused
 
 
@@ -104,3 +108,85 @@ def test_a_skill_that_is_not_there_cannot_be_given(places, stage):
         with pytest.raises(Refused):
             stage.core.save_member(WEB, name="ada", harness="claude", skills=names)
     assert stage.core.members() == []
+
+
+class Call:
+    p = WEB
+
+    def __init__(self, core=None, **args):
+        self.core, self.args = core, args
+
+
+def packed(files, links=(), comment=b""):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as package:
+        for name, text in files.items():
+            package.writestr(name, text)
+        for name in links:
+            info = zipfile.ZipInfo(name)
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            package.writestr(info, "/etc/passwd")
+        package.comment = comment
+    out.seek(0)
+    return out
+
+
+HEAD = "---\nname: Figures\ndescription: Makes figures.\n---\n"
+
+
+def test_a_skill_is_shown_before_it_is_kept_and_only_ours_are_removed(places, stage, tmp_path):
+    theirs = make(places["claude"], "other")
+    source = make(tmp_path, "figures", HEAD + "Steps.\n")
+    (source / "plot.py").write_text("print(1)")
+    (source / "data").mkdir()
+    (source / "data" / "secret").symlink_to("/etc/passwd")
+    seen = skills._look_at(Call(folder=str(source)))
+    [one] = seen["skills"]
+    assert [(f["path"], f["program"]) for f in one["files"]] == [("SKILL.md", False), ("plot.py", True)] and seen["links"] == 1 and "Steps." in one["text"]
+    assert "Figures" not in skills.find(), "looking keeps nothing"
+    (source / "plot.py").write_text("print('changed after it was shown')")
+    skills._add(Call(token=seen["token"], path=""))
+    assert (places["crewroom"] / "figures" / "plot.py").read_text() == "print(1)"
+    with pytest.raises(Refused, match="already"):
+        skills._add(Call(token=seen["token"], path=""))
+    stage.core.save_member(WEB, name="ada", harness="claude", skills=["other"])
+    stage.core.giving.set("skills", "Figures", ["ada"])
+    assert stage.core.members()[0]["skills"] == ["other", "Figures"]
+    skills._remove(Call(stage.core, name="Figures"))
+    assert not (places["crewroom"] / "figures").exists() and source.exists() and stage.core.members()[0]["skills"] == ["other"]
+    with pytest.raises(Refused, match="kept in Crewroom"):
+        skills._remove(Call(stage.core, name="other"))
+    assert theirs.exists()
+
+
+@pytest.mark.parametrize("files, links, says", [
+    ({"a/SKILL.md": HEAD, "a/../../evil": "x"}, (), "leads outside"), ({"SKILL.md": HEAD, "/etc/x": "x"}, (), "leads outside"), ({"SKILL.md": HEAD, "a\\..\\x": "x"}, (), "leads outside"),
+    ({"SKILL.md": HEAD, "big": b"0" * 10_000_001}, (), "at most 10 MB"), ({"SKILL.md": HEAD, **{f"f{i}": "" for i in range(300)}}, (), "at most 300 files"),
+    ({"SKILL.md": HEAD, "A": "1", "a": "2"}, (), "same name"), ({"a": "x"}, (), "no SKILL.md"), ({}, ["SKILL.md"], "only a link")])
+def test_a_zip_file_that_wants_too_much_is_not_taken(files, links, says):
+    with pytest.raises(skill_sources.Trouble, match=says):
+        skill_sources.zipped(packed(files, links), "x.zip")
+
+
+def test_a_skill_from_github_changes_only_after_the_difference_was_seen(places, stage, monkeypatch):
+    asked, there = [], {"text": "One.\n"}
+
+    def download(address):
+        asked.append(address)
+        return packed({"r-main/skills/figures/SKILL.md": HEAD + there["text"], "r-main/README.md": "x", "r-main/../../evil": "x"}, comment=b"a" * 40) if "feature/x" in address else None
+    monkeypatch.setattr(skill_sources, "_download", download)
+    seen = skills._look_at(Call(github="https://github.com/o/r/tree/feature/x/skills/figures"))
+    assert asked == ["https://codeload.github.com/o/r/zip/feature", "https://codeload.github.com/o/r/zip/feature/x"], "a branch may have a slash"
+    skills._add(Call(token=seen["token"], path=""))
+    assert skills._newer(Call(name="Figures")) == {"changes": []}
+    there["text"] = "Two.\n"
+    newer = skills._newer(Call(name="Figures"))
+    assert "-One.\n+Two." in newer["changes"][0]["diff"] and "One." in (places["crewroom"] / "figures" / "SKILL.md").read_text()
+    skills._add(Call(token=newer["token"], path="", replace=True))
+    assert "Two." in (places["crewroom"] / "figures" / "SKILL.md").read_text()
+    for wrong in ("https://evil.example/o/r", "https://github.com.evil.example/o/r", "http://github.com/o/r", "https://github.com/o/r/tree/main/../../x", "file:///etc/passwd", "https://u@github.com/o/r"):
+        with pytest.raises(Refused, match="GitHub|could not be read"):
+            skills._look_at(Call(github=wrong))
+    follow = skill_sources._OnlyGitHub().redirect_request
+    request = skill_sources.urllib.request.Request("https://codeload.github.com/o/r/zip/main")
+    assert follow(request, None, 302, "", {}, "https://evil.example/x") is None and follow(request, None, 302, "", {}, "http://github.com/x") is None

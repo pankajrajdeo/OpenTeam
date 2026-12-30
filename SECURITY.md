@@ -63,12 +63,23 @@ An agent, or whoever made a repository, can write programs into its `.git/config
 ## Tool servers
 
 - A key belongs to one address, or to one program with exactly its arguments. When either changes, the page asks for the key again.
+- You decide for each tool: it asks first, it only looks things up (used without asking, also where a member may only read), or it is off and is not offered. What the server says about its own tools is shown as a hint and changes nothing by itself. A tool that the server adds later asks first.
+- The page shows the names of keys, never their values, and cuts what looks like a key out of an address or a command. Keys that you bring in from another program or paste are taken over on this computer; the other program's files are read only when you ask for it, and never changed.
+- A client ID and secret of your own are kept like other keys.
 - A program gets the keys you gave it and a few variables of the system: the home folder, the search path, the user, the language, the time zone, the folder for temporary files, certificates and the proxy. It gets neither the login of the agent nor the token of its turn.
 - **Not protected:** the program runs as you and can read your files, those of Crewroom included. Its file can be replaced by whoever may write there, without a new question. A key written into the arguments is visible to every program on the computer and to clients of Crewroom: put it into the field for keys.
 
+## Skills
+
+- A skill is text that a member follows, and may hold programs that a member can run where it may run commands. The page shows its text and its files, and says which are programs, before it is added. Crewroom runs nothing in it.
+- A skill from a folder, a zip file or GitHub is copied within limits (300 files and 10 MB for a skill, 60 MB for a download). Links are left out. A path that leads out of the folder stops the whole thing. Only `github.com` and `codeload.github.com` are asked, without a sign-in, and a redirect to another host is refused.
+- What you add is what you were shown. A newer version on GitHub is not taken over by itself: you see the difference first.
+- Remove deletes only what is in `~/.crewroom/skills`. Skills of the coding agents are read where they are.
+- **Not protected:** the page shows the text, it does not judge it. A skill of the coding agents can be changed by whoever may write in their folders, without a new question.
+
 ## Channel agents
 
-A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in front of an agent. It runs Claude Code read-only (as above, with no web) in a private copy of the named sources, with one tool, `submit_answer`. Code checks each quoted passage. An answer is posted without a person only when you chose that, and such a run sees only sources marked as public. It is held back for a person when it names a link, a web or mail address or an @name that is not in the sources it cites. After `fix: …` the new draft always comes back to you, and what you wrote there is not in any later prompt for the person who asked.
+A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in front of an agent. It runs Claude Code read-only (as above, with no web) in a private copy of the named sources, with one tool, `submit_answer`. Code checks each quoted passage, and a second run without access to any file checks each sentence against them before an answer goes out without a person (it can be switched off). An answer is posted without a person only when you chose that, and such a run sees only sources marked as public. It is held back for a person when it names a link, a web or mail address or an @name that is not in the sources it cites. After `fix: …` the new draft always comes back to you, and what you wrote there is not in any later prompt for the person who asked.
 
 **Not protected:** the check proves that a quoted passage exists, not that the answer follows from it. A wrong answer with a true quote can be posted, also with a telephone number that is in no source.
 
