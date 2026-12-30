@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -11,6 +12,7 @@ from ...engine import acts
 from ...engine.approvals import guarded
 from ...system import config
 from .. import tools as toolbox
+from ..foreign import servers_in, settings_file
 from .base import SERVER, Adapter, NoCopy, Parser, Registration, _ask, _capture, _delta, _status, _window, classify, clean_env
 
 
@@ -179,7 +181,9 @@ class CodexAsks(CodexParser):
     def open(self, found):
         settings = {f"mcp_servers.{name}": {
             **({"url": e["url"], "http_headers": e["headers"]} if "url" in e else {"command": toolbox.start(e)[0], "args": toolbox.start(e)[1:], "env": e["env"]}),
-            "enabled": True, "required": False, "default_tools_approval_mode": "prompt" if e["ask"] else "approve"} for name, e in self.spec.tools.items()}
+            "enabled": True, "required": False, "default_tools_approval_mode": "prompt" if e["ask"] else "approve", "disabled_tools": e["off"],
+            **({"enabled_tools": e["allow"]} if e["only"] else {}), **({"tools": {tool: {"approval_mode": "approve"} for tool in e["allow"]}} if e["ask"] else {})}
+            for name, e in self.spec.tools.items()}
         settings |= {f"mcp_servers.{name if re.fullmatch('[A-Za-z0-9_-]+', name) else json.dumps(name)}.enabled": False
                     for name in found.get("mcp_servers") or {} if name != SERVER and name not in self.spec.tools}
         if self.spec.mcp_url:
@@ -277,6 +281,8 @@ class CodexAsks(CodexParser):
                 self.abort = True
             elif state == "failed" and name in self.spec.tools:
                 self.missing(name, params.get("error"))
+            elif state == "ready":
+                toolbox.noted(name, "works")
         elif method == "turn/completed":
             turn = params.get("turn") or {}
             self.finished = True
@@ -358,6 +364,12 @@ class Codex(Adapter):
 
     def continues(self, session):
         return ["resume", session]
+
+    def servers(self, folder=None):
+        own = os.environ.get(self.account_var)
+        settings = settings_file((Path(own) if own else Path.home() / ".codex") / "config.toml")
+        return [*servers_in(settings.get("mcp_servers"), "you"),
+                *(servers_in(settings_file(Path(folder) / ".codex" / "config.toml").get("mcp_servers"), "project") if folder else [])]
 
     sign_in = ("login",)
     sign_in_ways = (("browser", "Sign in with the browser on this computer", ()),

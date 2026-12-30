@@ -1,4 +1,5 @@
 """A core with a scheduler and an in-process stand-in for the CLIs, for tests."""
+import contextlib
 import re
 import subprocess
 import threading
@@ -149,6 +150,34 @@ def until(check, seconds=10):
             return value
         time.sleep(0.01)
     raise AssertionError("it did not happen in time")
+
+
+@contextlib.contextmanager
+def running(app):
+    """The process of a chat app as a thread that ends with the test. One that is left over finds the home of the next test
+    and takes its messages."""
+    stop, sleep = threading.Event(), time.sleep
+
+    def until_stopped():
+        with contextlib.suppress(SystemExit):
+            app.run()
+
+    def pause(seconds):
+        if stop.is_set() and threading.current_thread() is worker:
+            raise SystemExit
+        sleep(seconds)
+
+    worker = threading.Thread(target=until_stopped, daemon=True)
+    time.sleep = pause
+    try:
+        worker.start()
+        yield
+    finally:
+        app.off()
+        stop.set()
+        worker.join(10)
+        time.sleep = sleep
+    assert not worker.is_alive()
 
 
 def git(folder, *args):

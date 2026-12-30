@@ -225,6 +225,16 @@ ALTER TABLE routines ADD COLUMN seen TEXT;
 ALTER TABLE routines ADD COLUMN until TEXT;
 ALTER TABLE routine_runs ADD COLUMN looks INTEGER NOT NULL DEFAULT 1;
 """, """
+ALTER TABLE desk_questions ADD COLUMN answer_ref TEXT;
+ALTER TABLE desk_questions ADD COLUMN taken_back REAL;
+ALTER TABLE desk_questions ADD COLUMN stage TEXT;
+ALTER TABLE desk_questions ADD COLUMN outcome TEXT;
+ALTER TABLE desk_questions ADD COLUMN decided REAL;
+ALTER TABLE desk_answers ADD COLUMN used INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE desk_answers ADD COLUMN checked REAL;
+CREATE TABLE desk_gaps (id INTEGER PRIMARY KEY AUTOINCREMENT, agent INTEGER NOT NULL, topic TEXT NOT NULL, words TEXT NOT NULL,
+  questions TEXT NOT NULL, last REAL NOT NULL, state TEXT NOT NULL, begun REAL);
+""", """
 CREATE TABLE edits (
   id INTEGER PRIMARY KEY AUTOINCREMENT, folder TEXT NOT NULL, repo TEXT NOT NULL, room TEXT NOT NULL, turn INTEGER, task INTEGER, back INTEGER, seat TEXT,
   before TEXT, after TEXT, why TEXT, at REAL NOT NULL, ended REAL);
@@ -289,6 +299,7 @@ class DB:
                 return
             self._db.execute("BEGIN IMMEDIATE")
             self._depth = 1
+            before = self._db.total_changes
             try:
                 yield self
                 self._db.execute("COMMIT")
@@ -297,6 +308,8 @@ class DB:
                 raise
             finally:
                 self._depth = 0
+            if self._db.total_changes == before:    # only looked: whoever waits would wake, look in turn, and never rest
+                return
             self.commits += 1
             self.changed.notify_all()
 

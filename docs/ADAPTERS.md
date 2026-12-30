@@ -47,6 +47,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 | `private_env` | Variables that change how the CLI behaves. No seat inherits them |
 | `login`, `login_check`, `signed_in()` | How to sign in, and how `doctor` finds out without a model call |
 | `registration()` | The CLI's own commands to add, remove and look up an MCP server |
+| `servers()` | The tool servers a person set up in this CLI and in a project, for Settings > Tools. Read only when the person asks |
 | `refuses()` | Why it must not start in a folder, for example because it would run commands that the project brings |
 | `build()` | The command, stdin and environment of one turn |
 

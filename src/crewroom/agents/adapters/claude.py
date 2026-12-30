@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -12,6 +13,7 @@ from ...engine import acts
 from ...engine.approvals import guarded
 from ...system import config
 from .. import tools as toolbox
+from ..foreign import servers_in, settings_file
 from .base import (HELPER, SERVER, Adapter, Parser, Registration, _add, _ask, _capture, _delta, _secrets, _status, _window, account_entry,
                    classify)
 
@@ -42,7 +44,9 @@ class ClaudeParser(Parser):
                                for s in event.get("mcp_servers") or [])
             for server in event.get("mcp_servers") or []:
                 if server.get("name") in self.spec.tools and server.get("status") in ("failed", "needs-auth"):
-                    self.missing(server["name"], "It asks for a sign-in." if server["status"] == "needs-auth" else "")
+                    self.missing(server["name"], "It asks for a sign-in." if server["status"] == "needs-auth" else "", server["status"] == "needs-auth")
+                elif server.get("name") in self.spec.tools and server.get("status") == "connected":
+                    toolbox.noted(server["name"], "works")
         elif kind == "stream_event" and not event.get("parent_tool_use_id"):
             self.stream(event.get("event") or {})
         if kind in ("assistant", "user") and not event.get("parent_tool_use_id"):
@@ -422,6 +426,10 @@ class Claude(Adapter):
         chosen = spec.sub["model"]
         return (spec.model or "inherit") if chosen == "same" else "inherit" if chosen == "any" else chosen
 
+    @staticmethod
+    def tool_names(server, tools):
+        return [f"mcp__{server}__" + re.sub(r"[^A-Za-z0-9_-]", "_", tool) for tool in tools]
+
     # Their tools come from their type. The CLI's own types may do whatever the member may, so only ours is left.
     OTHER_TYPES = ("general-purpose", "claude", "Explore", "Plan", "claude-code-guide", "statusline-setup", "web-fetch", "fork")
 
@@ -443,14 +451,15 @@ class Claude(Adapter):
             servers.update({name: toolbox.as_json(entry) for name, entry in spec.tools.items()})
             given = str(rundir / "mcp.json")
             config.write_private(rundir / "mcp.json", json.dumps({"mcpServers": servers}))
-            allowed = "".join(f",mcp__{name}" for name, entry in spec.tools.items() if not entry["ask"])
+            allowed = "".join(f",{rule}" for name, entry in spec.tools.items() for rule in
+                              (self.tool_names(name, entry["allow"]) if entry["ask"] or entry["only"] else [f"mcp__{name}"]))
         argv += ["--strict-mcp-config", "--mcp-config", given,
                  "--setting-sources", "", "--disable-slash-commands"]
         entry = account_entry(self.name, spec.account)
         argv += self.settings(entry)
         # Bedrock has no web search; a page that is named can still be opened.
         web = (",WebFetch" if entry.get("kind") == "bedrock" else ",WebFetch,WebSearch") if spec.web else ""
-        agent, shut = "", ["mcp__crewroom"]
+        agent, shut = "", ["mcp__crewroom", *(rule for name, entry in spec.tools.items() for rule in self.tool_names(name, entry["off"]))]
         if spec.sub:
             agent, allowed = ",Agent", allowed + ",Agent(helper)"
             tools = ("Read,Glob,Grep" + web + (",Agent" if spec.sub["depth"] > 1 else "")).split(",")
@@ -484,6 +493,16 @@ class Claude(Adapter):
 
     def continues(self, session):
         return ["--resume", session]
+
+    def servers(self, folder=None):
+        own = os.environ.get(self.account_var)
+        settings = settings_file((Path(own) if own else Path.home()) / ".claude.json")
+        projects = settings.get("projects") if folder and isinstance(settings.get("projects"), dict) else {}
+        mine = {}
+        for path in dict.fromkeys([folder, str(Path(folder).resolve())]) if folder else ():
+            mine.update((projects.get(path) or {}).get("mcpServers") or {})
+        return [*servers_in({**(settings.get("mcpServers") or {}), **mine}, "you"),
+                *(servers_in(settings_file(Path(folder) / ".mcp.json").get("mcpServers"), "project") if folder else [])]
 
     def models(self):
         argv = [self.binary() or self.program, "-p", "--input-format", "stream-json", "--output-format",

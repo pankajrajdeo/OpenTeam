@@ -32,6 +32,7 @@ FAILURES = 3
 OPEN_CHECKS = 3           # per conversation
 IN_A_ROW = 6              # check-backs without a word of the person
 BUSY_S = 300              # try again after this when too much runs already
+ROOM_AGAIN = "The limit has room again; go on with the shared work."       # set by tasks.py, not by a member
 STARTING_S = 600          # a start that never finished
 SHOWN = 8                 # runs of the history
 BAD = ("failed", "timeout", "lost")
@@ -356,8 +357,10 @@ class Routines:
                 return
             self.db.update("routines", ident, next=after, retry=None, note=None)
             entry = self.db.insert("routine_runs", routine=ident, due=latest, at=now, state="looking" if row["look"] else "starting")
-        if row["look"]:
+        if row["look"] and json.loads(row["look"])["kind"] == "files":
             self._look(row, entry, latest)
+        elif row["look"]:       # a command or a fetch may take a minute, and the other routines do not wait for it
+            threading.Thread(target=self._look, args=(row, entry, latest), name=f"look-{ident}", daemon=True).start()
         else:
             self._start(row, entry, latest)
 
@@ -503,8 +506,8 @@ class Routines:
             same = next((c for c in waiting if (c["room"], c["seat"], c["note"]) == (turn["room"], turn["seat"], note)), None)
             if same:
                 return {"set": True, "at": _time(same["at"]), "next": "That was set already. Finish your turn."}
-            done = self.db.value("SELECT count(*) FROM checks WHERE state IN ('done','open') AND about IS NULL AND created>? "
-                                 f"AND room IN ({','.join('?' * len(family))})", person_spoke(self.core, family), *family)
+            done = self.db.value("SELECT count(*) FROM checks WHERE state IN ('done','open') AND about IS NULL AND note<>? AND created>? "
+                                 f"AND room IN ({','.join('?' * len(family))})", ROOM_AGAIN, person_spoke(self.core, family), *family)
             if done >= IN_A_ROW:
                 raise _refuse("limit_chain", f"This conversation has looked again {IN_A_ROW} times in a row without the person.", 429,
                               next="Finish now: say what you were waiting for, what you saw last, and what the person should do.")

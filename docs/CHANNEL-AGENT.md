@@ -6,15 +6,14 @@ Typical use: an open channel where many people post questions, and a private cha
 
 ## Set it up
 
-1. Connect Slack or Telegram under Settings, **Chat apps** ([Slack](SLACK.md), [Telegram](TELEGRAM.md)).
+1. Connect Slack, Teams or Telegram under Settings, **Chat apps** ([Slack](SLACK.md), [Teams](TEAMS.md), [Telegram](TELEGRAM.md)).
 2. Add the bot to both channels.
    - Slack: send `/invite @Crewroom` in each. An app made before channel agents existed lacks some permissions: the page names them. Add them at api.slack.com/apps (OAuth and Permissions: `channels:history`, `channels:read`, `groups:history`, `groups:read`; Event Subscriptions: `message.channels`, `message.groups`), install the app again and reconnect it.
+   - Teams (a preview, not yet tried in a real organisation): [add the app to the team or group chat](TEAMS.md#in-a-channel-or-a-group-chat). It gets only messages that mention `@Crewroom`, until the app has a [permission](TEAMS.md#every-message) for all. Do not count on private channels.
    - Telegram: in @BotFather send `/setprivacy` and choose **Disable** (or make the bot an administrator), add it to both groups, and write one message in each.
 3. Open Settings, **Channel agents**, press **New channel agent**, fill in the form and press **Save**.
 4. Try a question on its card. Nothing is posted.
 5. Switch it on. From a terminal: `crewroom desk check NAME`, then `crewroom desk on NAME`.
-
-Teams is not offered: Crewroom's Teams app receives one-to-one chats only.
 
 ## Which login it may use
 
@@ -26,6 +25,7 @@ Choose folders of your projects and single files. Mark each one **May be quoted 
 
 - Every answer must quote its source word for word. A program checks each quote; a wrong one means "not sure".
 - **Answer alone when it is sure** reads only the sources that may be quoted. If that is not enough, it writes a draft for the core team, with the internal ones too.
+- Before it answers alone, a second, separate look checks every sentence of the answer against the quoted passages. It cannot open a file: it judges only what was quoted. If it finds a sentence without a source, or does not finish, the core team gets the draft. You can switch this off in the form; it costs one more short piece of work per answer.
 - A draft that was written with internal sources in reach can repeat what they say in other words. The card says so. Read it before you send it.
 
 ## For the core team
@@ -39,9 +39,25 @@ A draft arrives in your channel with **Send**, **Change** and **Drop**. In its t
 | `fix: what to change` | It writes a new draft. When you send that, it is saved. |
 | `drop` | Nothing is posted. |
 | `forget` | The answer saved from this question is deleted. |
+| `wrong: the right words` | For an answer that is posted. It is changed where it stands, the person who asked is told, and the right words are saved. |
+| `wrong` | The posted answer is taken back, the person who asked is told, and the question comes to you again. |
 
-Only the people you chose for the agent can decide. Silence never posts anything: one reminder after 4 hours, and after 24 hours it gives up and says so. Without a core channel, you decide on the page, under **Needs you**.
+An answer that it gave alone has no thread in your channel. Write `wrong: …` below the answer itself, or press **Correct** beside the question on the page.
+
+Only the people you chose for the agent can decide. Silence never posts anything: one reminder after 4 hours, and after 24 hours it gives up and says so, to you and to the person who asked. You can still answer it from **Recent questions** on the page. Without a core channel, you decide on the page, under **Needs you**.
+
+When anyone of the core team answers in the open thread, the agent leaves the question to them. For this it knows the people who have written in the core channel.
+
+## What it learned from the team
+
+Your own words, your corrections and the drafts you had changed are kept and used for the next question like them. The card of the agent lists them, with how often each was used and until when it is kept. You can change or forget each one. When an answer would rest only on something the team said more than 90 days ago, the team is asked whether it is still true; sending the draft renews it.
+
+## How it does
+
+The card says what became of the questions of the last 7 days: answered alone, sent as drafted, changed, left undecided, and how many answers were taken back. That a person wrote nothing more is never counted as a success. When the last 30 days suggest it, one line of advice stands below. The core channel gets the same line once a week, after Monday 9:00.
+
+**Asked more than once, and not in the sources** lists what people keep asking and the documentation does not say. It appears when something is asked a second time, and is forgotten after 90 days without a question. **Write it down** opens a conversation in your project with the questions and the team's answers in the message box; you read it and send it. **Not a gap** takes it off the list for good.
 
 ## For people who ask
 
-They get the answer in a thread (in Telegram, as a reply), with the source names and a note that an AI answered. A reply `human` sends the question to the core team. Nothing anyone writes there can start other work of your crew, change a file or show an internal one.
+They get the answer in a thread (in Telegram and in group chats of Teams, as a reply), with the source names and a note that an AI answered. While the core team looks at a question, the person who asked is told so once (you can switch this off). A reply `human` sends the question to the core team. Nothing anyone writes there can start other work of your crew, change a file or show an internal one.
