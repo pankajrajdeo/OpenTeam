@@ -23,7 +23,7 @@ from ..projects.folders import tree
 from ..projects.links import REVIEW, strange
 from ..system import config
 from ..system.callers import OWNER, Principal, Refused, _text
-from .routines import _time as clock
+from .routines import ROOM_AGAIN, _time as clock
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -37,7 +37,6 @@ REMIND_S = 24 * 3600
 REPAIRS = 2             # how often work that does not fit goes back to its member
 WAITS = 3               # how often work goes on by itself after a limit, without a word of the person
 AGAIN_S = 30 * 60       # until then, when nobody says when a limit ends
-ROOM_AGAIN = "The limit has room again; go on with the shared work."
 TRIES = 3               # how often a lead may have the same task done again; then a person has to look at it
 NOTES = 3               # messages a member may send in one turn to those who work on other tasks
 SETTLED = ("done", "failed", "stopped", "dropped")

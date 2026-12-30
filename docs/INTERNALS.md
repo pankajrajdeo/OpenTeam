@@ -21,6 +21,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `engine/scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `engine/prompts.py`, `engine/instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
 | `agents/adapters/` | One file per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
+| `agents/tools.py`, `agents/signin.py`, `agents/foreign.py`, `agents/bring.py` | Tool servers of the person (see Tool servers and skills) |
+| `crew/skills.py`, `crew/skill_sources.py`, `crew/giving.py` | Skills, where new ones come from, and who has what |
 | `engine/runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `projects/preview.py` | What the page shows of a file (see Files on the page) |
 | `projects/checks.py` | The setup and checks of a project, and running them (see Checks of a project) |
@@ -135,6 +137,26 @@ The web page is the files in `web/`, served without sign-in: `app/` (`start.js` 
 
 **git.** Everything runs through `projects.git`, which starts no program that the repository names (`_without_programs`), and `projects.add`. Do not call git in another way. A tool server that is a command is started through `tools.start`, which passes only `PASSED` and its own keys.
 
+## Tool servers and skills
+
+All routes that change something are for the page on this computer only.
+
+**An entry** in `tools.json` (or `[mcp.NAME]` in `config.toml`): `url` with `headers` and `client`, or `command` with `args` and `env`; `about`; `free` (all of it only looks things up); `tools: {TOOL: free|ask|off}`. Once `tools` holds anything it decides instead of `free`, and a tool that is not in it asks first. `tools.of_seat` turns that into what an adapter needs: `ask` (a call waits for the person), `allow` (tools that do not), `off` (tools that are not offered), `only` (nothing but `allow` is there, for a turn that reads). An adapter that cannot do one of these must leave the server out.
+
+**`tool-states.json`** holds what was last seen of each: `state` (`works`, `sign_in`, `silent`), `since`, `why`, and its tools with `reads`, the server's own hint. `tools.noted` writes it, after a try on the page and after turns.
+
+**Keys** never go to the page. `tools.shown` gives their names; `foreign.veiled` cuts what looks like a key out of an address or a command and says so with `veiled`. The page then leaves the address out when it saves, and the kept one is used. A value that is left empty stays, but only for the same address, or the same command with the same arguments.
+
+**Bringing in.** `GET /api/tools/elsewhere` asks each `Adapter.servers()`; `POST /api/tools/read` reads a pasted text. Both give rows without values. `POST /api/tools/bring {source, name, …}` names the source again (`{from, of, name, project}` or `{pasted, name}`), and the server takes the keys from there. `foreign.py` only parses: nothing in a text or a file is run, and variables are not looked up.
+
+**Sign-in.** `POST /api/tools/NAME/signin` fails with `own_client` where the service does not register Crewroom by itself. The person then enters a client ID and secret; `GET /api/tools/return-address` is what the service has to know.
+
+**Skills** of Crewroom are in `~/.crewroom/skills`, and `skills.json` says where each came from. `POST /api/skills/look` reads one from a folder, a zip file (the id of an upload), GitHub or a text into memory, within the limits at the top of `skill_sources.py`, and gives a token; `POST /api/skills {token, path}` keeps exactly what was shown. `POST /api/skills/newer` compares with GitHub and gives such a token as well.
+
+**Who has it.** `POST /api/give {what: skills|tools, name, members}` changes the lists of the members.
+
+**The page.** `web/views/settings/inside.js` gives a section pages of its own (`#settings=tools&of=linear`). `kit.js` and `styles/kit.css` stand in for the parts of the new look until it is here.
+
 ## Saved teams
 
 `core.teams` is a `SavedTeams`. A team is a row of `saved_teams`: name, about, a `spec` and a `version` that changes with each save.
@@ -230,9 +252,17 @@ An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `id
 - `telegram.json` (0600) holds the token, the bot, the link, `offset`, `offset_at`, `seen`, `posts`, `current`, `posting` (as for Teams) and `problem`.
 - `tests/fake_telegram.py` stands in for the Bot API over HTTP.
 
-## Channel agents (`crew/desk.py`, `channels/deskdoor.py`)
+## Channel agents (`crew/desk/`, `channels/deskdoor.py`)
 
-Not rooms: tables `desk_agents`, `desk_questions`, `desk_answers`, `desk_posts`, `desk_runs`. A door posts what it reads in a watched channel to `POST /api/desk/door/message` (`{mine}`: then it does nothing else with it), button presses to `.../press`, and empties `GET .../outbox`, settling each post with its `remote_id` (scope: the chat app). The page and CLI use `/api/desk*` (`here`). The daemon's `Desk` thread runs one question as one turn through `runner.run_turn`, with a token of scope `desk` whose only MCP tool is `submit_answer`, the copy of the sources in `CREWROOM_HOME/desk/ID/public` as folder, and `internal/` added only when a person will read the draft. An adapter says with `confines_reads` whether it may answer a channel, else `unconfined` says why.
+`Desk` in `service.py` is the clock, joined from one class for each concern: `agents.py` (settings, logins, what is missing), `sources.py` (the reading copy, the check of quotes), `channel.py` (what a door hands over, the queue of posts), `team.py` (the draft and the decisions), `answers.py` (what the team said before), `run.py` (one turn and what becomes of it), `counts.py` (what became of the questions), `gaps.py` (what the sources do not say), `page.py`, `routes.py`.
+
+Not rooms: tables `desk_agents`, `desk_questions`, `desk_answers`, `desk_gaps`, `desk_posts`, `desk_runs`. A door posts what it reads in a watched channel to `POST /api/desk/door/message` (`{mine}`: then it does nothing else with it), button presses to `.../press`, and empties `GET .../outbox`, settling each post with its `remote_id` (scope: the chat app). The page and CLI use `/api/desk*` (`here`). The daemon's `Desk` thread runs one question as one turn through `runner.run_turn`, with a token of scope `desk` whose only MCP tool is `submit_answer`, the copy of the sources in `CREWROOM_HOME/desk/ID/public` as folder, and `internal/` added only when a person will read the draft. An adapter says with `confines_reads` whether it may answer a channel, else `unconfined` says why.
+
+- **A posted answer** is queued as `kind="answer"` (a door sees `say`); its place comes back as `answer_ref`. `take_back` queues an `edit` of that message and a new one for the person who asked: `card["to"]` is their id, and the door's `mention(user)` says how to name them, or nothing. A door's `edit_card` must therefore work on a message of `post`.
+- **The second look** is `stage="look"` of a question: the same queue and login, no session, an empty folder, and only the passages in the prompt. Anything but a handed-in `sure: true` goes to the team.
+- **`outcome`** is set once a question ends (`ended`) and kept when the answer is taken back (`taken_back`). `counted` is the line for people, for the page and, by `weekly`, for the core channel (setting `desk_week:ID`).
+- **`desk_answers.checked`** is when a person last said that it holds; 0 after an answer that rested on it was wrong. `GET /api/desk/agents/ID/answers` lists them, `POST /api/desk/answers/ID` takes `text` or `delete`.
+- **`desk_gaps`** hold question ids, never names. `state`: `hidden`, `open`, `written`, `not_a_gap`. `POST /api/desk/gaps/ID` takes `do`: `begun`, `written`, `not_a_gap`, `open`, `join` (`with`).
 
 ## Core, as used by the command line and the front doors
 
