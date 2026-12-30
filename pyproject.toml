@@ -3,18 +3,26 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agentroom"
+name = "crewroom"
 version = "0.1.0"
-description = "A local MCP server that assembles a team from the coding CLIs installed on this machine."
+description = "A shared room where your installed coding CLIs work together: Claude Code, Codex and Antigravity."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+slack = ["slack_sdk>=3.30"]
 
 [project.scripts]
-agentroom = "agentroom.__main__:main"
+crewroom = "crewroom.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+crewroom = ["web/*", "instructions/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
