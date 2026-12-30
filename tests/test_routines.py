@@ -7,11 +7,11 @@ import pytest
 from stage import SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
-from crewroom.agents.adapters import TurnResult
-from crewroom.crew import goals
-from crewroom.engine import interrupt
-from crewroom.system import routes
-from crewroom.system.callers import OWNER, Principal, Refused
+from openteam.agents.adapters import TurnResult
+from openteam.crew import goals
+from openteam.engine import interrupt
+from openteam.system import routes
+from openteam.system.callers import OWNER, Principal, Refused
 
 
 def at(*when):
@@ -64,12 +64,12 @@ def run_due(stage, clock, when):
     ({"every": "week", "day": 2, "at": "18:30"}, (2026, 3, 25, 18, 30), (2026, 4, 1, 18, 30)),
 ])
 def test_the_next_time_is_the_time_on_the_clock(berlin, schedule, after, expected):
-    from crewroom.crew.routines import following
+    from openteam.crew.routines import following
     assert following(schedule, at(*after)) == at(*expected)
 
 
 def test_a_time_that_the_clocks_skip_or_repeat_counts_once(berlin):
-    from crewroom.crew.routines import following
+    from openteam.crew.routines import following
     half_past_two = {"every": "day", "at": "02:30"}
     skipped = following(half_past_two, at(2026, 3, 29, 0, 0))
     assert datetime.fromtimestamp(skipped).strftime("%d %H:%M") == "29 03:30"
@@ -156,7 +156,7 @@ def test_no_second_run_while_the_last_one_goes(stage):
 
 
 def test_three_failures_pause_a_routine_and_say_so(stage):
-    from crewroom.agents.adapters import TurnResult
+    from openteam.agents.adapters import TurnResult
     clock = Clock(stage, at(2026, 3, 1, 8, 0))
     stage.act = lambda seat, spec, tools: TurnResult("quota", error="used up")
     stage.start()
@@ -332,7 +332,7 @@ def test_a_member_checks_back_once(stage, repo, home):
     stage.finish(room)
     stage.core.routines.tick()
     messages = stage.messages(room)
-    assert [m["sender"] for m in messages if "job 1" in m["text"] and m["kind"] == "ask"] == ["crewroom"]
+    assert [m["sender"] for m in messages if "job 1" in m["text"] and m["kind"] == "ask"] == ["openteam"]
     assert messages[-1]["text"] == "The job is done."
     assert len(stage.core.room(WEB, room)["runs"]) == 2 and not stage.core.routines.checks()
 
@@ -586,11 +586,11 @@ def test_only_the_person_tells_now_or_takes_back(stage, repo):
 # ---- quiet runs -----------------------------------------------------------------------------------
 
 def offers_quiet(stage, tools):
-    from crewroom.server import mcp
+    from openteam.server import mcp
     return "quiet" in next(t for t in mcp.tools(stage.core, tools.p) if t["name"] == "submit_result")["inputSchema"]["properties"]
 
 
-def test_quiet_is_offered_only_where_crewroom_started_the_work(stage, repo, home):
+def test_quiet_is_offered_only_where_openteam_started_the_work(stage, repo, home):
     configure(home, repo)
     clock = Clock(stage, at(2026, 3, 2, 8, 0))
     offered = []

@@ -6,13 +6,13 @@ import time
 
 import pytest
 
-from crewroom.engine import runner
-from crewroom.engine.runner import TurnSpec, kill_orphan, run_turn
+from openteam.engine import runner
+from openteam.engine.runner import TurnSpec, kill_orphan, run_turn
 
 
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("FAKE_STATE", str(tmp_path))
     monkeypatch.setattr(runner, "GRACE_S", 1.0)
 
@@ -66,7 +66,7 @@ def test_large_prompt_does_not_deadlock(tmp_path):
 
 
 def test_missing_binary(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_CODEX_BIN", str(tmp_path / "nope"))
+    monkeypatch.setenv("OPENTEAM_CODEX_BIN", str(tmp_path / "nope"))
     result, _ = turn(tmp_path, "codex")
     assert result.status == "failed" and "could not start" in result.error
 
@@ -77,11 +77,11 @@ def test_kill_orphan_finds_what_a_dead_cli_left(tmp_path):
     started = runner._start_time(child)  # from ps, as for a real turn: on Linux it can be two seconds behind the clock
     leader.wait()
     try:
-        assert not kill_orphan(leader.pid, started + 100, "crewroom")
-        assert not kill_orphan(leader.pid, 5.0, "crewroom")  # before the last boot
+        assert not kill_orphan(leader.pid, started + 100, "openteam")
+        assert not kill_orphan(leader.pid, 5.0, "openteam")  # before the last boot
         os.kill(child, 0)
-        assert kill_orphan(leader.pid, started, "crewroom") and gone(child)
-        assert not kill_orphan(leader.pid, started, "crewroom")
+        assert kill_orphan(leader.pid, started, "openteam") and gone(child)
+        assert not kill_orphan(leader.pid, started, "openteam")
     finally:
         if not gone(child):
             os.kill(child, 9)
@@ -110,15 +110,15 @@ def test_antigravity_is_not_started_where_the_project_brings_code(tmp_path, writ
 
 
 def test_kill_orphan_checks_identity(tmp_path):
-    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "crewroom-marker"],
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "openteam-marker"],
                             start_new_session=True)
     try:
         started = runner._start_time(proc.pid)
-        assert not kill_orphan(proc.pid, started - 100, "crewroom-marker")
+        assert not kill_orphan(proc.pid, started - 100, "openteam-marker")
         assert not kill_orphan(proc.pid, started, "something-else")
         assert proc.poll() is None
         threading.Thread(target=proc.wait, daemon=True).start()
-        assert kill_orphan(proc.pid, started, "crewroom-marker")
+        assert kill_orphan(proc.pid, started, "openteam-marker")
         assert gone(proc.pid)
     finally:
         if proc.poll() is None:

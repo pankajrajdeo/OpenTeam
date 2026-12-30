@@ -23,7 +23,7 @@ from stage import until
 from test_teams import link_up
 from websockets.sync.server import serve
 
-from crewroom.channels import teams
+from openteam.channels import teams
 
 END = "\x1e"
 
@@ -55,7 +55,7 @@ class Service:
         seq = str(self.number)
         activity = {"type": "message", "id": seq, "text": text, "channelId": "msteams", "serviceUrl": SERVICE,
                     "timestamp": "2026-01-01T00:00:00Z", "textFormat": "plain", "entities": list(entities),
-                    "from": {"id": "29:u", "aadObjectId": USER, "name": "A"}, "recipient": {"id": f"28:{APP}", "name": "Crewroom"},
+                    "from": {"id": "29:u", "aadObjectId": USER, "name": "A"}, "recipient": {"id": f"28:{APP}", "name": "OpenTeam"},
                     "conversation": {"id": "a:opaque", "conversationType": "personal", "tenantId": TENANT},
                     "channelData": {"tenant": {"id": TENANT}, "chat": {"id": CHAT}, "replyChain": {"id": thread or seq}},
                     "attachments": [{"contentType": "text/html", "content": f"<p>{text}</p>"}, *attachments], **(raw or {})}
@@ -84,7 +84,7 @@ class Service:
 @pytest.fixture
 def service(tmp_path, monkeypatch):
     service = Service()
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path))
     look = socket.getaddrinfo
 
     def only_here(host, *args, **kwargs):
@@ -125,8 +125,8 @@ def test_the_stand_in_has_the_same_signatures():
 
 def test_a_conversation(service, monkeypatch):
     api = FakeApi("teams")
-    monkeypatch.setenv("CREWROOM_URL", api.url)
-    monkeypatch.setenv("CREWROOM_TOKEN", "teams-secret")
+    monkeypatch.setenv("OPENTEAM_URL", api.url)
+    monkeypatch.setenv("OPENTEAM_TOKEN", "teams-secret")
     monkeypatch.setattr(teams, "EDIT_EVERY", 0)
     link_up()
     bot = teams.Bot()
@@ -134,8 +134,8 @@ def test_a_conversation(service, monkeypatch):
     try:
         assert bot.connection.up.wait(20), bot.connection.problem
         assert sorted(service.negotiated) == ["amer", "apac", "emea"]
-        me = {"type": "mention", "text": "<at>Crewroom</at>", "mentioned": {"id": f"28:{APP}", "name": "Crewroom"}}
-        first = service.push("<at>Crewroom</at> why does the login test fail?", entities=[me])
+        me = {"type": "mention", "text": "<at>OpenTeam</at>", "mentioned": {"id": f"28:{APP}", "name": "OpenTeam"}}
+        first = service.push("<at>OpenTeam</at> why does the login test fail?", entities=[me])
         answer = service.answers.get(timeout=5)
         assert answer.get("result", {}).get("status") == 200, answer
         bot.step(5)
@@ -222,8 +222,8 @@ def test_it_comes_back_after_the_socket_closes(service):
 
 def test_the_sdk_loads_no_env_file_of_the_folder(tmp_path):
     import subprocess
-    (tmp_path / ".env").write_text("CREWROOM_TOKEN=planted\n")
-    done = subprocess.run([sys.executable, "-c", "import os; from crewroom.channels import teams; teams._sdk(); print(os.environ.get('CREWROOM_TOKEN'))"],
+    (tmp_path / ".env").write_text("OPENTEAM_TOKEN=planted\n")
+    done = subprocess.run([sys.executable, "-c", "import os; from openteam.channels import teams; teams._sdk(); print(os.environ.get('OPENTEAM_TOKEN'))"],
                           cwd=tmp_path, capture_output=True, text=True, timeout=60,
                           env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": os.path.dirname(os.path.dirname(os.path.dirname(teams.__file__)))})
     assert done.stdout.strip() == "None", done.stderr
@@ -239,7 +239,7 @@ def test_a_card_and_a_picture_as_the_sdk_sends_them(service):
         connection.send(CHAT, "", SERVICE, attachments=[{"content_type": "image/png", "content_url": "data:image/png;base64,AA==", "name": "a.png"}])
         first, edited, picture = (body["attachments"][0] for _, _, body in service.posts[-3:])
         assert first["contentType"] == "application/vnd.microsoft.card.adaptive"
-        assert first["content"]["actions"][0]["data"] == {"crewroom": "a:1:1"} and "actions" not in edited["content"]
+        assert first["content"]["actions"][0]["data"] == {"openteam": "a:1:1"} and "actions" not in edited["content"]
         assert picture["contentUrl"].startswith("data:image/png")
     finally:
         connection.stop()

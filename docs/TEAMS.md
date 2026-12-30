@@ -1,10 +1,10 @@
-# Talk to Crewroom from Microsoft Teams (preview)
+# Talk to OpenTeam from Microsoft Teams (preview)
 
 You write to a bot in a one-to-one chat in Teams, on any device. A [channel agent](CHANNEL-AGENT.md) can also answer other people in a team channel or a group chat. The bot runs on your own computer and connects out to Microsoft, so it needs no public address.
 
 **Read this first.**
 
-- **It is a preview.** Microsoft calls this way of connecting, *socket mode*, a [public preview](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/agent-connectivity). It is meant for development and testing; for production Microsoft recommends a public HTTPS address, which Crewroom does not have. It may change or stop working.
+- **It is a preview.** Microsoft calls this way of connecting, *socket mode*, a [public preview](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/agent-connectivity). It is meant for development and testing; for production Microsoft recommends a public HTTPS address, which OpenTeam does not have. It may change or stop working.
 - **Nothing is delivered later.** A message that you send to the bot while the computer is asleep, off or offline is lost for it. Send it again. In channels and group chats a channel agent reads again what it missed, but only [with a permission](#every-message).
 - **It needs a Microsoft 365 work or school account** that may upload custom apps. In many organisations an administrator has to allow that. [What to ask for](#ask-your-administrator) is below.
 - **A personal Microsoft account**: [Microsoft's instructions](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/quickstart-create-agent-teams-sdk) ask for a work or school account with permission to install custom apps. We found no page that says a personal account can do it, and none that rules it out, so do not count on it. Slack works in any workspace where you may add an app.
@@ -12,7 +12,7 @@ You write to a bot in a one-to-one chat in Teams, on any device. A [channel agen
 
 ## Set it up
 
-Microsoft's SDK brings about 30 other packages. They go into Crewroom's own folder.
+Microsoft's SDK brings about 30 other packages. They go into OpenTeam's own folder.
 
 You can also do step 3 on the page: Settings, **Chat apps**, Teams. It offers to install the SDK, takes the three values, checks them and shows the code.
 
@@ -27,13 +27,13 @@ You can also do step 3 on the page: Settings, **Chat apps**, Teams. It offers to
 2. Create the bot. It needs no Azure subscription:
 
    ```sh
-   teams app create --name Crewroom --messaging-mode socket --sign-in-audience myOrg
+   teams app create --name OpenTeam --messaging-mode socket --sign-in-audience myOrg
    ```
 
    It prints `CLIENT_ID`, `CLIENT_SECRET`, `TENANT_ID` and a link that installs the app in Teams.
-3. Run `crewroom teams setup` and enter the three values. The secret stays hidden while you paste. Crewroom connects once to check them, saves them for your user only, and shows a code.
-4. Open the installation link and add the app. Run `crewroom teams on`.
-5. In the chat with **Crewroom**, send `link` and the code, within ten minutes. After five wrong tries you need a new code.
+3. Run `openteam teams setup` and enter the three values. The secret stays hidden while you paste. OpenTeam connects once to check them, saves them for your user only, and shows a code.
+4. Open the installation link and add the app. Run `openteam teams on`.
+5. In the chat with **OpenTeam**, send `link` and the code, within ten minutes. After five wrong tries you need a new code.
 
 The bot answers "Linked". From now on it works only for you. In a channel or a group chat it does nothing until you set up a [channel agent](#in-a-channel-or-a-group-chat) there or connect the channel to a project.
 
@@ -58,11 +58,11 @@ Type the names as plain words; Teams does not suggest them. The bot has one name
 - With threads, each new message starts a conversation, and replies in its thread go on with it.
 - Without threads, the whole chat is one conversation. `project NAME`, or a message that begins with `my-app:`, starts a new one. To go on with an older one, quote one of the bot's messages in it.
 
-Crewroom notices which kind of chat you have.
+OpenTeam notices which kind of chat you have.
 
-To carry on with a room that you started on the computer, run `crewroom share ROOM --door teams` there. A room can be in Slack or in Teams, not in both: `crewroom share ROOM --off` takes it out of one, and then it can go to the other. Teams never sees the rooms of Slack, nor Slack those of Teams, and neither sees a room that is not shared.
+To carry on with a room that you started on the computer, run `openteam share ROOM --door teams` there. A room can be in Slack or in Teams, not in both: `openteam share ROOM --off` takes it out of one, and then it can go to the other. Teams never sees the rooms of Slack, nor Slack those of Teams, and neither sees a room that is not shared.
 
-Projects are folders that you name in `~/.crewroom/config.toml`:
+Projects are folders that you name in `~/.openteam/config.toml`:
 
 ```toml
 [projects]
@@ -76,13 +76,13 @@ A channel agent answers the questions of other people there and asks your core t
 1. Add the app. `teams app get APP_ID --install-link` prints the link (`teams app list` shows the id). Open it, press **Add**, then search for the team or group chat with the questions, choose it and press **Go**. Do the same for the core team. An owner of the team may have to do it.
 2. Open Settings, **Channel agents**, and choose **Teams (preview)**. The channels of a team appear in the form shortly after the app was added to it.
 3. For the core team choose a group chat, or a standard channel of a small team. Everybody who can read it sees the drafts. Private channels are marked: Microsoft says that a bot cannot post in them.
-4. People can be chosen as deciders after they wrote there once and mentioned `@Crewroom`. They are kept by their Microsoft Entra object id, so nobody can decide by taking another person's name.
+4. People can be chosen as deciders after they wrote there once and mentioned `@OpenTeam`. They are kept by their Microsoft Entra object id, so nobody can decide by taking another person's name.
 
 The command that creates the bot allows teams and group chats. If yours does not offer them: `teams app update APP_ID --scopes personal,team,groupChat`, then add it again.
 
 ### Every message
 
-Without more, the bot gets only messages that mention it. Questions have to begin with `@Crewroom`, and so do replies such as `ok` or `human`. The buttons work without that. The form says which of the two it is, as far as it has seen.
+Without more, the bot gets only messages that mention it. Questions have to begin with `@OpenTeam`, and so do replies such as `ok` or `human`. The buttons work without that. The form says which of the two it is, as far as it has seen.
 
 To get every message, give the app two permissions and add it again:
 
@@ -90,9 +90,9 @@ To get every message, give the app two permissions and add it again:
 teams app rsc set APP_ID --permissions ChannelMessage.Read.Group,ChatMessage.Read.Chat
 ```
 
-Then remove the app from the team or chat and add it again, as in step 1. Adding it is the consent, for that team or chat only. If Teams refuses, your organisation has switched such consent off: see [the text for channels](#for-channels-and-group-chats). Crewroom notices the first message that does not mention it.
+Then remove the app from the team or chat and add it again, as in step 1. Adding it is the consent, for that team or chat only. If Teams refuses, your organisation has switched such consent off: see [the text for channels](#for-channels-and-group-chats). OpenTeam notices the first message that does not mention it.
 
-With these permissions the bot receives everything that people write there, and Crewroom can read again what came while the computer slept: the last 50 posts and their replies, from Microsoft Graph. Only what a channel agent watches is read again.
+With these permissions the bot receives everything that people write there, and OpenTeam can read again what came while the computer slept: the last 50 posts and their replies, from Microsoft Graph. Only what a channel agent watches is read again.
 
 The parts of the manifest that matter, if you write it yourself:
 
@@ -108,7 +108,7 @@ The parts of the manifest that matter, if you write it yourself:
 
 ### Your crew in a channel
 
-Write `@Crewroom project my-app` in a channel or group chat to connect it. After that `@Crewroom` and a task, or `@Crewroom @codex` and a question, starts a conversation in that thread. Only you can give work there, and the crew only reads. `@Crewroom done 3: what came out` ticks off a task that the crew left for you. Everybody in the channel can read the answers. Files that are attached in a channel do not reach the bot; send them in the one-to-one chat.
+Write `@OpenTeam project my-app` in a channel or group chat to connect it. After that `@OpenTeam` and a task, or `@OpenTeam @codex` and a question, starts a conversation in that thread. Only you can give work there, and the crew only reads. `@OpenTeam done 3: what came out` ticks off a task that the crew left for you. Everybody in the channel can read the answers. Files that are attached in a channel do not reach the bot; send them in the one-to-one chat.
 
 ## What you see while they work
 
@@ -126,12 +126,12 @@ With it off, you are only told that something waits, with the page's address.
 
 ## What it may do
 
-- Agents only read, unless you turned on **Decide from here** (above). To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door teams --expires 8h`. Nothing sent in Teams can do that, and a grant for Slack does not count here. Only `@codex` can then make changes, because it works in a sandbox.
+- Agents only read, unless you turned on **Decide from here** (above). To let them change files in one project for a while, run this on the computer: `openteam grant --project my-app --write --door teams --expires 8h`. Nothing sent in Teams can do that, and a grant for Slack does not count here. Only `@codex` can then make changes, because it works in a sandbox.
 - No member reads the web for work from Teams.
 - `[teams] runs_per_day` in the config limits the runs per day.
 - Passwords and keys are removed from replies, and a post that still seems to contain one is held back. This finds common kinds of secret, not all of them.
 - Replies are stored in Teams like any chat message. Your organisation may keep, search and read them, and they can quote your project files. Check that your organisation allows that for these files.
-- `crewroom teams off` disconnects at once. Messages sent while it is off are never run.
+- `openteam teams off` disconnects at once. Messages sent while it is off are never run.
 
 ## Ask your administrator
 
@@ -169,15 +169,15 @@ The command is from [Microsoft's page on approval](https://learn.microsoft.com/e
 
 ## If something is wrong
 
-- `crewroom teams status` shows whether it is on, linked and running, and the last problem with the connection. `crewroom doctor` checks the rest. `teams app doctor` checks Microsoft's side.
+- `openteam teams status` shows whether it is on, linked and running, and the last problem with the connection. `openteam doctor` checks the rest. `teams app doctor` checks Microsoft's side.
 - **No answer to a message**: the computer was asleep or offline. Send it again.
-- **No answer in a channel**: mention `@Crewroom`. If that works, the permission of [Every message](#every-message) is missing. If not, the app is not in that team or chat.
+- **No answer in a channel**: mention `@OpenTeam`. If that works, the permission of [Every message](#every-message) is missing. If not, the app is not in that team or chat.
 - **"Microsoft refused socket mode (403)"**: turn it on with `teams app update APP_ID --messaging-mode socket`. Microsoft offers it only for newly created bots, so for an older one create a new bot. If it stays, your organisation may not have it yet. It is not available in the clouds for governments.
-- **"Microsoft did not accept the application id, tenant id or secret"**: the secret is wrong or has expired. `teams app auth secret create APP_ID` makes a new one; then run `crewroom teams setup` again.
+- **"Microsoft did not accept the application id, tenant id or secret"**: the secret is wrong or has expired. `teams app auth secret create APP_ID` makes a new one; then run `openteam teams setup` again.
 - **A reply says "You may have this message already"**: the connection broke while it was posted, and Teams cannot be asked whether it arrived.
-- **The code has expired, or you want to link another person**: run `crewroom teams setup` again and press Enter three times to keep the values.
-- **You have threads now, but replies stay outside them**: `crewroom teams off`, then `crewroom teams on`.
-- **Remove it**: `crewroom teams off`, remove the app in Teams, and delete it in the [Developer Portal](https://dev.teams.microsoft.com/apps) and its registration in Microsoft Entra. That also makes the secret useless.
+- **The code has expired, or you want to link another person**: run `openteam teams setup` again and press Enter three times to keep the values.
+- **You have threads now, but replies stay outside them**: `openteam teams off`, then `openteam teams on`.
+- **Remove it**: `openteam teams off`, remove the app in Teams, and delete it in the [Developer Portal](https://dev.teams.microsoft.com/apps) and its registration in Microsoft Entra. That also makes the secret useless.
 
 ## What Microsoft allows in channels and group chats
 
@@ -192,9 +192,9 @@ Looked up in December 2026. *Documented* means that Microsoft's page says so. *T
 | Private channels? | Do not count on them. The page above includes them; [another](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/channel-and-group-conversations) says that a bot cannot post messages or cards in them. | Documented, and the pages disagree |
 | Does an answer stay in the thread? | In channels, yes. Group chats have no threads yet; Microsoft announces a preview. There the bot quotes the message that it answers. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/agent-chat-threads), tried |
 | Can it change what it posted? Cards with buttons? Who pressed? | Yes. A pressed button arrives with the person's Microsoft Entra object id. | Documented: [changing](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/update-and-delete-bot-messages), [buttons](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-actions). Tried |
-| How much may it send? | Per conversation 7 messages in a second, 60 in 30 seconds, 1,800 in an hour. Crewroom waits when Microsoft says so. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit) |
+| How much may it send? | Per conversation 7 messages in a second, 60 in 30 seconds, 1,800 in an hour. OpenTeam waits when Microsoft says so. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit) |
 | What is lost while the computer sleeps? | Everything: a message is delivered once, to a connection that is open, and has to be accepted within 25 seconds. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/agent-connectivity) |
-| Can it be read again? | From [channels](https://learn.microsoft.com/en-us/graph/api/channel-list-messages) and [group chats](https://learn.microsoft.com/en-us/graph/api/chat-list-messages), through Microsoft Graph, with the two permissions above. Crewroom reads the last 50 posts with their replies. Not from the one-to-one chat: there is no such permission for it. | Documented. Tried against the stand-in only |
+| Can it be read again? | From [channels](https://learn.microsoft.com/en-us/graph/api/channel-list-messages) and [group chats](https://learn.microsoft.com/en-us/graph/api/chat-list-messages), through Microsoft Graph, with the two permissions above. OpenTeam reads the last 50 posts with their replies. Not from the one-to-one chat: there is no such permission for it. | Documented. Tried against the stand-in only |
 | Files in channels? | A bot gets files only in a one-to-one chat. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4) |
 
 A public HTTPS address would bring a delivery that Microsoft recommends for production. It would not bring more messages: which ones arrive depends on the permissions.

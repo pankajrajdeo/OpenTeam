@@ -66,14 +66,14 @@ class FakeTeams:
 
     def write_in(self, channel, text, thread=None, kind="channel", mention=False, sender="29:u", name="Someone", team=("19:team@thread.tacv2", "group-1"), value=None, **more):
         """As `write`, in a channel or a group chat. Only with `mention` does it name the bot."""
-        activity = self.write(f"<at>Crewroom</at> {text}" if mention else text, thread, chat=channel, kind=kind, **more)
+        activity = self.write(f"<at>OpenTeam</at> {text}" if mention else text, thread, chat=channel, kind=kind, **more)
         root = thread or activity.id
         self.messages[-1].channel = channel
         activity.from_ = Obj(id=sender, aad_object_id=activity.from_.aad_object_id, name=name)
         activity.conversation.name = None
         activity.value, activity.reply_to_id = value, None
         if mention:
-            activity.entities = [*(activity.entities or []), Obj(type="mention", text="<at>Crewroom</at>", mentioned=Obj(id="28:b"))]
+            activity.entities = [*(activity.entities or []), Obj(type="mention", text="<at>OpenTeam</at>", mentioned=Obj(id="28:b"))]
         data = activity.channel_data
         if kind == "channel":
             activity.conversation.id = f"{channel};messageid={root}"
@@ -89,7 +89,7 @@ class FakeTeams:
     def press(self, data, user=USER):
         """A button of a card: a message without words, with a value."""
         activity = self.write("", user=user)
-        activity.value, activity.attachments = {"crewroom": data}, []
+        activity.value, activity.attachments = {"openteam": data}, []
         return activity
 
     def cards(self):
@@ -103,7 +103,7 @@ class FakeTeams:
             for a in m.attachments:
                 if a.get("content_type") == "application/vnd.microsoft.card.adaptive":
                     words = "\n".join(word for block in a["content"]["body"] for word in read(block))
-                    out.append((m, words, {b["title"]: b["data"]["crewroom"] for b in a["content"].get("actions", [])}))
+                    out.append((m, words, {b["title"]: b["data"]["openteam"] for b in a["content"].get("actions", [])}))
         return out
 
     def push(self, activity):

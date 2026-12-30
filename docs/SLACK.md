@@ -1,4 +1,4 @@
-# Talk to Crewroom from Slack
+# Talk to OpenTeam from Slack
 
 You write to a bot in Slack, on any device. The bot runs on your own computer, so it answers while that computer is on, awake and online. The setup takes about five minutes and needs no public address.
 
@@ -6,16 +6,16 @@ You write to a bot in Slack, on any device. The bot runs on your own computer, s
 
 You need a Slack workspace where you may add an app. In a company workspace an administrator may have to approve it.
 
-**On the page** (easiest): on the computer, open Settings, **Chat apps**. The Slack card has three steps: **Create the Slack app** (a link with everything filled in), two fields for the tokens (steps 3 and 4 below say where they are), and a code to send to Crewroom in Slack. If the Slack package is missing, the card offers to install it. **Disconnect** forgets the tokens.
+**On the page** (easiest): on the computer, open Settings, **Chat apps**. The Slack card has three steps: **Create the Slack app** (a link with everything filled in), two fields for the tokens (steps 3 and 4 below say where they are), and a code to send to OpenTeam in Slack. If the Slack package is missing, the card offers to install it. **Disconnect** forgets the tokens.
 
 **In a terminal**, the same:
 
-1. On your computer, run `crewroom slack setup`. It prints a link and waits.
-2. Open the link, choose the workspace, and press **Next** and **Create**. This makes a private app called Crewroom with only the permissions it needs.
+1. On your computer, run `openteam slack setup`. It prints a link and waits.
+2. Open the link, choose the workspace, and press **Next** and **Create**. This makes a private app called OpenTeam with only the permissions it needs.
 3. On the app's page, open **Basic Information**, scroll to **App-Level Tokens** and press **Generate Token and Scopes**. Give it any name, add the scope `connections:write`, press **Generate**, and copy the token that starts with `xapp-`.
 4. Open **Install App**, press **Install to Workspace**, allow it, and copy the **Bot User OAuth Token** that starts with `xoxb-`.
-5. Paste both into the terminal. They stay hidden while you paste. Crewroom checks them and shows a code.
-6. Run `crewroom slack on`. In Slack, find **Crewroom** under **Apps** and send it `link` and the code, within ten minutes.
+5. Paste both into the terminal. They stay hidden while you paste. OpenTeam checks them and shows a code.
+6. Run `openteam slack on`. In Slack, find **OpenTeam** under **Apps** and send it `link` and the code, within ten minutes.
 
 The bot answers "Linked". From now on it listens only to you.
 
@@ -41,18 +41,18 @@ Attach a file to your message and the crew reads it (up to 50 MB, 10 per message
 
 ### A channel for a project
 
-1. Make a **private** channel and invite the bot: `/invite @Crewroom`.
+1. Make a **private** channel and invite the bot: `/invite @OpenTeam`.
 2. On the page, Settings, **Chat apps**, choose the channel's project. Or send `project my-app` in the channel.
 
 A channel is **Read only** unless you choose **Ask me first** for it on the page, which needs **Decide from here**.
 
 Now write `@crew ...` or `@codex ...` there. Everything else in the channel is talk between people, and the crew stays out of it. Everyone in the channel can read what is posted; only you can give work.
 
-To carry on with a room that you started on the computer, run `crewroom share ROOM` there. It gets its own thread in Slack, and your replies continue it if its folder is one of the projects below. Other rooms stay invisible to Slack. If you use [Teams](TEAMS.md) too, add `--door slack`; a room can be in one of them only.
+To carry on with a room that you started on the computer, run `openteam share ROOM` there. It gets its own thread in Slack, and your replies continue it if its folder is one of the projects below. Other rooms stay invisible to Slack. If you use [Teams](TEAMS.md) too, add `--door slack`; a room can be in one of them only.
 
 Eyes on your message mean that it was received.
 
-Projects are folders that you name in `~/.crewroom/config.toml`:
+Projects are folders that you name in `~/.openteam/config.toml`:
 
 ```toml
 [projects]
@@ -75,17 +75,17 @@ With it off, you are only told that something waits, with the page's address.
 
 ## What it may do
 
-- Agents only read, unless you turned on **Decide from here** (above). To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door slack --expires 8h`. Nothing sent in Slack can do that. Only `@codex` can then make changes, because it works in a sandbox.
+- Agents only read, unless you turned on **Decide from here** (above). To let them change files in one project for a while, run this on the computer: `openteam grant --project my-app --write --door slack --expires 8h`. Nothing sent in Slack can do that. Only `@codex` can then make changes, because it works in a sandbox.
 - `[slack] runs_per_day` in the config limits the runs per day.
 - Passwords and keys are removed from replies, and a post that still seems to contain one is held back. This finds common kinds of secret, not all of them.
 - Replies are stored in Slack, where workspace administrators may be able to read them. They can quote your project files.
-- `crewroom slack off` disconnects at once. Messages sent while it is off are never run.
+- `openteam slack off` disconnects at once. Messages sent while it is off are never run.
 
 ## If something is wrong
 
 - **An app made with an earlier version** has no buttons and no files. At api.slack.com/apps open it, choose **App Manifest**, replace it with the one the Chat apps card shows, save, reinstall the app, and connect again.
-- `crewroom slack status` shows whether it is on, linked and running. `crewroom doctor` checks the rest.
+- `openteam slack status` shows whether it is on, linked and running. `openteam doctor` checks the rest.
 - **No eyes on your message**: the computer is asleep or offline, or a channel message named nobody. The bot reads what it missed when it is back (up to the last 100 messages and their threads).
-- **The code has expired, or you want to link another person**: run `crewroom slack setup` again and press Enter twice to keep the tokens.
+- **The code has expired, or you want to link another person**: run `openteam slack setup` again and press Enter twice to keep the tokens.
 - **"Sending messages to this app has been turned off"**: on the app's page, open **App Home** and allow messages from the Messages tab, then restart Slack.
-- **Remove it**: `crewroom slack off`, then delete the app at api.slack.com/apps. That also makes the tokens useless.
+- **Remove it**: `openteam slack off`, then delete the app at api.slack.com/apps. That also makes the tokens useless.

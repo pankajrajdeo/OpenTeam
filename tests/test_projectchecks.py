@@ -8,8 +8,8 @@ from stage import SLACK, WEB, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 from test_server import Client, site  # noqa: F401
 
-from crewroom.system import config
-from crewroom.system.callers import OWNER, Principal
+from openteam.system import config
+from openteam.system.callers import OWNER, Principal
 
 SEAT = Principal("seat", room="r", seat="a", turn=1)
 PHONE = Principal("web", device=1)
@@ -43,7 +43,7 @@ def test_an_old_list_of_projects_still_loads_and_keeps_what_is_added(stage, home
     (home / "projects.json").write_text(json.dumps({"shop": str(repo)}))
     assert config.load()["projects"] == {"shop": str(repo)}
     stage.core.checks.save("shop", "make deps", [{"name": "Tests", "command": "make test"}], after_join=True)
-    from crewroom.projects import folders as projects
+    from openteam.projects import folders as projects
     projects.save("store", str(repo), was="shop")              # a new name keeps the rest
     assert config.load()["projects"] == {"store": str(repo)}
     assert config.project("store") == {"folder": str(repo), "setup": "make deps", "checks": [{"name": "Tests", "command": "make test"}], "after_join": True}
@@ -125,8 +125,8 @@ def test_only_saved_commands_run_and_only_for_the_person_at_this_computer(site, 
     assert send(run, {"names": ["touch /tmp/x"]})[1]["error"]["code"] == "not_saved"
     assert send(run, {"command": "touch /tmp/x"}) == (200, {"started": ["Tests"]})
     until(lambda: not site.core.checks.stops)
-    from crewroom.server.remote import PHONE_POSTS
-    from crewroom.system import routes
+    from openteam.server.remote import PHONE_POSTS
+    from openteam.system import routes
     for path in (run, save_, run.replace("run", "stop")):
         assert not PHONE_POSTS.fullmatch(path) and routes.find("POST", path)[2] is True
 

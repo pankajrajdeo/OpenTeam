@@ -9,19 +9,19 @@ from pathlib import Path
 import pytest
 from stage import AGENT, SLACK, TEAMS, TELEGRAM, WEB, Stage, Tools, git, history, until
 
-from crewroom.agents import adapters
-from crewroom.agents.adapters import TurnResult
-from crewroom.engine import db
-from crewroom.engine.core import Core
-from crewroom.projects import folders
-from crewroom.system import config
-from crewroom.system.callers import OWNER, Refused
+from openteam.agents import adapters
+from openteam.agents.adapters import TurnResult
+from openteam.engine import db
+from openteam.engine.core import Core
+from openteam.projects import folders
+from openteam.system import config
+from openteam.system.callers import OWNER, Refused
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
-    monkeypatch.delenv("CREWROOM_PORT", raising=False)
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("OPENTEAM_PORT", raising=False)
     return tmp_path / "home"
 
 
@@ -601,7 +601,7 @@ def test_a_folder_that_the_system_blocks_is_refused_at_once(stage, repo, monkeyp
     monkeypatch.setattr(folders.os, "scandir", hangs)
     monkeypatch.setattr(folders.blocked, "__defaults__", (0.1,))
     problem = refused("folder_blocked", stage.team, repo, "a")
-    assert "crewroomd" in problem.message and "Allow" in problem.next
+    assert "openteamd" in problem.message and "Allow" in problem.next
     refused("folder_blocked", stage.team, repo, "a")
     answer.set()
     until(lambda: folders.blocked(str(repo)) is None)
@@ -722,7 +722,7 @@ def test_a_chat_cannot_write_without_a_grant(chat, stage, repo, home):
     stage.start()
     task = stage.core.start_task(chat, text="fix it", project="site")
     result = stage.finish(task["room"])
-    assert f"refused no_write_grant: On the machine itself: crewroom grant --project site --write --door {chat.scope}" in result["answers"][0]["answer"]
+    assert f"refused no_write_grant: On the machine itself: openteam grant --project site --write --door {chat.scope}" in result["answers"][0]["answer"]
     assert stage.messages(task["room"], "refused") and stage.seats() == ["lead"]
     refused("unknown_project", stage.core.grant, "nope", chat.scope)
     stage.core.grant("site", chat.scope, hours=1)

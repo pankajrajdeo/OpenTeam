@@ -11,8 +11,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from crewroom.agents import signin, tools
-from crewroom.system.callers import Refused
+from openteam.agents import signin, tools
+from openteam.system.callers import Refused
 
 
 class Service(ThreadingHTTPServer):
@@ -71,7 +71,7 @@ class Handler(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def service(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("NO_PROXY", "*")
     signin._open.clear()
     service = Service()

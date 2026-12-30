@@ -6,17 +6,17 @@ import zipfile
 import pytest
 from stage import WEB, Stage
 
-from crewroom.crew import skill_sources, skills
-from crewroom.system.callers import OWNER, Refused
+from openteam.crew import skill_sources, skills
+from openteam.system.callers import OWNER, Refused
 
 
 @pytest.fixture(autouse=True)
 def places(tmp_path, monkeypatch):
     """A home folder of its own: the person's skills are not read."""
     monkeypatch.setenv("HOME", str(tmp_path / "user"))
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     (tmp_path / "repo").mkdir()
-    return {"crewroom": tmp_path / "home" / "skills", "claude": tmp_path / "user" / ".claude" / "skills",
+    return {"openteam": tmp_path / "home" / "skills", "claude": tmp_path / "user" / ".claude" / "skills",
             "codex": tmp_path / "user" / ".codex" / "skills", "shared": tmp_path / "user" / ".agents" / "skills",
             "project": tmp_path / "repo" / ".claude" / "skills"}
 
@@ -37,12 +37,12 @@ def make(root, folder, text=None):
 
 
 def test_skills_are_found_in_every_place_with_what_they_are_for(places, tmp_path):
-    for place in ("crewroom", "claude", "codex", "shared", "project"):
+    for place in ("openteam", "claude", "codex", "shared", "project"):
         make(places[place], f"skill-{place}")
     make(places["claude"], "long", '---\nname: "figures"\ndescription: >\n  Makes figures\n  for a paper.\n---\n')
     found = skills.find(str(tmp_path / "repo"))
     assert {name: s["from"] for name, s in found.items()} == {
-        "figures": "Claude Code", "skill-claude": "Claude Code", "skill-codex": "Codex", "skill-crewroom": "Crewroom",
+        "figures": "Claude Code", "skill-claude": "Claude Code", "skill-codex": "Codex", "skill-openteam": "OpenTeam",
         "skill-project": "Project", "skill-shared": "Shared"}
     assert found["figures"]["description"] == "Makes figures for a paper."
     assert "skill-project" not in skills.find()
@@ -63,14 +63,14 @@ def test_a_bad_skill_file_does_not_hide_the_others(places):
     assert found["plain"]["description"] == ""
 
 
-def test_of_two_skills_with_one_name_the_one_of_crewroom_counts(places):
-    for place in ("codex", "claude", "crewroom"):
+def test_of_two_skills_with_one_name_the_one_of_openteam_counts(places):
+    for place in ("codex", "claude", "openteam"):
         make(places[place], "review", f"---\nname: review\ndescription: from {place}\n---\n")
-    assert skills.find()["review"]["description"] == "from crewroom"
+    assert skills.find()["review"]["description"] == "from openteam"
 
 
 def test_a_repository_cannot_replace_a_skill_that_a_member_was_given(places, tmp_path):
-    mine = make(places["crewroom"], "review")
+    mine = make(places["openteam"], "review")
     make(places["project"], "review")
     assert skills.find(str(tmp_path / "repo"))["review"]["folder"] == str(mine)
 
@@ -89,7 +89,7 @@ def test_a_member_is_told_its_skills_and_may_read_their_folders(places, stage):
 
 
 def test_a_removed_skill_is_named_to_a_new_caller_and_an_open_conversation_goes_on(places, stage):
-    folder = make(places["crewroom"], "figures")
+    folder = make(places["openteam"], "figures")
     stage.core.save_member(WEB, name="ada", harness="claude", skills=["figures"])
     stage.start()
     room = stage.core.say_in_thread(WEB, origin_ref="web:1", text="Plot it.", to=["ada"])["room"]
@@ -146,15 +146,15 @@ def test_a_skill_is_shown_before_it_is_kept_and_only_ours_are_removed(places, st
     assert "Figures" not in skills.find(), "looking keeps nothing"
     (source / "plot.py").write_text("print('changed after it was shown')")
     skills._add(Call(token=seen["token"], path=""))
-    assert (places["crewroom"] / "figures" / "plot.py").read_text() == "print(1)"
+    assert (places["openteam"] / "figures" / "plot.py").read_text() == "print(1)"
     with pytest.raises(Refused, match="already"):
         skills._add(Call(token=seen["token"], path=""))
     stage.core.save_member(WEB, name="ada", harness="claude", skills=["other"])
     stage.core.giving.set("skills", "Figures", ["ada"])
     assert stage.core.members()[0]["skills"] == ["other", "Figures"]
     skills._remove(Call(stage.core, name="Figures"))
-    assert not (places["crewroom"] / "figures").exists() and source.exists() and stage.core.members()[0]["skills"] == ["other"]
-    with pytest.raises(Refused, match="kept in Crewroom"):
+    assert not (places["openteam"] / "figures").exists() and source.exists() and stage.core.members()[0]["skills"] == ["other"]
+    with pytest.raises(Refused, match="kept in OpenTeam"):
         skills._remove(Call(stage.core, name="other"))
     assert theirs.exists()
 
@@ -181,9 +181,9 @@ def test_a_skill_from_github_changes_only_after_the_difference_was_seen(places, 
     assert skills._newer(Call(name="Figures")) == {"changes": []}
     there["text"] = "Two.\n"
     newer = skills._newer(Call(name="Figures"))
-    assert "-One.\n+Two." in newer["changes"][0]["diff"] and "One." in (places["crewroom"] / "figures" / "SKILL.md").read_text()
+    assert "-One.\n+Two." in newer["changes"][0]["diff"] and "One." in (places["openteam"] / "figures" / "SKILL.md").read_text()
     skills._add(Call(token=newer["token"], path="", replace=True))
-    assert "Two." in (places["crewroom"] / "figures" / "SKILL.md").read_text()
+    assert "Two." in (places["openteam"] / "figures" / "SKILL.md").read_text()
     for wrong in ("https://evil.example/o/r", "https://github.com.evil.example/o/r", "http://github.com/o/r", "https://github.com/o/r/tree/main/../../x", "file:///etc/passwd", "https://u@github.com/o/r"):
         with pytest.raises(Refused, match="GitHub|could not be read"):
             skills._look_at(Call(github=wrong))
