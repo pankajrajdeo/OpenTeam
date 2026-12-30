@@ -656,7 +656,7 @@ class Core:
     def _turn_state(self, turn_id: int, state: str, **values) -> None:
         if state not in ("queued", "running"):
             values["ended"] = time.time()
-            self.db.run("DELETE FROM tokens WHERE turn=?", turn_id)
+            self.db.run("DELETE FROM tokens WHERE turn=? AND scope!='desk'", turn_id)       # there it is the number of a question
         if state != "running":
             self.live.pop(turn_id, None)
             self.approvals.void(turn_id)
@@ -1793,7 +1793,7 @@ class Core:
 
     def record_refusal(self, p: Principal, refusal: Refused) -> None:
         """Limits and missing rights that an agent ran into stay visible in its room."""
-        if p.turn and refusal.status in (403, 429):
+        if p.turn and p.scope != "desk" and refusal.status in (403, 429):
             turn = self.db.one("SELECT * FROM turns WHERE id=?", p.turn)
             self._message(turn["room"], turn["run"], "crewroom", "refused", f"{turn['seat']}: {refusal.message}", turn=p.turn)
 
@@ -2021,7 +2021,7 @@ class Core:
             first = self.db.one("SELECT ask, id FROM runs WHERE room=? ORDER BY id LIMIT 1", room["id"])
             before_usage = self.db.value("SELECT usage FROM turns WHERE session_id=? AND usage IS NOT NULL AND id!=? "
                                          "ORDER BY ended DESC LIMIT 1", session, turn_id) if session else None
-            self.db.run("DELETE FROM tokens WHERE turn=?", turn_id)
+            self.db.run("DELETE FROM tokens WHERE turn=? AND scope!='desk'", turn_id)
             self.db.insert("tokens", hash=_hash(token), scope="lead" if room["lead"] else "seat", room=room["id"],
                            seat=seat["name"], turn=turn_id)
             self.db.update("turns", turn_id, input_from_seq=start, session_id=session, model=seat["model"],

@@ -824,17 +824,21 @@ class Desk:
         public, internal = self.roots(agent)
         answers = {f"saved:{a['id']}": a["text"] for a in saved}
         out = []
-        for one in sources[:20] if isinstance(sources, list) else []:
-            path, quote = str((one or {}).get("path") or ""), " ".join(str((one or {}).get("quote") or "").split())
+        for one in [s for s in sources if isinstance(s, dict)][:20] if isinstance(sources, list) else []:
+            path, quote = str(one.get("path") or ""), " ".join(str(one.get("quote") or "").split())
             name, problem, text = path, "", None
             if path in answers:
                 text = answers[path]
             else:
-                found = Path(path).expanduser()
                 for root in (public, internal):
-                    target = (found if found.is_absolute() else root / found).resolve()
                     top = root.resolve()
-                    if top in target.parents and target.is_file():
+                    try:
+                        found = Path(path).expanduser()
+                        target = (found if found.is_absolute() else root / found).resolve()
+                        there = top in target.parents and target.is_file()
+                    except (OSError, ValueError, RuntimeError):       # no such user, a path that cannot be
+                        break
+                    if there:
                         name = str(target.relative_to(top))
                         name = name.removesuffix(".txt") if Path(name.removesuffix(".txt")).suffix in (".docx", ".pptx", ".xlsx", ".pdf") else name
                         text = target.read_text(encoding="utf-8", errors="replace")
