@@ -39,6 +39,10 @@ At most one in a team, only when it was asked for, and always in a folder that w
 
 For work from Slack or the web page only Codex may write, and only during a grant that was made on the computer: `crewroom grant --project NAME --write`. The others could run that command themselves.
 
+## Channel agents
+
+A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in front of an agent. It runs Claude Code read-only (as above, with no web) in a private copy of the named sources, with one tool, `submit_answer`. Code checks each quoted passage. An answer is posted without a person only when you chose that, and such a run sees only sources marked as public. A draft made with internal sources can repeat their content in other words: a person has to read it. Secrets of known forms are removed from the copy; others are not recognised. Questions and answers are kept in the database for the days you set.
+
 ## The rest of the program
 
 - A login for a company cloud that was given a key keeps it in `~/.crewroom/logins/claude/NAME/keys.json`, readable by you alone. It is given to Claude Code in the environment of its turns, so an agent that may run commands can read it, and Codex in read-only mode can read the file. A profile with single sign-on leaves no key to read. Variables that decide who is asked and who pays (`ANTHROPIC_*`, `AWS_*`, `CLAUDE_CODE_USE_*`) are not passed on from Crewroom's own environment unless the login asks for them.

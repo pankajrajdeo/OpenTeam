@@ -116,8 +116,23 @@ CREATE TABLE checks (
   id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, seat TEXT NOT NULL, note TEXT NOT NULL, at REAL NOT NULL, retry REAL,
   door TEXT NOT NULL, write INTEGER NOT NULL, ask INTEGER NOT NULL, state TEXT NOT NULL, created REAL NOT NULL);
 CREATE INDEX checks_state ON checks(state);
+""", """
+CREATE TABLE desk_agents (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, data TEXT NOT NULL,
+  active INTEGER NOT NULL, since REAL NOT NULL);
+CREATE TABLE desk_questions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, agent INTEGER NOT NULL, channel TEXT NOT NULL, root TEXT NOT NULL, user TEXT NOT NULL,
+  who TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL, why TEXT, would TEXT, draft TEXT, answer TEXT, submitted TEXT, fix TEXT,
+  turn INTEGER NOT NULL DEFAULT 0, draft_no INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
+  widened INTEGER NOT NULL DEFAULT 0, session TEXT, session_key TEXT, refs TEXT NOT NULL, core_refs TEXT NOT NULL, core_ref TEXT,
+  card_ref TEXT, told INTEGER NOT NULL DEFAULT 0, asked REAL, reminded INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL,
+  updated REAL NOT NULL);
+CREATE INDEX desk_questions_state ON desk_questions(state);
+CREATE TABLE desk_answers (id INTEGER PRIMARY KEY AUTOINCREMENT, agent INTEGER NOT NULL, question_id INTEGER, question TEXT NOT NULL,
+  text TEXT NOT NULL, by_who TEXT NOT NULL, channel TEXT NOT NULL, at REAL NOT NULL);
+CREATE TABLE desk_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, agent INTEGER NOT NULL, question INTEGER NOT NULL, app TEXT NOT NULL,
+  channel TEXT NOT NULL, role TEXT NOT NULL, kind TEXT NOT NULL, card TEXT NOT NULL, target TEXT, state TEXT NOT NULL, at REAL NOT NULL);
+CREATE TABLE desk_runs (agent INTEGER NOT NULL, user TEXT NOT NULL, at REAL NOT NULL);
 """]
-
 
 class DB:
     def __init__(self, path: Path | str):

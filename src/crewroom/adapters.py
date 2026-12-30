@@ -288,6 +288,8 @@ class Adapter:
     subs = False              # can it start sub-agents within the limits of check_sub, and tell what they do?
     subs_fixed = False        # does a session keep the choice it was made with?
     subs_note = "It does not tell what its sub-agents do, so they stay off."   # for people: why not, or what to know
+    confines_reads = False    # can a read-only turn be kept to named folders? Needed by a channel agent (desk.py)
+    unconfined = "It was never tried whether it can be kept to named folders."
 
     # ---- the person's login and settings ----
     account_var = ""          # the variable that names another login folder, if there is one
@@ -555,9 +557,6 @@ class ClaudeParser(Parser):
             self.send({"type": "control_response", "response": {"subtype": "error", "request_id": ident, "error": "not supported"}})
             return
         name, given, call = str(request.get("tool_name")), request.get("input") or {}, str(request.get("tool_use_id"))
-        if name == "ToolSearch":   # only looks up how a tool is called; the call itself is asked about
-            answer({"behavior": "allow", "updatedInput": given})
-            return
         kind, title, detail = acts.describe(self.spec.cwd, name, given)
         path = given.get("file_path") or given.get("notebook_path")
         if kind == "agent":   # of another type than the one that only reads
@@ -637,6 +636,7 @@ class Claude(Adapter):
     parser = ClaudeParser
     asks = subs = tools = True
     subs_note = ""
+    confines_reads = True
 
     kinds = ("bedrock", "api", "vertex")
     sign_in = ("auth", "login")
@@ -1189,6 +1189,7 @@ class CodexAsks(CodexParser):
 
 class Codex(Adapter):
     name = program = "codex"
+    unconfined = "Its read-only mode can read every file on this computer."
     label = "Codex"
     icon = ":large_green_circle:"
     needs = ("node",)
@@ -1418,6 +1419,7 @@ def brought(cwd: str, names) -> list[str]:
 
 
 class Antigravity(Adapter):
+    unconfined = "It cannot list or search folders, so it cannot look things up."
     name = "antigravity"
     label = "Antigravity"
     aliases = ("agy", "gemini")

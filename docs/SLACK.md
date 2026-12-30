@@ -19,6 +19,8 @@ You need a Slack workspace where you may add an app. In a company workspace an a
 
 The bot answers "Linked". From now on it listens only to you.
 
+Slack channels of a [channel agent](CHANNEL-AGENT.md) need `channels:history` and `channels:read` (public), `groups:history` and `groups:read` (private), and the events `message.channels` and `message.groups`. A new app has them.
+
 ## Use it
 
 | You write | What happens |

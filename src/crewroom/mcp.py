@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 
-from . import __version__, adapters, prompts
+from . import __version__, adapters, desk, prompts
 from .core import MODES, WAIT_S, Core, Principal, Refused
 
 log = logging.getLogger("crewroom")
@@ -150,6 +150,7 @@ TOOLS = {
     # A lead never waits, and names projects instead of folders.
     "lead": [_without(t, "wait_seconds", "cwd", "share") for t in COORDINATOR] + [ASK_USER, SHARE, REMEMBER, CHECK_BACK, LEAD_SUBMIT],
     "seat": [MESSAGE, READ_ROOM, ASK_USER, SHARE, REMEMBER, CHECK_BACK, SUBMIT],
+    "desk": [desk.SUBMIT],         # a channel agent has this one and nothing else
 }
 
 
@@ -198,6 +199,8 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
     if name == "continue_team" and isinstance(args.get("to"), str):
         args["to"] = [args["to"]]
     _check(schema, args, "")
+    if p.scope == "desk":
+        return desk.of(core).submit(p, args)
     wait = args.pop("wait_seconds", WAIT_S if name == "team_result" and p.scope == "owner" else 0)
     if not 0 <= wait <= MAX_WAIT_S:
         raise Refused("invalid", f"wait_seconds must be from 0 to {MAX_WAIT_S}.")

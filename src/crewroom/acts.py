@@ -80,7 +80,8 @@ def patched(result) -> str:
 
 def describe(cwd: str, name: str, given: dict) -> tuple[str, str, dict]:
     """(kind, title, details) of a call to a tool with an ordinary name."""
-    kind = kind_of(name)
+    server = re.match(r"mcp__(.+?)__(.+)", name)
+    kind = "tool" if server else kind_of(name)   # find_issue of a tool server does not search files
     path = given.get("file_path") or given.get("notebook_path") or given.get("path") or given.get("Path") or given.get("filePath")
     if kind == "command" and given.get("command"):
         command = str(given["command"])
@@ -104,7 +105,6 @@ def describe(cwd: str, name: str, given: dict) -> tuple[str, str, dict]:
         return kind, "Plan", {"items": items}
     if kind == "agent":
         return kind, str(given.get("description") or name), {"task": str(given.get("prompt") or "")}
-    server = re.match(r"mcp__(.+?)__(.+)", name)
     title = f"{server[1]}: {server[2]}" if server else name
     return "tool", title.replace("_", " "), {"input": json.dumps(given, ensure_ascii=False, indent=1)} if given else {}
 

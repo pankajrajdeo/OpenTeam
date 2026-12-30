@@ -183,9 +183,11 @@ def test_antigravity_tells_what_it_does(tmp_path):
     assert len(steps) == 1 and steps[0]["state"] == "done" and steps[0]["detail"]["output"] == "a.py", steps
 
 
-def test_looking_up_a_tool_is_not_asked_about(tmp_path):
+def test_the_question_shows_what_a_tool_gets_whatever_its_name(tmp_path):
     parser = adapters.get("claude").parser(TurnSpec("claude", "hi", str(tmp_path), write=True, ask=True))
-    sent, asked = [], []
-    parser.send, parser.on_ask = sent.append, lambda **q: asked.append(q)
-    parser.event({"type": "control_request", "request_id": "1", "request": {"subtype": "can_use_tool", "tool_name": "ToolSearch", "input": {"query": "x"}}})
-    assert not asked and sent[0]["response"]["response"]["behavior"] == "allow"
+    asked = []
+    parser.ask = lambda reply, kind, title, detail, **more: asked.append((kind, title, json.loads(detail["input"])))
+    for tool in ("find_issue", "edit_page", "run_query"):
+        parser.event({"type": "control_request", "request_id": "1", "request": {
+            "subtype": "can_use_tool", "tool_name": f"mcp__tracker__{tool}", "input": {"text": "x"}}})
+    assert asked == [("tool", f"tracker: {t}", {"text": "x"}) for t in ("find issue", "edit page", "run query")]

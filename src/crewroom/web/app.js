@@ -15,6 +15,7 @@ import './phone.js';
 import './channels.js';
 import { drawChecks } from './routines.js';
 import { drawFound, hits, jumpTo } from './search.js';
+import './desk.js';
 
 const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'step', 'approval', 'text'];
 const touch = matchMedia('(pointer: coarse)');
@@ -80,6 +81,7 @@ function drawList() {
   const needs = shown.filter(needsYou);
   const others = shown.filter((t) => !needsYou(t));
   const ideas = !find && app.me?.proposals ? [h('li', {}, h('a', { href: '#settings=memory' }, h('span', { class: 'name' }, app.me.proposals === 1 ? 'Something to remember' : `${app.me.proposals} things to remember`), h('span', { class: 'sub' }, h('span', {}, 'Proposed by the crew'))))] : [];
+  if (!find && app.me?.questions) ideas.push(h('li', {}, h('a', { href: '#settings=agents' }, h('span', { class: 'name' }, app.me.questions === 1 ? 'A question to decide' : `${app.me.questions} questions to decide`), h('span', { class: 'sub' }, h('span', {}, 'From a channel agent')))));
   const focus = document.activeElement?.closest('#list a')?.getAttribute('href');
   const stuck = app.me?.routines_stuck;
   if (!find && stuck) ideas.push(h('li', {}, h('a', { href: '#settings=routines' }, h('span', { class: 'name' }, stuck === 1 ? 'A routine paused itself' : `${stuck} routines paused themselves`), h('span', { class: 'sub' }, h('span', {}, 'It failed 3 times in a row')))));

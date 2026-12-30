@@ -116,7 +116,7 @@ class FakeTelegram:
             self.update += 1
             self.updates.append({"update_id": self.update, "callback_query": {
                 "id": f"cb{self.update}", "from": {"id": user}, "data": data,
-                "message": {"message_id": message.id, "chat": {"id": USER, "type": "private"}}}})
+                "message": {"message_id": message.id, "chat": {"id": int(message.chat), "type": "private"}}}})
 
     def do_getFile(self, params):
         return [{"file_path": params["file_id"]}]

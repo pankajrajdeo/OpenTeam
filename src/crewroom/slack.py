@@ -13,7 +13,7 @@ import re
 import time
 import urllib.parse
 
-from . import adapters, config, door  # noqa: F401  the tests use `config` and `pick_project` from here
+from . import adapters, config, deskdoor, door  # noqa: F401  the tests use `config` and `pick_project` from here
 from .door import Down, Refused, names_in, pick_project  # noqa: F401
 
 log = logging.getLogger("crewroom.slack")
@@ -35,10 +35,10 @@ MANIFEST = {
     "features": {
         "app_home": {"home_tab_enabled": False, "messages_tab_enabled": True, "messages_tab_read_only_enabled": False},
         "bot_user": {"display_name": "Crewroom", "always_online": False}},
-    "oauth_config": {"scopes": {"bot": ["chat:write", "chat:write.customize", "groups:history", "groups:read",
+    "oauth_config": {"scopes": {"bot": ["chat:write", "chat:write.customize", "channels:history", "channels:read", "groups:history", "groups:read",
                                         "im:history", "im:read", "im:write", "reactions:write", "files:read", "files:write"]}},
     "settings": {
-        "event_subscriptions": {"bot_events": ["message.groups", "message.im"]}, "interactivity": {"is_enabled": True},
+        "event_subscriptions": {"bot_events": ["message.channels", "message.groups", "message.im"]}, "interactivity": {"is_enabled": True},
         "org_deploy_enabled": False, "socket_mode_enabled": True, "token_rotation_enabled": False}}
 
 ICONS = {a.name: a.icon for a in adapters.ADAPTERS.values()}
@@ -152,6 +152,7 @@ class Bot(door.Bot):
         self.gap = True                  # messages may have been missed: read the history before anything else
         self.quiet_until = 0.0
         self.session = None
+        self.desk = deskdoor.Link(self)     # channel agents
 
     # Called from the socket library's threads.
     def on_request(self, client, request):
@@ -190,6 +191,7 @@ class Bot(door.Bot):
                     raise
             self.progress()
             self.deliver()
+            self.desk.deliver()
             _note(None)
         except Down as e:
             log.warning("the daemon does not answer: %s", e)
@@ -208,6 +210,48 @@ class Bot(door.Bot):
         if (team and payload.get("team_id") == team and event.get("team", team) == team
                 and event.get("type") == "message" and event.get("channel_type") in ("im", "group")):
             self.handle(event)
+        elif team and payload.get("team_id") == team and event.get("type") == "message" and event.get("channel_type") in ("channel", "group"):
+            self.for_agent(event)          # a public channel, or a guest of a shared one: only a channel agent reads it
+
+    def for_agent(self, event):
+        """A message of a channel that a channel agent watches. True when the agent took it."""
+        channel, ts, raw = str(event.get("channel")), event.get("ts") or "0", event.get("text") or ""
+        if channel not in self.desk.channels():
+            return False
+        if event.get("bot_id") or not event.get("user") or event.get("subtype") not in (None, "thread_broadcast", "file_share"):
+            return channel not in self.desk.watch["core"]
+        me = _load().get("bot_user")
+        try:
+            mine = self.desk.heard(channel=channel, msg=ts, thread=event.get("thread_ts") or ts, user=event["user"], at=float(ts),
+                                   text=_plain(raw.replace(f"<@{me}>", "") if me else raw), mentioned=bool(me) and f"<@{me}>" in raw)
+        except Down:
+            self.gap = True              # read it again from the history
+            return True
+        except Refused as e:
+            log.warning("a channel agent did not take a message: %s", e)
+            return True
+        _save(desk_at={**_load().get("desk_at", {}), channel: float(ts)})
+        return mine
+
+    def catch_up_agents(self):
+        after = _load().get("desk_at", {})
+        self.desk.refresh()
+        for channel in self.desk.channels():
+            since, missed = after.get(channel, time.time() - 3600) - 60, []
+            try:
+                for m in self.web.conversations_history(channel=channel, limit=100)["messages"]:
+                    if float(m["ts"]) > since:
+                        missed.append(m)
+                    if float(m.get("latest_reply") or 0) > since:
+                        missed += [r for r in self.web.conversations_replies(channel=channel, ts=m["ts"], oldest=f"{since:.6f}",
+                                                                              limit=100)["messages"] if r["ts"] != m["ts"]]
+            except Exception as e:
+                if _later(e) is not None:
+                    raise
+                log.warning("cannot read a channel of a channel agent: %s", _reason(e))
+            for m in sorted(missed, key=lambda m: float(m["ts"])):
+                if m.get("type") == "message":
+                    self.for_agent({**m, "channel": channel})
 
     def pressed(self, payload):
         """A button. Only the linked person's counts; anybody else in the channel is told so, and only they see it."""
@@ -215,6 +259,16 @@ class Bot(door.Bot):
         user, team = (payload.get("user") or {}).get("id"), (payload.get("team") or {}).get("id")
         channel, message = (payload.get("channel") or {}).get("id"), payload.get("message") or {}
         actions = payload.get("actions") or []
+        if actions and self.desk.ours(actions[0].get("value")):      # who may decide is the channel agent's own list
+            if not (s.get("on") and user and channel) or team != s.get("team"):
+                return
+            note = self.desk.press(actions[0].get("value"), channel, user)
+            if note:
+                try:
+                    self.web.chat_postEphemeral(channel=channel, user=user, text=to_slack(note)[0], thread_ts=message.get("thread_ts"))
+                except Exception as e:
+                    log.warning("could not reply: %s", _reason(e))
+            return
         if not (s.get("on") and s.get("link") and user and channel and actions) or team != s.get("team") or not self.known(channel):
             return
         if user != s["link"]["user"]:
@@ -233,6 +287,7 @@ class Bot(door.Bot):
 
     def catch_up(self):
         """Handle what was sent while there was no connection: new messages, and new replies in recent threads."""
+        self.catch_up_agents()
         s = _load()
         if not s.get("link"):
             return
@@ -259,6 +314,8 @@ class Bot(door.Bot):
         link, who = s.get("link") or {}, {"user": event.get("user"), "channel": event.get("channel")}
         if (not s.get("on") or event.get("bot_id") or not all(who.values()) or float(ts) <= s.get("since", 0) or ts in s.get("seen", [])
                 or event.get("subtype") not in (None, "thread_broadcast", "file_share")):
+            return
+        if self.for_agent(event):
             return
         raw, me = event.get("text") or "", s.get("bot_user")
         text = _plain(raw.replace(f"<@{me}>", "@crew") if me else raw)
@@ -343,6 +400,9 @@ class Bot(door.Bot):
         return data
 
     # ---- outgoing
+
+    def desk_thread(self, ident):
+        return ident
 
     def post(self, channel, thread, text, **more):
         return self.web.chat_postMessage(channel=channel, thread_ts=thread, text=self.checked(text), link_names=False,

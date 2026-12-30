@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import door
+from . import deskdoor, door
 
 log = logging.getLogger("crewroom.telegram")
 
@@ -179,6 +179,7 @@ class Bot(door.Bot):
         self.quiet_until = 0.0     # no posts before this
         self.poll_after = 0.0      # no polls before this
         self.date = 0              # when the message in hand was written
+        self.desk = deskdoor.Link(self)     # channel agents, in groups
 
     def call(self, method, **params):
         return call(self.token, method, **params)
@@ -196,6 +197,7 @@ class Bot(door.Bot):
         try:
             self.progress()
             self.deliver()
+            self.desk.deliver()
         except door.Down as e:
             log.warning("the daemon does not answer: %s", e)
         except Exception as e:
@@ -235,6 +237,8 @@ class Bot(door.Bot):
         s = _load()
         chat, sender = message.get("chat") or {}, message.get("from") or {}
         number, date = message.get("message_id"), message.get("date", 0)
+        if chat.get("type") in ("group", "supergroup"):
+            return self.group(s, message)
         if (not s.get("on") or chat.get("type") != "private" or sender.get("is_bot") or chat.get("id") != sender.get("id")
                 or not number or date < s.get("since", 0) or number in s.get("seen", [])):
             return
@@ -259,11 +263,35 @@ class Bot(door.Bot):
             return
         _save(seen=[*_load().get("seen", []), number][-500:])
 
+    def group(self, s, message):
+        """A message in a group: only a channel agent reads it. The crew never does."""
+        chat, sender = message.get("chat") or {}, message.get("from") or {}
+        number, text = message.get("message_id"), message.get("text") or message.get("caption") or ""
+        if not s.get("on") or sender.get("is_bot") or not number or not sender.get("id"):
+            return
+        watch = self.desk.refresh()
+        if not (watch.get("learn") or str(chat.get("id")) in self.desk.channels()):
+            return
+        replied = message.get("reply_to_message") or {}
+        name = f"@{s.get('bot') or ''}"
+        mentioned = bool(s.get("bot")) and name.lower() in text.lower() or (replied.get("from") or {}).get("id") == s.get("bot_id")
+        if s.get("bot"):
+            text = re.sub(re.escape(name), "", text, flags=re.I).strip()
+        self.api("POST", "/api/desk/door/message", channel=str(chat.get("id")), title=chat.get("title") or "", msg=str(number),
+                 thread=str(replied.get("message_id") or number), user=str(sender["id"]), text=text, mentioned=bool(mentioned),
+                 at=message.get("date", 0),
+                 who=" ".join(filter(None, [sender.get("first_name"), sender.get("last_name")])))
+
     def pressed(self, query):
         """A button under a message. Only the linked person's counts."""
         s = _load()
         message = query.get("message") or {}
         chat = str((message.get("chat") or {}).get("id"))
+        if s.get("on") and self.desk.ours(query.get("data")):      # who may decide is the channel agent's own list
+            note = self.desk.press(query.get("data"), chat, (query.get("from") or {}).get("id"))
+            with contextlib.suppress(Failed):
+                self.call("answerCallbackQuery", callback_query_id=query.get("id"), **({"text": note[:200], "show_alert": True} if note else {}))
+            return
         if not s.get("on") or not s.get("link"):
             return
         if (query.get("from") or {}).get("id") != s["link"]["user"] or chat != s["link"]["channel"]:
@@ -383,6 +411,9 @@ class Bot(door.Bot):
                 raise
             return self.call(method, text=text, **params)
 
+    def desk_thread(self, ident):
+        return f"{_load()['bot_id']}-{ident}"
+
     def post(self, channel, thread, text):
         """A message in a conversation quotes the message that began it."""
         root = None
@@ -422,7 +453,7 @@ class Bot(door.Bot):
 
     def edit_card(self, channel, ts, card):
         try:
-            self.call("editMessageText", chat_id=channel, message_id=ts, **self.card_html(card))
+            self.call("editMessageText", chat_id=channel, message_id=int(ts), **self.card_html(card))
         except Failed as e:
             if "not modified" not in str(e):
                 raise

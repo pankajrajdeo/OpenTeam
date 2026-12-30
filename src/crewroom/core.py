@@ -1573,6 +1573,7 @@ class Core:
                 "lead": self._setting("lead"), "decide_from": self._setting("decide_from", []),
                 "limits": loaded["limits"], "asks": [n for n in self._agents() if self._can_ask(n)], "device": p.device,
                 "approvals": len(self.approvals.pending()), "proposals": len(self._setting("proposals", [])), "routines_stuck": self.routines.stuck(),
+                "questions": 0 if p.device else self.db.value("SELECT count(*) FROM desk_questions WHERE state='waiting' AND channel!=''"),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM turns WHERE started>?", day))}}
 
