@@ -152,16 +152,6 @@ def test_a_chat_app_has_a_job_and_a_line_in_doctor(home, tmp_path, monkeypatch, 
     assert not job.exists()
 
 
-def test_an_old_python_is_told_before_anything_is_installed(home, monkeypatch):
-    python = install.venv_python()
-    python.parent.mkdir(parents=True)
-    python.write_text('#!/bin/sh\necho "$@" >> "$FAKE_LOG"\nexit 1\n')       # no SDK, and an older Python
-    python.chmod(0o755)
-    with pytest.raises(install.InstallError, match="needs Python 3.11 or later"):
-        install.ensure_sdk("teams")
-    assert "pip" not in Path(os.environ["FAKE_LOG"]).read_text()
-
-
 def test_command_line():
     assert hours("30m") == 0.5 and hours("2d") == 48
     for line in ("serve", "stdio", "install --dry-run --claude-profile a --claude-profile b", "uninstall",

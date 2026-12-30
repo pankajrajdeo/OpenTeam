@@ -175,7 +175,7 @@ def _launchctl(*args: str):
 
 def load_job(label: str, dry: bool = False) -> None:
     if not has_launchd():
-        args = " ".join(job(label)["ProgramArguments"][-2:] if label == SLACK else ["serve"])
+        args = " ".join(job(label)["ProgramArguments"][-2:] if label != DAEMON else ["serve"])
         print(f"Nothing starts {label} on this system. Keep this running, for example as a user service, and start it "
               f"again after an update:\n  {script()} {args}")
         return
