@@ -1,7 +1,7 @@
 // The tool servers as the page knows them, and services with a tool server of their own.
 import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
-import { address } from '../inside.js';
+import { address, redraw } from '../page.js';
 
 // Each address stood in the maker's own documents on 30 December 2026. All but GitHub let you sign in in the browser.
 export const SERVICES = [
@@ -17,13 +17,12 @@ export const SERVICES = [
 ];
 
 export const tools = { all: null, error: null };
-export const page = { again() {} };      // draws the section once more; tools.js fills it in
 export const known = (name) => tools.all?.find((t) => t.name === name);
 export const show = (name) => { location.hash = address('tools', name ? { of: name } : {}); };
 
 export async function load() {
   try { Object.assign(tools, { all: await api('/api/tools'), error: null }); } catch (error) { tools.error = error; }
-  page.again();
+  redraw();
 }
 
 // One of them has changed: the settings of the crew must know it as well.

@@ -6,7 +6,7 @@ import { form, search } from '../../../parts/field.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { pick } from '../../../parts/menu.js';
 import { api } from '../../../app/server.js';
-import { backTo, titled } from '../inside.js';
+import { backTo, titled } from '../page.js';
 import { giving } from '../giving.js';
 import { attempt, changed, show, tools } from './data.js';
 import { edit } from './form.js';

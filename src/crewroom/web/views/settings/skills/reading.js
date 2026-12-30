@@ -6,9 +6,9 @@ import { row, rows } from '../../../parts/row.js';
 import { badNote, note } from '../../../parts/notice.js';
 import { diffView } from '../../../parts/diff.js';
 import { api } from '../../../app/server.js';
-import { backTo, titled } from '../inside.js';
+import { backTo, redraw, scrollUp, titled } from '../page.js';
 import { contents, programs } from './contents.js';
-import { changed, page, show, skills, where } from './data.js';
+import { changed, show, skills, where } from './data.js';
 
 const place = (source) => ({ github: () => source.url.replace('https://', '') + (source.path ? `/${source.path}` : ''), folder: () => source.path, zip: () => source.name, text: () => 'what you wrote' })[source.from]();
 
@@ -30,7 +30,7 @@ function one(box, look, s) {
       const { added } = await api('/api/skills', { token: look.token, path: s.path, replace: replaces });
       s.added = true;
       await changed();
-      if (look.skills.length > 1) { look.reading = null; page.again(); } else { skills.look = null; show(added); }
+      if (look.skills.length > 1) { look.reading = null; redraw(); } else { skills.look = null; show(added); }
     } catch (error) {
       problem.textContent = error.message;
       problem.hidden = false;
@@ -38,12 +38,12 @@ function one(box, look, s) {
     }
   };
   const words = look.changes ? 'Take over the newer version' : replaces ? 'Replace the one in Crewroom' : 'Add this skill';
-  box.append(look.skills.length > 1 ? linkButton([icon('back'), `All ${look.skills.length} skills`], () => { look.reading = null; page.again(); }, { class: 'way-back' }) : backTo('skills', 'Skills'), titled(s.name),
+  box.append(look.skills.length > 1 ? linkButton([icon('back'), `All ${look.skills.length} skills`], () => { look.reading = null; redraw(); }, { class: 'way-back' }) : backTo('skills', 'Skills'), titled(s.name),
     h('p', {}, s.description || 'It does not say what it is for. Members choose a skill by that.'), h('p', { class: 'small quiet' }, look.changes ? `The newer version at ${place(look.source)}. It is not taken over yet.` : `${look.source.from === 'text' ? '' : `From ${place(look.source)}. `}It is not added yet. Read it first: a member follows what it says.`),
     s.problem ? badNote(s.problem) : replaces && !look.changes ? note(`There is a skill ${s.name} in Crewroom already. This one would take its place.`)
       : s.there && !replaces ? note(`There is a skill ${s.name} ${where(s.there)} too. Members would use this one from then on.`) : '',
     look.links ? h('p', { class: 'small quiet' }, `${count(look.links, 'link')} to other places ${look.links === 1 ? 'was' : 'were'} left out.`) : '',
-    programs(s), problem, h('div', { class: 'acts under left' }, s.problem ? '' : mainButton(words, add), plainButton(look.changes ? 'Keep the one I have' : 'Do not add it', () => { if (look.skills.length > 1) { look.reading = null; page.again(); } else show(look.changes ? s.name : undefined); })),
+    programs(s), problem, h('div', { class: 'acts under left' }, s.problem ? '' : mainButton(words, add), plainButton(look.changes ? 'Keep the one I have' : 'Do not add it', () => { if (look.skills.length > 1) { look.reading = null; redraw(); } else show(look.changes ? s.name : undefined); })),
     ...(look.changes ? changes(look) : []), ...contents(s));
 }
 
@@ -53,5 +53,5 @@ export function paintReading(box) {
   const s = look.skills.length === 1 ? look.skills[0] : look.skills.find((x) => x.path === look.reading);
   if (s) { one(box, look, s); return; }
   box.append(backTo('skills', 'Skills'), titled(`${look.skills.length} skills found`), h('p', {}, `In ${place(look.source)}. Read the ones you want, and add them one by one.`),
-    rows(look.skills.map((x) => row({ title: x.name, about: h('span', { class: 'two' }, x.description || 'No description'), end: x.added ? h('span', { class: 'quiet' }, 'Added') : button('Read', () => { look.reading = x.path; page.again(); $('settings').scrollTop = 0; $('settings-body').querySelector('h2')?.focus(); }, { 'aria-label': `Read ${x.name}` }) }))));
+    rows(look.skills.map((x) => row({ title: x.name, about: h('span', { class: 'two' }, x.description || 'No description'), end: x.added ? h('span', { class: 'quiet' }, 'Added') : button('Read', () => { look.reading = x.path; redraw(); scrollUp(); $('settings-body').querySelector('h2')?.focus(); }, { 'aria-label': `Read ${x.name}` }) }))));
 }

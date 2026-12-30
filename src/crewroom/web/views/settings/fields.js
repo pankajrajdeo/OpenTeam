@@ -1,8 +1,10 @@
 // The choice of a coding agent with its model and effort, as fields of a form.
 import { h } from '../../parts/element.js';
 import { label } from '../../parts/words.js';
+import { field, search } from '../../parts/field.js';
 import { app, ready } from '../../app/state.js';
 import { api } from '../../app/server.js';
+import { usage } from './limits.js';
 
 const known = new Map();     // what an agent offers, kept while the page is open
 
@@ -15,30 +17,38 @@ export async function models(harness) {
   return known.get(harness);
 }
 
+const big = (word) => word[0].toUpperCase() + word.slice(1);
+const inWords = (m) => (m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id);
+const options = (list) => list.map(([v, words]) => h('option', { value: v }, words));
+
 // Returns { all, harness, model, effort }: `all` are the labelled fields in order.
-export function engine(now = {}, { onAgent = () => {} } = {}) {
+export function engine(now = {}, { onAgent = () => {}, words = 'Works with' } = {}) {
   const names = Object.keys(app.me.harnesses);
   const harness = h('select', { name: 'harness' }, names.map((n) => h('option', { value: n }, label(n), app.me.harnesses[n].ok ? '' : ' (not ready)')));
   harness.value = now.harness ?? ready()[0] ?? names[0];
   const model = h('select', { name: 'model' });
   const effort = h('select', { name: 'effort' });
-  const about = h('small', {});
-  const effortField = h('label', { class: 'f' }, 'Effort: how long it thinks', effort);
+  const effortField = field('Effort: how long it thinks', effort);
+  // A company cloud has model ids of its own: those of the account are offered, and any other can be written.
+  const typed = h('input', { name: 'model', list: 'pinned-models', autocomplete: 'off', spellcheck: 'false', value: now.model ?? '', disabled: true });
+  const pinned = h('datalist', { id: 'pinned-models' });
+  const typedField = field('Model id (optional)', typed, 'Leave it empty for the usual one.');
+  typedField.append(pinned);
+  typedField.hidden = true;
   let offered = [];
   const efforts = () => {
-    const chosen = offered.find((m) => m.id === model.value);
-    const levels = chosen?.efforts ?? [];
-    effort.replaceChildren(h('option', { value: '' }, 'The usual'), ...levels.map((e) => h('option', { value: e }, e[0].toUpperCase() + e.slice(1))));
+    const levels = offered.find((m) => m.id === model.value)?.efforts ?? [];
+    effort.replaceChildren(...options([['', 'The usual'], ...levels.map((e) => [e, big(e)])]));
     effort.value = levels.includes(now.effort) ? now.effort : '';
     effortField.hidden = !levels.length;
-    about.textContent = chosen?.description ?? '';
+    about.textContent = offered.find((m) => m.id === model.value)?.description ?? '';
+    about.hidden = !about.textContent;
   };
   const fill = async () => {
     const agent = harness.value;
     const keep = agent === now.harness && now.model ? now.model : '';
     const draw = () => {
-      model.replaceChildren(h('option', { value: '' }, 'The usual one'), ...offered.map((m) => h('option', { value: m.id }, m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id)),
-        keep && !offered.some((m) => m.id === keep) ? h('option', { value: keep }, keep) : '');
+      model.replaceChildren(...options([['', 'The usual one'], ...offered.map((m) => [m.id, inWords(m)]), ...(keep && !offered.some((m) => m.id === keep) ? [[keep, keep]] : [])]));
       model.value = keep;
       efforts();
     };
@@ -49,52 +59,89 @@ export function engine(now = {}, { onAgent = () => {} } = {}) {
     offered = found;
     draw();
   };
-  harness.addEventListener('change', () => { onAgent(harness.value); fill(); });
+  const modelField = field('Model', model, ' ');
+  const about = modelField.querySelector('small');
+  harness.addEventListener('change', () => { forLogin(null); onAgent(harness.value); fill(); });
   model.addEventListener('change', efforts);
   fill();
-  const modelField = h('label', { class: 'f' }, 'Model', model, about);
-  return { harness, model, effort, modelField, effortField, all: [h('label', { class: 'f' }, 'Works with', harness), modelField, effortField] };
+  function forLogin(login) {
+    const cloud = ['bedrock', 'vertex'].includes(login?.kind);
+    model.disabled = modelField.hidden = cloud;
+    typed.disabled = typedField.hidden = !cloud;
+    pinned.replaceChildren(...Object.entries(login?.models ?? {}).map(([family, id]) => h('option', { value: id }, family)));
+  }
+  return { harness, model, effort, modelField, effortField, forLogin, all: [field(words, harness), modelField, typedField, effortField] };
 }
 
-const chosenFrom = (name, options, value) => { const el = h('select', { name }, options.map(([v, words]) => h('option', { value: v }, words))); el.value = options.some(([v]) => String(v) === String(value)) ? value : options[0][0]; return el; };
+// The choice of an account, shown when the program has more than one. onPick gets what is known about the chosen one:
+// { kind, models, note }, or null for the choice of the crew and the usual login.
+export function accountField(harness, value, onPick = () => {}) {
+  const select = h('select', { name: 'account' }, h('option', { value: value ?? '' }, value ?? ''));
+  const wrap = field('Account', select, ' ');
+  const note = wrap.querySelector('small');
+  wrap.hidden = true;
+  api(`/api/models?harness=${encodeURIComponent(harness)}`).then((found) => {
+    const choices = found[harness]?.logins ?? {};
+    const used = usage.data?.harnesses.find((a) => a.name === harness)?.default ?? null;
+    const all = Object.keys(choices);
+    select.replaceChildren(...options([['', used ? `The one of the crew (${used})` : 'The one of the crew'], ['main', 'Usual login'], ...all.map((n) => [n, n])]));
+    select.value = all.includes(value) || value === 'main' ? value : '';
+    const pick = () => {
+      const chosen = choices[select.value || used] ?? null;
+      note.textContent = chosen?.note ?? '';
+      note.hidden = !note.textContent;
+      onPick(chosen);
+    };
+    select.addEventListener('change', pick);
+    wrap.hidden = !all.length;
+    pick();
+  }).catch(() => select.remove());
+  return wrap;
+}
+
+const chosenFrom = (list, value) => { const el = h('select', {}, options(list)); el.value = list.some(([v]) => String(v) === String(value)) ? value : list[0][0]; return el; };
+const tick = (on, words, about = '', more = {}) => {
+  const box = h('input', { type: 'checkbox', ...more });
+  box.checked = Boolean(on);
+  return [box, h('label', { class: 'pick' }, box, h('span', {}, words), about ? h('small', {}, about) : '')];
+};
 
 // The sub-agents a member may start. `draw(harness)` fits the fields to another agent; `value()` is what the server wants.
 export function helpers(now) {
-  const on = h('input', { type: 'checkbox' });
-  on.checked = Boolean(now);
-  const depth = chosenFrom('', [[1, 'No'], [2, 'Yes, one level more'], [3, 'Yes, two levels more']], now?.depth ?? 2);
-  const many = chosenFrom('', [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, `${n} at once`]), now?.at_once ?? 3);
+  const [on, first] = tick(now, 'Sub-agents', 'It may start others for separate parts of a task. They use the same account.');
+  const depth = chosenFrom([[1, 'No'], [2, 'One level more'], [3, 'Two levels more']], now?.depth ?? 2);
+  const many = chosenFrom([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, `${n} at once`]), now?.at_once ?? 3);
   const model = h('select', {});
   const effort = h('select', {});
-  const effortField = h('label', { class: 'f' }, 'Their effort', effort);
-  const more = h('div', { class: 'stack' }, h('label', { class: 'f' }, 'Their model', model), effortField,
-    h('div', { class: 'pair' }, h('label', { class: 'f' }, 'How many', many), h('label', { class: 'f' }, 'May they start their own?', depth)));
-  const note = h('small', {});
-  const box = h('fieldset', {}, h('legend', {}, 'Sub-agents'), h('label', { class: 'check' }, on, 'May start sub-agents for separate parts of a task'), more, note);
+  const effortField = field('Their effort', effort);
+  const more = h('div', { class: 'two-up inset' }, field('Their model', model), effortField, field('How many', many), field('May they start their own?', depth));
+  const box = h('div', {}, first, more);
+  const about = first.querySelector('small');
+  const usual = about.textContent;
   let agent = '';
   let offered = [];
   const show = () => {
-    const about = app.me.harnesses[agent]?.subs ?? {};
-    on.disabled = !about.ok;
-    more.hidden = !about.ok || !on.checked;
-    note.textContent = about.ok ? [on.checked && 'They look and report, and use the same limits as the member. You see each of them at work.', on.checked && about.note].filter(Boolean).join(' ') : about.note ?? '';
+    const can = app.me.harnesses[agent]?.subs ?? {};
+    on.disabled = !can.ok;
+    more.hidden = !can.ok || !on.checked;
+    about.textContent = can.ok ? [usual, on.checked && can.note].filter(Boolean).join(' ') : can.note ?? '';
     const levels = offered.find((m) => m.id === model.value)?.efforts ?? [];
     effortField.hidden = !levels.length;
     const keep = effort.value || now?.effort || '';
-    effort.replaceChildren(h('option', { value: '' }, 'The usual'), ...levels.map((e) => h('option', { value: e }, e[0].toUpperCase() + e.slice(1))));
+    effort.replaceChildren(...options([['', 'The usual'], ...levels.map((e) => [e, big(e)])]));
     effort.value = levels.includes(keep) ? keep : '';
   };
   const draw = async (harness) => {
-    const first = !agent;
+    const begins = !agent;
     agent = harness;
     const fill = (keep) => {
-      model.replaceChildren(h('option', { value: 'same' }, 'The same as the member'), h('option', { value: 'any' }, 'The member chooses for each'), ...offered.map((m) => h('option', { value: m.id }, m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id)),
-        !['same', 'any'].includes(keep) && !offered.some((m) => m.id === keep) ? h('option', { value: keep }, keep) : '');
+      const all = [['same', 'The same as the member'], ['any', 'The member chooses'], ...offered.map((m) => [m.id, inWords(m)])];
+      model.replaceChildren(...options(all.some(([v]) => v === keep) ? all : [...all, [keep, keep]]));
       model.value = keep;
       show();
     };
     offered = known.get(harness) ?? [];
-    fill((first && now?.model) || 'same');
+    fill((begins && now?.model) || 'same');
     const found = await models(harness);
     if (agent !== harness || found === offered) return;
     offered = found;
@@ -109,19 +156,18 @@ export function helpers(now) {
 export function skills(now = []) {
   const chosen = new Set(now);
   const list = h('div', { class: 'picks' }, h('p', { class: 'quiet small' }, 'Looking for skills…'));
-  const count = h('span', { class: 'quiet small' });
-  const find = h('input', { type: 'search', placeholder: 'Find a skill', 'aria-label': 'Find a skill', autocomplete: 'off' });
-  const tell = () => { count.textContent = chosen.size ? ` · ${chosen.size} chosen` : ' · none chosen'; };
-  const box = h('details', { class: 'skills' }, h('summary', {}, 'Skills', count), find, list);
+  const many = h('span', { class: 'quiet' });
+  const finder = search('Find a skill', 'Find a skill');
+  const find = finder.querySelector('input');
+  const tell = () => { many.textContent = chosen.size ? `, ${chosen.size} chosen` : ', none'; };
+  const box = h('details', {}, h('summary', {}, 'Skills', many), h('div', { class: 'stacked' }, finder, list));
   let all = null;
   const draw = () => {
     const words = find.value.trim().toLowerCase();
     const rows = all.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(words)).sort((a, b) => chosen.has(b.name) - chosen.has(a.name));
-    list.replaceChildren(...rows.slice(0, 80).map((s) => {
-      const tick = h('input', { type: 'checkbox', onchange: () => { chosen[tick.checked ? 'add' : 'delete'](s.name); tell(); } });
-      tick.checked = chosen.has(s.name);
-      return h('label', { class: 'check' }, tick, h('span', {}, h('strong', {}, s.name), h('small', {}, s.description || 'No description'), h('small', {}, `From ${s.from}`)));
-    }), ...(rows.length ? [] : [h('p', { class: 'quiet small' }, all.length ? 'No skill fits.' : 'There is no skill yet. Add one under Settings, Skills.')]), rows.length > 80 ? h('p', { class: 'quiet small' }, `${rows.length - 80} more. Write a word to find them.`) : '');
+    finder.hidden = all.length < 8;
+    list.replaceChildren(...rows.slice(0, 80).map((s) => tick(chosen.has(s.name), s.name, s.description || 'No description', { onchange: (e) => { chosen[e.target.checked ? 'add' : 'delete'](s.name); tell(); } })[1]),
+      ...(rows.length ? [] : [h('p', { class: 'quiet small' }, all.length ? 'No skill fits.' : 'There is no skill yet. Add one under Settings, Skills.')]), rows.length > 80 ? h('p', { class: 'quiet small' }, `${rows.length - 80} more. Write a word to find them.`) : '');
   };
   box.addEventListener('toggle', async () => {
     if (!box.open || all) return;
@@ -134,16 +180,15 @@ export function skills(now = []) {
 
 // The web and the tool servers that a member may use.
 export function extras(now) {
-  const web = h('input', { type: 'checkbox' });
-  web.checked = Boolean(now?.web);
-  const ticks = (app.me.tools ?? []).map((t) => { const tick = h('input', { type: 'checkbox', value: t.name }); tick.checked = Boolean(now?.tools?.includes(t.name)); return [t, tick]; });
-  const servers = h('div', { class: 'stack' }, ticks.map(([t, tick]) => h('label', { class: 'check' }, tick, h('span', {}, t.name, t.about ? h('small', {}, ` · ${t.about}`) : ''))));
-  const note = h('small', {});
-  const box = h('fieldset', {}, h('legend', {}, 'What they may use'), h('label', { class: 'check' }, web, h('span', {}, 'The web', h('small', {}, ' · in every conversation on this page'))), servers, note);
+  const [web, first] = tick(now?.web, 'The web', 'It may search and read pages, in every conversation on this page.');
+  const ticks = (app.me.tools ?? []).map((t) => [t.name, ...tick(now?.tools?.includes(t.name), t.name, t.about)]);
+  const servers = h('div', {}, ticks.map(([, , row]) => row));
+  const note = h('p', { class: 'quiet small', hidden: true });
+  const box = h('div', {}, first, servers, note);
   const draw = (harness) => {
-    const able = app.me.harnesses[harness]?.tools;
-    servers.hidden = !able;
-    note.textContent = !able ? `${label(harness)} cannot use your tool servers here.` : ticks.length ? '' : 'Your own tools, such as an issue tracker, are added under Settings, Tools.';
+    servers.hidden = !app.me.harnesses[harness]?.tools;
+    note.textContent = servers.hidden && ticks.length ? `${label(harness)} cannot use your tool servers.` : '';
+    note.hidden = !note.textContent;
   };
-  return { box, draw, value: () => ({ web: web.checked, tools: servers.hidden ? [] : ticks.filter(([, tick]) => tick.checked).map(([t]) => t.name) }) };
+  return { box, draw, value: () => ({ web: web.checked, tools: servers.hidden ? [] : ticks.filter(([, box_]) => box_.checked).map(([name]) => name) }) };
 }

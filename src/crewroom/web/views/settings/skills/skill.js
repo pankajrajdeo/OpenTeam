@@ -6,7 +6,7 @@ import { bones, failed } from '../../../parts/notice.js';
 import { state } from '../../../parts/state.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { api } from '../../../app/server.js';
-import { backTo, titled } from '../inside.js';
+import { backTo, titled } from '../page.js';
 import { giving, having } from '../giving.js';
 import { contents, programs } from './contents.js';
 import { changed, origin, read, show, skills } from './data.js';
