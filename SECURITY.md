@@ -45,6 +45,7 @@ For work from Slack or the web page only Codex may write, and only during a gran
 - The daemon listens on 127.0.0.1 only. Every request about your rooms needs a token. The tokens are in `~/.crewroom`, readable by you alone. **Every program that runs as you can read them.**
 - An agent gets a token that works only during its turn and only for its seat. It is in the environment, or for Antigravity in a file that only you can read and that is removed after the turn. It is never in the arguments, and neither is the prompt.
 - Agents do not see your own MCP servers, and cannot start teams. Only a lead can, within its limits.
+- Phone access is off until you switch it on. It adds one listener on 127.0.0.1:8791 that is meant to be reached only through `tailscale serve`; see [docs/PHONE.md](docs/PHONE.md) for what it checks and what a phone may not do. A program that runs as you can send that listener the same headers as Tailscale does, and can read your token files anyway.
 - The cookie of the web page is valid for 30 days. Cookies do not know ports, so your browser also sends it to other servers on 127.0.0.1.
 - Slack: the computer connects out, and only the one linked person can give work. What the agents answer is stored by Slack.
 - Telegram: the same, with one linked account in a private chat. Bot chats are not end-to-end encrypted, and Telegram stores them.

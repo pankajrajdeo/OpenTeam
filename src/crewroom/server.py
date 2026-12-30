@@ -100,14 +100,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _check(self):
+        # Host stops DNS rebinding; Origin stops other pages, also those on another local port.
+        if self.headers.get("Host") not in self.server.hosts:
+            raise Refused("bad_host", "This address is not served.", 403)
+        origin = self.headers.get("Origin")
+        if origin is not None and origin.removeprefix("http://") not in self.server.hosts:
+            raise Refused("bad_origin", "Requests from other pages are not accepted.", 403)
+
     def _guarded(self, route):
         try:
-            # Host stops DNS rebinding; Origin stops other pages, also those on another local port.
-            if self.headers.get("Host") not in self.server.hosts:
-                raise Refused("bad_host", "This address is not served.", 403)
-            origin = self.headers.get("Origin")
-            if origin is not None and origin.removeprefix("http://") not in self.server.hosts:
-                raise Refused("bad_origin", "Requests from other pages are not accepted.", 403)
+            self._check()
             route()
         except Refused as error:
             self._send(error.status, {"error": error.body()})
@@ -372,16 +375,20 @@ def main() -> int:
         signal.signal(number, lambda *_: stop.set())
     server.scheduler = Scheduler(core, f"http://127.0.0.1:{server.server_port}/mcp")
     server.scheduler.start()
+    phone = remote.start(server)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=_watch, args=(server,), daemon=True).start()
     log.info("crewroom %s listens on http://127.0.0.1:%s", __version__, server.server_port)
     stop.wait()
     log.info("stopping")
+    phone.stop()
     server.scheduler.stop()
     server.shutdown()
     core.db.close()
     return 0
 
+
+from . import remote  # noqa: E402,F401  adds routes; at the end, because it builds on the classes above
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -214,3 +214,10 @@ On the page:
 - `diagram.js` with `frame.html` and `frame.js`: Mermaid, SVG and HTML previews run in `<iframe sandbox="allow-scripts">`, which has no origin, under a CSP of its own with `connect-src 'none'`. They get their text by `postMessage`. Its two scripts carry `Cross-Origin-Resource-Policy: cross-origin`, because a frame without an origin could not load them otherwise.
 - `vendor/`: Temml (formulas) and Mermaid, the only third-party JavaScript, pinned in `vendor/README.md`.
 
+## Phone access (`remote.py`, `qr.py`)
+
+- A second listener (`PhoneServer`, `[remote] port`) with its own `Host`, `Origin` and identity checks. `Door`, started by the daemon, opens and closes it as `~/.crewroom/remote.json` says.
+- A phone's session is in the table `devices`, not in `tokens`. Its principal is `Principal("web", device=ID)`, and `state` has `device`.
+- A phone may POST only what `PHONE_POSTS` names; any other route that changes something is refused without being listed. `here=True` closes a route to phones for GET too. Core refuses it more than one-time approvals and more than read access.
+- `notify(core, "waiting" | "ended", room)` tells the paired phones and sets what `GET /api/notice` returns. `Door` calls it from the events table, outside every transaction.
+- On the page, `here-only` hides an element on a phone. `hooks.stream(source)` and `hooks.reconnect()` are for the live stream.

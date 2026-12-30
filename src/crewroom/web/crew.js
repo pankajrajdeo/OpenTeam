@@ -79,7 +79,16 @@ async function crew(change) {
   await hooks.reload();
 }
 
+// A phone sees who is here; the crew is changed on the computer.
+function lookOnly(box) {
+  const rows = [...named().map((m) => [m.name, m.harness, [label(m.harness), m.model, m.role].filter(Boolean).join(' · ')]),
+    ...Object.entries(app.me.harnesses).map(([n, s]) => [n, n, s.ok ? 'Ready' : s.off ? 'Switched off' : s.reason ?? 'Not found'])];
+  box.append(h('h2', {}, 'Crew'), h('p', {}, 'The crew is changed on the computer that Crewroom runs on.'),
+    ...rows.map(([name, harness, about]) => h('div', { class: 'member' }, face(name, harness, 'big'), h('div', {}, h('strong', {}, label(name)), h('p', {}, about)))));
+}
+
 addSection({ id: 'crew', title: 'Crew', order: 10, live: true, draw(box) {
+  if (app.me.device) return lookOnly(box);
   const lead = h('select', { 'aria-label': 'Who leads', onchange: (e) => crew({ lead: e.target.value || null }) }, h('option', { value: '' }, 'Choose for me'),
     ...[...named().map((m) => m.name), ...Object.keys(app.me.harnesses).filter((n) => app.me.harnesses[n].ok || n === app.me.lead)].map((n) => h('option', { value: n }, label(n))));
   lead.value = app.me.lead ?? '';
