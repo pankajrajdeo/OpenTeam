@@ -26,6 +26,7 @@ function setAside(f, view) {
     Object.assign(f, await api(`/api/findings/${f.id}/dismiss`, { note: why.value.trim() || undefined }));
     close();
     view.notes();
+    [...document.querySelectorAll('#panel .one')].find((el) => el.dataset.finding === String(f.id))?.focus();
   }, h('p', {}, `“${f.title}” is set aside. ${label(f.seat)} is told, so that it is not reported again.`), field('Why (optional)', why),
   h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Leave it as it is'))));
 }
@@ -34,7 +35,7 @@ let made = 0;
 function one(f, view) {
   const head = [h('p', { class: 'finding-title', dir: 'auto' }, f.title), f.weight === 'should' && isOpen(f) ? h('p', { class: 'quiet small' }, 'Worth repairing, not urgent.') : ''];
   if (f.state === 'repaired') return h('div', { class: 'one' }, head, h('p', { class: 'quiet small' }, h('span', { class: 'st done' }, icon('done', 's'), 'Repaired'), f.note ? ` ${f.note}` : ''));
-  if (f.state === 'dismissed') return h('div', { class: 'one' }, head, h('p', { class: 'quiet small' }, f.note ? `You left it as it is: ${f.note}` : 'You left it as it is.'));
+  if (f.state === 'dismissed') return h('div', { class: 'one', tabindex: '-1', 'data-finding': f.id }, head, h('p', { class: 'quiet small' }, f.note ? `You left it as it is: ${f.note}` : 'You left it as it is.'));
   const said = h('p', { class: 'small', role: 'status' });
   const send = (press, text, to) => busy(press, async () => {
     said.textContent = '';

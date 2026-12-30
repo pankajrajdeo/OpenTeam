@@ -85,7 +85,7 @@ Every process a turn starts has `CREWROOM_CHILD=crewroom` in its environment, so
 
 `TurnSpec`, `TurnResult` and `Invalid` are defined in `agents/adapters/base.py` and given by `agents.adapters` (also importable from `runner`).
 
-`input` includes the cached part. Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`.
+`input` includes the cached part. Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`. `usage["room"]` is `{used, of}`: the tokens of the last answer with all that went into it, and what the model can hold at once (Codex app server and Claude; left out by the others).
 
 The runner asks `refuses(cwd)` before `build`, starts no read-only turn on a harness without a read-only mode, and gives a CLI only a session id that matches its `session_ids`.
 
