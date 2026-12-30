@@ -1,4 +1,4 @@
-"""The part of a chat door that serves channel agents (desk.py): hand over what is written in their channels, pass on a
+"""The part of a chat door that serves channel agents (crew/desk): hand over what is written in their channels, pass on a
 pressed button, and post what is queued. It decides nothing.
 
 A Bot gives it `api`, `post`, `post_card`, `edit_card`, `later`, `reason`, `store`, and `desk_thread(id)`: how it names

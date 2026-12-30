@@ -13,6 +13,7 @@ from slack_sdk.web import WebClient
 
 from crewroom.channels import slack, telegram
 from crewroom.crew import desk as desks
+from crewroom.crew.desk import team
 from crewroom.engine.core import Principal, Refused, open_core
 from crewroom.server.http import Server
 
@@ -250,7 +251,7 @@ def test_say_posts_the_teams_words_and_forget_and_drop(world):
 def test_neutral_line_only_when_switched_on(world):
     world.agent(tell_waiting=True)
     world.say("How long can I ask for a refund?")
-    assert world.posted() == [desks.NEUTRAL]
+    assert world.posted() == [team.NEUTRAL]
 
 
 # ---- hostile questions and wrong sources

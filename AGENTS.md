@@ -23,7 +23,7 @@ The back end is `src/crewroom/`, one package for each concern. `engine/core.py` 
 | `server/` | The ways in: `http.py` (page, `/api`, `/mcp`), `mcp.py` (the tools), `bridge.py` (`crewroom stdio`), `remote.py` (phones), `voice.py` |
 | `channels/` | `slack.py`, `teams.py`, `telegram.py`: a separate process each, clients of the local HTTP API. `door.py` is what they share, `settings.py` the page's part |
 | `engine/` | `core.py` (every operation and every policy decision, the only writer of the database), `scheduler.py` (threads for turns), `runner.py` (one CLI process from start to end), `prompts.py` with `instructions/`, `db.py`, `approvals.py`, `steps.py` |
-| `crew/` | How members and people work together: `tasks.py` (shared work), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `memory.py`, `recall.py`, `skills.py`, `desk.py` (channel agents) |
+| `crew/` | How members and people work together: `tasks.py` (shared work), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `memory.py`, `recall.py`, `skills.py`, `desk/` (channel agents) |
 | `projects/` | `folders.py` (git, separate copies, changes), `checks.py`, `pulls.py`, `pullwatch.py`, `links.py`, `github.py`, `files.py`, `preview.py`, `search.py` |
 | `agents/` | `adapters.py` (one class for each CLI: everything the rest knows about it), `accounts.py`, `tools.py` and `signin.py` (tool servers) |
 | `system/` | `config.py`, `routes.py`, `redact.py`, `install.py`, `watch.py` |
