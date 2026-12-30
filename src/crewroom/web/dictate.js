@@ -50,6 +50,7 @@ export async function dictate() {
   try {
     state = await api(`/api/voice?language=${encodeURIComponent(language())}`).catch(() => api('/api/voice?language=en'));
   } catch (error) { return fail(error.message); }
+  if (!state.ready && app.me?.device) return fail('Dictation is set up on the computer first. Until then, use the microphone on your keyboard.');
   if (!state.ready) return setUpVoice(state);
   dictating(true);
   const mine = app.dictating;

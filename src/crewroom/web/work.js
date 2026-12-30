@@ -1,8 +1,8 @@
 // The work of the crew as it happens: steps, the answer while it is written, approvals, and one member's work in the side panel.
-import { h, markdown } from './text.js';
-import { api, app, copy, face, hooks, icon, label, lasted, visible, when } from './ui.js';
+import { h, markdown, update as refill } from './text.js';
+import { api, app, compact, copy, face, hooks, icon, label, lasted, visible, when } from './ui.js';
 import { active, homeOf, seatOf, stepsOf } from './talk.js';
-import { fileCards, openFile } from './viewer.js';
+import { fileCards, fileContext, openFile } from './viewer.js';
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const open = new Set();             // steps that are open, also after they were drawn again
@@ -33,7 +33,7 @@ export const plusMinus = (x) => (x.added || x.removed ? h('span', { class: 'coun
 
 /* ---------- steps ---------- */
 
-const VERBS = { command: '', read: 'Read', edit: 'Changed', search: 'Searched', web: '', tool: 'Used', plan: '', think: '', agent: 'Helper:', image: 'Looked at', say: '' };
+const VERBS = { command: '', read: 'Read', edit: 'Changed', search: 'Searched', web: '', tool: 'Used', plan: '', think: '', agent: '', image: 'Looked at', say: '' };
 const NOW = { read: 'Reads', edit: 'Changes', search: 'Searches', tool: 'Uses', image: 'Looks at' };
 const ENDED = { failed: 'failed', denied: 'not allowed', stopped: 'stopped' };
 
@@ -79,18 +79,78 @@ export function stepRow(step, room) {
   return h('li', { class: cls }, more, kids);
 }
 
+/* ---------- sub-agents: threads inside a turn ---------- */
+
+const kidsOf = (step, all) => all.filter((s) => s.parent === step.key);
+const inAll = (step, all) => kidsOf(step, all).reduce((n, s) => n + 1 + (s.kind === 'agent' ? inAll(s, all) : 0), 0);
+const newest = (step, all) => kidsOf(step, all).findLast((s) => s.kind !== 'think' && s.kind !== 'agent');
+const said = (step) => [step.model, step.effort && `${step.effort} effort`].filter(Boolean).join(', ');
+
+// One line for a sub-agent, with those that it started itself below it. The line opens its thread at the side.
+function agentRow(step, room, all, depth = 1) {
+  const kids = kidsOf(step, all);
+  const inner = kids.filter((s) => s.kind === 'agent');
+  const running = step.state === 'running';
+  const now = running && newest(step, all);
+  const count = kids.length;
+  return h('li', { class: `step agent ${step.state}` },
+    h('button', { type: 'button', class: 'line-of', onclick: () => threadPanel(room.room.id, step.turn, step.key) }, icon('agent'),
+      h('span', { class: 'what' }, step.title, h('span', { class: 'note' }, [said(step), count && `${count} ${count === 1 ? 'step' : 'steps'}`].filter(Boolean).map((x) => ` · ${x}`).join(''))),
+      ENDED[step.state] ? h('span', { class: 'end' }, ENDED[step.state]) : running ? h('time', { 'data-since': step.started }, lasted(step.started)) : '', icon('open')),
+    now ? h('p', { class: 'now' }, `${(now.state === 'running' && NOW[now.kind]) || VERBS[now.kind] || ''} ${visible(now.title)}`.trim()) : '',
+    inner.length ? depth < 3 ? h('ol', { class: 'steps' }, inner.map((s) => agentRow(s, room, all, depth + 1))) : h('p', { class: 'now' }, `${inner.length} more inside`) : '');
+}
+
+const agentSign = (step, all) => `${step.id}/${step.state}/${step.title}/${step.model}/${kidsOf(step, all).map((s) => (s.kind === 'agent' ? agentSign(s, all) : `${s.id}${s.state[0]}`)).join()}`;
+
 // The rows of a list of steps. A row is made again only when its step changed, so that what is open and selected stays.
 export function stepList(list, steps, room) {
   const old = new Map([...list.children].map((el) => [el.dataset.step, el]));
+  const all = steps.length ? stepsOf(room, steps[0].turn) : [];
   const rows = steps.map((s) => {
-    const sign = `${s.id}/${s.state}/${s.title}/${s.more}/${s.items?.map((i) => i.state).join('')}`;
+    const sign = s.kind === 'agent' ? agentSign(s, all) : `${s.id}/${s.state}/${s.title}/${s.more}/${s.items?.map((i) => i.state).join('')}`;
     if (old.has(sign)) return old.get(sign);
-    const el = stepRow(s, room);
+    const el = s.kind === 'agent' ? agentRow(s, room, all) : stepRow(s, room);
     el.dataset.step = sign;
     return el;
   });
   if (rows.length !== list.children.length || rows.some((el, i) => list.children[i] !== el)) list.replaceChildren(...rows);
   return list;
+}
+
+// The steps of the member itself, without those inside its sub-agents.
+export const own = (steps) => { const keys = new Set(steps.map((s) => s.key)); return steps.filter((s) => !s.parent || !keys.has(s.parent)); };
+
+// The thread of one sub-agent: its task, what it does now, and what it reported.
+export function threadPanel(roomId, turnId, key) {
+  const find = () => { const room = homeOf(roomId); const all = room ? stepsOf(room, turnId) : []; return { room, all, step: all.find((s) => s.key === key) }; };
+  const draw = (box) => {
+    const { room, all, step } = find();
+    if (!step) return box.replaceChildren(h('p', { class: 'note' }, 'This sub-agent is not here any more.'));
+    if (!box.built) {
+      box.built = { path: h('nav', { class: 'path-of', 'aria-label': 'Where this sub-agent belongs' }), about: h('p', { class: 'note' }), task: h('div', {}), list: h('ol', { class: 'steps' }), answer: h('div', { class: 'prose' }) };
+      box.replaceChildren(...Object.values(box.built));
+    }
+    const { path, about, task, list, answer } = box.built;
+    if (!path.childElementCount) {
+      const line = [];
+      for (let s = step; s; s = all.find((x) => x.key === s.parent)) line.unshift(s);
+      path.replaceChildren(h('button', { type: 'button', class: 'unfold', onclick: () => memberPanel(roomId, step.seat) }, label(step.seat)),
+        ...line.flatMap((s) => [icon('chevron'), s === step ? h('span', {}, s.title) : h('button', { type: 'button', class: 'unfold', onclick: () => threadPanel(roomId, turnId, s.key) }, s.title)]));
+    }
+    const running = step.state === 'running';
+    about.replaceChildren([running ? 'Works now' : ENDED[step.state] ?? 'Done', said(step), step.tokens && `${compact.format(step.tokens)} tokens`].filter(Boolean).join(' · '), running ? h('span', {}, ' · ', h('time', { 'data-since': step.started }, lasted(step.started))) : step.ended ? ` · ${lasted(step.started, step.ended)}` : '');
+    stepList(list, kidsOf(step, all), room);
+    if (box.at !== `${step.state}${step.more}`) {
+      box.at = `${step.state}${step.more}`;
+      api(`/api/steps/${step.id}`).then(({ detail }) => {
+        task.replaceChildren(detail.task ? h('details', { class: 'task', ...(task.querySelector('details[open]') || !task.childElementCount ? { open: true } : {}) }, h('summary', {}, 'Its task'), h('div', { class: 'prose' }, markdown(detail.task))) : '');
+        answer.replaceChildren(...(detail.report ? [h('h3', {}, 'What it reported'), ...markdown(detail.report)] : []));
+      }).catch(() => {});
+    }
+  };
+  const { step } = find();
+  hooks.showPanel({ id: `thread:${turnId}:${key}`, title: step?.title ?? 'Sub-agent', wide: true, draw, update: draw });
 }
 
 const WORTH = (s) => s.kind !== 'think';
@@ -100,7 +160,8 @@ export function summary(steps, turn) {
   const refused = steps.filter((s) => s.state === 'denied').length;
   const spent = turn?.started && turn.ended - turn.started >= 1 ? lasted(turn.started, turn.ended) : '';
   const count = steps.filter(WORTH).length;
-  return [`${count || steps.length} ${(count || steps.length) === 1 ? 'step' : 'steps'}`, files.size && `${files.size} ${files.size === 1 ? 'file' : 'files'} changed`, refused && `${refused} not allowed`, spent].filter(Boolean).join(' · ');
+  const helpers = steps.filter((s) => s.kind === 'agent').length;
+  return [`${count || steps.length} ${(count || steps.length) === 1 ? 'step' : 'steps'}`, helpers && `${helpers} ${helpers === 1 ? 'sub-agent' : 'sub-agents'}`, files.size && `${files.size} ${files.size === 1 ? 'file' : 'files'} changed`, refused && `${refused} not allowed`, spent].filter(Boolean).join(' · ');
 }
 
 // What a finished turn did, folded into one line. Pictures that the member opened stay in sight below it.
@@ -109,7 +170,7 @@ export function doneSteps(room, turn, who = '') {
   if (!steps.length) return '';
   const list = h('ol', { class: 'steps' });
   const box = h('details', { class: 'did' }, h('summary', {}, who ? `${who}: ` : '', summary(steps, turn)), list);
-  box.addEventListener('toggle', () => { if (box.open) stepList(list, steps, room); });
+  box.addEventListener('toggle', () => { if (box.open) stepList(list, own(steps), room); });
   return box;
 }
 
@@ -117,20 +178,20 @@ export function doneSteps(room, turn, who = '') {
 
 // Text comes in uneven pieces. It is let out a few words at a time, and each new phrase fades in.
 export class Writing {
-  constructor(box) { this.box = box; this.text = ''; this.shown = 0; this.phrases = []; this.timer = 0; }
+  constructor(box, context) { Object.assign(this, { box, context, text: '', shown: 0, phrases: [], timer: 0 }); }
 
   set(text) {
+    if (text === this.text) return;
     if (!text.startsWith(this.text.slice(0, this.shown))) { this.shown = 0; this.phrases = []; }
     this.text = text;
-    if (still.matches) { this.shown = text.length; this.draw(); return; }
-    if (!this.timer) this.timer = setInterval(() => this.step(), 90);
     this.box.hidden = !text;
+    if (still.matches || !this.box.isConnected && this.shown) { this.shown = text.length; this.draw(); return; }
+    if (!this.timer) this.timer = setInterval(() => this.step(), 90);
   }
 
   step() {
     const left = this.text.length - this.shown;
-    if (!this.box.isConnected && left) this.shown = this.text.length;
-    else if (left > 0) {
+    if (left > 0) {
       let to = this.shown + Math.max(14, Math.ceil(left / 7));
       while (to < this.text.length && !/\s/.test(this.text[to])) to++;
       this.phrases.push({ from: this.shown, at: performance.now() });
@@ -140,21 +201,35 @@ export class Writing {
     this.phrases = this.phrases.filter((p) => performance.now() - p.at < 700);
   }
 
-  // Only what lies behind the first phrase that still fades is wrapped; the letters are found from the end of the text.
+  // Blocks that did not change stay as they are. In the others, what lies behind the first phrase that still fades is
+  // wrapped; the letters are counted from the end of the text.
   draw() {
     const now = performance.now();
-    this.box.replaceChildren(...markdown(this.text.slice(0, this.shown)));
+    refill(this.box, this.text.slice(0, this.shown), { ...this.context, live: true });
     const first = this.phrases[0];
     if (!first || still.matches) return;
-    const walk = document.createTreeWalker(this.box, NodeFilter.SHOW_TEXT);
+    let end = this.shown;
+    for (const block of [...this.box.children].reverse()) {
+      if (end <= first.from) break;
+      const long = block.textContent.length;
+      if (!block.faded && !block.matches('figure, .table, .math')) {
+        block.classList.remove('fresh');
+        block.faded = true;
+        this.fade(block, end, first.from, now);
+      }
+      end -= long + 1;
+    }
+  }
+
+  fade(block, last, least, now) {
+    const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
     const nodes = [];
     while (walk.nextNode()) nodes.push(walk.currentNode);
-    let end = this.shown;
+    let end = last;
     for (const node of nodes.reverse()) {
       const from = end - node.length;
-      if (end <= first.from) break;
-      const cuts = this.phrases.filter((p) => p.from < end);
-      for (const p of cuts.reverse()) {
+      if (end <= least) break;
+      for (const p of this.phrases.filter((x) => x.from < end).reverse()) {
         const at = Math.max(0, p.from - from);
         if (at >= node.length) continue;
         const part = at ? node.splitText(at) : node;
@@ -183,7 +258,7 @@ export function liveTurn(room, turn) {
   const earlier = h('button', { type: 'button', class: 'unfold', hidden: true, onclick: () => memberPanel(room.room.id, turn.seat) });
   const list = h('ol', { class: 'steps' });
   const text = h('div', { class: 'prose', hidden: true });
-  const writing = new Writing(text);
+  const writing = new Writing(text, fileContext(room.room.id, [], { root: room.room.cwd }));
   const word = h('span', {}, '');
   const el = h('li', { class: 'msg live' },
     h('header', {}, h('button', { type: 'button', class: 'who', title: `See the work of ${label(turn.seat)}`, onclick: () => memberPanel(room.room.id, turn.seat) }, face(turn.seat, seat?.harness ?? 'crew', 'busy'), h('strong', {}, label(turn.seat))),
@@ -191,7 +266,7 @@ export function liveTurn(room, turn) {
     h('div', { class: 'body' }, plan, earlier, list, text));
   const update = () => {
     const home = homeOf(room.room.id) ?? room;
-    const steps = stepsOf(home, turn.id);
+    const steps = own(stepsOf(home, turn.id));
     const now = steps.findLast((s) => s.kind === 'plan' && s.items);
     const rest = steps.filter((s) => s !== now && !(s.kind === 'think' && s.state === 'done' && s !== steps.at(-1)));
     if (now) stepList(plan.firstElementChild ?? plan.appendChild(h('ol', { class: 'steps' })), [now], home);
@@ -239,7 +314,7 @@ export function approvalCard(a, count) {
   buttons.push(once);
   const place = homeOf(a.room)?.room;
   return h('div', { class: 'approval' },
-    h('h2', { id: 'question-title' }, icon('hand'), h('span', {}, `${label(a.seat)} ${WANTS[a.kind] ?? WANTS.tool}${a.kind === 'command' ? '' : ' '}`, a.kind === 'command' ? '' : h('span', { class: 'mono' }, visible(a.title))), count > 1 ? h('span', { class: 'of' }, `1 of ${count}`) : ''),
+    h('h2', { id: 'approval-title' }, icon('hand'), h('span', {}, `${label(a.seat)} ${WANTS[a.kind] ?? WANTS.tool}${a.kind === 'command' ? '' : ' '}`, a.kind === 'command' ? '' : h('span', { class: 'mono' }, visible(a.title))), count > 1 ? h('span', { class: 'of' }, `1 of ${count}`) : ''),
     detail.why && detail.why !== a.title ? h('p', {}, detail.why) : '',
     shown, field ?? '',
     detail.diff ? diffView(detail.diff) : '',
@@ -289,10 +364,10 @@ export function memberPanel(roomId, name) {
         title.dataset.sign = sign;
         title.replaceChildren(live ? 'Now' : t.started ? when(t.started) : 'Waiting', h('span', { class: 'note' }, live ? h('time', { 'data-since': t.started }, lasted(t.started)) : steps.length ? summary(steps, t) : { queued: 'starts soon', done: 'answered without steps' }[t.state] ?? t.state));
       }
-      stepList(list, steps, room);
+      stepList(list, own(steps), room);
       const answer = live ? room.live?.[t.id]?.text ?? '' : room.messages.findLast((m) => m.turn === t.id && m.kind === 'answer')?.text ?? '';
       if (live) el.writing.set(answer);
-      else if (el.dataset.answer !== String(answer.length)) { el.dataset.answer = answer.length; clearInterval(el.writing.timer); el.lastElementChild.hidden = !answer; el.lastElementChild.replaceChildren(...markdown(answer)); }
+      else if (el.dataset.answer !== String(answer.length)) { el.dataset.answer = answer.length; clearInterval(el.writing.timer); el.lastElementChild.hidden = !answer; refill(el.lastElementChild, answer, { ...fileContext(roomId, [], { root: room.room.cwd }), live: false }); }
       return el;
     });
     if (shown.length !== turns.children.length || shown.some((el, i) => turns.children[i] !== el)) turns.replaceChildren(...shown);

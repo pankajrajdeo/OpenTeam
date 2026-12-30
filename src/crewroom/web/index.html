@@ -72,16 +72,19 @@
         <button type="button" id="jump" class="jump" hidden><svg aria-hidden="true"><use href="icons.svg#down"/></svg>Jump to latest</button>
         <ul id="working" class="working"></ul>
         <form id="composer" class="composer">
+          <section id="approval" class="ask-you" aria-labelledby="approval-title" hidden></section>
           <section id="question" class="question" aria-labelledby="question-title" hidden>
             <h2 id="question-title"></h2><div id="question-text"></div>
           </section>
+          <ul id="attached" class="attached" aria-label="Files that go with the message" hidden></ul>
           <label id="text-label" class="sr" for="text">Message</label>
-          <textarea id="text" rows="1" dir="auto" aria-autocomplete="list" aria-describedby="to"></textarea>
+          <textarea id="text" rows="1" dir="auto" aria-autocomplete="list" aria-describedby="hint"></textarea>
           <ul id="mentions" class="mentions" role="listbox" aria-label="Members" hidden></ul>
           <p id="error" class="error" role="alert" hidden></p>
           <div class="row">
-            <label id="project-label" class="project"><span class="sr">Project</span><select id="project"></select></label>
-            <p id="to" class="to"></p>
+            <button type="button" id="clip" class="quiet icon" aria-label="Add files" title="Add files"><svg aria-hidden="true"><use href="icons.svg#clip"/></svg></button>
+            <input type="file" id="file" multiple hidden>
+            <div id="chips" class="chips"></div>
             <div id="meter" class="meter" hidden><span id="meter-word">Listening</span><i></i><i></i><i></i><i></i><i></i></div>
             <button type="button" id="voice-cancel" class="quiet" hidden>Cancel</button>
             <button type="button" id="mic" class="quiet icon" aria-label="Dictate" title="Dictate"><svg aria-hidden="true"><use href="icons.svg#mic"/></svg></button>

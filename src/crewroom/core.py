@@ -408,13 +408,15 @@ class Core:
         return door == "owner" or bool(self.db.one(
             "SELECT 1 FROM grants WHERE project=? AND door=? AND write=1 AND expires>?", project, door, time.time()))
 
-    def _policy(self, door: str, project: str | None, access: str | None = None) -> dict:
-        """The rules of a run. `access` is the person's choice; without one, a door may do what a grant allows."""
+    def _policy(self, door: str, project: str | None, access: str | None = None, phone: bool = False) -> dict:
+        """The rules of a run. `access` is the person's choice; without one, a door may do what a grant allows. What a phone
+        asks for never changes files without a yes for each change."""
         if door in CHATS and access == "ask" and door not in self._setting("decide_from", []):
             access = None                 # nobody could say yes there
         if access == "ask":
             return {"door": door, "write": True, "ask": True}
-        return {"door": door, "write": access != "read" and self._may_write(door, project)}
+        write = access != "read" and self._may_write(door, project)
+        return {"door": door, "write": write, **({"ask": True} if write and phone else {})}
 
     def _access(self, p: Principal, access, project: str | None, now: str | None = None) -> str | None:
         """Check what the person chose on the page. `now` is what the conversation has already."""
@@ -422,7 +424,7 @@ class Core:
             return None
         if access not in ACCESS:
             raise Refused("invalid", f"No access {access!r}.", allowed=ACCESS)
-        if p.device and access not in ("read", now):
+        if p.device and access not in ("read", "ask", now):
             raise Refused("only_here", "Allowing changes to files is done on the computer that Crewroom runs on.", 403)
         if access == "write" and not self._may_write(p.scope, project):
             raise self._no_grant(p.scope, project)
@@ -820,7 +822,7 @@ class Core:
         access = self._access(p, access, project)
         where = self._workplace(p, project, list(around), place, text)
         before = tree(where["cwd"]) if project else {}
-        policy = self._policy(door, project, access or self._usual_access(door, project))
+        policy = self._policy(door, project, access or self._usual_access(door, project), bool(p.device))
         seat = self._lead_seat(lead)
         if policy["write"] and (policy.get("ask") and self._can_ask(seat["harness"]) or self.adapters.writes_confined(seat["harness"])):
             seat = {**seat, "write": True}         # a small change needs no team
@@ -894,7 +896,7 @@ class Core:
             if parent:
                 self._team_budget(parent)
             notices = self._change_notice(room, now_tree)
-            policy = self._policy(door, project, (room["access"] if door not in CHATS else None) or self._usual_access(door, project))
+            policy = self._policy(door, project, (room["access"] if door not in CHATS else None) or self._usual_access(door, project), bool(p.device))
             asked = [s for s in self._seats(room_id) if s["name"] in seats]
             writer = next((s for s in asked if s["write"]), None)
             mute = writer and policy.get("ask") and not self._can_ask(writer["harness"])
@@ -1136,7 +1138,7 @@ class Core:
         if self._seen(p, request_id):
             return self._once(p, request_id, dict)
         access = self._access(p, access, project) or next((r["access"] for r in around if r["access"]), None)
-        policy = self._policy(p.scope, project, access or self._usual_access(p.scope, project))
+        policy = self._policy(p.scope, project, access or self._usual_access(p.scope, project), bool(p.device))
         write = len(names) == 1 and policy["write"] and bool(project)  # one member alone may have what is allowed here
         harness = (self._member(names[0]) or {"harness": names[0]})["harness"]
         notices = []

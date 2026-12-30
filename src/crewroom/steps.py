@@ -10,6 +10,7 @@ from .routes import route
 
 KINDS = ("command", "read", "edit", "search", "web", "tool", "plan", "think", "agent", "image", "say")
 STATES = ("running", "done", "failed", "denied", "stopped")
+SHOWN = ("added", "removed", "exit", "items", "model", "effort", "tokens")     # what one line about a step needs
 TEXT = 20_000            # characters kept of one part of a step: the beginning and the end
 PER_TURN = 1_000
 EVENT_S = 3600           # how long the news about a step is kept for a page that reconnects
@@ -74,13 +75,13 @@ class Steps:
         """One line about a step. The latest plan comes whole; the rest of the details are fetched when a step is opened."""
         detail = json.loads(row["detail"])
         out = {k: row[k] for k in ("id", "turn", "run", "seat", "key", "kind", "title", "state", "started", "ended")}
-        out.update({k: detail[k] for k in ("added", "removed", "exit", "items") if detail.get(k) is not None})
+        out.update({k: detail[k] for k in SHOWN if detail.get(k) is not None})
         if row["parent"]:
             out["parent"] = row["parent"]
         if row["file"]:
             found = self.db.one("SELECT * FROM files WHERE id=?", row["file"])
             out["file"] = found and self.core.files.shown(found)
-        out["more"] = any(k not in ("added", "removed", "exit", "items") and v for k, v in detail.items())
+        out["more"] = any(k not in SHOWN and v for k, v in detail.items())
         return out
 
     def of_room(self, room: str) -> list[dict]:

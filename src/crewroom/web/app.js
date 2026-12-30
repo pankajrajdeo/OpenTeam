@@ -1,15 +1,18 @@
 // The Crewroom page. What agents write reaches the page only through text.js, never as HTML.
-import { h, markdown, plain } from './text.js';
-import { $, ago, api, app, cancel, clock, close, compact, date, dialog, face, form, hooks, label, lasted, list, named, ready, store, tokens, when } from './ui.js';
+import { h } from './text.js';
+import { $, ago, api, app, cancel, close, dialog, face, form, hooks, icon, label, lasted, list, named, ready, store, tokens } from './ui.js';
+import { WORDS, active, leadRoom, people, projectRoom, questions, rooms, seatOf, take as takeNews } from './talk.js';
 import { drawSettings } from './settings.js';
+import { bottom, drawLive, drawLog } from './log.js';
+import { attach, choice, drawBox, drawFiles, fail, mention, menu, send, suggest, take, typed, write } from './compose.js';
+import { dictate, dropDictation, endDictation } from './dictate.js';
+import { changesPanel, memberPanel } from './work.js';
 import './crew.js';
+import './projects.js';
 import './usage.js';
 import './phone.js';
-import { Dictation, correct, supported } from './voice.js';
 
-const ACTIVE = ['queued', 'running', 'needs_input'];
-const EVENTS = ['message', 'turn', 'run', 'room', 'notice'];
-const WORDS = { needs_input: 'Waiting for you', running: 'Working', queued: 'Starting', failed: 'Failed', timeout: 'Ran out of time', cancelled: 'Stopped', partial: 'Partly done', done: 'Done', idle: '' };
+const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'step', 'approval', 'text'];
 const touch = matchMedia('(pointer: coarse)');
 const narrow = matchMedia('(max-width: 760px)');
 
@@ -23,16 +26,6 @@ function signedOut(message) {
   $('app').hidden = true;
   $('gate').hidden = false;
   if (message) $('gate-text').textContent = message;
-}
-
-/* ---------- the crew ---------- */
-
-function people() {
-  const out = new Map([['crew', { name: 'crew', harness: 'crew', about: 'Decides who does what' }]]);
-  for (const m of named()) out.set(m.name, { ...m, about: [label(m.harness), m.role].filter(Boolean).join(' · ') });
-  for (const name of ready()) if (!out.has(name)) out.set(name, { name, harness: name, about: 'Answers directly' });
-  for (const room of app.talk?.rooms ?? []) for (const s of room.seats) if (!room.room.lead && !out.has(s.name)) out.set(s.name, { name: s.name, harness: s.harness, about: [label(s.harness), s.role].filter(Boolean).join(' · ') });
-  return [...out.values()];
 }
 
 /* ---------- conversations in the sidebar ---------- */
@@ -51,15 +44,27 @@ function talks() {
     const main = group.find((r) => r.lead) ?? group.at(-1);
     const latest = group.reduce((a, b) => (b.updated_at > a.updated_at ? b : a));
     const state = group.map((r) => r.state).filter((s) => rank(s) >= 0).sort((a, b) => rank(a) - rank(b))[0] ?? (main.lead ? main : latest).state;
-    return { id: main.id, ids: group.map((r) => r.id), name: main.name || main.ask || 'Untitled', project: group.find((r) => r.project)?.project, origin: main.origin, state, at: latest.updated_at };
+    return { id: main.id, ids: group.map((r) => r.id), name: main.name || main.ask || 'Untitled', project: group.find((r) => r.project)?.project, origin: main.origin, state, asks: group.reduce((n, r) => n + (r.approvals ?? 0), 0), at: latest.updated_at };
   }).sort((a, b) => b.at - a.at);
 }
 
+// What was not seen yet: a conversation that changed after it was last open here. The first visit counts everything as seen.
+const seen = (() => { try { return JSON.parse(store.get('seen')) ?? { all: Date.now() / 1000 }; } catch { return { all: Date.now() / 1000 }; } })();
+const unread = (t) => t.at > (seen[t.id] ?? seen.all) + 1 && !['running', 'queued'].includes(t.state) && !(t.ids.includes(app.id) && !document.hidden);
+function saw() {
+  const talk = !document.hidden && app.view === 'talk' && app.talk && talks().find((t) => t.ids.includes(app.id));
+  if (!talk || seen[talk.id] >= talk.at) return;
+  seen[talk.id] = talk.at;
+  store.set('seen', JSON.stringify(Object.fromEntries([['all', seen.all], ...Object.entries(seen).filter(([k]) => k !== 'all').sort((a, b) => b[1] - a[1]).slice(0, 200)])));
+}
+const needsYou = (t) => t.state === 'needs_input' || t.asks > 0;
+
 function row(talk) {
   const from = { slack: 'Slack', teams: 'Teams', telegram: 'Telegram', cli: 'Terminal' }[talk.origin];
-  const state = WORDS[talk.state] && talk.state !== 'done' ? h('span', { class: `st-${talk.state}` }, WORDS[talk.state]) : '';
-  return h('li', {}, h('a', { href: `#room=${encodeURIComponent(talk.id)}`, 'aria-current': talk.ids.includes(app.id) ? 'page' : null },
-    h('span', { class: 'name', dir: 'auto' }, talk.name), h('time', { datetime: new Date(talk.at * 1000).toISOString() }, ago(talk.at)),
+  const state = talk.asks ? h('span', { class: 'st-needs_input' }, talk.asks > 1 ? `${talk.asks} things to allow` : 'Asks for your yes') : WORDS[talk.state] && talk.state !== 'done' ? h('span', { class: `st-${talk.state}` }, WORDS[talk.state]) : '';
+  const fresh = unread(talk);
+  return h('li', {}, h('a', { class: fresh ? 'unread' : null, href: `#room=${encodeURIComponent(talk.id)}`, 'aria-current': talk.ids.includes(app.id) ? 'page' : null },
+    h('span', { class: 'name', dir: 'auto' }, talk.name, fresh ? h('span', { class: 'sr' }, ' (new)') : ''), h('time', { datetime: new Date(talk.at * 1000).toISOString() }, ago(talk.at)),
     state || from || talk.project ? h('span', { class: 'sub' }, state, h('span', {}, [talk.project, from].filter(Boolean).join(' · '))) : ''));
 }
 
@@ -67,11 +72,13 @@ function drawList() {
   const all = talks();
   const find = app.find.toLowerCase();
   const shown = all.filter((t) => !find || `${t.name} ${t.project ?? ''}`.toLowerCase().includes(find));
-  const needs = shown.filter((t) => t.state === 'needs_input');
-  const others = shown.filter((t) => t.state !== 'needs_input');
+  saw();
+  const needs = shown.filter(needsYou);
+  const others = shown.filter((t) => !needsYou(t));
+  const ideas = !find && app.me?.proposals ? [h('li', {}, h('a', { href: '#settings=memory' }, h('span', { class: 'name' }, app.me.proposals === 1 ? 'Something to remember' : `${app.me.proposals} things to remember`), h('span', { class: 'sub' }, h('span', {}, 'Proposed by the crew'))))] : [];
   const focus = document.activeElement?.closest('#list a')?.getAttribute('href');
-  $('needs').hidden = !needs.length;
-  $('needs').querySelector('ul').replaceChildren(...needs.map(row));
+  $('needs').hidden = !needs.length && !ideas.length;
+  $('needs').querySelector('ul').replaceChildren(...needs.map(row), ...ideas);
   $('others').querySelector('ul').replaceChildren(...others.map(row));
   if (focus) $('list').querySelector(`a[href="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   const note = app.roomsError || (app.rooms === null ? 'Loading conversations…' : !all.length ? 'Your conversations appear here.' : !shown.length ? `Nothing found for “${app.find}”.` : '');
@@ -84,148 +91,9 @@ function drawList() {
 }
 
 function title() {
-  const waiting = talks().filter((t) => t.state === 'needs_input').length;
+  const waiting = talks().filter(needsYou).length;
   const name = app.view === 'settings' ? 'Settings' : app.id ? $('title').textContent : '';
   document.title = `${waiting ? `(${waiting}) ` : ''}${name ? `${name} · ` : ''}Crewroom`;
-}
-
-/* ---------- one conversation, from all its rooms ---------- */
-
-const latest = (room) => room.runs.at(-1);
-const active = (room) => (ACTIVE.includes(latest(room)?.state) ? latest(room) : null);
-const rooms = () => app.talk?.rooms ?? [];
-const seatOf = (room, name) => room.seats.find((s) => s.name === name);
-
-// Questions that wait for an answer, the oldest first. A team's question also stands in the lead's room, as a copy.
-function questions() {
-  const out = [];
-  const ids = new Set(rooms().flatMap((r) => r.messages.map((m) => m.seq)));
-  for (const room of rooms()) {
-    const run = active(room);
-    if (!run) continue;
-    const here = room.messages.filter((m) => m.run === run.id);
-    const closed = new Set(here.filter((m) => m.kind !== 'question').map((m) => m.reply_to));
-    for (const m of here) if (m.kind === 'question' && !closed.has(m.seq) && !(m.reply_to && ids.has(m.reply_to))) out.push({ ...m, room, run });
-  }
-  return out.sort((a, b) => a.seq - b.seq);
-}
-
-// The same words are kept in more than one room when a team works for the lead: show them once.
-function timeline() {
-  const all = rooms().flatMap((room) => room.messages.map((m) => ({ ...m, home: room })));
-  const seqs = new Set(all.map((m) => m.seq));
-  const copies = new Set(all.filter((m) => m.kind === 'question' && m.reply_to && seqs.has(m.reply_to)).map((m) => m.seq));
-  const shown = new Set(rooms().flatMap((r) => r.runs.map((run) => run.id)));
-  const errors = new Map(rooms().flatMap((r) => r.runs.filter((run) => run.state === 'failed').map((run) => [run.id, run.error ?? ''])));
-  return all.filter((m) => !copies.has(m.seq) && !(m.sender === 'human' && copies.has(m.reply_to))
-    && !(m.kind === 'notice' && m.ref_run && shown.has(m.ref_run))
-    && !(m.kind === 'notice' && / did not answer \(/.test(m.text) && errors.get(m.run)))
-    .sort((a, b) => a.seq - b.seq);
-}
-
-const said = (m) => (m.sender === 'human' ? m.text.split(/\n\n## Earlier in this conversation\n/)[0] : m.text);
-
-// Long text shows its beginning until it is opened.
-function prose(key, text, lines = 0) {
-  const box = h('div', { class: 'prose' });
-  const rows = text.split('\n');
-  const long = lines && (rows.length > lines * 1.5 || text.length > lines * 130);
-  if (!long) { box.append(...markdown(text)); return box; }
-  const part = h('div', { class: 'rest' });
-  const button = h('button', { type: 'button', class: 'unfold' });
-  const draw = () => {
-    const open = app.open.has(key);
-    let short = rows.slice(0, lines).join('\n').slice(0, lines * 110);
-    if ((short.match(/^\s*```/gm) ?? []).length % 2) short += '\n```';
-    part.replaceChildren(...markdown(open ? text : `${short} …`));
-    button.textContent = open ? 'Show less' : 'Show all';
-    button.setAttribute('aria-expanded', String(open));
-  };
-  button.addEventListener('click', () => { app.open.has(key) ? app.open.delete(key) : app.open.add(key); draw(); });
-  draw();
-  box.append(part, h('div', { class: 'fold' }, button));
-  return box;
-}
-
-function folded(key, summary, text) {
-  const box = h('details', app.open.has(key) ? { open: true } : {}, h('summary', {}, summary), prose(`${key}t`, text));
-  box.addEventListener('toggle', () => (box.open ? app.open.add(key) : app.open.delete(key)));
-  return h('li', { class: 'line' }, box);
-}
-
-function entry(m, same, last, open) {
-  const key = `m${m.seq}`;
-  const to = m.recipients.filter((r) => r !== 'human');
-  if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, m.text));
-  if (m.sender === 'human') {
-    const all = m.home.seats.length;
-    const about = m.kind === 'answer' && m.reply_to ? 'Your answer' : m.home.room.lead ? '' : `To ${list((to.length ? to : m.home.seats.map((s) => s.name)).map(label))}${m.home.room.lead || to.length < all || all < 2 ? '' : ''}`;
-    return h('li', { class: 'msg mine' }, h('span', { class: 'sr' }, 'You said'), h('div', { class: 'bubble' }, prose(key, said(m), 16)), h('span', { class: 'about' }, about, about ? ' · ' : '', when(m.at)));
-  }
-  if (m.kind === 'note') return folded(key, `${label(m.sender)} to ${list(to.map(label))}: ${m.text.split('\n')[0].slice(0, 90)}${m.text.length > 90 ? '…' : ''}`, m.text);
-  if (m.kind === 'ask') return folded(key, `${m.sender === 'coordinator' ? 'The terminal' : label(m.sender)} asked ${list(to.map(label))}`, m.text);
-  const seat = seatOf(m.home, m.sender);
-  const harness = seat?.harness ?? 'crew';
-  const own = seat && label(m.sender) !== label(harness) ? label(harness) : '';
-  return h('li', { class: `msg${same ? ' same' : ''}${m.kind === 'question' ? ' asks-you' : ''}` },
-    h('header', {}, face(m.sender, harness), h('strong', {}, label(m.sender)), h('span', {}, [m.kind === 'question' ? 'asks you' : '', own, last ? '' : 'earlier answer'].filter(Boolean).join(' · ')), when(m.at)),
-    h('div', { class: 'body' }, open ? h('p', { class: 'note' }, 'Waits for your answer below.') : prose(key, m.text ?? '', m.kind === 'question' || m.home.room.lead ? 0 : last ? 14 : 5)));
-}
-
-function drawLog() {
-  const scroll = $('scroll');
-  const near = app.pinned;
-  const log = $('log');
-  const all = app.talk ? timeline() : [];
-  const first = !app.nodes.size;
-  const keep = new Set();
-  const out = [];
-  const put = (key, sig, make) => {
-    let node = app.nodes.get(key);
-    if (node?.sig !== sig) { node = { sig, el: make() }; app.nodes.set(key, node); }
-    keep.add(key);
-    out.push(node.el);
-  };
-  const final = new Map();
-  for (const m of all) if (m.kind === 'answer' && m.sender !== 'human') final.set(`${m.run}/${m.sender}`, m.seq);
-  const ends = new Map(rooms().flatMap((r) => r.runs.filter((run) => !ACTIVE.includes(run.state)).map((run) => [r.messages.findLast((m) => m.run === run.id)?.seq, { ...run, home: r }])));
-  const waiting = questions().map((q) => q.seq);
-  let before = null;
-  for (const m of all) {
-    const last = m.kind !== 'answer' || final.get(`${m.run}/${m.sender}`) === m.seq;
-    const same = !!before && before.sender === m.sender && before.home === m.home && before.kind === m.kind && !['notice', 'note', 'ask'].includes(m.kind) && m.sender !== 'human' && m.at - before.at < 300;
-    const open = waiting[0] === m.seq;
-    put(m.seq, `${last}${same}${open}${m.text?.length}`, () => entry(m, same, last, open));
-    before = m;
-    const run = ends.get(m.seq);
-    if (run) {
-      const bad = !['done', 'cancelled'].includes(run.state);
-      const long = run.started && run.ended - run.started >= 10;
-      if (bad || run.state === 'cancelled' || (long && !run.parent_run)) {
-        put(`r${run.id}`, run.state, () => h('li', { class: `line${bad ? ' failed' : ''}` }, h('p', {}, bad ? `${WORDS[run.state] ?? run.state}. ${(run.error ?? '').replace(/^[a-z][\w-]*(?=: )/, label)}` : `${run.state === 'cancelled' ? 'Stopped' : 'Done'}${run.started ? ` after ${lasted(run.started, run.ended)}` : ''}`)));
-        before = null;
-      }
-    }
-  }
-  if (app.sending) put('sending', app.sending.text, () => h('li', { class: 'msg mine sending' }, h('div', { class: 'bubble' }, h('div', { class: 'prose' }, plain(app.sending.text))), h('span', { class: 'about' }, 'Sending…')));
-  for (const key of app.nodes.keys()) if (!keep.has(key)) app.nodes.delete(key);
-  // Only what changed is touched, so selected text and focus stay.
-  out.forEach((el, i) => { if (log.children[i] !== el) log.insertBefore(el, log.children[i] ?? null); });
-  while (log.children.length > out.length) log.lastElementChild.remove();
-  const newest = all.at(-1);
-  const grew = (newest?.seq ?? 0) > app.seen;
-  app.seen = Math.max(app.seen, newest?.seq ?? 0);
-  if (!all.length && !app.sending) $('jump').hidden = true;
-  else if (first || near || app.sending) bottom();
-  else if (grew) $('jump').hidden = false;
-  if (grew && !first && newest.sender !== 'human' && !['notice', 'note', 'ask'].includes(newest.kind)) $('announce').textContent = `${label(newest.sender)} ${newest.kind === 'question' ? 'asks you something' : 'answered'}.`;
-}
-
-// While pinned, the newest message stays in view, also when text above it takes its real height later.
-function bottom() {
-  app.pinned = true;
-  $('scroll').scrollTop = $('scroll').scrollHeight;
-  $('jump').hidden = true;
 }
 
 function drawStatus() {
@@ -233,8 +101,8 @@ function drawStatus() {
   if (app.talkError && !app.talk) return box.replaceChildren(h('div', { class: 'lead-in' }, h('h2', {}, 'This conversation could not be opened'), h('p', { class: 'error' }, app.talkError), h('div', { class: 'starts' }, h('button', { type: 'button', onclick: () => refresh() }, 'Try again'))));
   if (app.id) return box.replaceChildren(app.talk ? '' : h('p', { class: 'note lead-in' }, 'Loading conversation…'));
   if (app.sending) return box.replaceChildren();
-  const project = $('project').value;
-  const use = (text) => () => { const box = $('text'); box.value = text; typed(); box.focus(); box.setSelectionRange(text.length, text.length); };
+  const project = app.me?.projects.some((p) => p.name === choice.project) ? choice.project : '';
+  const use = (text) => () => write(text);
   const [a, b] = [...named().map((m) => m.name), ...ready()];
   const sick = Object.entries(app.me?.harnesses ?? {}).filter(([, s]) => !s.ok);
   box.replaceChildren(h('div', { class: 'lead-in' },
@@ -269,10 +137,10 @@ function drawWorking() {
 /* ---------- header and details ---------- */
 
 function drawHead() {
-  const lead = rooms().find((r) => r.room.lead) ?? rooms().at(-1);
+  const lead = leadRoom();
   const talk = talks().find((t) => t.ids.includes(app.id));
   $('title').textContent = app.view === 'settings' ? 'Settings' : !app.id ? 'New conversation' : lead?.room.name || talk?.name || 'Conversation';
-  const project = rooms().find((r) => r.room.project)?.room.project;
+  const project = projectRoom()?.room.project;
   $('meta').textContent = app.id && app.view !== 'settings' && lead ? [project ?? 'No project', { slack: 'from Slack', teams: 'from Teams', telegram: 'from Telegram', cli: 'from a terminal' }[lead.room.origin]].filter(Boolean).join(' · ') : '';
   const seats = new Map(rooms().flatMap((r) => r.seats.map((s) => [s.name, [s, r]])));
   const waits = questions();
@@ -309,144 +177,20 @@ function drawPanel() {
     const last = turns.at(-1);
     const sum = {};
     for (const t of turns) for (const [k, v] of Object.entries(t.usage)) if (typeof v === 'number') sum[k] = (sum[k] ?? 0) + v;
-    return h('div', { class: 'seat' }, face(s.name, s.harness, last?.state === 'running' ? 'busy' : ''),
-      h('strong', {}, label(s.name)),
-      h('p', {}, [label(s.harness), last?.model ?? s.model, s.effort && `${s.effort} effort`, s.write ? 'may change files' : 'reads only', s.role].filter(Boolean).join(' · ')),
-      turns.length ? h('p', {}, `${turns.length} ${turns.length > 1 ? 'turns' : 'turn'}${tokens(sum) ? ` · tokens: ${tokens(sum)}` : ''}`) : '',
-      last?.error ? h('p', { class: 'error' }, last.error) : '');
+    return h('button', { type: 'button', class: 'seat', 'aria-label': `See the work of ${label(s.name)}`, onclick: () => memberPanel(r.room.id, s.name) }, face(s.name, s.harness, last?.state === 'running' ? 'busy' : ''),
+      h('strong', {}, label(s.name)), icon('chevron'),
+      h('span', {}, [label(s.harness), last?.model ?? s.model, s.effort && `${s.effort} effort`, s.write ? 'may change files' : 'reads only', s.role].filter(Boolean).join(' · ')),
+      turns.length ? h('span', {}, `${turns.length} ${turns.length > 1 ? 'turns' : 'turn'}${tokens(sum) ? ` · tokens: ${tokens(sum)}` : ''}`) : '',
+      last?.error ? h('span', { class: 'error' }, last.error) : '');
   })));
-  const folder = rooms().find((r) => r.room.project) ?? rooms()[0];
+  const folder = projectRoom();
   const today = app.me?.usage_today;
   $('panel-body').replaceChildren(...parts,
-    folder?.room.cwd ? h('section', {}, h('h3', {}, 'Folder'), h('p', { class: 'path note' }, folder.room.cwd)) : '',
+    folder?.room.cwd ? h('section', {}, h('h3', {}, 'Folder'), h('p', { class: 'path note' }, folder.room.cwd), folder.room.project ? h('button', { type: 'button', class: 'unfold', onclick: () => changesPanel(folder.room.id) }, 'See what changed') : '') : '',
     today ? h('section', {}, h('h3', {}, 'All conversations today'), h('p', { class: 'note' }, `${today.runs} ${today.runs === 1 ? 'task' : 'tasks'}${tokens(today) ? ` · tokens: ${tokens(today)}` : ''}`)) : '');
 }
 
-/* ---------- the message box ---------- */
-
-const mentioned = (text) => [...new Set([...text.matchAll(/(?<![\w@./-])@([A-Za-z][\w-]*)(?![\w/@-]|\.\w)/g)].map((m) => m[1].toLowerCase()))].filter((n) => people().some((p) => p.name.toLowerCase() === n));
-
-// Where the message goes: to the open question, unless it names someone else.
-function target() {
-  const names = mentioned($('text').value);
-  const [question] = questions();
-  if (question && (!names.length || (names.length === 1 && names[0] === question.sender.toLowerCase()))) return { question };
-  return { to: names.includes('crew') ? ['crew'] : names };
-}
-
-function drawBox() {
-  const text = $('text').value;
-  const { question, to } = target();
-  const count = questions().length;
-  const inTalk = !!app.id;
-  $('question').hidden = !question;
-  if (question && $('question').dataset.seq !== String(question.seq)) $('question-text').replaceChildren(h('div', { class: 'prose' }, markdown(question.text)));
-  $('question').dataset.seq = question?.seq ?? '';
-  $('question-title').textContent = question ? `${label(question.sender)} needs your answer${count > 1 ? ` (1 of ${count})` : ''}` : '';
-  $('text-label').textContent = question ? `Your answer to ${label(question.sender)}` : 'Message';
-  $('text').placeholder = question ? 'Your answer' : inTalk ? 'Write a message' : 'Write a task, or @ to ask someone';
-  const project = (app.me?.projects ?? []).find((p) => p.name === (inTalk ? rooms().find((r) => r.room.project)?.room.project : $('project').value));
-  const lead = rooms().find((r) => r.room.lead);
-  const goes = to?.length ? list(to.map(label)) : lead || !inTalk ? 'Crew' : list((rooms()[0]?.seats ?? []).map((s) => label(s.name)));
-  $('to').textContent = question ? `To ${label(question.sender)}` : goes ? `To ${goes}` : '';
-  $('project-label').hidden = inTalk || !!app.dictating;
-  $('to').hidden = !!app.dictating;
-  $('send').textContent = question ? 'Send answer' : 'Send';
-  $('send').disabled = !!app.sending || !!app.dictating || !text.trim() || !app.online || (inTalk && !app.talk);
-  $('hint').textContent = app.dictating ? 'Press Enter when you are done, or Escape to discard.'
-    : !app.me ? '' : !inTalk && !app.me.projects.length ? 'No project is connected, so the crew cannot read files. Add one under [projects] in config.toml.'
-      : project ? (project.blocked ? `macOS does not let Crewroom read ${project.name}. Run crewroom doctor on this computer.` : project.write ? `Codex may change files in ${project.name}. Everyone else only reads.` : `The crew reads ${project.name} and changes nothing.`)
-        : inTalk ? '' : 'Without a project, the crew answers but reads no files.';
-}
-
-function typed() {
-  const { value } = $('text');
-  value ? app.drafts.set(app.id ?? '', value) : app.drafts.delete(app.id ?? '');
-  store.set('drafts', app.drafts.size ? JSON.stringify([...app.drafts].slice(-30)) : null);
-  if (!CSS.supports('field-sizing', 'content')) { $('text').style.height = 'auto'; $('text').style.height = `${$('text').scrollHeight}px`; }
-  drawBox();
-}
-
-const menu = { at: 0, found: [], from: -1 };
-
-function suggest() {
-  const box = $('text');
-  const m = box.value.slice(0, box.selectionStart).match(/(?:^|[\s(])@([\w-]*)$/);
-  menu.found = m && !app.dictating ? people().filter((p) => p.name.toLowerCase().startsWith(m[1].toLowerCase())) : [];
-  const from = m ? box.selectionStart - m[1].length - 1 : -1;
-  if (from !== menu.from || menu.at >= menu.found.length) menu.at = 0;
-  menu.from = from;
-  if (from === menu.closed) menu.found = [];
-  $('mentions').hidden = !menu.found.length;
-  if (!menu.found.length) { box.removeAttribute('aria-activedescendant'); box.removeAttribute('aria-controls'); return; }
-  $('mentions').replaceChildren(...menu.found.map((p, i) => h('li', { id: `mention-${i}`, role: 'option', 'aria-selected': String(i === menu.at), onpointerdown: (e) => { e.preventDefault(); choose(i); } }, face(p.name, p.harness), h('span', {}, label(p.name)), h('span', {}, p.about))));
-  box.setAttribute('aria-controls', 'mentions');
-  box.setAttribute('aria-activedescendant', `mention-${menu.at}`);
-  $(`mention-${menu.at}`).scrollIntoView({ block: 'nearest' });
-}
-
-function choose(i) {
-  $('text').setRangeText(`@${menu.found[i].name} `, menu.from, $('text').selectionStart, 'end');
-  typed();
-  suggest();
-}
-
-function mention(name) {
-  const box = $('text');
-  if (!mentioned(box.value).includes(name.toLowerCase())) box.setRangeText(`@${name} `, 0, 0, 'preserve');
-  typed();
-  box.focus();
-  box.setSelectionRange(box.value.length, box.value.length);
-}
-
-function fail(message) {
-  $('error').textContent = message;
-  $('error').hidden = !message;
-}
-
-async function send() {
-  const text = $('text').value.trim();
-  if (!text || $('send').disabled) return;
-  const { id } = app;
-  const { question, to } = target();
-  const project = id ? undefined : $('project').value || undefined;
-  // The same message sent again keeps its number, so it cannot start twice.
-  const sign = JSON.stringify([id, project, text, question?.seq]);
-  if (app.sent?.sign !== sign) app.sent = { sign, request_id: crypto.randomUUID(), ref: `web:${crypto.randomUUID()}` };
-  const { request_id, ref } = app.sent;
-  app.sending = { text };
-  fail('');
-  $('text').value = '';
-  typed();
-  drawStatus();
-  drawLog();
-  let done;
-  try {
-    done = question
-      ? await api(`/api/rooms/${encodeURIComponent(question.room.room.id)}/say`, { text, to: seatOf(question.room, question.sender) ? [question.sender] : undefined, request_id })
-      : await api('/api/thread', { origin_ref: id ? app.talk.ref : ref, text, to: to.length ? to : undefined, project, request_id });
-    app.sent = null;
-  } catch (error) {
-    app.sending = null;
-    if (app.id === id) {
-      if (!$('text').value) $('text').value = text;
-      typed();
-      fail(error.message);
-    } else app.drafts.set(id ?? '', text);
-    drawStatus();
-    drawLog();
-    return;
-  }
-  if (!id && app.id === null && app.view !== 'settings') {
-    app.sending = null;
-    location.hash = `room=${encodeURIComponent(done.room)}`;
-    refresh();
-  } else {
-    await load();
-    app.sending = null;
-    draw();
-  }
-}
+/* ---------- actions ---------- */
 
 async function stop(room, run, button) {
   button.disabled = true;
@@ -458,137 +202,6 @@ async function stop(room, run, button) {
   }
   refresh();
   $('text').focus({ preventScroll: true });
-}
-
-/* ---------- dictation ---------- */
-
-const voice = new Dictation();
-
-function language() {
-  return store.get('language') || (navigator.language || 'en').slice(0, 2).toLowerCase();
-}
-
-function put(words) {
-  const d = app.dictating;
-  if (!d) return;
-  const names = [...people().map((p) => label(p.name)), ...(app.me?.projects ?? []).map((p) => p.name), 'Crewroom'];
-  let text = correct(words, names);
-  const first = !d.before.trim() && text.match(/^(?:at|ask) ([\p{L}\d-]+)[,.]?\s+/iu);
-  if (first && /^at/i.test(text) && people().some((p) => label(p.name).toLowerCase() === first[1].toLowerCase())) text = `@${first[1].toLowerCase()} ${text.slice(first[0].length)}`;
-  const gap = text && d.before && !/\s$/.test(d.before) ? ' ' : '';
-  $('text').value = d.before + gap + text + (text && d.after && !/^\s/.test(d.after) ? ' ' : '') + d.after;
-  d.end = d.before.length + gap.length + text.length;
-  $('text').setSelectionRange(d.end, d.end);
-  $('text').scrollTop = $('text').scrollHeight;
-  typed();
-}
-
-function dictating(on) {
-  const box = $('text');
-  app.dictating = on ? { before: box.value.slice(0, box.selectionStart), after: box.value.slice(box.selectionEnd), was: box.value, at: box.selectionStart, end: box.selectionStart } : null;
-  box.readOnly = !!on;
-  $('meter').hidden = $('voice-cancel').hidden = !on;
-  $('mic').classList.toggle('on', !!on);
-  $('mic').setAttribute('aria-label', on ? 'Finish dictation' : 'Dictate');
-  $('mic').title = on ? 'Finish dictation' : 'Dictate';
-  $('mic').querySelector('use').setAttribute('href', `icons.svg#${on ? 'done' : 'mic'}`);
-  $('meter-word').textContent = 'Getting ready';
-  $('announce').textContent = on ? 'Dictation started.' : 'Dictation ended.';
-  suggest();
-  drawBox();
-  box.focus();
-}
-
-async function dictate() {
-  if (app.dictating) return endDictation();
-  fail('');
-  if (!supported()) return fail('This browser cannot dictate here. Open the page at 127.0.0.1 in a current browser, or use the dictation of your system.');
-  let state;
-  try {
-    state = await api(`/api/voice?language=${encodeURIComponent(language())}`).catch(() => api('/api/voice?language=en'));
-  } catch (error) { return fail(error.message); }
-  if (!state.ready && app.me?.device) return fail('Dictation is set up on the computer first. Until then, use the microphone on your keyboard.');
-  if (!state.ready) return setUpVoice(state);
-  dictating(true);
-  const mine = app.dictating;
-  try {
-    if (await voice.start(state.pack, state.language) && app.dictating === mine) $('meter-word').textContent = 'Listening';
-  } catch (error) {
-    if (app.dictating !== mine) return;
-    dictating(false);
-    fail(error.message);
-  }
-}
-
-async function endDictation() {
-  const mine = app.dictating;
-  if (!mine || mine.ending) return;
-  mine.ending = true;
-  $('meter-word').textContent = 'Finishing';
-  const words = await voice.finish();
-  if (app.dictating !== mine) return;
-  if (words !== null) put(words);
-  const { end } = mine;
-  dictating(false);
-  $('text').setSelectionRange(end, end);
-}
-
-function dropDictation() {
-  const mine = app.dictating;
-  if (!mine) return;
-  voice.cancel();
-  $('text').value = mine.was;
-  dictating(false);
-  $('text').setSelectionRange(mine.at, mine.at);
-  typed();
-}
-
-voice.onwords = put;
-voice.onlevel = (level) => {
-  const size = Math.min(1, Math.sqrt(level) * 2.6);
-  [...$('meter').querySelectorAll('i')].forEach((bar, i) => { bar.style.transform = `scaleY(${Math.max(0.15, size * [0.55, 0.85, 1, 0.8, 0.5][i])})`; });
-};
-voice.onfail = (error) => { if (app.dictating) { dictating(false); fail(error.message); } };
-
-/* ---------- dialogs ---------- */
-
-function setUpVoice(state) {
-  const names = new Intl.DisplayNames(undefined, { type: 'language' });
-  const nameOf = (code) => (code === 'ba' ? 'Bashkir' : names.of(code));  // browsers have no name for that one
-  const select = h('select', { name: 'language' }, [...state.languages].sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map((code) => h('option', { value: code }, nameOf(code))));
-  select.value = state.language;
-  const size = h('p', { class: 'note' });
-  const bar = h('progress', { max: 1, value: 0, hidden: true, 'aria-label': 'Download' });
-  const button = h('button', { type: 'submit', class: 'primary' }, 'Download');
-  let now = state;
-  const draw = () => {
-    const mb = (n) => Math.max(0, Math.round(n / 1e6));
-    size.textContent = now.ready ? 'Already on this computer.' : bar.hidden ? `Downloads ${mb(now.bytes - now.done)} MB once, from GitHub and Hugging Face.` : `${mb(now.done)} of ${mb(now.bytes)} MB`;
-    bar.value = now.done / now.bytes;
-    button.textContent = now.ready ? 'Start dictating' : bar.hidden ? 'Download' : 'Downloading…';
-  };
-  select.addEventListener('change', async () => { now = await api(`/api/voice?language=${select.value}`); draw(); });
-  dialog('Set up dictation', form(async () => {
-    store.set('language', select.value);
-    if (!now.ready) {
-      bar.hidden = false;
-      select.disabled = true;
-      try {
-        now = await api('/api/voice', { language: select.value });
-        while (!now.ready) {
-          draw();
-          await new Promise((r) => setTimeout(r, 500));
-          if (!$('dialog').open) return;
-          now = await api(`/api/voice?language=${encodeURIComponent(store.get('language'))}`);
-          if (!now.downloading && !now.ready) throw new Error(now.error || 'The download stopped. Try again.');
-        }
-      } finally { bar.hidden = true; select.disabled = false; draw(); }
-    }
-    close();
-    dictate();
-  }, h('p', {}, 'You speak, and the words appear in the message box. Your voice stays on this computer: the page itself turns it into text, with TinyASR, a small model by Telegram.'),
-  h('label', { class: 'field' }, 'Language you speak', select), size, bar, h('div', { class: 'row' }, cancel(), button)));
-  draw();
 }
 
 function renameTalk() {
@@ -619,6 +232,7 @@ function deleteTalk() {
 
 function draw() {
   drawHead();
+  drawList();
   drawSettings();
   drawStatus();
   drawLog();
@@ -630,11 +244,6 @@ function draw() {
 function drawState() {
   const { me } = app;
   document.body.classList.toggle('on-phone', !!me.device);
-  const select = $('project');
-  const chosen = select.options.length ? select.value : store.get('project');
-  select.replaceChildren(h('option', { value: '' }, 'No project'), ...me.projects.map((p) => h('option', { value: p.name }, p.name)));
-  select.value = me.projects.some((p) => p.name === chosen) ? chosen : '';
-  select.disabled = !me.projects.length;
   const crew = [...named().map((m) => [m.name, m.harness]), ...ready().map((n) => [n, n])];
   $('crew-faces').replaceChildren(...crew.slice(0, 5).map(([n, t]) => face(n, t)));
   $('crew-word').textContent = crew.length ? 'Settings' : 'Set up the crew';
@@ -690,6 +299,14 @@ function connect() {
   const source = app.source = new EventSource(`/api/events${app.last ? `?after=${encodeURIComponent(app.last)}` : ''}`);
   const changed = (event) => {
     if (event.lastEventId) app.last = event.lastEventId;
+    if (['step', 'approval', 'text'].includes(event.type)) {
+      let news = {};
+      try { news = JSON.parse(event.data); } catch { /* reloaded below */ }
+      const what = takeNews(event.type, news);
+      if (what === 'live') { drawLive(); drawPanelLive(); return; }
+      if (what === 'ask') { draw(); loadList(); return; }
+      if (event.type !== 'approval' && !rooms().some((r) => r.room.id === news.room)) return;
+    }
     if (event.type === 'run') loadState();
     refresh(120);
   };
@@ -704,6 +321,25 @@ function connect() {
       connect();
     }, 3000);
   };
+}
+
+let panelDue = 0;
+function drawPanelLive() {
+  if (!app.panel?.update || panelDue) return;
+  panelDue = requestAnimationFrame(() => { panelDue = 0; drawPanel(); });
+}
+
+// A message has arrived. A new conversation is opened, if the person did not go elsewhere meanwhile.
+async function sent(id, done) {
+  if (!id && app.id === null && app.view !== 'settings') {
+    app.sending = null;
+    location.hash = `room=${encodeURIComponent(done.room)}`;
+    refresh();
+    return;
+  }
+  await load();
+  app.sending = null;
+  draw();
 }
 
 function showPanel(view) {
@@ -722,7 +358,7 @@ function closePanel() {
   } else { panel(false); $('details').focus(); }
 }
 
-Object.assign(hooks, { signedOut, reload: loadState, refresh, showPanel, closePanel, reconnect: () => { if (app.source) connect(); } });
+Object.assign(hooks, { signedOut, reload: loadState, refresh, redraw: draw, sent, showPanel, closePanel, reconnect: () => { if (app.source) connect(); } });
 
 /* ---------- moving about ---------- */
 
@@ -746,6 +382,7 @@ function route(first) {
     Object.assign(app, { id, ...(known ? {} : { talk: null, talkError: '', seen: 0 }) });
     if (!known) { app.pinned = true; $('scroll').scrollTop = 0; app.nodes.clear(); app.open.clear(); $('log').replaceChildren(); }
     $('text').value = app.drafts.get(id ?? '') ?? '';
+    drawFiles();
     fail('');
     typed();
     if (id) load().then(draw);
@@ -771,14 +408,27 @@ $('text').addEventListener('keydown', (e) => {
   if (menu.found.length && !$('mentions').hidden) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step) { e.preventDefault(); menu.at = (menu.at + step + menu.found.length) % menu.found.length; suggest(); return; }
-    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(menu.at); return; }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); take(menu.at); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); menu.closed = menu.from; suggest(); return; }
   }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && !touch.matches))) { e.preventDefault(); send(); }
 });
 $('mic').addEventListener('click', dictate);
 $('voice-cancel').addEventListener('click', dropDictation);
-$('project').addEventListener('change', (e) => { store.set('project', e.target.value); drawStatus(); drawBox(); });
+$('clip').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', (e) => { attach([...e.target.files]); e.target.value = ''; $('text').focus(); });
+$('text').addEventListener('paste', (e) => {
+  const brought = [...e.clipboardData?.files ?? []];
+  if (brought.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); attach(brought); }
+});
+// Files may be dropped anywhere on the conversation.
+let over = 0;
+const dropping = (on) => $('main').classList.toggle('dropping', on && !$('dock').hidden);
+const brings = (e) => [...e.dataTransfer?.types ?? []].includes('Files');
+document.addEventListener('dragenter', (e) => { if (brings(e)) { over++; dropping(true); } });
+document.addEventListener('dragleave', (e) => { if (brings(e) && --over <= 0) { over = 0; dropping(false); } });
+document.addEventListener('dragover', (e) => { if (brings(e)) e.preventDefault(); });
+document.addEventListener('drop', (e) => { if (!brings(e)) return; e.preventDefault(); over = 0; dropping(false); if (!$('dock').hidden) attach([...e.dataTransfer.files]); });
 $('jump').addEventListener('click', () => { bottom(); $('text').focus({ preventScroll: true }); });
 const away = () => $('scroll').scrollHeight - $('scroll').scrollTop - $('scroll').clientHeight;
 for (const kind of ['wheel', 'touchmove', 'keydown', 'pointerdown']) $('scroll').addEventListener(kind, () => { app.moving = Date.now(); }, { passive: true });
