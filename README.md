@@ -30,6 +30,8 @@ PYTHONPATH=src python3 -m crewroom install
 
 This makes a private copy in `~/.crewroom`, starts the daemon with launchd, and registers the MCP server `crewroom` with each client it finds, through the client's own `mcp add` command. The clone is not used after that. To update, pull and run `install` again.
 
+> **macOS folder permission.** The daemon runs as its own program, `~/.crewroom/venv/bin/crewroomd`. The first time it needs a folder such as Desktop, Documents or Downloads, macOS asks whether `crewroomd` may read it. Click **Allow**, or switch the folder on for crewroomd in System Settings > Privacy & Security > Files and Folders. Until then a team cannot be started or continued there (error `folder_blocked`), and `crewroom install` and `crewroom doctor` name the blocked project folders.
+
 The command is `~/.crewroom/venv/bin/crewroom`. To have it on your path:
 
 ```sh
@@ -57,15 +59,14 @@ The agent calls `start_team` with something like this, goes on working, and coll
     {"harness": "claude", "role": "Look at the test and its fixtures."},
     {"harness": "codex", "role": "Look at the session code."}
   ],
-  "mode": "deliberation",
-  "rounds": 2
+  "mode": "deliberation"
 }
 ```
 
 - `parallel` (the default): every seat answers alone and sees nobody else.
-- `deliberation`: an independent first round, then rounds in which each seat checks and challenges the others. It ends early when nobody changes their answer.
+- `deliberation`: an independent first round, then one checking round in which each seat checks the others' claims and answers again. Its answer ends with what it confirmed and what is still disputed. Twice the turns, for when a wrong answer is costly.
 
-The team works in your agent's folder and is read-only unless a seat is given `write`. Several seats may use the same CLI, each with its own model, effort and role.
+The team works in your agent's folder and is read-only unless a seat is given `write`. Several seats may use the same CLI, each with its own model, effort and role. Because a seat may be given `write`, some clients ask you before they start or continue a team. In Codex you can approve this for good, which `codex exec` needs because it cannot ask: put `default_tools_approval_mode = "approve"` under `[mcp_servers.crewroom]` in its `config.toml`.
 
 The team sees nothing of your conversation, so the task must stand alone. The agent is told this too.
 
@@ -73,7 +74,7 @@ The team sees nothing of your conversation, so the task must stand alone. The ag
 
 Every team is a room with an id such as `r-1a2b3c4d`.
 
-- **Continue it**: "ask that team whether the fix also covers logout" becomes `team_say`. Each seat resumes its own CLI session, and the room keeps its transcript. If files changed since the last run, the seats are told which.
+- **Continue it**: "ask that team whether the fix also covers logout" becomes `continue_team`. Each seat resumes its own CLI session, and the room keeps its transcript. If files changed since the last run, the seats are told which.
 - **Start another like it**: `start_team` with `like` copies the seats and starts with no memory.
 
 If a CLI has lost a session, that seat gets a new one, briefed from the transcript, and the room says so.
@@ -90,7 +91,7 @@ A task from the web page or Slack goes to a *lead*: one CLI session that answers
 
 ## Slack
 
-Send the bot a direct message and it becomes a task; the thread is the room. Results, questions and failures come back to that thread, and your replies continue it, from any device. Your computer connects out to Slack, so no public address is needed. It must be on, awake and online.
+Write to the bot, and the thread becomes a conversation with your crew. `@codex` or `@claude` goes straight to that member, no name goes to the lead, and members answer under their own names. In a private channel for a project, people and agents share the room: the crew answers only when it is named. It works from any device. Your computer connects out to Slack, so no public address is needed. It must be on, awake and online.
 
 ```sh
 crewroom slack setup
@@ -104,7 +105,7 @@ The [setup guide](docs/SLACK.md) takes about five minutes. A room that you start
 - **Read-only is the default.** At most one seat of a team may write, in a folder that is always named. The home folder itself and hidden folders in it are refused.
 - **The web page and Slack are read-only** until you allow more, on the computer itself and for a limited time: `crewroom grant --project my-app --write --door slack --expires 8h`. No message can do that. When the grant ends, the next turn is read-only again, also in a run that began earlier.
 - **Seats cannot start teams** and do not see your other MCP servers. Each has a token that works only during its turn.
-- **Every run is bounded**: 6 seats, 3 rounds, 24 turns and 30 minutes by default. Reaching a limit is reported, never hidden.
+- **Every run is bounded**: 6 seats, 24 turns and 30 minutes by default. Reaching a limit is reported, never hidden.
 - **The daemon listens on 127.0.0.1 only**, and nothing about your rooms is served without a token.
 - **After a crash**, read-only turns are tried once more. A turn that may have changed files is never repeated: it is marked `lost`, with the files that changed, and that seat stays read-only until you send a new request.
 
@@ -135,7 +136,7 @@ What it does not protect against:
 | `crewroom prune --days 30`, `delete ROOM` | Remove old rooms |
 | `crewroom serve`, `stdio` | What launchd and the clients start |
 
-An agent has these tools: `list_models`, `start_team`, `team_say`, `team_status`, `team_result`, `read_transcript`, `team_cancel` and `list_teams`.
+An agent has these tools: `list_models`, `start_team`, `continue_team`, `team_status`, `team_result`, `read_transcript`, `team_cancel` and `list_teams`.
 
 ## Configuration
 

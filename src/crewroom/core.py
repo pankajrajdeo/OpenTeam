@@ -165,6 +165,9 @@ def _names(items: list[str], most: int = 30) -> str:
     return ", ".join(items[:most]) + (f" and {len(items) - most} more" if len(items) > most else "")
 
 
+SPOKEN_CHARS = 1500       # one member's post in a Slack thread
+
+
 def gist(message: dict) -> str:
     return message.get("summary") or message["text"][:600]
 
@@ -519,6 +522,14 @@ class Core:
         if self.db.value("SELECT shared OR (origin='slack' AND origin_ref IS NOT NULL) FROM rooms WHERE id=?", room_id):
             self.db.insert("deliveries", room=room_id, run=run_id, kind=kind, text=redact(text), at=time.time())
 
+    def _speak(self, room: dict, run: dict, sender: str, text: str, to: str | None = None) -> None:
+        """A member of a team says something in the Slack thread its room belongs to, under its own name."""
+        thread = room["shared"] or room["origin"] == "slack" and (room["origin_ref"] or self.db.value(
+            "SELECT origin_ref FROM rooms WHERE id=?", room["parent_room"]))
+        if thread and not room["lead"]:
+            self.db.insert("deliveries", room=room["id"], run=run["id"], kind="said", sender=sender, at=time.time(),
+                           text=redact(f"@{to} {text}" if to else text))
+
     def _queue(self, run: dict, seat: str, kind: str, seqs=(), depth: int = 0, parent: int | None = None,
                input_to: int | None = None) -> bool:
         """Queue one turn, or record a refusal when the run has used up its turns."""
@@ -653,10 +664,8 @@ class Core:
         lead = config.load()["lead"]
         if project:
             folder, project = self._folder(p, None, project)
-        else:  # an empty folder of our own: the lead can talk, but reads no project
-            space = config.home() / "lead"
-            space.mkdir(parents=True, exist_ok=True, mode=0o700)
-            folder = str(space.resolve())
+        else:
+            folder = self._own_folder()
         before = tree(folder) if project else {}
         door = p.scope
         policy = {"door": door, "write": self._may_write(door, project)}
@@ -688,7 +697,7 @@ class Core:
         seats = [s for s in everyone if not to or s in to]
         self._mode(mode, len(seats), limits)
         door, project = self._door(p), self._project(room)
-        if door == "slack" and not project and not room["lead"]:
+        if door == "slack" and not project and room["cwd"] != self._own_folder():
             raise Refused("project_required", "This room works in a folder that is not a configured project, so it cannot "
                           "be continued from Slack.", 403, next="On the machine, add the folder under [projects] in config.toml.")
         self._readable(room["cwd"])
@@ -726,6 +735,75 @@ class Core:
                               parent["id"] if parent else None, notices)
             return {"room": room_id, "run": run, "state": "queued", "seats": seats, "notices": notices}
         return self._once(p, request_id, action)
+
+    # ---- a Slack thread: one lead conversation, and the teams that take part in it ------------------
+
+    def _thread(self, origin_ref: str) -> tuple[dict | None, list[dict]]:
+        """The lead's room and the team rooms of a thread, the latest first."""
+        own = self.db.all("SELECT * FROM rooms WHERE origin_ref=? ORDER BY updated DESC", str(origin_ref))
+        lead = next((r for r in own if r["lead"]), None)
+        children = self.db.all("SELECT * FROM rooms WHERE parent_room=? AND origin='slack'", lead["id"]) if lead else []
+        teams = [r for r in own if not r["lead"]] + [c for c in children if c["origin_ref"] in (None, origin_ref)]
+        return lead, sorted({r["id"]: r for r in teams}.values(), key=lambda r: -r["updated"])
+
+    def thread(self, p: Principal, origin_ref: str) -> dict:
+        self._allow(p, "owner", "slack")
+        lead, teams = self._thread(origin_ref)
+        rooms = [self._summary(r) for r in ([lead] if lead else []) + teams]
+        ready = [n for n, s in self.adapters.available().items() if s["ok"]]
+        return {"rooms": rooms, "waiting": any(r["state"] == "needs_input" for r in rooms),
+                "members": list(dict.fromkeys(ready + [s["name"] for r in teams for s in self._seats(r["id"])]))}
+
+    def say_in_thread(self, p: Principal, *, origin_ref=None, text=None, to=None, project=None, request_id=None) -> dict:
+        """`crew` is the lead. Other names go straight to these members: to the thread's latest team that has them all,
+        or else to a new team of just them. Without names it goes to whoever asked something, else to the lead, else to
+        the team this thread is about, else to a new lead."""
+        self._allow(p, "owner", "slack")
+        text, origin_ref = _text(text, "text"), _text(origin_ref, "origin_ref")
+        lead, teams = self._thread(origin_ref)
+        if not to or to == ["crew"]:
+            around = ([lead] if lead else []) + teams
+            asking = lead if to else next((r for r in around if (self._latest(r["id"]) or {}).get("state") == "needs_input"),
+                                          around[0] if around else None)
+            if asking:
+                return self.say(p, asking["id"], text=text, request_id=request_id)
+            project = project or next((t["project"] for t in teams), None)
+            return self.start_task(p, text=text + self._earlier(teams), project=project, origin_ref=origin_ref, request_id=request_id)
+        wanted = {str(name).lower() for name in to}
+        for team in teams:
+            found = [s["name"] for s in self._seats(team["id"]) if s["name"].lower() in wanted]
+            if len(found) == len(wanted) and project in (None, team["project"]):
+                return self.say(p, team["id"], text=text, to=found, request_id=request_id)
+        around = ([lead] if lead else []) + teams
+        project = project or next((r["project"] for r in around if r["project"]), None)
+        return self._start_direct(p, sorted(wanted), text, self._earlier(around), project, origin_ref, request_id)
+
+    def _start_direct(self, p: Principal, names: list[str], text: str, earlier: str, project, origin_ref: str, request_id) -> dict:
+        folder, project = self._folder(p, None, project) if project else (self._own_folder(), None)
+        write = len(names) == 1 and self._may_write(p.scope, project)  # one member alone may have what the grant allows
+        roster = self._roster(p, [{"harness": name, "write": write} for name in names], config.load()["limits"])
+        policy = {"door": p.scope, "write": write}
+        before = tree(folder) if project else {}
+
+        def action():
+            room = self._new_room(text, folder, project, "slack", origin_ref, policy, roster)
+            seats = [s["name"] for s in roster]
+            return {"room": room, "seats": seats,
+                    "run": self._begin(room, p.sender, text + earlier, seats, "parallel", policy, before)}
+        return self._once(p, request_id, action)
+
+    def _earlier(self, rooms: list[dict]) -> str:
+        """What was said in a thread before a new member joins it."""
+        said = self._messages(f"room IN ({','.join('?' * len(rooms))}) AND kind IN ('ask','answer') AND sender!='coordinator'",
+                              *[r["id"] for r in rooms])[-12:] if rooms else []
+        lines = "\n\n".join(f"{m['sender']}: {m['text'] if len(m['text']) <= SPOKEN_CHARS else gist(m)}" for m in said)
+        return "\n\n" + prompts.frame("Earlier in this conversation", lines) if said else ""
+
+    def _own_folder(self) -> str:
+        """An empty folder for work without a project: its members can talk, but read no project."""
+        space = config.home() / "lead"
+        space.mkdir(parents=True, exist_ok=True, mode=0o700)
+        return str(space.resolve())
 
     def _project(self, room: dict) -> str | None:
         """The configured project a room works in, by its folder: names in the config may change."""
@@ -843,10 +921,9 @@ class Core:
                 "seats": [s["name"] for s in self._seats(room["id"])], "parent_room": room["parent_room"],
                 "lead": bool(room["lead"]), "shared": bool(room["shared"]), "updated_at": room["updated"]}
 
-    def rooms(self, p: Principal, limit: int = 50, origin_ref: str | None = None) -> list[dict]:
+    def rooms(self, p: Principal, limit: int = 50) -> list[dict]:
         self._allow(p, "owner", "lead", "web", "slack")
-        rows = self.db.all("SELECT * FROM rooms WHERE (? IS NULL OR origin_ref=?) ORDER BY updated DESC",
-                           origin_ref, origin_ref)
+        rows = self.db.all("SELECT * FROM rooms ORDER BY updated DESC")
         seen = [r for r in rows if self._visible(p, r) and r["id"] != p.room]
         return [self._summary(r) for r in seen[:_int(limit, "limit", 1, 500)]]
 
@@ -1057,8 +1134,11 @@ class Core:
 
     def deliveries(self, p: Principal) -> list[dict]:
         self._allow(p, "slack", "owner")
-        return self.db.all("SELECT d.id, d.room, d.run, r.origin_ref, d.kind, d.text, d.state FROM deliveries d "
-                           "JOIN rooms r ON r.id=d.room WHERE d.state='pending' ORDER BY d.id LIMIT 100")
+        return self.db.all("SELECT d.id, d.room, d.run, coalesce(r.origin_ref, p.origin_ref) origin_ref, d.kind, d.sender, "
+                           "s.harness, d.text, d.state FROM deliveries d JOIN rooms r ON r.id=d.room "
+                           "LEFT JOIN rooms p ON p.id=r.parent_room AND p.origin='slack' "
+                           "LEFT JOIN seats s ON s.room=d.room AND s.name=d.sender "
+                           "WHERE d.state='pending' ORDER BY d.id LIMIT 100")
 
     def settle(self, p: Principal, delivery_id: int, state=None, remote_id=None, error=None) -> dict:
         self._allow(p, "slack", "owner")
@@ -1072,7 +1152,7 @@ class Core:
                 self.db.update("deliveries", delivery_id, state=state, attempts=row["attempts"] + 1,
                                remote_id=remote_id, error=redact(str(error))[:500] if error else None)
                 if state == "sent" and remote_id:
-                    self.db.run("UPDATE rooms SET origin_ref=? WHERE id=? AND origin_ref IS NULL", remote_id, row["room"])
+                    self.db.run("UPDATE rooms SET origin_ref=? WHERE id=? AND origin_ref IS NULL AND shared=1", remote_id, row["room"])
             return {"id": delivery_id, "state": self.db.value("SELECT state FROM deliveries WHERE id=?", delivery_id)}
 
     # ---- what a seat can do ---------------------------------------------------------------------
@@ -1117,6 +1197,7 @@ class Core:
                         "next": f"One message per teammate in a turn. {to}'s reply comes in a later turn."}
             run = self._run(turn["run"])
             seq = self._message(p.room, run["id"], p.seat, "note", text, [to], turn=turn["id"])
+            self._speak(self.db.one("SELECT * FROM rooms WHERE id=?", p.room), run, p.seat, text, to)
             queued = self._queue(run, to, "handoff", [seq], turn["depth"] + 1, turn["id"], turn["input_to_seq"])
         if not queued:
             raise Refused("limit_turns", f"The run has used up its turns, so {to} will not reply.", 429,
@@ -1250,7 +1331,10 @@ class Core:
         projects = [f"{n} ({'changes allowed' if self._may_write(door, n) else 'read-only'})" for n in loaded["projects"]]
         used = self.db.value("SELECT count(*) FROM runs WHERE parent_run=?", run["id"])
         ready = [n for n, s in self.adapters.available().items() if s["ok"]]
+        teams = self._thread(room["origin_ref"])[1] if room["origin_ref"] else []
         return "\n".join([
+            *(f"A team in this conversation: \"{t['name']}\" ({t['id']}): {', '.join(s['name'] for s in self._seats(t['id']))}."
+              for t in teams[:5]),
             f"Current project: {room['project'] or 'none chosen'}. Projects: {', '.join(projects) or 'none configured'}.",
             f"Harnesses: {', '.join(ready)}. Models your teams may use: {', '.join(loaded['lead']['models']) or 'any that list_models shows'}.",
             f"Team runs left for this request: {loaded['lead']['max_teams'] - used}. A team has at most "
@@ -1334,6 +1418,11 @@ class Core:
         if turn["kind"] == "round":
             self.db.run("UPDATE seats SET last_seq_seen=max(last_seq_seen,?) WHERE room=? AND name=?",
                         turn["input_to_seq"], turn["room"], turn["seat"])
+        run, whole = self._run(turn["run"]), answer["answer"]
+        if turn["round"] < run["rounds"] or len(whole) > SPOKEN_CHARS:  # the checked answer follows, or it is too long
+            whole = gist({"text": whole, "summary": answer["summary"]}) + "\n\n(shortened)"
+        if not self._messages("turn=? AND kind='question'", turn["id"]):  # one that asked has nothing to report yet
+            self._speak(room, run, turn["seat"], whole, to[0] if to else None)
         if denied:
             self._notice(turn, f"{turn['seat']} was denied: {_names(sorted(set(denied)))}.")
         self._turn_state(turn["id"], "done", error=None)
@@ -1486,8 +1575,10 @@ class Core:
         self._run_state(run, state, {"summary": short[:1500], "error": error}, ended=time.time(), error=error,
                         tree_after=json.dumps(now_tree) if now_tree is not None else None)
         ended = "Stopped." if state == "cancelled" else None  # someone asked for that: not a failure
-        self._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
-                      "\n\n".join(filter(None, [ended, short, error])) or f"The run ended: {state}.")
+        said = short if room["lead"] else ""  # the members of a team have spoken for themselves
+        if room["lead"] or state != "done" or error:
+            self._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
+                          "\n\n".join(filter(None, [ended, said, error])) or f"The run ended: {state}.")
         parent = self._run(run["parent_run"]) if run["parent_run"] else None
         if not parent or parent["state"] not in ACTIVE:
             return

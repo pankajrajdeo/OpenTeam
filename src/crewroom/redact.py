@@ -4,8 +4,8 @@ from __future__ import annotations
 import re
 
 _PATTERNS = [
-    ("private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)"),
-    ("API key", r"\bsk-(?:ant-|proj-|svcacct-|or-)?[A-Za-z0-9_\-]{20,}"),
+    ("private key", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[A-Za-z0-9+/=\\\s:,\-]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?=[^A-Za-z0-9+/=\\\s:,\-]|\Z))"),
+    ("API key", r"\bsk-(?=[a-z_\-]*[A-Z0-9])(?:ant-|proj-|svcacct-|or-)?[A-Za-z0-9_\-]{20,}"),
     ("GitHub token", r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})"),
     ("GitLab token", r"\bglpat-[A-Za-z0-9_\-]{20,}"),
     ("Slack token", r"\bx(?:ox[abeoprs]|app)-[A-Za-z0-9\-]{10,}"),
@@ -15,17 +15,29 @@ _PATTERNS = [
     ("Google token", r"\bya29\.[A-Za-z0-9_\-.]{20,}"),
     ("Hugging Face token", r"\bhf_[A-Za-z0-9]{30,}"),
     ("package token", r"\b(?:npm_[A-Za-z0-9]{36}|pypi-[A-Za-z0-9_\-]{40,})"),
-    ("payment key", r"\b[rs]k_live_[A-Za-z0-9]{20,}"),
+    ("payment key", r"\b(?:[rs]k_live|whsec)_[A-Za-z0-9]{20,}"),
+    ("service token", r"\b(?:gsk_|xai-|dckr_pat_|hvs\.|GOCSPX-|SG\.)(?=[\w.\-]*\d)[\w.\-]{20,}"),
     ("signed token", r"\beyJ[A-Za-z0-9_\-]{6,}\.eyJ[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]{10,}"),
     ("crewroom token", r"\bcrw_[A-Za-z0-9_\-]{30,}"),
 ]
 _RULES = [(name, re.compile(pattern, re.S)) for name, pattern in _PATTERNS]
-_BEARER = re.compile(r"(\bBearer\s+)([A-Za-z0-9_\-.=+/]{20,})", re.I)
-_URL = re.compile(r"(\b[a-z][a-z0-9+.\-]*://[^\s:/@]+:)([^\s@/]{3,})(@)", re.I)
-# A long value given to a name such as AWS_SECRET_ACCESS_KEY or "client_secret". Code that only
-# mentions such a name (token = get_token()) has no quoted or random-looking value and is kept.
-_NAMED = re.compile(r"((?:api_?key|secret|token|passwd|password|access_?key)[A-Za-z0-9_]*[\"']?\s*[:=]\s*)"
-                    r"(?:([\"'])([^\s\"']{12,})\2|((?=[A-Za-z_\-+/=]*\d)[A-Za-z0-9_\-+/=]{20,}))", re.I)
+# Secrets that only their surroundings give away: (what replaces the value, rule). The first group is kept.
+_CONTEXT = [(word, re.compile(rule, re.I)) for word, rule in (
+    ("token", r"(\bBearer\s+)[A-Za-z0-9_\-.=+/]{20,}"),
+    ("credentials", r"(\bAuthorization[\"']?\s*[:=]\s*[\"']?(?:Basic|Bearer|Token)\s+)(?![$<{])[^\s\"'\[]{6,}"),
+    ("cookie", r"(\b(?:Set-)?Cookie[\"']?\s*:\s*[\"']?)[\w.\-]+=[^\s;\"']{8,}[^\n\"']*"),
+    ("signature", r"([?&](?:sig|X-Amz-Signature|X-Goog-Signature)=)[A-Za-z0-9%+/=]{16,}"),
+    ("password", r"(\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[ =]?[\"']?[^\s:\"']+:)[^\s\"'\[]+"),
+    ("password", r"(\b[a-z][a-z0-9+.\-]{0,20}://[^\s:/@]*:)[^\s@/\[]{3,}(?=@)"),
+)]
+# A value given to a name such as AWS_SECRET_ACCESS_KEY, "client_secret" or DB_PASSWORD. Code that only mentions
+# such a name (token = get_token(), max_tokens = 4096) has no quoted or random-looking value and is kept.
+_AFTER = r"(?:_(?!(?:url|uri|env|path|file|name|type|header|field|endpoint|ref|id)\b)[A-Za-z0-9_]{1,40})?\\?[\"']?\s*[:=]\s*)"
+_NAMED = [re.compile(rule, re.I) for rule in (
+    r"((?:passwd|password|passphrase)" + _AFTER + r"(?:\"[^\"\n]{8,}\"|'[^'\n]{8,}'|"
+    r"(?=[^\s\"'(){}\[\],;]*[\d!@#$%^&*])[^\s\"'(){}\[\],;]{8,}(?![\w(]))",
+    r"((?:api[_-]?key|secret|token|(?:access|account|secret)[_-]?key)" + _AFTER +
+    r"(?:(\\?[\"'])[^\s\"'\\]{12,}\2|(?=[A-Za-z_\-+/=]*\d)[A-Za-z0-9_\-+/=]{20,})")]
 
 
 def redact(text: str) -> str:
@@ -33,6 +45,8 @@ def redact(text: str) -> str:
         return text
     for name, rule in _RULES:
         text = rule.sub(f"[{name} removed]", text)
-    text = _BEARER.sub(r"\1[token removed]", text)
-    text = _URL.sub(r"\1[password removed]\3", text)
-    return _NAMED.sub(lambda m: m.group(1) + "[secret removed]", text)
+    for word, rule in _CONTEXT:
+        text = rule.sub(rf"\1[{word} removed]", text)
+    for rule in _NAMED:
+        text = rule.sub(r"\1[secret removed]", text)
+    return text

@@ -1,4 +1,4 @@
-"""The Slack process: one linked person, direct messages only, and a client of the local /api.
+"""The Slack process: one linked person, in direct messages and in private channels they connected; a client of the local /api.
 
 It decides no policy and never touches the database. One thread does all the work, so messages are handled
 in order; only the socket library uses others, and those just fill a queue.
@@ -38,13 +38,18 @@ MANIFEST = {
     "features": {
         "app_home": {"home_tab_enabled": False, "messages_tab_enabled": True, "messages_tab_read_only_enabled": False},
         "bot_user": {"display_name": "Crewroom", "always_online": False}},
-    "oauth_config": {"scopes": {"bot": ["chat:write", "im:history", "im:read", "im:write", "reactions:write"]}},
+    "oauth_config": {"scopes": {"bot": ["chat:write", "chat:write.customize", "groups:history", "groups:read",
+                                        "im:history", "im:read", "im:write", "reactions:write"]}},
     "settings": {
-        "event_subscriptions": {"bot_events": ["message.im"]}, "interactivity": {"is_enabled": False},
+        "event_subscriptions": {"bot_events": ["message.groups", "message.im"]}, "interactivity": {"is_enabled": False},
         "org_deploy_enabled": False, "socket_mode_enabled": True, "token_rotation_enabled": False}}
 
-HELP = """Send me a task and I start a room for it in this thread.
-• Reply in the thread to continue the room or to answer its question.
+ALIASES = {"agy": "antigravity", "gemini": "antigravity"}
+ICONS = {"claude": ":large_orange_circle:", "codex": ":large_green_circle:", "antigravity": ":large_blue_circle:"}
+HELP = """Send me a task. Its thread is the conversation about it.
+• The lead of the crew reads it and asks others if it helps. Reply in the thread to go on or to answer a question.
+• `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@crew` to the lead. Several names ask each of them.
+• In a private channel, invite me and send `project NAME` to connect it. There, only messages with `@crew` or a member's name are for us.
 • Start with a project name to choose the folder, for example `my-app: why does the login test fail?`
 • `rooms` lists recent rooms, and `status` shows what is running. In a thread it shows that room.
 • `stop` stops the work of this thread.
@@ -160,6 +165,12 @@ def to_slack(text):
     return parts
 
 
+def names_in(text):
+    """The @names of a message, lower case. Addresses and paths such as me@site.org or @types/node do not count."""
+    found = [n.lower() for n in re.findall(r"(?<![\w@./-])@([A-Za-z][\w-]*)(?![\w/@-]|\.\w)", text)]
+    return list(dict.fromkeys(ALIASES.get(n, n) for n in found))
+
+
 def pick_project(text, names):
     """`name: task`, or a single known project name anywhere in the text. Returns (project or None, task)."""
     head, _, rest = text.partition(":")
@@ -238,7 +249,7 @@ class Bot:
     def receive(self, payload):
         event, team = payload.get("event") or {}, _load().get("team")
         if (team and payload.get("team_id") == team and event.get("team", team) == team
-                and event.get("type") == "message" and event.get("channel_type") == "im"):
+                and event.get("type") == "message" and event.get("channel_type") in ("im", "group")):
             self.handle(event)
 
     def catch_up(self):
@@ -246,17 +257,23 @@ class Bot:
         s = _load()
         if not s.get("link"):
             return
-        channel = s["link"]["channel"]
         after = max([s["since"], *map(float, s.get("seen", []))]) - 60      # `seen` removes the overlap
         missed = []
-        for m in self.web.conversations_history(channel=channel, limit=100)["messages"]:
-            if float(m["ts"]) > after:
-                missed.append(m)
-            if float(m.get("latest_reply") or 0) > after:
-                missed += self.web.conversations_replies(channel=channel, ts=m["ts"], oldest=f"{after:.6f}", limit=100)["messages"]
+        for channel in (s["link"]["channel"], *s.get("channels", {})):
+            try:
+                for m in self.web.conversations_history(channel=channel, limit=100)["messages"]:
+                    if float(m["ts"]) > after:
+                        missed.append({**m, "channel": channel})
+                    if float(m.get("latest_reply") or 0) > after:
+                        missed += [{**r, "channel": channel} for r in self.web.conversations_replies(
+                            channel=channel, ts=m["ts"], oldest=f"{after:.6f}", limit=100)["messages"]]
+            except Exception as e:
+                if channel == s["link"]["channel"] or _later(e) is not None:
+                    raise
+                log.warning("cannot read a connected channel: %s", _reason(e))       # the bot was removed from it
         for m in sorted(missed, key=lambda m: float(m["ts"])):
             if m.get("type") == "message" and m.get("team", s["team"]) == s["team"]:
-                self.handle({**m, "channel": channel})
+                self.handle(m)
 
     def handle(self, event):
         s, ts = _load(), event.get("ts") or "0"
@@ -264,20 +281,23 @@ class Bot:
         if (not s.get("on") or event.get("bot_id") or not all(who.values()) or float(ts) <= s.get("since", 0) or ts in s.get("seen", [])
                 or event.get("subtype") not in (None, "thread_broadcast", "file_share")):
             return
-        text = _plain(event.get("text"))
+        raw, me = event.get("text") or "", s.get("bot_user")
+        text = _plain(raw.replace(f"<@{me}>", "@crew") if me else raw)
         code = re.fullmatch(r"link\s+(\w{4}-\w{4})", text, re.I)
-        if code:
+        direct = event.get("channel_type", "im") == "im" and who["channel"] not in s.get("channels", {})
+        if code and direct:
             return self.link(s, who, ts, code[1].upper())
-        if link != who:
+        if link.get("user") != who["user"] or (direct and link != who):
             return
-        thread = event.get("thread_ts") or ts
+        thread, channel = event.get("thread_ts") or ts, who["channel"]
         try:
             try:
-                self.act(event, text, ts, thread)
+                if not (self.act(event, text, ts, thread) if direct else self.in_channel(s, event, text, ts, thread)):
+                    return                 # talk between people: not even noted
             except Refused as e:
-                self.say(str(e), thread)
+                self.say(channel, str(e), thread)
             except Down:
-                self.say("Crewroom on your computer is not answering. Please send that again in a minute.", thread)
+                self.say(channel, "Crewroom on your computer is not answering. Please send that again in a minute.", thread)
         except Exception as e:             # Slack failed; the room itself is safe and its result still comes
             log.warning("could not reply: %s", _reason(e))
         _save(seen=[*s.get("seen", []), ts][-500:])
@@ -287,8 +307,8 @@ class Bot:
         waiting = s.get("code") or {}
         live = waiting and time.time() < waiting["until"] and waiting["tries"] < CODE_TRIES
         if live and hmac.compare_digest(waiting["hash"], hashlib.sha256(code.encode()).hexdigest()):
-            _save(link=who, code=None, since=float(ts), seen=[], progress={})
-            text = "Linked. Only you can use me, and only here.\n\n" + HELP
+            _save(link=who, code=None, since=float(ts), seen=[], progress={}, channels={})
+            text = "Linked. Only you can use me.\n\n" + HELP
         elif live or s.get("link") == who:
             if live:
                 _save(code={**waiting, "tries": waiting["tries"] + 1})
@@ -301,59 +321,99 @@ class Bot:
         except Exception as e:
             log.warning("could not reply: %s", _reason(e))
 
-    def act(self, event, text, ts, thread):
-        channel = event["channel"]
+    def in_channel(self, s, event, text, ts, thread):
+        """A private channel is one project. People talk there too: only what names a member, or answers an open
+        question, is for the crew. Returns whether it was."""
+        channel, project = event["channel"], s.get("channels", {}).get(event["channel"])
+        names, inside = names_in(text), thread != ts
+        connect = re.fullmatch(r"(?:@crew\s+)?project\s+`?([\w.-]+)`?", text, re.I)
+        if connect:
+            known = {n.lower(): n for n in self.projects()}
+            name = known.get(connect[1].lower())
+            if not name:
+                raise Refused(f"There is no project `{connect[1]}`. Projects: {', '.join(known.values()) or 'none; add one on your computer'}.")
+            _save(channels={**s.get("channels", {}), channel: name})
+            self.say(channel, f"This channel is now the project `{name}`. Write `@crew` and a task, or name one member, such as "
+                              "`@codex`. Everyone in this channel can read what we post; only you can give us work.", thread)
+            return True
+        if not project:
+            if "crew" in names:
+                self.say(channel, "This channel is not connected yet. Send `project NAME` here to choose its project.", thread)
+            return "crew" in names
+        if not names:
+            command = text.lower().strip(" .!") in ("stop", "status")
+            here = inside and self.thread_of(channel, thread)
+            if not here or not (here["waiting"] or (command and here["rooms"])):
+                return False
+        elif not set(names) & {"crew", *self.members(channel, thread)} and not text.startswith("@"):
+            return False
+        return self.act(event, text, ts, thread, project)
+
+    def act(self, event, text, ts, thread, only=None):
+        """One message for the crew. `only` is the project of the channel it was written in. Returns True."""
+        channel, request_id = event["channel"], f"slack:{event['channel']}:{ts}"
         with contextlib.suppress(Exception):
             self.web.reactions_add(channel=channel, name="eyes", timestamp=ts)
         if event.get("subtype") == "file_share":
-            return self.say("I read text only and ignored that file. Send the task as text.", thread)
+            return self.say(channel, "I read text only and ignored that file. Send the task as text.", thread)
         if not text:
-            return
-        room = self.room_of(channel, thread) if thread != ts else None
-        command = text.lower().strip(" .!")
+            return True
+        here = self.thread_of(channel, thread) if thread != ts else {"rooms": []}
+        command = re.sub(r"^@crew\s+", "", text.lower()).strip(" .!")
         if command == "help":
-            return self.say(HELP, thread)
-        if command == "projects":
+            return self.say(channel, HELP, thread)
+        if command == "projects" and not only:
             names = self.projects()
-            return self.say("\n".join(f"• `{n}`" for n in names) or
+            return self.say(channel, "\n".join(f"• `{n}`" for n in names) or
                             "No projects are configured. Add one on your computer.", thread)
         if command == "rooms":
-            rooms = [r for r in api("GET", "/api/rooms?limit=50") if not r.get("parent_room")]
+            rooms = self.rooms(only)
             rooms.sort(key=lambda r: r["state"] not in ACTIVE)      # stable: active first, then the most recent
             names = {"needs_input": "waiting for you", "done": "finished"}
-            return self.say("\n".join(f"• {(r.get('name') or 'Room')[:80]}: {names.get(r['state'], r['state'])}"
-                                      for r in rooms[:15]) or "No rooms yet.", thread)
+            return self.say(channel, "\n".join(f"• {(r.get('name') or 'Room')[:80]}: {names.get(r['state'], r['state'])}"
+                                               for r in rooms[:15]) or "No rooms yet.", thread)
         if command in ("status", "stop"):
-            rooms = [room] if room else [r["id"] for r in api("GET", "/api/rooms?limit=50")
-                                         if r["state"] in ACTIVE and not r.get("parent_room")]
+            mine = {r["id"] for r in here["rooms"]}
+            rooms = [r for r in here["rooms"] or self.rooms(only) if r.get("parent_room") not in mine]   # a lead's teams are shown with it
+            busy = [r["id"] for r in rooms if r["state"] in ACTIVE]
+            rooms = busy or [r["id"] for r in rooms if here["rooms"]][:1]
             if not rooms:
-                return self.say("Nothing is running.", thread)
+                return self.say(channel, "Nothing is running.", thread)
             if command == "status":
-                return self.say("\n\n".join(self.describe(r, named=not room)[0] for r in rooms[:10]), thread)
-            if len(rooms) > 1:
-                return self.say(f"{len(rooms)} rooms are running. Reply `stop` in the thread of the one to stop.", thread)
-            api("POST", f"/api/rooms/{rooms[0]}/cancel", request_id=f"slack:{channel}:{ts}")
-            return                          # the daemon queues a post about the end of the run
+                return self.say(channel, "\n\n".join(self.describe(r, named=not here["rooms"])[0] for r in rooms[:10]), thread)
+            if len(rooms) > 1 and not here["rooms"]:
+                return self.say(channel, f"{len(rooms)} rooms are running. Reply `stop` in the thread of the one to stop.", thread)
+            for room in rooms:
+                api("POST", f"/api/rooms/{room}/cancel", request_id=f"{request_id}:{room}")
+            return True                     # the daemon queues a post about the end of the run
 
-        if room:
-            api("POST", f"/api/rooms/{room}/say", text=text, request_id=f"slack:{channel}:{ts}")
-        else:
-            project, task = pick_project(text, self.projects())
-            body = {"project": project} if project else {}
-            room = api("POST", "/api/tasks", text=task, origin_ref=f"{channel}:{thread}",
-                       request_id=f"slack:{channel}:{ts}", **body)["room"]
+        names = [n for n in names_in(text) if n != "crew"]
+        members = self.members(channel, thread) if names else []
+        to = [n for n in names if n in members]
+        if names and not to and text.startswith("@") and not text.lower().startswith("@crew"):
+            raise Refused(f"There is no `@{names[0]}` here. You can name: {', '.join('@' + m for m in ['crew', *members])}.")
+        project, task = (only, text) if only else pick_project(text, self.projects()) if not here["rooms"] else (None, text)
+        to = to or (["crew"] if "crew" in names_in(text) else [])
+        body = {**({"to": to} if to else {}), **({"project": project} if project else {})}
+        room = api("POST", "/api/thread", text=task, origin_ref=f"{channel}:{thread}", request_id=request_id, **body)["room"]
         progress = _load().get("progress", {})
         if str(room) not in progress:      # a message to a busy room keeps the progress message it has
             first = "Working on it."
             sent = self.post(channel, thread, first)
-            _save(progress={**progress, str(room): {"ts": sent, "text": first, "at": time.time(), "began": time.time()}})
+            _save(progress={**progress, str(room): {"channel": channel, "ts": sent, "text": first, "at": time.time(), "began": time.time()}})
+        return True
 
     def projects(self):
         return [p["name"] for p in api("GET", "/api/state")["projects"]]
 
-    def room_of(self, channel, thread):
-        rooms = api("GET", "/api/rooms?origin_ref=" + urllib.parse.quote(f"{channel}:{thread}"))
-        return rooms[0]["id"] if rooms else None
+    def rooms(self, project=None):
+        return [r for r in api("GET", "/api/rooms?limit=50") if not r.get("parent_room") and project in (None, r.get("project"))]
+
+    def thread_of(self, channel, thread):
+        return api("GET", "/api/thread?origin_ref=" + urllib.parse.quote(f"{channel}:{thread}"))
+
+    def members(self, channel, thread):
+        return [m.lower() for m in self.thread_of(channel, thread)["members"]]
 
     # ---- outgoing
 
@@ -364,9 +424,10 @@ class Bot:
         return self.web.chat_postMessage(channel=channel, thread_ts=thread, text=text, link_names=False,
                                          unfurl_links=False, unfurl_media=False, **more)["ts"]
 
-    def say(self, text, thread):
+    def say(self, channel, text, thread):
         for part in to_slack(text):
-            self.post(_load()["link"]["channel"], thread, part)
+            self.post(channel, thread, part)
+        return True
 
     def describe(self, room, began=None, named=False):
         """(progress text, finished) of a room and the teams it started."""
@@ -407,7 +468,7 @@ class Bot:
                 text, finished = "This room no longer exists.", True
             if text != p["text"]:
                 try:
-                    self.web.chat_update(channel=s["link"]["channel"], ts=p["ts"], text=to_slack(text)[0], parse="none")
+                    self.web.chat_update(channel=p["channel"], ts=p["ts"], text=to_slack(text)[0], parse="none")
                 except Exception as e:
                     if _later(e) is not None:
                         raise
@@ -421,9 +482,8 @@ class Bot:
         if not s.get("link"):
             return
         for d in api("GET", "/api/deliveries"):
-            channel = s["link"]["channel"]
-            own, _, thread = (d.get("origin_ref") or channel).partition(":")      # none yet: a room shared from elsewhere
-            if own != channel:
+            channel, _, thread = (d.get("origin_ref") or s["link"]["channel"]).partition(":")      # none yet: a room shared from elsewhere
+            if channel not in (s["link"]["channel"], *s.get("channels", {})):
                 self.settle(d, "failed", error="That conversation is no longer linked.")
             elif d["kind"] == "ack":       # the progress message already says it
                 p = _load().get("progress", {}).get(str(d["room"]))
@@ -456,9 +516,10 @@ class Bot:
         sent = self.arrived(d, channel, thread, before["at"]) if before.get("id") == d["id"] else []
         if not sent:
             _save(posting={"id": d["id"], "at": time.time()})
+        who = {"username": d["sender"], "icon_emoji": ICONS.get(d.get("harness"), ":white_circle:")} if d["kind"] == "said" else {}
         mark = {"event_type": "crewroom_delivery", "event_payload": {"id": str(d["id"])}}
         for part in to_slack(text)[len(sent):]:
-            sent.append(self.post(channel, thread or (sent[0] if sent else None), part, metadata=mark))
+            sent.append(self.post(channel, thread or (sent[0] if sent else None), part, metadata=mark, **who))
         return sent[0]
 
     def arrived(self, d, channel, thread, since):
@@ -518,9 +579,9 @@ def setup():
     letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     code = "-".join("".join(secrets.choice(letters) for _ in range(4)) for _ in range(2))
     same = s.get("team") == me["team_id"] and s.get("bot_token") == bot
-    _save(bot_token=bot, app_token=app, team=me["team_id"], on=True,
+    _save(bot_token=bot, app_token=app, team=me["team_id"], bot_user=me.get("user_id"), on=True,
           since=s["since"] if same and s.get("on") else time.time(),
-          link=s.get("link") if same else None,
+          link=s.get("link") if same else None, channels=s.get("channels", {}) if same else {},
           code={"hash": hashlib.sha256(code.encode()).hexdigest(), "until": time.time() + CODE_TTL, "tries": 0})
     print("\nThe tokens work and are saved for this user only.\nRun `crewroom slack on` if it is not running yet. Then, in "
           f"Slack, open Crewroom under Apps and send it this within ten minutes:\n\n   link {code}\n")

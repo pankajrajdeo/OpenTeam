@@ -668,10 +668,11 @@ def test_lead_starts_a_team_and_is_woken(stage, repo, home):
     shown = stage.core.room(SLACK, task["room"])
     child = shown["children"][0]
     assert child["parent_room"] == task["room"] and child["origin"] == "slack" and child["project"] == "site"
-    assert stage.core.rooms(SLACK, origin_ref="D1:5.0")[0]["id"] == task["room"]
+    assert stage.core.thread(SLACK, "D1:5.0")["rooms"][0]["id"] == task["room"]
     posts = stage.core.deliveries(SLACK)
-    assert [(d["kind"], d["room"]) for d in posts] == [("ack", task["room"]), ("result", task["room"])]
-    assert posts[1]["text"] == "The team found it." and posts[1]["origin_ref"] == "D1:5.0"
+    assert [(d["kind"], d["room"]) for d in posts] == [("ack", task["room"]), ("said", child["id"]), ("said", child["id"]), ("result", task["room"])]
+    assert posts[3]["text"] == "The team found it." and {d["origin_ref"] for d in posts} == {"D1:5.0"}
+    assert {(d["sender"], d["text"], d["harness"]) for d in posts[1:3]} == {("a", "finding of a", "claude"), ("b", "finding of b", "codex")}
     for d in posts:
         stage.core.settle(SLACK, d["id"], "sent", "D1:9.0")
     assert stage.core.deliveries(SLACK) == []
@@ -825,9 +826,10 @@ def test_shared_room_follows_the_slack_policy(stage, repo, home):
     stage.finish(room)
     assert stage.turns[0][1].write or stage.turns[1][1].write
     post = core.deliveries(SLACK)
-    assert [(d["kind"], d["origin_ref"]) for d in post] == [("result", None)]
+    assert [(d["kind"], d["origin_ref"]) for d in post] == [("said", None)] * 2
     core.settle(SLACK, post[0]["id"], "sent", "D1:7.0")
-    assert core.rooms(SLACK, origin_ref="D1:7.0")[0]["id"] == room and core.room(OWNER, room)["room"]["origin"] == "mcp"
+    core.settle(SLACK, post[1]["id"], "sent", "D1:7.1")
+    assert core.thread(SLACK, "D1:7.0")["rooms"][0]["id"] == room and core.room(OWNER, room)["room"]["origin"] == "mcp"
     said = core.say(SLACK, room, text="change it")
     stage.finish(room)
     assert "read-only in this run" in said["notices"][0]

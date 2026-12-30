@@ -108,3 +108,20 @@ def test_a_team_from_the_machine_reports_and_is_continued(daemon, tmp_path):
     wait_for(bot, lambda: '"Not for Slack" was shared here' in fake.from_bot()[-1])
     send(fake, bot, "More [[fake answer=Even more.]]", fake.messages[-1]["ts"])
     wait_for(bot, lambda: "Even more." in fake.from_bot()[-1])
+
+
+def test_members_answer_in_the_thread_under_their_names(daemon):
+    fake, c, bot = daemon
+    thread = send(fake, bot, "my-app: @codex is it safe? [[fake:codex answer=Yes, see a.py:3.]]")
+    posts = lambda: [(m["args"].get("username"), m["text"]) for m in fake.messages if m.get("bot_id") and m.get("thread_ts") == thread]
+    wait_for(bot, lambda: ("codex", "Yes, see a.py:3.") in posts())
+    room = c.rooms(core_module.OWNER)[0]
+    assert (room["lead"], room["seats"], room["project"]) == (False, ["codex"], "my-app")
+    send(fake, bot, "@codex sure? [[fake:codex answer=Quite sure.]]", thread)       # the same member, with its memory
+    wait_for(bot, lambda: ("codex", "Quite sure.") in posts())
+    assert len(c.rooms(core_module.OWNER)) == 1
+    send(fake, bot, "@crew so what do we do? [[fake:claude answer=We ship.]]", thread)     # the lead, who knows of the team
+    wait_for(bot, lambda: (None, "We ship.") in posts())
+    lead = next(r for r in c.rooms(core_module.OWNER) if r["lead"])
+    asked = c.room(core_module.OWNER, lead["id"])["runs"][0]["ask"]
+    assert "Earlier in this conversation" in asked and "codex: Quite sure." in asked and lead["project"] == "my-app"

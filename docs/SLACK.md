@@ -13,17 +13,28 @@ You need a Slack workspace where you may add an app. In a company workspace an a
 5. Paste both into the terminal. They stay hidden while you paste. Crewroom checks them and shows a code.
 6. Run `crewroom slack on`. In Slack, find **Crewroom** under **Apps** and send it `link` and the code, within ten minutes.
 
-The bot answers "Linked". From now on it listens only to you, and only in that direct message.
+The bot answers "Linked". From now on it listens only to you.
 
 ## Use it
 
 | You write | What happens |
 |---|---|
-| any message | Starts a task. Its thread is the room. |
+| any message | Starts a conversation in its thread. The lead of the crew answers, and asks other members when that helps. |
 | `my-app: why does the login test fail?` | The same, in the project `my-app`. |
-| a reply in the thread | Continues that room, or answers its question. |
+| `@codex is that right?` | Goes straight to Codex. Also `@claude`, `@antigravity`, or several at once. |
+| `@crew ...` | Goes to the lead. |
+| a reply in the thread | Goes on with that conversation, or answers its question. |
 | `stop` in the thread | Stops the work. |
 | `status`, `rooms`, `projects`, `help` | What is running, recent rooms, the projects you can name, and this list. |
+
+Members answer under their own names, and you see what they ask each other.
+
+### A channel for a project
+
+1. Make a **private** channel and invite the bot: `/invite @Crewroom`.
+2. Send `project my-app` in it.
+
+Now write `@crew ...` or `@codex ...` there. Everything else in the channel is talk between people, and the crew stays out of it. Everyone in the channel can read what is posted; only you can give work.
 
 To carry on with a room that you started on the computer, run `crewroom share ROOM` there. It gets its own thread in Slack, and your replies continue it. Other rooms stay invisible to Slack.
 
@@ -47,7 +58,7 @@ my-app = "/path/to/my-app"
 ## If something is wrong
 
 - `crewroom slack status` shows whether it is on, linked and running. `crewroom doctor` checks the rest.
-- **No eyes on your message**: the computer is asleep or offline. The bot reads what it missed when it is back (up to the last 100 messages and their threads).
+- **No eyes on your message**: the computer is asleep or offline, or a channel message named nobody. The bot reads what it missed when it is back (up to the last 100 messages and their threads).
 - **The code has expired, or you want to link another person**: run `crewroom slack setup` again and press Enter twice to keep the tokens.
 - **"Sending messages to this app has been turned off"**: on the app's page, open **App Home** and allow messages from the Messages tab, then restart Slack.
 - **Remove it**: `crewroom slack off`, then delete the app at api.slack.com/apps. That also makes the tokens useless.

@@ -6,7 +6,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 |---|---|
 | `db.py` | Schema, migrations by `user_version`, short transactions, one writer lock |
 | `core.py` | Every operation and every policy decision. The only module that writes to the database |
-| `scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash, decides the next round, wakes the lead |
+| `scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `prompts.py`, `instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
 | `adapters.py` | One class per harness: argv, stdin, env, output parsing, model list |
 | `runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
@@ -71,20 +71,21 @@ Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and o
 | Route | Purpose |
 |---|---|
 | `POST /api/session` `{code}` | Exchange the one-time code from `crewroom open` for a cookie |
-| `GET /api/state` | `{version, me: {scope}, projects: [{name}], harnesses, limits, usage_today}` |
+| `GET /api/state` | `{version, me: {scope}, projects: [{name, write, blocked}], harnesses, limits, usage_today}` |
 | `GET /api/rooms?limit=` | `[{id, name, origin, project, state, ask, seats: [name], parent_room, updated_at}]` |
 | `GET /api/rooms/ID` | `{room, seats, runs, turns, messages, children, last_event}` |
-| `POST /api/tasks` `{text, project?, origin_ref?, request_id}` | Start a lead conversation. Returns `{room, run}` |
+| `POST /api/tasks` `{text, project?, request_id}` | Start a lead conversation. Returns `{room, run}` |
 | `POST /api/rooms/ID/say` `{text, to?, request_id}` | Continue, or answer an open question |
 | `POST /api/rooms/ID/cancel` `{request_id}` | Stop the active run |
-| `GET /api/rooms?origin_ref=` | Find the room of a Slack thread |
+| `GET /api/thread?origin_ref=` | A Slack thread: `{rooms, waiting, members}` |
+| `POST /api/thread` `{origin_ref, text, to?, project?, request_id}` | Say something in it; `core.say_in_thread` chooses who gets it. Returns `{room, run}` |
 | `GET /api/events?after=&room=` | Server-sent events; `id:` is the event id, `Last-Event-ID` resumes, a comment line every 15 s |
 | `GET /api/deliveries`, `POST /api/deliveries/ID` `{state, remote_id?, error?}` | The Slack process takes and settles its outgoing posts |
 
 Event types: `message`, `turn`, `run`, `room`, `notice`. `data` for a message is the message row; for a turn `{turn, seat, state, model, usage, error}`; for a run `{run, state, summary?, question?}`.
 
 A message row: `{seq, room, run, turn, sender, recipients, kind, reply_to, text, summary?, at}`. A question that was copied to the lead's room has the original as `reply_to` and the child run as `ref_run`.
-A delivery: `{id, room, run, origin_ref, kind: "ack"|"question"|"result"|"failure", text, state}`.
+A delivery: `{id, room, run, origin_ref, kind: "ack"|"said"|"question"|"result"|"failure", sender, harness, text, state}`. `said` is a member of a team speaking under its own name (`sender`); a team that the lead started from Slack speaks in the lead's thread. `result` is the lead's reply, or the end of a team's work that was stopped or went wrong in part.
 
 The `slack` scope sees only rooms with origin `slack` and shared rooms.
 
@@ -127,14 +128,18 @@ An event, in `/api/events` and in the database: `{id, room, run, type, data, at}
 
 A write from the web page or Slack needs a grant for that project and door. `say` while a run is active adds the message to that run instead of refusing. Errors use 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit.
 
-**Sharing.** A room has a `shared` flag, set with `share: true` in `start_team` and `team_say` (owner only) or `core.share_room(principal, room, on)`. Shared rooms are visible to the `slack` scope and create deliveries for results, questions and failures. When a delivery of a room without `origin_ref` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room; the origin stays. Sharing an existing room queues one delivery that opens its thread.
+**Sharing.** A room has a `shared` flag, set with `share: true` in `start_team` and `continue_team` (owner only) or `core.share_room(principal, room, on)`. Shared rooms are visible to the `slack` scope and create deliveries for results, questions and failures. When a delivery of a room without `origin_ref` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room; the origin stays. Sharing an existing room queues one delivery that opens its thread.
 
 **Whose rules apply.** Each run stores its door (`owner`, `web`, `slack`) and whether it may write. A message or an answer from another door leaves the run only the rights that both doors have, and the run keeps the lower door (`slack` below `web` below `owner`). The grant is checked again before every turn. From Slack, a room whose folder is not a configured project is refused.
 
-**Turns.** A `round` turn gets the transcript since the seat's `last_seq_seen` up to its `input_to_seq` and moves that mark when its answer is saved. `handoff`, `followup` and `inbox` turns get only the entries listed in `seqs` and do not move it; `digest` is the closing turn of `synthesize`. A turn token works only while its turn runs. The bridge passes the client's folder and a request id in `params._meta` as `crewroom/cwd` and `crewroom/request_id`.
+**Turns.** A `round` turn gets the transcript since the seat's `last_seq_seen` up to its `input_to_seq` and moves that mark when its answer is saved. `handoff`, `followup` and `inbox` turns get only the entries listed in `seqs` and do not move it; one without a session also gets the transcript. A turn token works only while its turn runs. The bridge passes the client's folder and a request id in `params._meta` as `crewroom/cwd` and `crewroom/request_id`.
 
 A lead also has `ask_user` and `submit_result`. A question asked in a child room is copied to its lead's room, and an answer in either place closes both. Without `to` an answer goes to the oldest open question of the run, with `to` to the oldest of each named seat; `say` returns `answered` and `still_open`. A question gets its delivery only when it is the oldest one open.
 
-A turn keeps its `pid` until its process has ended, also when it is cancelled, and `recover` stops every process that still has one. `start_team` and `team_say` of a lead turn that runs again return `already_started` with what the earlier attempt started.
+A turn keeps its `pid` until its process has ended, also when it is cancelled, and `recover` stops every process that still has one. `start_team` and `continue_team` of a lead turn that runs again return `already_started` with what the earlier attempt started.
+
+`continue_team` is `core.say`. A deliberation has two rounds (`core.ROUNDS`). `core.may_message` decides whether a turn is offered `message_teammate`. `core.blocked(folder)` says why the daemon cannot read a folder; `start_team` and `say` turn that into `folder_blocked` (503).
+
+`install.daemon_python()` is `venv/bin/crewroomd`, the copy of the interpreter that launchd starts. `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
 
 `mcp.py` checks the types of all arguments against the tool schemas, so `"false"` is refused and never read as true.

@@ -239,8 +239,25 @@ def test_redaction():
     assert redact('"password": "correct-horse-1"') == '"password": [secret removed]'
     assert redact("postgres://me:hunter22@db/x") == "postgres://me:[password removed]@db/x"
     assert redact("Authorization: Bearer abcdefghij0123456789xyz") == "Authorization: Bearer [token removed]"
+    for text, secret in (  # found by a Crewroom team that reviewed this file
+            ("DB_PASSWORD=Fake!2026pass", "2026"), ('"password": "fake words for tests"', "words"), ("Authorization: Basic YWxpY2U6cGFz", "YWxp"),
+            ("curl -s -u alice:Fake!2026pass https://x", "2026"), ("X-API-Key: 0123456789abcdef0123456789abcdef", "abcdef"),
+            ("Cookie: session=0123456789abcdef; theme=dark", "0123"), ("redis://:FakePassword123@cache", "Fake"),
+            ("Authorization: Bearer fake1234567", "fake1234567"),
+            (r'{\"api_key\":\"0123456789abcdef0123\"}', "abcdef"), ("AccountKey=AbCdEfGhIjKlMnOp0123+/==", "AbCd"),
+            ("https://x/y?sig=AbCdEf1234567890abcd%3D&a=1", "AbCd"), ("gsk_" + "a1B2" * 8, "a1B2"),
+            ("-----BEGIN PGP PRIVATE " + "KEY BLOCK-----\nlQOYBG\n-----END PGP PRIVATE KEY BLOCK-----", "lQOY")):
+        assert secret not in redact(text) and redact(redact(text)) == redact(text), redact(text)
+    head = "-----BEGIN RSA PRIVATE " + "KEY-----"
+    assert redact(f"`{head}` is matched. The rest stays.") == "`[private key removed]` is matched. The rest stays."
+    assert redact(f"{head}\\nMIIabc+/=\\n{head.replace('BEGIN', 'END')} after") == "[private key removed] after"
+    assert redact(f"{head}\nMIIabc+/=\nMIIdef") == "[private key removed]"  # cut off before its end
+    started = time.monotonic()
+    redact("token_" * 20_000 + "!")
+    assert time.monotonic() - started < 2
     for plain in ("token = get_token()", "max_tokens: 4096", "the password field is empty", "secret_name = config.secret_name",
-                  "see src/auth/token_store.py:120", "commit 0123456789abcdef0123456789abcdef01234567", "sk-learn is a library"):
+                  "see src/auth/token_store.py:120", "commit 0123456789abcdef0123456789abcdef01234567", "sk-learn is a library",
+                  "password = get_password()", 'token_url = "https://oauth2.example.com/token"', "sk-navigation-container-wrapper", "max_tokens = 4096", "Authorization: Bearer ${TOKEN}", "tokenizer = AutoTokenizer2"):
         assert redact(plain) == plain
 
 

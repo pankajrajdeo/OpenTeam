@@ -162,7 +162,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             return self._send(200, core.state(p))
         if path == "/api/rooms":
-            return self._send(200, core.rooms(p, number("limit", 50), query.get("origin_ref")))
+            return self._send(200, core.rooms(p, number("limit", 50)))
+        if path == "/api/thread":
+            return self._send(200, core.thread(p, query.get("origin_ref", "")))
         if path == "/api/deliveries":
             return self._send(200, core.deliveries(p))
         if path == "/api/events":
@@ -192,7 +194,10 @@ class Handler(BaseHTTPRequestHandler):
         request_id = body.get("request_id")
         if path == "/api/tasks":
             return self._send(200, core.start_task(p, text=body.get("text"), project=body.get("project"),
-                                                   origin_ref=body.get("origin_ref"), request_id=request_id))
+                                                   request_id=request_id))
+        if path == "/api/thread":
+            return self._send(200, core.say_in_thread(p, origin_ref=body.get("origin_ref"), text=body.get("text"), to=body.get("to"),
+                                                      project=body.get("project"), request_id=request_id))
         found = re.fullmatch(r"/api/rooms/([^/]+)/(say|cancel)", path)
         if found and found.group(2) == "say":
             return self._send(200, core.say(p, unquote(found.group(1)), text=body.get("text"), to=body.get("to") or None,

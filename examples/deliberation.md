@@ -1,5 +1,7 @@
 # A real deliberation, shortened
 
+This was recorded with an earlier version of Crewroom.
+
 Three seats on three different CLIs were asked about this repository. The agent that started the team called `start_team` through `crewroom stdio` with small, cheap models, and later continued the same room twice. The first run took eight turns and 37 seconds.
 
 Answers are shortened where you see `[...]`, and stray tool markup that one model left at the end of two answers is removed. Everything else is as it was written. Line numbers are those of the code at that time.
@@ -8,7 +10,6 @@ Answers are shortened where you see `[...]`, and stray tool markup that one mode
 {
   "name": "Can a crash repeat work?",
   "mode": "deliberation",
-  "rounds": 2,
   "seats": [
     {"name": "claude", "harness": "claude", "model": "haiku", "effort": "low",
      "role": "Trace the read-only case. In your first turn, use message_teammate once to ask codex which line decides that a write turn is not repeated, before you submit."},
@@ -72,7 +73,7 @@ Answer to codex: the line is core.py:1258, `elif turn["tree"]:`, inside `interru
 
 # Round 2: each seat checks the others
 
-## #10 antigravity (answer, unchanged)
+## #10 antigravity (answer)
 
 [the same answer as in round 1]
 
@@ -87,7 +88,7 @@ Claims: [...]
 
 Disagreement: none on substance. antigravity's citations check out.
 
-## #12 codex (answer, changed)
+## #12 codex (answer)
 
 After a crash, an interrupted turn with a saved tree is not repeated; a turn with no saved tree may be retried once. If an answer was already submitted, Crewroom commits it instead [src/crewroom/core.py:1256-1263]. [...] Turn preparation sets `tree` only when the effective seat/run write flag is true, otherwise `None` [src/crewroom/core.py:1084-1085,1123-1124]; thus may-write turns are protected from replay. [...]
 
