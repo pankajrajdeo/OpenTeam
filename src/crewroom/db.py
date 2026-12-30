@@ -145,6 +145,10 @@ CREATE TABLE findings (
   path TEXT, line INTEGER, end INTEGER, quote TEXT, title TEXT NOT NULL, why TEXT NOT NULL, fix TEXT NOT NULL, weight TEXT NOT NULL,
   state TEXT NOT NULL, note TEXT, by TEXT, at REAL NOT NULL);
 CREATE INDEX findings_room ON findings(room);
+""", """
+CREATE TABLE orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, tree TEXT NOT NULL, parts TEXT NOT NULL,
+  seq INTEGER NOT NULL, seat TEXT NOT NULL, steps TEXT, at REAL NOT NULL);
 """]
 
 class DB:

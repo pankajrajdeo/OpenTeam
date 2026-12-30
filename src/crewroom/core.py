@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import config, findings as notes, interrupt, projects, prompts
+from . import config, findings as notes, interrupt, orders, projects, prompts
 from .accounts import Accounts
 from .config import CHATS
 from .approvals import Approvals
@@ -335,7 +335,7 @@ class Core:
                 raise Refused("busy", "A run is active in this room.", 409, next="Cancel it first.")
             for one in ids:
                 self.files.drop(one)
-                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "seen", "findings"):
+                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "seen", "findings", "orders"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM rooms WHERE id=?", one)
                 self.db.run("DELETE FROM rooms WHERE id=?", one)
@@ -1944,7 +1944,8 @@ class Core:
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
             attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.memory.told(self._project(room)), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60),
-            messaging=not room["lead"] and self.may_message(turn), stage=stage)
+            messaging=not room["lead"] and self.may_message(turn), stage=stage,
+            order=orders.told(self, {**turn, "seqs": json.dumps(seqs)}))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
                 "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
                 "session_id": session, "token": token, "ask": asks or edits, "edits": edits, "sub": sub,

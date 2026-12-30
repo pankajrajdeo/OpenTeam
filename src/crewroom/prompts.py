@@ -218,7 +218,7 @@ def _round(run: dict, alone: bool) -> str:
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
           files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, edits: bool = False, skills=(), memory: str = "", sub: dict | None = None,
-          web: bool = False, tools=None, withheld=(), stage: dict | None = None) -> str:
+          web: bool = False, tools=None, withheld=(), stage: dict | None = None, order: str = "") -> str:
     lead = bool(room["lead"])
     parts = [_identity(room, seat, seats, write, asks, edits), instructions("lead" if lead else "seat")]
     if skills:
@@ -249,5 +249,7 @@ def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, e
     parts.append(f"## Objective\n{run['ask']}")
     if turn["note"]:
         parts.append(f"## Note\n{turn['note']}")
+    if order:
+        parts.append(order)
     parts.append("## Now\n" + _task(run, turn, inbox, attached, lead, stage, write))
     return "\n\n".join(parts)

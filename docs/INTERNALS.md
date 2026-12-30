@@ -276,11 +276,17 @@ A run that Crewroom started (the message it began with is from `crewroom`, or it
 
 ## Changes: remarks and seen marks (`projects.py`, `web/changes.js`)
 
-`GET /api/rooms/ID/changes` gives each file a `hash` of its changed lines and `seen`. `POST /api/rooms/ID/seen {path, hash, on}` (scope `web`) keeps the mark in the table `seen(room, path, hash, at)`, so it holds on every device and goes when the lines change. Remarks on lines stay in the browser (`localStorage.remarks`, by conversation) until they are sent as one ordinary message through `/api/thread`, each as `path:from-to`, the quoted lines and the words. Another module adds a part to the panel with `hooks.changesParts.push((box, room, changes) => ...)`: it gets an empty box, the room and what `/changes` answered (with `run`, or null), each time the panel is drawn.
+`GET /api/rooms/ID/changes` gives each file its `parts` and `seen`. `POST /api/rooms/ID/seen {path, hashes, on}` (scope `web`) keeps the marks in the table `seen(room, path, hash, at)`, so it holds on every device and goes when the lines change. Remarks on lines stay in the browser (`localStorage.remarks`, by conversation) until they are sent as one ordinary message through `/api/thread`, each as `path:from-to`, the quoted lines and the words. Another module adds a part to the panel with `hooks.changesParts.push((box, room, changes) => ...)`: it gets an empty box, the room and what `/changes` answered (with `run`, or null), each time the panel is drawn.
 
 ## Findings (`findings.py`)
 
 In a saved team's check, `submit_result` also takes `points` (at most 20: `title, file, line, end, why, fix, weight`), and in a later check `settled` (`id, state, note`; state `repaired` or `still`). They are kept in the table `findings` over the conversation's family of rooms. The lines quoted (`quote`) are read from the file by the server; a path outside the folder or a line that is not there keeps the point without a place. `findings: "some"` without points works as before. `/changes` returns them with `at`, the line where the quote stands now, or null. `POST /api/findings/ID/dismiss {note}` (scope `web`) sets one aside; it and its reason are told to later checks, and a point that repeats it is set aside at once. When the team ends, a notice gives the count. That two members report the same place is not treated as proof.
+
+## Reading in order (`orders.py`)
+
+The parts of a diff are its hunks, `file#1`, `file#2`; `changes.js` cuts patches the same way. `POST /api/rooms/ID/order {to, run?}` (scope `web`) sends that member an ordinary message of the person and notes the offered parts in the table `orders(room, run, tree, parts, seq, seat, steps, at)`. The turn that has this message gets the parts in its prompt and the tool `order_changes(steps: [{title, text, parts}])`, at most ten steps; a part that was not offered or stands twice is refused with the list. `/changes` returns `order` (`pending`, or `steps` naming parts by file and hash, and `current`). The page draws every step from the diff and adds all that no step names as "The rest". `tree` names the state of the files that was ordered; another state is shown as an order for an earlier state.
+
+"Seen" is now kept for each part: `/changes` gives each file `parts: [{id, hash, seen}]` and `POST /seen {path, hashes, on}` marks them, so the list of files and the reading order agree. A part's hash is of its lines, not their numbers.
 
 ## Phone access (`remote.py`, `qr.py`)
 

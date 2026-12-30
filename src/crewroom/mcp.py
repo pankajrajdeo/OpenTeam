@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 
-from . import __version__, adapters, desk, findings as notes, prompts
+from . import __version__, adapters, desk, findings as notes, orders, prompts
 from .core import MODES, WAIT_S, Core, Principal, Refused
 
 log = logging.getLogger("crewroom")
@@ -154,6 +154,13 @@ LEAD_SUBMIT = _tool(
     ["answer"], IN_ROOM, answer=_s("What the person reads: the outcome first, in plain words, then what they must decide."), summary=SUMMARY,
     quiet=QUIET)
 
+STEP = {"type": "object", "required": ["title", "parts"], "additionalProperties": False, "properties": {
+    "title": {"type": "string"}, "text": {"type": "string", "description": "Two to four sentences on what to look at."},
+    "parts": {"type": "array", "items": {"type": "string"}, "description": "The names of its parts, such as app.py#2."}}}
+ORDER = _tool(
+    "order_changes", "Hand in the order in which the person should read a change.", ["steps"], IN_ROOM,
+    steps={"type": "array", "items": STEP, "description": "At most ten, the one to read first at the top."})
+
 
 def _without(tool: dict, *names: str) -> dict:
     schema = tool["inputSchema"]
@@ -164,8 +171,8 @@ COORDINATOR = [LIST_MODELS, START_TEAM, CONTINUE_TEAM, TEAM_STATUS, TEAM_RESULT,
 TOOLS = {
     "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR],
     # A lead never waits, and names projects instead of folders.
-    "lead": [_without(t, "wait_seconds", "cwd", "share") for t in COORDINATOR] + [ASK_USER, SHARE, REMEMBER, CHECK_BACK, LEAD_SUBMIT],
-    "seat": [MESSAGE, READ_ROOM, ASK_USER, SHARE, REMEMBER, CHECK_BACK, SUBMIT],
+    "lead": [_without(t, "wait_seconds", "cwd", "share") for t in COORDINATOR] + [ASK_USER, SHARE, REMEMBER, CHECK_BACK, ORDER, LEAD_SUBMIT],
+    "seat": [MESSAGE, READ_ROOM, ASK_USER, SHARE, REMEMBER, CHECK_BACK, ORDER, SUBMIT],
     "desk": [desk.SUBMIT],         # a channel agent has this one and nothing else
 }
 
@@ -178,7 +185,8 @@ def tools(core: Core, p: Principal) -> list[dict]:
     if checks:
         submit = {**submit, "inputSchema": {**submit["inputSchema"], "required": ["answer", "findings"]}}
     swap = {SUBMIT["name"]: submit} if p.scope == "seat" else {SUBMIT["name"]: _without(LEAD_SUBMIT, *hidden)} if p.scope == "lead" else {}
-    return [swap.get(t["name"], t) for t in TOOLS[p.scope] if t is not MESSAGE or core.may_message_now(p)]
+    ordering = bool(turn and orders.asked(core, turn))
+    return [swap.get(t["name"], t) for t in TOOLS[p.scope] if (t is not MESSAGE or core.may_message_now(p)) and (t is not ORDER or ordering)]
 
 
 def initialize(scope: str, params: dict) -> dict:
@@ -257,6 +265,8 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         return core.memory.propose(p, **args)
     elif name == "check_back":
         return core.routines.check_back(p, **args)
+    elif name == "order_changes":
+        return orders.hand_in(core, p, **args)
     else:
         return getattr(core, name)(p, **args)  # the seat tools carry the names of the core operations
     if wait and done.get("room"):

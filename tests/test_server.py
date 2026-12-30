@@ -482,7 +482,7 @@ def test_a_seen_mark_holds_while_the_changed_lines_stay(site, monkeypatch):
     cookie = guest.call("POST", "/api/session", {"code": site.core.login_code()})[2].getheader("Set-Cookie")
     crumb = {"Cookie": cookie.split(";")[0], "Origin": f"http://127.0.0.1:{site.port}"}
     files = lambda: {f["name"]: f for f in guest.call("GET", f"/api/rooms/{room}/changes", **crumb)[1]["files"]}
-    mark = lambda name, on=True: guest.call("POST", f"/api/rooms/{room}/seen", {"path": name, "hash": files()[name]["hash"], "on": on}, **crumb)
+    mark = lambda name, on=True: guest.call("POST", f"/api/rooms/{room}/seen", {"path": name, "hashes": [x["hash"] for x in files()[name]["parts"]], "on": on}, **crumb)
     assert mark("a.py")[0] == mark("b.py")[0] == 200
     assert [f["seen"] for f in files().values()] == [True, True]
     (repo / "a.py").write_text("one\nThree\n")
@@ -490,5 +490,5 @@ def test_a_seen_mark_holds_while_the_changed_lines_stay(site, monkeypatch):
     (repo / "a.py").write_text("one\nTWO\n")          # as it was when it was looked at
     assert files()["a.py"]["seen"]
     assert mark("a.py", False)[0] == 200 and not files()["a.py"]["seen"]
-    assert guest.call("POST", f"/api/rooms/{room}/seen", {"path": "a.py", "hash": "x", "on": True}, **crumb)[0] == 400
-    assert site.slack.call("POST", f"/api/rooms/{room}/seen", {"path": "a.py", "hash": "0" * 16, "on": True})[0] == 403
+    assert guest.call("POST", f"/api/rooms/{room}/seen", {"path": "a.py", "hashes": ["x"], "on": True}, **crumb)[0] == 400
+    assert site.slack.call("POST", f"/api/rooms/{room}/seen", {"path": "a.py", "hashes": ["0" * 16], "on": True})[0] == 403

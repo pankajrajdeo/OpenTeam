@@ -20,7 +20,14 @@
 .remark-title { color: var(--muted); font-size: .8125rem; }
 .remark-box .words { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* The panel keeps a margin below; without the negative place the changes would show through under the foot. */
+.order-bar { align-items: center; }
+.step-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.step-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.step-title { font-size: 1rem; overflow-wrap: anywhere; }
+.step-view > .words { overflow-wrap: anywhere; }
+.file-title { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: .8125rem; }
+.step-go { justify-content: space-between; }
+
 .finding { display: grid; gap: 8px; width: 100%; }
 .finding .one { display: grid; gap: 6px; justify-items: start; padding-left: 10px; border-left: 2px solid var(--wait); }
 .finding .one.done { border-color: var(--line); }
@@ -33,6 +40,7 @@
 .elsewhere { display: grid; gap: 16px; }
 .quote { margin: 4px 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); font-size: .75rem; }
 
+/* The panel keeps a margin below; without the negative place the changes would show through under the foot. */
 .remarks-foot { position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); display: grid; gap: 8px; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
 .remarks-foot .row { align-items: center; justify-content: flex-end; }
 .remarks-foot p { overflow-wrap: anywhere; }

@@ -196,8 +196,9 @@ function picking(diff, path, view) {
   });
 }
 
-// The remarks that wait and the findings stand below their lines.
-function standing(diff, path, view) {
+// The remarks that wait and the findings stand below their lines. Where only some of a file is shown (`some`), those
+// that belong elsewhere in it are left out.
+function standing(diff, path, view, some = false) {
   diff.querySelectorAll('tr.remarked').forEach((row) => row.remove());
   const lost = [];
   const places = new Map();      // row: the findings below it
@@ -218,9 +219,9 @@ function standing(diff, path, view) {
     const note = h('div', { class: 'remark-box' }, h('p', { class: 'remark-title' }, `Your remark on ${spoken(r)}${at < 0 ? '. The lines have changed since.' : ''}`), h('p', { class: 'words' }, r.words),
       h('button', { type: 'button', class: 'unfold', onclick: () => { keepRemarks(view.roomId, remarksOf(view.roomId).filter((x) => x.id !== r.id)); view.remarks(); } }, 'Remove'));
     const row = h('tr', { class: 'remarked' }, h('td', { colspan: 3 }, note));
-    if (at < 0) lost.push(row); else diff.lines[at + r.lines.length - 1].row.after(row);
+    if (at >= 0) diff.lines[at + r.lines.length - 1].row.after(row); else if (!some) lost.push(row);
   }
-  diff.querySelector('tbody').prepend(...lost);
+  if (!some) diff.querySelector('tbody').prepend(...lost);
 }
 
 /* ---------- what a checking member found ---------- */
@@ -301,6 +302,15 @@ function parts(roomId, changes) {
 
 const opened = new Map();      // conversation and file: folded or not, as the person left it
 
+// "Seen" is kept for each part of a file's changes, so the list of files and the reading order agree.
+async function markSeen(view, file, parts, on) {
+  const before = parts.map((p) => p.seen);
+  const set = (values) => { parts.forEach((p, i) => { p.seen = values(i); }); file.seen = file.parts.every((p) => p.seen); view.count(); };
+  view.fail('');
+  set(() => on);
+  try { await api(`/api/rooms/${encodeURIComponent(view.roomId)}/seen`, { path: file.name, hashes: parts.map((p) => p.hash), on }); } catch (problem) { set((i) => before[i]); view.fail(problem.message); throw problem; }
+}
+
 function fileView(f, i, count, view) {
   const key = `${view.roomId}/${f.name}`;
   const body = h('div', {});
@@ -326,20 +336,76 @@ function fileView(f, i, count, view) {
   const box = h('input', { type: 'checkbox', checked: f.seen, 'aria-label': `Seen: ${f.name}` });
   box.addEventListener('change', async () => {
     const on = box.checked;
-    view.fail('');
-    f.seen = on;
     opened.delete(key);
     show(!on);
-    view.count();
-    try { await api(`/api/rooms/${encodeURIComponent(view.roomId)}/seen`, { path: f.name, hash: f.hash, on }); } catch (problem) { view.fail(problem.message); box.checked = f.seen = !on; show(on); view.count(); }
+    try { await markSeen(view, f, f.parts, on); } catch { box.checked = !on; show(on); }
   });
   const el = h('section', { class: 'file', 'aria-label': f.name }, h('div', { class: 'file-head' }, toggle, h('label', { class: 'seen-box' }, box, 'Seen')), body);
   show(opened.get(key) ?? (!f.seen && (count < 6 || i < 2 || found().some((x) => OPEN.includes(x.state)))));
   return { el, redraw: () => { if (diff) standing(diff, f.name, view); } };
 }
 
+/* ---------- reading in order ---------- */
+
+const reading = new Map();     // panel: { on, step, wanted }, as the person left it
+const large = (files) => files.length >= 6 || files.reduce((n, f) => n + (f.added ?? 0) + (f.removed ?? 0), 0) >= 200;
+// The same cut as in orders.py: one part for each hunk.
+const hunks = (patch) => { const found = String(patch).split(/^(?=@@)/m).filter((x) => x.startsWith('@@')); return found.length ? found : ['']; };
+
+// The member's steps, and after them all that they left out, so that an order can hide nothing.
+function stepsOf(found) {
+  const left = new Map(found.files.flatMap((f) => f.parts.map((p, i) => [`${f.name} ${p.hash}`, { file: f, part: p, text: hunks(f.patch)[i] ?? '' }])));
+  const steps = found.order.steps.map((step) => ({ ...step, gone: [], parts: [] }));
+  found.order.steps.forEach((step, n) => step.parts.forEach(([path, hash]) => {
+    const key = `${path} ${hash}`;
+    if (left.has(key)) { steps[n].parts.push(left.get(key)); left.delete(key); } else steps[n].gone.push(path);
+  }));
+  const rest = [...left.values()];
+  const count = new Set(rest.map((x) => x.file.name)).size;
+  if (rest.length) steps.push({ title: `The rest (${count} ${count === 1 ? 'file' : 'files'})`, text: 'What the order left out, such as imports, lock files and repeats.', parts: rest, gone: [] });
+  return steps;
+}
+
+function stepView(found, state, view, redraw) {
+  const steps = stepsOf(found);
+  state.step = Math.max(0, Math.min(steps.length - 1, state.step ?? Math.max(0, steps.findIndex((s) => !s.parts.every((x) => x.part.seen)))));
+  const step = steps[state.step];
+  const box = h('input', { type: 'checkbox', checked: step.parts.length > 0 && step.parts.every((x) => x.part.seen), disabled: !step.parts.length, 'aria-label': `Seen: step ${state.step + 1}` });
+  box.addEventListener('change', async () => {
+    const on = box.checked;
+    const files = new Map();
+    for (const x of step.parts) files.set(x.file, [...files.get(x.file) ?? [], x.part]);
+    try { for (const [file, parts] of files) await markSeen(view, file, parts, on); } catch { box.checked = !on; }
+  });
+  // Parts of one file that follow each other are drawn as one.
+  const groups = [];
+  for (const x of step.parts) (groups.at(-1)?.[0].file === x.file ? groups.at(-1) : groups[groups.push([]) - 1]).push(x);
+  const drawn = groups.map((group) => {
+    const { file } = group[0];
+    let diff = null;
+    if (file.patch) {
+      diff = diffView(group.map((x) => x.text).join(''), true);
+      picking(diff, file.name, view);
+      standing(diff, file.name, view, true);
+    }
+    const el = h('section', { class: 'file', 'aria-label': file.name }, h('p', { class: 'file-title' }, h('span', { class: 'mono' }, file.name), file.new ? h('span', { class: 'tag' }, 'new') : file.gone ? h('span', { class: 'tag' }, 'deleted') : ''),
+      diff ?? h('p', { class: 'note' }, 'Not shown: it is not a text file, or too long.'));
+    return { el, redraw: () => { if (diff) standing(diff, file.name, view, true); } };
+  });
+  const go = (by, words, primary) => h('button', { type: 'button', class: primary ? 'primary' : '', 'data-go': by, disabled: !steps[state.step + by], onclick: () => { state.step += by; redraw('.step-title'); } }, words);
+  const el = h('div', { class: 'step-view' },
+    h('div', { class: 'step-head' }, h('p', { class: 'note', role: 'status' }, `Step ${state.step + 1} of ${steps.length}`), h('label', { class: 'seen-box' }, box, 'Seen')),
+    h('h3', { class: 'step-title', tabindex: '-1' }, step.title), step.text ? h('p', { class: 'words' }, step.text) : '',
+    step.gone.length ? h('p', { class: 'note' }, `Changed since the order was made: ${list([...new Set(step.gone)])}.`) : '',
+    drawn.map((d) => d.el), h('div', { class: 'row step-go' }, go(-1, 'Back'), go(1, 'Next', true)));
+  return { el, items: drawn };
+}
+
 export function changesPanel(roomId, run) {
-  const draw = async (box) => {
+  const key = `${roomId}:${run ?? ''}`;
+  let timer = null;
+  const draw = async (box, focus) => {
+    clearTimeout(timer);
     if (!box.childElementCount) box.replaceChildren(h('p', { class: 'note' }, 'Loading…'));
     const path = `/api/rooms/${encodeURIComponent(roomId)}/changes${run ? `?run=${run}` : ''}`;
     let found;
@@ -401,18 +467,54 @@ export function changesPanel(roomId, run) {
     };
 
     const at = box.scrollTop;
-    const files = found.files.map((f, i) => fileView(f, i, found.files.length, view));
+    const state = reading.get(key) ?? {};
+    reading.set(key, state);
+    const { order } = found;
+    if (state.wanted && order?.steps) Object.assign(state, { on: true, step: null, wanted: false });
+    const redraw = (to) => draw(box, to);
+    const ask = (words) => {
+      const button = h('button', { type: 'button', class: 'ask-order', onclick: async () => {
+        button.disabled = true;
+        view.fail('');
+        try {
+          await api(`/api/rooms/${encodeURIComponent(roomId)}/order`, { to: changer(run), run: run ?? undefined });
+          state.wanted = true;
+          hooks.refresh();
+          redraw();
+        } catch (problem) { view.fail(problem.message); button.disabled = false; }
+      } }, words);
+      return button;
+    };
+    const turnTo = (on, words) => h('button', { type: 'button', class: 'turn-order', onclick: () => { state.on = on; state.step = null; redraw('.turn-order'); } }, words);
+    const bar = !found.files.length ? [] : order?.pending ? [h('p', { class: 'note', role: 'status' }, `${label(order.seat)} is putting it in order…`)]
+      : order?.steps ? [order.current ? '' : h('p', { class: 'note' }, 'This order is for an earlier state.'), h('div', { class: 'row wrap' }, state.on ? turnTo(false, 'All files') : turnTo(true, 'Read in order'), order.current ? '' : ask('Order it again'))]
+        : large(found.files) ? [order ? h('p', { class: 'note' }, `${label(order.seat)} did not hand in an order.`) : '', h('div', { class: 'row wrap order-bar' }, ask('Read in order'), h('span', { class: 'note' }, `${label(changer(run))} sorts it into steps.`))] : [];
+    const stepped = state.on && order?.steps && found.files.length ? stepView(found, state, view, redraw) : null;
+    const files = stepped ? stepped.items : found.files.map((f, i) => fileView(f, i, found.files.length, view));
     view.count();
     drawFound();
     drawFoot();
     box.classList.add('changes');
     box.replaceChildren(
       h('p', { class: 'note' }, !found.git ? 'This folder is not a git repository, so changes cannot be shown.' : found.files.length ? [found.copy ? `Separate copy on ${found.branch}, since it was made from ${found.base}` : run ? 'Changed by this work' : `Not committed yet, on ${found.branch ?? 'no branch'}`, seen] : 'No files are changed.'),
-      tallied, h('div', { class: 'row wrap' }, undo, save), error, ...parts(roomId, { ...found, run: run ?? null }), elsewhere,
-      files.length ? h('p', { class: 'note' }, 'Press a line number to remark on it.', h('span', { class: 'keys' }, ' Keys: j and k for files, v for seen.')) : '',
-      ...files.map((f) => f.el),
+      tallied, ...bar, ...(stepped ? [error, stepped.el] : [h('div', { class: 'row wrap' }, undo, save), error, ...parts(roomId, { ...found, run: run ?? null }), elsewhere,
+        files.length ? h('p', { class: 'note' }, 'Press a line number to remark on it.', h('span', { class: 'keys' }, ' Keys: j and k for files, v for seen.')) : '',
+        ...files.map((f) => f.el)]),
       found.cut ? h('p', { class: 'note' }, 'There is more than can be shown here.') : '', foot);
     box.scrollTop = at;
+    if (focus) box.querySelector(focus)?.focus();
+    if (order?.pending) wait(box);
+  };
+  // Look again until the order is there; not while the panel is closed or shows something else.
+  const wait = (box) => {
+    timer = setTimeout(async () => {
+      if (!box.isConnected || !box.getClientRects().length || !box.classList.contains('changes')) return;
+      try {
+        const now = await api(`/api/rooms/${encodeURIComponent(roomId)}/changes${run ? `?run=${run}` : ''}`);
+        if (now.order?.pending) return wait(box);
+      } catch { return wait(box); }
+      draw(box);
+    }, 3000);
   };
   hooks.showPanel({ id: `changes:${roomId}:${run ?? ''}`, title: 'Changes', wide: true, draw });
 }
@@ -425,6 +527,10 @@ document.addEventListener('keydown', (e) => {
   const files = [...view.querySelectorAll('.file')];
   const at = files.findIndex((f) => f.contains(document.activeElement));
   e.preventDefault();
+  if (view.querySelector('.step-view')) {          // there they go from step to step
+    if (e.key === 'v') view.querySelector('.step-head input').click(); else view.querySelector(`[data-go="${e.key === 'j' ? 1 : -1}"]`).click();
+    return;
+  }
   if (e.key === 'v') { files[at]?.querySelector('input').click(); files[at]?.querySelector('.name').focus(); return; }
   const next = files[at < 0 ? 0 : Math.max(0, Math.min(files.length - 1, at + (e.key === 'j' ? 1 : -1)))];
   next?.querySelector('.name').focus();
