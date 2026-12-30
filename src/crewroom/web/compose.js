@@ -226,13 +226,14 @@ function drawAsked(question, count) {
   $('question-title').textContent = question ? `${label(question.sender)} needs your answer${count > 1 ? ` (1 of ${count})` : ''}` : '';
 }
 
-function hint(goes) {
+function hint(goes, team) {
   const { project, access } = setting();
   if (app.dictating) return 'Press Enter when you are done, or Escape to discard.';
   if (!app.me) return '';
   const to = goes ? `To ${goes}. ` : '';
   if (project?.blocked) return `macOS does not let Crewroom read ${project.name}. Run crewroom doctor on this computer.`;
   if (!project) return `${to}${app.id ? '' : 'Without a project, the crew reads no files.'}`;
+  if (access === 'read' && team?.members.some((m) => m.part === 'works')) return `${to}It only proposes changes, because this conversation is read only.`;
   return to + { read: `Nothing in ${project.name} is changed.`, ask: `You are asked before anything in ${project.name} is changed.`, write: `Codex may change files in ${project.name} without asking.` }[access];
 }
 
@@ -249,7 +250,7 @@ export function drawBox() {
   $('chips').hidden = $('clip').hidden = !!app.dictating;
   $('send').textContent = busy ? 'Uploading…' : question ? 'Send answer' : 'Send';
   $('send').disabled = !!app.sending || !!app.dictating || busy || !(text.trim() || files().some((f) => f.row)) || !app.online || (inTalk && !app.talk);
-  $('hint').textContent = drawTell(question, to ?? []) ?? hint(goes);
+  $('hint').textContent = drawTell(question, to ?? []) ?? hint(goes, to?.length === 1 && people().find((p) => p.name.toLowerCase() === to[0])?.team);
 }
 
 export function typed() {

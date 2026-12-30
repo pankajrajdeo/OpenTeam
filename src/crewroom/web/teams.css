@@ -1,0 +1,65 @@
+/* Settings > Teams */
+.t-team { --tone: var(--accent); }
+.face.t-team { box-shadow: 3px -3px 0 -1px var(--bg), 3px -3px 0 0 color-mix(in oklab, var(--accent) 45%, var(--bg)); }
+.team { border-bottom: 1px solid var(--line); }
+.team .member { border-bottom: 0; }
+.team-runs { margin: -4px 0 12px 48px; font-size: .875rem; }
+.team-runs summary, .team-own summary, .team-limits summary { width: fit-content; min-height: 28px; line-height: 28px; border-radius: 6px; color: var(--accent); font-size: .875rem; cursor: pointer; }
+.team-runs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.team-runs li a { overflow: hidden; color: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.team-runs li span { grid-row: 2; color: var(--muted); font-size: .8125rem; }
+.team-runs li span.st-failed, .team-runs li span.st-timeout, .team-runs li span.st-lost { color: var(--bad); }
+.team-runs li span.st-needs_input { color: var(--wait); }
+.team-runs li button { grid-column: 2; grid-row: 1 / span 2; }
+
+form.team-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+form.team-form h3 { margin: 16px 0 -4px; }
+form.team-form label.field small { color: var(--muted); font-size: .8125rem; }
+form.team-form label.field > input, form.team-form label.field > select { min-width: 0; font-size: .9375rem; }
+.team-from { margin-bottom: -8px; color: var(--muted); font-size: .875rem; }
+.team-starts, .team-all { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.team-all span { margin-right: 4px; color: var(--muted); font-size: .875rem; }
+.team-starts button[aria-pressed="true"], .team-all button[aria-pressed="true"] { border-color: var(--ink); background: var(--hover); }
+.team-all button { min-height: 32px; padding: 4px 10px; }
+.team-pair { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.team-pair.two { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.team-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; container-type: inline-size; }
+.team-row { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.team-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, .8fr) auto; gap: 8px; align-items: start; }
+.team-line .field small { display: none; }
+.team-line .team-about { grid-column: 3 / span 2; align-self: end; padding-bottom: 8px; overflow-wrap: anywhere; }
+.team-drop { grid-column: 5; margin-top: 25px; color: var(--muted); }
+.team-own[open] { display: grid; gap: 10px; }
+.team-own .field { margin-top: 8px; }
+form.team-form textarea { width: 100%; min-height: 60px; padding: 8px 10px; border: 1px solid var(--control); border-radius: 9px; background: var(--raised); font-size: .9375rem; resize: vertical; }
+.team-add { justify-self: start; }
+.team-ways { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.team-way { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 8px; border-radius: 10px; cursor: pointer; }
+.team-way:has(:checked) { background: var(--hover); }
+.team-way input { width: 18px; min-height: 18px; margin: 2px 0 0; accent-color: var(--ink); }
+.team-way strong { font-size: .9375rem; font-weight: 550; }
+.team-way small, .team-switch p { display: block; color: var(--muted); font-size: .8125rem; line-height: 1.45; }
+.team-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.team-switch strong { font-size: .9375rem; font-weight: 550; }
+.team-switch .switch { flex: none; }
+.team-kit { display: grid; gap: 12px; min-width: 0; }
+.team-more { display: grid; gap: 12px; margin-top: 8px; }
+.team-foot { position: sticky; bottom: 0; z-index: 1; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); background: var(--bg); }
+
+/* Too narrow for one line: two columns, and "Remove" beside the summary under them. */
+@container (max-width: 600px) {
+  .team-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+  .team-line { display: contents; }
+  .team-line .team-about { grid-column: 1 / -1; padding: 0; }
+  .team-drop { grid-area: 3 / 2; z-index: 1; justify-self: end; margin: 0; }
+  .team-own { grid-area: 3 / 1 / auto / span 2; }
+}
+@media (max-width: 560px) {
+  .team-pair, .team-pair.two { grid-template-columns: minmax(0, 1fr); }
+  .team-runs { margin-left: 0; }
+}
+@media (pointer: coarse) {
+  .team-all button { min-height: 44px; }
+  .team-runs summary, .team-own summary, .team-limits summary { min-height: 44px; line-height: 44px; }
+  .team-runs li a { line-height: 28px; }
+}

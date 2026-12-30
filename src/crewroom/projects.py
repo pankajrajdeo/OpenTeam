@@ -272,6 +272,32 @@ def diff(folder: str, base: str, names: list[str] | None = None) -> dict:
     return {"files": sorted(files, key=lambda f: f["name"]), "cut": cut}
 
 
+def changed(cwd: str, before: dict, after: dict) -> list[str]:
+    from .core import tree_changes
+    return [n for n in tree_changes(cwd, before, after) if not n.startswith("(HEAD moved")]
+
+
+def of_run(cwd: str, run: dict, now: dict | None = None) -> dict:
+    """The files that a run changed, with their patches; `saved` is the state from before it, if there is one."""
+    from .core import tree
+    before = json.loads(run["tree_before"] or "{}")
+    names = changed(cwd, before, json.loads(run["tree_after"]) if run["tree_after"] and now is None else now or tree(cwd))
+    saved = git(cwd, "rev-parse", "--verify", "-q", f"refs/crewroom/{run['id']}").stdout.strip()
+    return {"names": names, "saved": saved, "files": [], "cut": False, **(diff(cwd, saved or before.get("head") or "HEAD", names) if names else {})}
+
+
+def take_back(cwd: str, run: dict) -> dict:
+    """Undo what a run changed. Refused for a file that was changed again after it."""
+    from .core import tree
+    before, after = json.loads(run["tree_before"] or "{}"), json.loads(run["tree_after"] or "{}")
+    names, now = changed(cwd, before, after), tree(cwd)
+    left = changed(cwd, before, now)
+    later = set(changed(cwd, after, now)) & set(names) & set(left)
+    if later:
+        raise refuse("changed_since", f"Changed again since then: {', '.join(sorted(later)[:5])}. Nothing was undone.", 409)
+    return {"names": names, **undo(cwd, run["id"], names)}
+
+
 @route("GET", "/api/rooms/([^/]+)/changes", "owner", "web")
 def _changes(call, ident):
     """Of one run (`run`): the files it changed, compared with the commit it began from. Else: everything not committed, or for a
@@ -283,14 +309,10 @@ def _changes(call, ident):
     if not here["git"]:
         return out
     if call.args.get("run"):
-        from .core import tree, tree_changes
         run = core._pick(ident, int(call.args["run"]) if str(call.args["run"]).isdigit() else 0)
-        before = json.loads(run["tree_before"] or "{}")
-        after = json.loads(run["tree_after"]) if run["tree_after"] else tree(room["cwd"])
-        names = [n for n in tree_changes(room["cwd"], before, after) if not n.startswith("(HEAD moved")]
-        saved = git(room["cwd"], "rev-parse", "--verify", "-q", f"refs/crewroom/{run['id']}").stdout.strip()
-        return {**out, "undo": bool(saved and names and run["state"] not in ("queued", "running", "needs_input")),
-                **(diff(room["cwd"], saved or before.get("head") or "HEAD", names) if names else {})}
+        found = of_run(room["cwd"], run)
+        return {**out, "undo": bool(found["saved"] and found["names"] and run["state"] not in ("queued", "running", "needs_input")),
+                "files": found["files"], "cut": found["cut"]}
     base = git(room["cwd"], "merge-base", room["base"], "HEAD").stdout.strip() if out["copy"] and room["base"] else "HEAD"
     return {**out, **diff(room["cwd"], base or "HEAD")}
 
@@ -298,17 +320,12 @@ def _changes(call, ident):
 @route("POST", "/api/rooms/([^/]+)/undo", "owner", "web")
 def _undo(call, ident):
     """Take back what one run changed. Refused for a file that was changed again after it."""
-    from .core import tree, tree_changes
     core, room = call.core, call.core._room(call.p, ident)
     run = core._pick(ident, int(call.args.get("run") or 0))
     if run["state"] in ("queued", "running", "needs_input") or core.writing(room["cwd"]):
         raise refuse("busy", "The crew is still at work in this folder.", 409, next="Wait for it to finish, or stop it.")
-    before, after = json.loads(run["tree_before"] or "{}"), json.loads(run["tree_after"] or "{}")
-    names = [n for n in tree_changes(room["cwd"], before, after) if not n.startswith("(HEAD moved")]
-    later = set(tree_changes(room["cwd"], after, tree(room["cwd"]))) & set(names)
-    if later:
-        raise refuse("changed_since", f"Changed again since then: {', '.join(sorted(later)[:5])}. Nothing was undone.", 409)
-    done = undo(room["cwd"], run["id"], names)
+    done = take_back(room["cwd"], run)
+    names = done.pop("names")
     with core.db.tx():
         core._message(ident, None, "crewroom", "notice", f"The person took back the changes of this work: {', '.join(names[:10])}. "
                       "The files are as they were before it.")

@@ -114,7 +114,7 @@ class Routines:
 
     def targets(self) -> list[str]:
         """Who a routine can be for, apart from the crew."""
-        return [m["name"] for m in self.core.members()] + [n for n, s in self.core._agents().items() if s["ok"]]
+        return [m["name"] for m in self.core.members()] + self.core.teams.names() + [n for n, s in self.core._agents().items() if s["ok"]]
 
     def _get(self, ident) -> dict:
         row = self.db.one("SELECT * FROM routines WHERE id=?", ident)

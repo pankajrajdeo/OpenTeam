@@ -6,6 +6,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 |---|---|
 | `db.py` | Schema, migrations by `user_version`, short transactions, one writer lock |
 | `core.py` | Every operation and every policy decision. The only module that writes to the database |
+| `saved_teams.py` | Saved teams: the list, who may be in them, the ways of working and the questions to the person (see Saved teams). `teams.py` is Microsoft Teams |
 | `scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `prompts.py`, `instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
 | `adapters.py` | One class per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
@@ -90,6 +91,8 @@ Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and o
 | `GET /api/models?harness=` | The catalogue of each harness, or of one |
 | `POST /api/members` `{name, harness, model?, effort?, role?, account?, was?}` | Add a named member, or change the one named `was` |
 | `POST /api/members/NAME/delete`, `POST /api/crew` `{lead?, off?}` | Remove one; choose who leads and which harnesses are off |
+| `GET /api/teams` | The saved teams, each with its last five `runs` `{room, ask, state, error, project, access, started, ended}` |
+| `POST /api/teams` `{name, about?, members, way, rounds?, ask_me?, limits?, was?}`, `POST /api/teams/NAME/delete` | Add a team, or change the one named `was`; delete one. Only from this computer |
 | `GET /api/voice?language=`, `POST /api/voice` `{language}` | Dictation: `{ready, downloading, error, bytes, done, pack, languages}`; begin the download |
 | `GET /api/voice/NAME` | One of the files listed in `voice.py` |
 | `GET /api/thread?origin_ref=` | `{rooms, waiting, members}` of a conversation. A chat app finds only its own threads; the page also knows `web:...` and `room:ID` |
@@ -107,6 +110,30 @@ The `slack`, `teams` and `telegram` scopes (`config.CHATS`) each see only the ro
 `rooms.origin_ref` is a thread in a chat app. `rooms.talk` is the reference the page chose for a conversation that began there. `ref` in a room's summary is the one the page uses: `talk`, else `origin_ref`, else `room:ID`.
 
 The web page is the files in `web/`, served without sign-in: `app.js` (state, drawing, actions), `text.js` (Markdown to elements), `voice.js` (dictation) with `voice-mic.js` (sound to 16 kHz), `voice-worker.js` and `voice-helper.js` (the engine and its threads), and `theme.js`, which runs before the page is drawn. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the `CREWROOM_*_BIN` variables set to `tests/fakes/`.
+
+## Saved teams
+
+`core.teams` is a `SavedTeams`. A team is a row of `saved_teams`: name, about, a `spec` and a `version` that changes with each save.
+
+```
+members: [{part: works|checks|plans, member: NAME} or {part, name, harness, model?, effort?, role?, account?, skills?, tools?, web?, sub?}]
+way: parallel | deliberation | review | relay      rounds: 1 to 3, repairs at most (review)
+ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
+```
+
+Teams, members and coding agents share one set of names: `core._name_free`. A member that is renamed is renamed in the teams. A team gives no rights: `ready(name, write)` returns the seats, of which only the one that `works` may write, and only if the caller may let it.
+
+**Starting.** `start_team(team=NAME, write=False)` on MCP and in the core, `@NAME` in `say_in_thread` (page, chat apps and `crewroom team run`). With several members, `@NAME` makes a lead room whose run waits and a team room under it; the lead's only turn is the summing up. `rooms.team` is the copy the room was made with. The same team called again in a conversation goes on in its room, unless its `version` is another one by then.
+
+**The run.** `runs.flow` holds the copy and how far the run has come: `todo` (`[[phase, [seat]]]`), `now`, `repairs`, `open`, `turns`, `minutes`, `ask`, `paused`, `wishes`. The phases are `plan`, `work`, `check`, `repair`, `open` (each answers alone) and `settle` (the checking round). A phase is a round. `core.advance` calls `step` when no turn is left in a round; `step` queues the next phase, asks the person or ends the run, in the same transaction. A run without `flow` works as before.
+
+- A checker gets the answer and what changed in the files (at most `CHANGES_CHARS`, from the trees before and now). Its `submit_result` needs `findings: "none"|"some"`; without it the check counts as not done, and the end of the run says so.
+- Questions of the team itself have no seat (`Crewroom asks`). `ask.about` is `plan`, `limit`, `result` or `back`. Only the option itself is a yes. While one is open the minutes stand still. A plan or limit question without an answer for `WAIT_S` ends the run as stopped; one about the result stays.
+- Minutes are looked at between turns; a turn that runs is held by its own time limit.
+- `message_teammate` is not offered. What the person says in the middle goes to the members that work now and into the next turn of the others (`say(under=)` names the lead's message it belongs to).
+- What a member may use (`skills`, `tools`, `web`, `sub`) belongs to the member, named or not. A team has no such setting.
+
+`GET /api/state` has `teams` (for the page: members with what they work with now, and `problem` when it cannot start), and a run in `GET /api/rooms/ID` has `team` `{way, phase, ...}`. `projects.changed`, `of_run` and `take_back` are the parts of `/changes` and `/undo` that a team uses too.
 
 ## Logins and limits
 

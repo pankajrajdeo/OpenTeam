@@ -95,6 +95,8 @@ This opens `http://127.0.0.1:8790`, signed in by a link that works once. It is a
 
 **Members with names.** On the page "Crew" you give an agent a name, a model, an effort and something it is good at: Ada works with Claude and reads tests, Grace works with Codex and knows the pricing code. Then `@ada` works here, in Slack and in Teams, and any agent can put her in a team by name. There you also choose who leads and switch off agents that you do not use: with only Claude or only Codex left on, the whole crew works with that one.
 
+**Teams with names.** Under Settings > Teams you save members that work together the same way each time: one builds and the others review, one after another, or everyone alone. They may all be on Claude, all on Codex or mixed, each with its own model. A team can show you its plan first and ask before changes are kept. Then `@build` works like a member's name.
+
 A task from the web page, Slack or Teams goes to a *lead*: one CLI session that answers small questions itself, continues a saved team, or starts a new one and reports the result. It can use only the folders you name in the [configuration](#configuration).
 
 ## Slack
@@ -148,6 +150,7 @@ What it does not protect against:
 | `crewroom status` | The daemon and recent rooms |
 | `crewroom open` | The web page, signed in |
 | `crewroom tail [ROOM]` | Follow one room, or everything new |
+| `crewroom team list`, `team run NAME "TASK"` | Your saved teams; give one a task (`--project NAME`, `--access read\|ask\|write`, read only unless you say more) |
 | `crewroom export ROOM` | A room as Markdown, or `--json` |
 | `crewroom grant` | List write grants; with `--project NAME --write` make one, with `--revoke` take it back |
 | `crewroom share ROOM` | Show a room in Slack, Teams or Telegram (`--door telegram`), in a thread of its own; `--off` hides it again |

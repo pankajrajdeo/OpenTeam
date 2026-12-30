@@ -115,15 +115,54 @@ def _inbox(messages: list[dict], attached: dict) -> str:
             parts.append(f"{message['text']}\n\n" + frame("Its answers", body))
         elif message["sender"] in ("human", "coordinator", "lead"):
             who = "The person" if message["sender"] == "human" else f"The {message['sender']}"
-            verb = "answered your question" if message["reply_to"] else "writes"
+            verb = "writes" if not message["reply_to"] or message["recipients"] == ["crewroom"] else "answered your question"
             parts.append(f"{who} {verb}:\n\n{message['text']}")
         else:
             parts.append(frame(f"Message #{message['seq']} from {message['sender']}", message["text"]))
     return "\n\n".join(parts)
 
 
-def _task(run: dict, turn: dict, inbox: list[dict], attached: dict, lead: bool) -> str:
+# A saved team works in phases (saved_teams.py). The words name what comes next, for the person.
+PHASES = {"plan": "the plan", "work": "the work", "repair": "the repair", "check": "the check", "open": "the answers", "settle": "the checking round"}
+CHECKED = ("Hand it in with `submit_result` and its field `findings`: \"some\" if anything must be repaired, else \"none\". \"none\" is a normal "
+           "outcome; do not look for something to say.")
+
+
+def _phase(stage: dict, write: bool) -> str:
+    """What a member of a saved team does in this turn."""
+    phase, builder = stage["phase"], " and ".join(stage["works"])
+    if phase == "plan":
+        return ("Write the plan, and nothing else: in this turn nobody changes a file. Look at the files first. Say what will be done and in which order, "
+                "which files it touches, how it will be checked, and what the person has to decide. At most 400 words. Submit it as your answer." +
+                (" The person reads it before the work begins." if stage["planned"] else " A teammate works from it next."))
+    if phase == "work":
+        plan = " The history holds the plan. Follow it, and where you have to leave it, say where and why." if stage["planned"] or stage["way"] == "relay" else ""
+        check = "" if stage["alone"] else " Others check it afterwards: they get your answer and the changed files."
+        return ("Do the work." + plan + check + " Submit what you did, which files you changed, how you checked it and what is still open." +
+                ("" if write else " You cannot change files in this run, so give the exact change that you propose, file by file."))
+    if phase == "repair":
+        return ("The work comes back to you. The history holds what the others found. Look at each point yourself: repair what is right, and leave what is "
+                "wrong as it is and say why, with evidence. What the person asks for comes first. Submit your complete answer again: what you repaired, what "
+                "you did not and why, and how you checked it." + ("" if write else " You cannot change files in this run, so give the exact change that you propose."))
+    if phase == "check":
+        again = " You checked an earlier state: say for each of your findings whether it is repaired, and whether the repair broke something else." if stage["repairs"] else ""
+        return (f"Check {f'the work of {builder}' if builder else 'what the others wrote'}. The history holds the answer" + (", and the changed files are above" if builder else "") +
+                ". Open the files and compare them with the objective. Look for what is wrong, missing or broken. For each finding give the file and line, what goes "
+                "wrong and how you know, and the smallest repair. No matters of taste, and no praise." + again + " You change nothing yourself. " + CHECKED)
+    return ""
+
+
+def _task(run: dict, turn: dict, inbox: list[dict], attached: dict, lead: bool, stage: dict | None = None, write: bool = False) -> str:
     kind = turn["kind"]
+    if stage and stage["phase"] and kind in ("round", "inbox"):
+        said = _inbox(inbox, attached) + "\n\n" if inbox else ""
+        own = _phase(stage, write)
+        if own and kind == "inbox":
+            return f"{said}Take this into account and submit your complete, updated answer. Your part is still this:\n\n{own}"
+        if own:
+            return said + own
+        if kind == "round":
+            return said + _round(run, stage["phase"] == "open")
     if kind == "handoff":
         sender = inbox[0]["sender"]
         return (f"{sender} sent you the question below. Answer only that question, from the files, in a few sentences with "
@@ -145,7 +184,11 @@ def _task(run: dict, turn: dict, inbox: list[dict], attached: dict, lead: bool) 
         return _inbox(inbox, attached) + "\n\n" + end
     if lead:
         return "Handle the person's request above."
-    if turn["round"] == 1:
+    return _round(run, turn["round"] == 1)
+
+
+def _round(run: dict, alone: bool) -> str:
+    if alone:
         alone = "" if len(run["seats"]) < 2 else (" Others work on the same objective. You do not see their answers "
                                                   "to it, so that yours is independent.")
         return "Work on the objective and submit your complete answer." + alone
@@ -162,7 +205,7 @@ def _task(run: dict, turn: dict, inbox: list[dict], attached: dict, lead: bool) 
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
           files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, skills=(), memory: str = "", sub: dict | None = None,
-          web: bool = False, tools=None, withheld=()) -> str:
+          web: bool = False, tools=None, withheld=(), stage: dict | None = None) -> str:
     lead = bool(room["lead"])
     parts = [_identity(room, seat, seats, write, asks), instructions("lead" if lead else "seat")]
     if skills:
@@ -188,8 +231,10 @@ def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, e
     if entries:
         checked = {m["seq"] for m in entries if turn["round"] > 1 and m["run"] == run["id"] and m["kind"] == "answer"}
         parts.append(frame("Room history that is new to you", history(entries, in_full=checked)))
+    if stage and stage["changes"]:
+        parts.append(frame("What changed in the files", stage["changes"]))
     parts.append(f"## Objective\n{run['ask']}")
     if turn["note"]:
         parts.append(f"## Note\n{turn['note']}")
-    parts.append("## Now\n" + _task(run, turn, inbox, attached, lead))
+    parts.append("## Now\n" + _task(run, turn, inbox, attached, lead, stage, write))
     return "\n\n".join(parts)

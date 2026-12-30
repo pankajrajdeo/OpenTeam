@@ -265,7 +265,7 @@ def test_everything_else_is_refused_to_a_phone(site):
     assert core.set_access(Principal("web", device=1), room, "read")
     for path in ("/api/projects", "/api/choose-folder", "/api/members", "/api/crew", "/api/members/ada/delete", f"/api/conversations/{room}/delete",
                  f"/api/conversations/{room}/rename", "/api/voice", "/api/session", "/api/memory",
-                 "/api/remote", "/api/remote/code", "/api/remote/devices/1/revoke", "/api/a-route-added-later"):
+                 "/api/teams", "/api/teams/build/delete", "/api/remote", "/api/remote/code", "/api/remote/devices/1/revoke", "/api/a-route-added-later"):
         assert code_of(phone.call("POST", path, {})) == "only_here", path
     assert code_of(phone.call("GET", "/api/remote")) == "only_here"
     assert phone.call("GET", "/api/state")[1]["device"]
