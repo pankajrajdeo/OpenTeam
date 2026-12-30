@@ -38,7 +38,7 @@ class TurnSpec:
     web: bool = False
     ask: bool = False           # with write: the person is asked before each change and command
     edits: bool = False         # with ask: changes of files in the folder need no yes, except the guarded ones
-    tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, see tools.py
+    tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, `allow`, `off` and `only`, see tools.of_seat
     sub: dict | None = None     # the sub-agents it may start, see check_sub; None: none
     reads: list = field(default_factory=list)   # folders that may be read beside the working folder
     account: str | None = None
@@ -186,8 +186,10 @@ class Parser:
         given = {"key": str(key), "kind": kind, "title": title, "state": state, "picture": picture, "parent": parent, "detail": detail}
         self.on_step({k: v for k, v in given.items() if v})
 
-    def missing(self, server: str, why=None) -> None:
+    def missing(self, server: str, why=None, sign_in: bool = False) -> None:
         """A tool server of the person that did not start. The turn goes on without it, and says so."""
+        from .. import tools as toolbox      # it needs the adapters itself
+        toolbox.noted(server, "sign_in" if sign_in else "silent", str(why or ""))
         self.step(f"without-{server}", "tool", f"{server}: not available in this turn", "failed",
                   **({"output": str(why)[:800]} if why else {}))
 
@@ -281,7 +283,7 @@ class Adapter:
     subs = False              # can it start sub-agents within the limits of check_sub, and tell what they do?
     subs_fixed = False        # does a session keep the choice it was made with?
     subs_note = "It does not tell what its sub-agents do, so they stay off."   # for people: why not, or what to know
-    confines_reads = False    # can a read-only turn be kept to named folders? Needed by a channel agent (desk.py)
+    confines_reads = False    # can a read-only turn be kept to named folders? Needed by a channel agent (crew/desk)
     unconfined = "It was never tried whether it can be kept to named folders."
     own_memory = "on"         # its own memory in our turns: "off", "apart" (in a folder of ours) or "on". Ours is memory.py
     own_rules: tuple = ()     # files with rules of the repository that it reads by itself; a member gets them from us otherwise
@@ -401,6 +403,11 @@ class Adapter:
 
     def continues(self, session: str) -> list[str]:
         """The arguments with which a person continues a session in a terminal; empty when that is not possible."""
+        return []
+
+    def servers(self, folder: str | None = None) -> list[dict]:
+        """The tool servers that the person set up in this CLI, and in the project in `folder`: {"name", "raw", "of", "off"}. `raw` is as
+        foreign.entry reads it, `of` says whose it is: "you" or "project". Its files are read only when the person asks for it."""
         return []
 
     def signed_in(self, code: int, output: str) -> bool:

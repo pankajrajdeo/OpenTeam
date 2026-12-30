@@ -121,7 +121,7 @@ export function skills(now = []) {
       const tick = h('input', { type: 'checkbox', onchange: () => { chosen[tick.checked ? 'add' : 'delete'](s.name); tell(); } });
       tick.checked = chosen.has(s.name);
       return h('label', { class: 'check' }, tick, h('span', {}, h('strong', {}, s.name), h('small', {}, s.description || 'No description'), h('small', {}, `From ${s.from}`)));
-    }), ...(rows.length ? [] : [h('p', { class: 'quiet small' }, all.length ? 'No skill fits.' : 'No skills were found. A skill is a folder with a SKILL.md, such as ~/.claude/skills/review.')]), rows.length > 80 ? h('p', { class: 'quiet small' }, `${rows.length - 80} more. Write a word to find them.`) : '');
+    }), ...(rows.length ? [] : [h('p', { class: 'quiet small' }, all.length ? 'No skill fits.' : 'There is no skill yet. Add one under Settings, Skills.')]), rows.length > 80 ? h('p', { class: 'quiet small' }, `${rows.length - 80} more. Write a word to find them.`) : '');
   };
   box.addEventListener('toggle', async () => {
     if (!box.open || all) return;

@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
 from ...engine import acts
 from ...system import config
+from ..foreign import servers_in, settings_file
 from .base import SERVER, Adapter, Parser, Registration, brought, classify
 
 
@@ -123,6 +125,11 @@ class Copilot(Adapter):
     def registration(self, name, bridge, env):
         flags = [x for pair in env for x in ("--env", pair)]
         return Registration(["mcp", "add", *flags, name, "--", *bridge], ["mcp", "remove", name], ["mcp", "get", name])
+
+    def servers(self, folder=None):
+        own = os.environ.get("COPILOT_HOME")
+        found = servers_in(settings_file((Path(own) if own else Path.home() / ".copilot") / "mcp-config.json").get("mcpServers"), "you")
+        return found + (servers_in(settings_file(Path(folder) / ".github" / "mcp.json").get("mcpServers"), "project") if folder else [])
 
     def login_help(self, folder):
         return f"if its seats say that they are not signed in, run `COPILOT_HOME={self.seat_home()} copilot login`"
