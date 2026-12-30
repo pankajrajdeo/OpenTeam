@@ -408,6 +408,9 @@ class Bot(door.Bot):
     def desk_thread(self, ident):
         return ident
 
+    def mention(self, user):
+        return f"<@{user}> " if re.fullmatch(r"\w+", user) else ""
+
     def post(self, channel, thread, text, **more):
         return self.web.chat_postMessage(channel=channel, thread_ts=thread, text=self.checked(text), link_names=False,
                                          unfurl_links=False, unfurl_media=False, **more)["ts"]

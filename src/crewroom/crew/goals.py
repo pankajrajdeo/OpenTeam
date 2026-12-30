@@ -75,9 +75,8 @@ def tell(core, row: dict, run_id: int, stop: str) -> None:
     project = room and core._project(room)
     if stop == "reached" and project and config.project(project)["checks"]:
         # A check runs code that a member may have written, so by itself only where the person switched that on.
-        automatic = getattr(core.checks, "automatic", None)
         ran_them = False
-        if automatic and automatic(project):
+        if core.checks.by_itself(room):
             try:
                 core.checks.run(Principal("web"), run["room"])
                 ran_them = True
