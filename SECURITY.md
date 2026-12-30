@@ -1,6 +1,6 @@
 # Security
 
-Crewroom starts coding agents on your computer, with your own logins. This page says what each agent can read, write and run, and with which options it is started. The options are in [`agents/adapters.py`](src/crewroom/agents/adapters.py), and the tests check that they are set on every turn, also when a session is resumed.
+Crewroom starts coding agents on your computer, with your own logins. This page says what each agent can read, write and run, and with which options it is started. The options are in [`agents/adapters/`](src/crewroom/agents/adapters/), and the tests check that they are set on every turn, also when a session is resumed.
 
 ## Report a problem
 
