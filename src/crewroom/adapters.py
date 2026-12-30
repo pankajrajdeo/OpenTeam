@@ -1068,7 +1068,7 @@ class CodexAsks(CodexParser):
 
     def open(self, found):
         settings = {f"mcp_servers.{name}": {
-            **({"url": e["url"], "http_headers": e["headers"]} if "url" in e else {"command": e["command"], "args": e["args"], "env": e["env"]}),
+            **({"url": e["url"], "http_headers": e["headers"]} if "url" in e else {"command": toolbox.start(e)[0], "args": toolbox.start(e)[1:], "env": e["env"]}),
             "enabled": True, "required": False, "default_tools_approval_mode": "prompt" if e["ask"] else "approve"} for name, e in self.spec.tools.items()}
         settings |= {f"mcp_servers.{json.dumps(name) if not re.fullmatch(r'[\w-]+', name) else name}.enabled": False
                     for name in found.get("mcp_servers") or {} if name != SERVER and name not in self.spec.tools}

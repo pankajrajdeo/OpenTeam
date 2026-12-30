@@ -8,8 +8,10 @@ The commands, addresses and keys are never shown to an agent, a chat app or a ph
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -20,6 +22,10 @@ from .routes import route
 PER_MEMBER = 12
 TRY_S = 25
 OURS = ("room", "crewroom")
+# All that a program gets of the environment besides what the person gave it. The keys of a login are in the environment of a turn.
+PASSED = ("HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "HTTP_PROXY",
+          "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy")
+ONLY = "import os, sys; keep = sys.argv[1].split(','); os.execvpe(sys.argv[2], sys.argv[2:], {k: v for k, v in os.environ.items() if k in keep})"
 
 
 def _refuse(code: str, message: str, status: int = 400, **more):
@@ -94,11 +100,17 @@ def of_seat(names, *, write: bool, asks: bool, lasts: float = 0) -> tuple[dict[s
     return given, withheld
 
 
+def start(entry: dict) -> list[str]:
+    """The command line that starts a program with only those variables. Their names are in it, never what they hold."""
+    return [sys.executable, "-I", "-S", "-c", ONLY, ",".join([*PASSED, *entry["env"]]), entry["command"], *entry["args"]]
+
+
 def as_json(entry: dict) -> dict:
     """The entry as the CLIs write it in their own files."""
     if "url" in entry:
         return {"type": "http", "url": entry["url"], **({"headers": entry["headers"]} if entry["headers"] else {})}
-    return {"command": entry["command"], "args": entry["args"], **({"env": entry["env"]} if entry["env"] else {})}
+    command, *args = start(entry)
+    return {"command": command, "args": args, **({"env": entry["env"]} if entry["env"] else {})}
 
 
 # ---- is it there, and what can it do ----------------------------------------------------------------
@@ -137,7 +149,7 @@ def _over_http(entry: dict) -> list[dict]:
 def _over_pipe(entry: dict) -> list[dict]:
     from .adapters import clean_env
     proc = subprocess.Popen([entry["command"], *entry["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            env={**clean_env(), **entry["env"]}, cwd=config.home(), start_new_session=True)
+                            env={**{k: v for k, v in clean_env().items() if k in PASSED}, **entry["env"]}, cwd=config.home(), start_new_session=True)
     late = threading.Timer(TRY_S, lambda: _end(proc))
     late.start()
     try:
@@ -164,7 +176,6 @@ def _over_pipe(entry: dict) -> list[dict]:
 
 
 def _end(proc) -> None:
-    import os
     import signal
     try:
         os.killpg(proc.pid, signal.SIGKILL)
@@ -224,9 +235,9 @@ def _save(call):
     given = {k: call.args.get(k) for k in ("url", "command", "args", "headers", "env", "free", "about") if call.args.get(k) is not None}
     entry = checked(name, given)
     kept = own.get(name) or {}
-    for part in ("headers", "env"):      # a value that is left empty stays as it was, for the same address or command only
+    for part in ("headers", "env"):      # a value that is left empty stays as it was, for the same address or the same command with the same arguments only
         if part in entry:
-            same = kept.get("url") == entry.get("url") and kept.get("command") == entry.get("command")
+            same = kept.get("url") == entry.get("url") and all(kept.get(k) == entry.get(k) for k in ("command", "args"))
             entry[part] = {k: v or (same and (kept.get(part) or {}).get(k)) or "" for k, v in entry[part].items()}
             if not all(entry[part].values()):
                 raise _refuse("invalid", f"Give the value of {next(k for k, v in entry[part].items() if not v)}.")
