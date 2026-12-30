@@ -3,14 +3,13 @@ import os
 import re
 import stat
 import sys
-import threading
 import time
 from pathlib import Path
 
 import pytest
 from fake_api import FakeApi
 from fake_teams import APP, CHAT, SERVICE, TENANT, USER, FakeTeams, HTTPStatusError, NegotiateError
-from stage import until
+from stage import running, until
 
 from crewroom.channels import door, teams
 
@@ -392,28 +391,28 @@ def test_run_reconnects_reports_and_stops(world, monkeypatch):
     monkeypatch.setattr(teams, "TICK", 0.02)
     monkeypatch.setattr(teams._serve, "__defaults__", (0.05,))
     fake.refuse, before = NegotiateError(403), fake.starts
-    threading.Thread(target=teams.run, daemon=True).start()
-    until(lambda: fake.starts > before + 1)                       # it tries again by itself
-    assert "refused socket mode" in teams.link_status()["problem"] and teams.link_status()["running"]
-    with pytest.raises(SystemExit, match="already running"):
-        teams.run()
-    fake.refuse = None
-    until(lambda: teams.link_status()["problem"] is None)
-    fake.push(fake.write("a task"))
-    until(lambda: api.bodies("/thread"))
-    fake.drop()                                                   # the SDK itself brings this one back
-    until(lambda: teams.link_status()["problem"])
-    starts = fake.starts
-    fake.drop(terminal=True)                                      # and gives this one up
-    until(lambda: fake.starts > starts and teams.link_status()["problem"] is None)
-    teams.off()
-    until(lambda: fake.apps[-1].ended.is_set())
-    fake.write("sent while it is off")
-    teams.on()
-    until(lambda: not fake.apps[-1].ended.is_set())
-    assert len(api.bodies("/thread")) == 1
-    teams.off()
-    until(lambda: fake.apps[-1].ended.is_set())
+    with running(teams):
+        until(lambda: fake.starts > before + 1)                       # it tries again by itself
+        assert "refused socket mode" in teams.link_status()["problem"] and teams.link_status()["running"]
+        with pytest.raises(SystemExit, match="already running"):
+            teams.run()
+        fake.refuse = None
+        until(lambda: teams.link_status()["problem"] is None)
+        fake.push(fake.write("a task"))
+        until(lambda: api.bodies("/thread"))
+        fake.drop()                                                   # the SDK itself brings this one back
+        until(lambda: teams.link_status()["problem"])
+        starts = fake.starts
+        fake.drop(terminal=True)                                      # and gives this one up
+        until(lambda: fake.starts > starts and teams.link_status()["problem"] is None)
+        teams.off()
+        until(lambda: fake.apps[-1].ended.is_set())
+        fake.write("sent while it is off")
+        teams.on()
+        until(lambda: not fake.apps[-1].ended.is_set())
+        assert len(api.bodies("/thread")) == 1
+        teams.off()
+        until(lambda: fake.apps[-1].ended.is_set())
 
 
 def test_missing_package(monkeypatch):

@@ -14,6 +14,16 @@ import { write } from '../conversation/compose.js';
 
 const STATES = { queued: 'Starting', running: 'Looking it up', posted: 'Answered', chatter: 'Not a question', sorted: 'Sorted', failed: 'Not posted',
   dropped: 'Dropped', handled: 'Answered by the team', gave_up: 'Nobody decided', skipped: 'Over the limit', waiting: 'Waiting for you' };
+// What each chat app is called, and what the form says about its channels, its core channel and its people.
+const APPS = {
+  slack: { name: 'Slack', where: 'Invite the Crewroom app to the channel to see it here: send /invite @Crewroom there.',
+    core: 'A private channel. Drafts go there, with Send, Change and Drop.', ids: 'In Slack open a profile, then the three dots, then Copy member ID.' },
+  teams: { name: 'Teams', option: 'Teams (preview)', where: 'Add the Crewroom app to the team or group chat, then open this form again. The steps are in docs/TEAMS.md.',
+    core: 'A group chat, or a channel that only the core team can read. Drafts go there, with Send, Change and Drop.',
+    ids: 'People show here after they write there and mention Crewroom. An administrator finds the object ID of anyone else in Microsoft Entra, under Users.' },
+  telegram: { name: 'Telegram', option: 'A Telegram group', where: 'In BotFather send /setprivacy and choose Disable, add the bot to the group, write one message there, then open this form again.',
+    core: 'A private group. Drafts go there, with Send, Change and Drop.', ids: 'People show here after they write in the core group.' },
+};
 let data = null, editing = null, learned = null, dealt = null, problem = '', root = null, timer = 0, drawn = '';
 const until = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const typed = new Map();      // what is half written under "Needs you", kept while the list is drawn again
@@ -40,7 +50,13 @@ async function act(path, body, note) {
 const channelName = (kind, id) => {
   if (!id) return 'no channel yet';
   const found = data.apps[kind].channels.find((c) => c.id === id);
-  return found ? (kind === 'slack' ? `#${found.name}` : found.name) : id;
+  return found ? shownName(kind, found) : id;
+};
+const shownName = (kind, c) => (kind === 'slack' ? `#${c.name}` : c.kind === 'private' ? `${c.name} (private)` : c.name);
+/** Somebody in Teams is a long object ID. Its beginning tells two people with the same name apart. */
+const personName = (kind, id, name) => {
+  if (kind !== 'teams') return name ? `${name} (${id})` : id;
+  return `${name || 'Somebody'} (${id.slice(0, 8)}…${id.includes('@') ? ', another organisation' : ''})`;
 };
 
 function sources(list) {
@@ -80,7 +96,7 @@ function agentCard(a) {
   return h('li', { class: 'desk-card' },
     h('header', {}, h('h3', {}, a.name), h('span', { class: `desk-state ${state[1]}` }, state[0]),
       h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(a.on), 'aria-label': `${a.name} on`, onclick: () => act(`/api/desk/agents/${a.id}/on`, { on: !a.on }) })),
-    h('p', {}, `${a.app === 'slack' ? 'Slack' : 'Telegram'}${a.channel ? ' ' : ', '}${channelName(a.app, a.channel)}. `,
+    h('p', {}, `${APPS[a.app].name}${a.channel ? ' ' : ', '}${channelName(a.app, a.channel)}. `,
       a.task === 'sort' ? 'Sorts questions for the core team.' : a.review === 'sure' ? 'Answers alone when it is sure.' : 'Always asks first.',
       ` Core team: ${a.core ? channelName(a.app, a.core) : 'this page'}.`),
     a.problems.length ? h('ul', { class: 'desk-problems' }, a.problems.map((p) => h('li', {}, p))) : '',
@@ -245,40 +261,59 @@ function editor() {
   const chosen = a.sources.map((s) => ({ ...s }));
   const name = h('input', { type: 'text', name: 'name', required: true, maxlength: '40', autocomplete: 'off' });
   name.value = a.name;
-  const kind = select('app', [['slack', 'Slack'], ['telegram', 'A Telegram group']], a.app);
+  const kind = select('app', Object.entries(APPS).map(([id, one]) => [id, one.option ?? one.name]), a.app);
   const trigger = select('trigger', [['every', 'Every new message'], ['mention', 'Only when it is mentioned']], a.trigger);
   const task = select('task', [['answer', 'Answer the question'], ['sort', 'Only say what kind of problem it is and who should look']], a.task);
 
   // channels and people depend on the app
-  const places = h('div', { class: 'desk-group' }), people = h('div', { class: 'desk-group' });
+  const places = h('div', { class: 'desk-group' }), people = h('div', { class: 'desk-group' }), corePlace = h('div', { class: 'desk-group' });
+  const heard = h('p', { class: 'quiet small desk-heard', id: 'desk-heard', role: 'status' }), coreHeard = h('p', { class: 'quiet small desk-heard', id: 'desk-core-heard', role: 'status' });
+  trigger.setAttribute('aria-describedby', 'desk-heard');
   let channel, core, ids = [], extra;
   const about = () => {
     const found = data.apps[kind.value];
-    const options = (value, none) => [['', none], ...found.channels.map((c) => [c.id, kind.value === 'slack' ? `#${c.name}` : c.name]),
+    const saved = kind.value === a.app ? a : { channel: '', core: '' };      // another app has other channels
+    const options = (value, none) => [['', none], ...found.channels.map((c) => [c.id, shownName(kind.value, c)]),
       ...(value && !found.channels.some((c) => c.id === value) ? [[value, value]] : [])];
-    channel = select('channel', options(a.channel, 'Choose a channel'), a.channel);
-    core = select('core', options(a.core, 'No channel: I decide on this page'), a.core);
-    core.addEventListener('change', who);
+    channel = select('channel', options(saved.channel, 'Choose a channel'), saved.channel);
+    core = select('core', options(saved.core, 'No channel: I decide on this page'), saved.core);
+    core.addEventListener('change', () => { who(); hear(); });
+    channel.addEventListener('change', hear);
+    core.setAttribute('aria-describedby', 'desk-core-heard');
     places.replaceChildren(
       found.configured ? '' : h('p', { class: 'quiet small' }, 'First connect this app under Chat apps.'),
-      field('Channel it answers in', channel, kind.value === 'slack' ? 'Invite the Crewroom app to the channel to see it here: send /invite @Crewroom there.'
-        : 'In BotFather send /setprivacy and choose Disable, add the bot to the group, write one message there, then open this form again.'),
-      found.problem ? h('p', { class: 'error' }, found.problem) : '',
-      h('p', { class: 'quiet small' }, 'Teams is not offered: Crewroom’s Teams app only receives one-to-one chats.'));
+      field('Channel it answers in', channel, APPS[kind.value].where),
+      found.problem ? h('p', { class: 'error' }, found.problem) : '');
+    corePlace.replaceChildren(field('Their channel', core, APPS[kind.value].core), coreHeard);
     who();
+    hear();
+  };
+  // Teams gives a bot every message only with a permission, and Microsoft's own pages disagree about private channels
+  const hear = () => {
+    const at = (box) => (kind.value === 'teams' ? data.apps.teams.channels.find((c) => c.id === box.value) : null);
+    const closed = 'Microsoft says that a bot cannot post in a private channel. Choose a group chat, a shared channel, or a channel of a small team.';
+    const asks = at(channel), team = at(core);
+    heard.textContent = !asks ? '' : asks.kind === 'private' ? closed : asks.every ? 'Every message that a person writes there arrives here.'
+      : trigger.value === 'every' ? 'So far only messages that mention Crewroom arrive from there. For every message the app needs a permission of that team or chat: see “Every message” in docs/TEAMS.md. Until then, what is written while this computer sleeps is lost.'
+        : 'What is written while this computer sleeps is lost, unless the app may read every message there: see “Every message” in docs/TEAMS.md.';
+    coreHeard.textContent = !team ? '' : team.kind === 'private' ? closed : team.every ? '' : 'Replies there have to mention Crewroom. The buttons work without that.';
+    heard.hidden = !heard.textContent;
+    coreHeard.hidden = !coreHeard.textContent;
   };
   const who = () => {
     const found = data.apps[kind.value];
     const seen = found.channels.find((c) => c.id === core.value)?.people ?? {};
+    const deciders = kind.value === a.app ? a.deciders : [];
     const all = [...new Set([...(found.me ? [found.me] : []), ...Object.keys(seen)])];
-    ids = all.map((id) => [id, ...check('decider', id === found.me ? `You (${id})` : seen[id] ? `${seen[id]} (${id})` : id, a.deciders.includes(id) || (!a.deciders.length && id === found.me))]);
+    ids = all.map((id) => [id, ...check('decider', personName(kind.value, id, id === found.me ? 'You' : seen[id]), deciders.includes(id) || (!deciders.length && id === found.me))]);
     extra = h('input', { type: 'text', name: 'deciders', autocomplete: 'off', spellcheck: 'false' });
-    extra.value = a.deciders.filter((d) => !all.includes(d)).join(', ');
+    extra.value = deciders.filter((d) => !all.includes(d)).join(', ');
     people.hidden = !core.value;
     people.replaceChildren(h('p', { class: 'desk-legend' }, 'Who may decide'), ...ids.map(([, row]) => row),
-      field('More member ids, separated by commas', extra, kind.value === 'slack' ? 'In Slack open a profile, then the three dots, then Copy member ID.' : 'People show here after they write in the core group.'));
+      field(kind.value === 'teams' ? 'More object IDs, separated by commas' : 'More member IDs, separated by commas', extra, APPS[kind.value].ids));
   };
   kind.addEventListener('change', about);
+  trigger.addEventListener('change', hear);
   about();
 
   // who answers
@@ -387,7 +422,7 @@ function editor() {
 
   const form_ = h('form', { class: 'desk-form', onsubmit: save },
     h('h3', {}, a.id ? `Change ${a.name}` : 'New channel agent'),
-    field('Name it signs with', name), field('App', kind), places, field('What starts it', trigger), field('Its task', task),
+    field('Name it signs with', name), field('App', kind), places, field('What starts it', trigger), heard, field('Its task', task),
     h('h4', {}, 'Who answers'), data.members.length ? field('A member of your crew', member) : '', own, field('Login', account), why, confirmRow,
     blocked.length ? h('p', { class: 'quiet small' }, `Not offered: ${blocked.map((c) => `${label(c.name)}. ${c.why}`).join(' ')}`) : '',
     h('h4', {}, 'What it may read'),
@@ -397,7 +432,7 @@ function editor() {
       h('button', { type: 'button', class: 'b', disabled: !data.projects.length, onclick: () => add({ project: data.projects[0], sub: '', public: false }) }, 'Add a project folder'),
       h('button', { type: 'button', class: 'b', onclick: () => add({ path: '', public: false }) }, 'Add a file by its path'),
       h('button', { type: 'button', class: 'b', onclick: () => file.click() }, 'Upload a file'), file),
-    h('h4', {}, 'The core team'), field('Their channel', core, 'A private channel. Drafts go there, with Send, Change and Drop.'), people,
+    h('h4', {}, 'The core team'), corePlace, people,
     field('Before an answer is posted', review), lookRow, tellRow,
     h('details', { 'data-key': 'limits' }, h('summary', {}, 'Limits and times'), h('div', { class: 'desk-numbers' }, numbers.map((n) => n[2]))),
     error,
