@@ -119,3 +119,23 @@ If `teams login` says that you may not upload custom apps, or the bot cannot con
 - **The code has expired, or you want to link another person**: run `crewroom teams setup` again and press Enter three times to keep the values.
 - **You have threads now, but replies stay outside them**: `crewroom teams off`, then `crewroom teams on`.
 - **Remove it**: `crewroom teams off`, remove the app in Teams, and delete it in the [Developer Portal](https://dev.teams.microsoft.com/apps) and its registration in Microsoft Entra. That also makes the secret useless.
+
+## What Microsoft allows in channels and group chats
+
+Looked up in December 2026. *Documented* means that Microsoft's page says so. *Tried* means that we ran it: with the real SDK (2.3.1) against a stand-in for Microsoft's service. **Nothing in this table was tried in a real organisation.**
+
+| Question | Answer | How we know |
+|---|---|---|
+| Does socket mode bring messages from channels and group chats? | Yes. It delivers "the same activities with the same payloads" as a public address does. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/agent-connectivity), in general words: the page names no kind of chat. The SDK does not filter by kind. Tried for a standard channel and a group chat. |
+| Every message, or only when mentioned? | Only messages that mention the bot. Every message of people if the app has `ChannelMessage.Read.Group` (channels) or `ChatMessage.Read.Chat` (group chats). Messages of other bots never arrive. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/enable-receive-all-chat-messages) |
+| Who has to agree? | Adding the app to the team or chat is the consent. One page says both "only administrators or resource owners" and "a team owner or member". Expect to need an owner of the team. An administrator can switch this kind of consent off or on for the organisation, or approve one app beforehand. | Documented: [consent](https://learn.microsoft.com/en-us/microsoftteams/platform/graph-api/rsc/resource-specific-consent), [approval](https://learn.microsoft.com/en-us/microsoftteams/preapproval-rsc-permissions) |
+| Shared channels? | Yes, with `supportsChannelFeatures: "tier1"` in the manifest, and the app added to that channel itself, not only to its team. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/build-apps-for-shared-private-channels) |
+| Private channels? | Do not count on them. The page above includes them; [another](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/channel-and-group-conversations) says that a bot cannot post messages or cards in them. | Documented, and the pages disagree |
+| Does an answer stay in the thread? | In channels, yes. Group chats have no threads yet; Microsoft announces a preview. There the bot quotes the message that it answers. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/agent-chat-threads), tried |
+| Can it change what it posted? Cards with buttons? Who pressed? | Yes. A pressed button arrives with the person's Microsoft Entra object id. | Documented: [changing](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/update-and-delete-bot-messages), [buttons](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-actions). Tried |
+| How much may it send? | Per conversation 7 messages in a second, 60 in 30 seconds, 1,800 in an hour. Crewroom waits when Microsoft says so. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit) |
+| What is lost while the computer sleeps? | Everything: a message is delivered once, to a connection that is open, and has to be accepted within 25 seconds. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/agent-connectivity) |
+| Can it be read again? | From [channels](https://learn.microsoft.com/en-us/graph/api/channel-list-messages) and [group chats](https://learn.microsoft.com/en-us/graph/api/chat-list-messages), through Microsoft Graph, with the two permissions above. Crewroom reads the last 50 posts with their replies. Not from the one-to-one chat: there is no such permission for it. | Documented. Tried against the stand-in only |
+| Files in channels? | A bot gets files only in a one-to-one chat. | [Documented](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4) |
+
+A public HTTPS address would bring a delivery that Microsoft recommends for production. It would not bring more messages: which ones arrive depends on the permissions.
