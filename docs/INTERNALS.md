@@ -230,9 +230,17 @@ An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `id
 - `telegram.json` (0600) holds the token, the bot, the link, `offset`, `offset_at`, `seen`, `posts`, `current`, `posting` (as for Teams) and `problem`.
 - `tests/fake_telegram.py` stands in for the Bot API over HTTP.
 
-## Channel agents (`crew/desk.py`, `channels/deskdoor.py`)
+## Channel agents (`crew/desk/`, `channels/deskdoor.py`)
 
-Not rooms: tables `desk_agents`, `desk_questions`, `desk_answers`, `desk_posts`, `desk_runs`. A door posts what it reads in a watched channel to `POST /api/desk/door/message` (`{mine}`: then it does nothing else with it), button presses to `.../press`, and empties `GET .../outbox`, settling each post with its `remote_id` (scope: the chat app). The page and CLI use `/api/desk*` (`here`). The daemon's `Desk` thread runs one question as one turn through `runner.run_turn`, with a token of scope `desk` whose only MCP tool is `submit_answer`, the copy of the sources in `CREWROOM_HOME/desk/ID/public` as folder, and `internal/` added only when a person will read the draft. An adapter says with `confines_reads` whether it may answer a channel, else `unconfined` says why.
+`Desk` in `service.py` is the clock, joined from one class for each concern: `agents.py` (settings, logins, what is missing), `sources.py` (the reading copy, the check of quotes), `channel.py` (what a door hands over, the queue of posts), `team.py` (the draft and the decisions), `answers.py` (what the team said before), `run.py` (one turn and what becomes of it), `counts.py` (what became of the questions), `gaps.py` (what the sources do not say), `page.py`, `routes.py`.
+
+Not rooms: tables `desk_agents`, `desk_questions`, `desk_answers`, `desk_gaps`, `desk_posts`, `desk_runs`. A door posts what it reads in a watched channel to `POST /api/desk/door/message` (`{mine}`: then it does nothing else with it), button presses to `.../press`, and empties `GET .../outbox`, settling each post with its `remote_id` (scope: the chat app). The page and CLI use `/api/desk*` (`here`). The daemon's `Desk` thread runs one question as one turn through `runner.run_turn`, with a token of scope `desk` whose only MCP tool is `submit_answer`, the copy of the sources in `CREWROOM_HOME/desk/ID/public` as folder, and `internal/` added only when a person will read the draft. An adapter says with `confines_reads` whether it may answer a channel, else `unconfined` says why.
+
+- **A posted answer** is queued as `kind="answer"` (a door sees `say`); its place comes back as `answer_ref`. `take_back` queues an `edit` of that message and a new one for the person who asked: `card["to"]` is their id, and the door's `mention(user)` says how to name them, or nothing. A door's `edit_card` must therefore work on a message of `post`.
+- **The second look** is `stage="look"` of a question: the same queue and login, no session, an empty folder, and only the passages in the prompt. Anything but a handed-in `sure: true` goes to the team.
+- **`outcome`** is set once a question ends (`ended`) and kept when the answer is taken back (`taken_back`). `counted` is the line for people, for the page and, by `weekly`, for the core channel (setting `desk_week:ID`).
+- **`desk_answers.checked`** is when a person last said that it holds; 0 after an answer that rested on it was wrong. `GET /api/desk/agents/ID/answers` lists them, `POST /api/desk/answers/ID` takes `text` or `delete`.
+- **`desk_gaps`** hold question ids, never names. `state`: `hidden`, `open`, `written`, `not_a_gap`. `POST /api/desk/gaps/ID` takes `do`: `begun`, `written`, `not_a_gap`, `open`, `join` (`with`).
 
 ## Core, as used by the command line and the front doors
 

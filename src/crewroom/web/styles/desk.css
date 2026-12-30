@@ -2,11 +2,17 @@
 .desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 16px; }
 .desk .add { justify-self: start; }
 .desk h3 { margin-top: 20px; }
+.desk .desk-card h3 { margin: 0; }
 .desk-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .desk-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; overflow-wrap: anywhere; font-size: .875rem; }
 .desk-card header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; }
 .desk-wait { border-color: var(--wait-line); }
 .desk-asked { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 500; }
+.desk-said { color: var(--muted); overflow-wrap: anywhere; }
+.desk-text, .desk-quoted p { white-space: pre-wrap; }
+.desk > .desk-row { font-size: .875rem; }
+.desk-counted { font-variant-numeric: tabular-nums; }
+.desk-quoted { display: grid; gap: 8px; max-height: 30dvh; overflow: auto; margin-block: 8px; padding: 12px; border-radius: 10px; background: var(--side); overflow-wrap: anywhere; }
 .desk-why { color: var(--wait); }
 .desk textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--control); border-radius: 9px; background: var(--raised); resize: vertical; }
 .desk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -21,8 +27,8 @@
 .desk-sources { display: grid; gap: 8px; margin-top: 6px; }
 .desk-sources blockquote { margin-top: 2px; padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); }
 .desk summary { min-height: 32px; cursor: pointer; color: var(--accent); }
-.desk-recent li { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .875rem; }
-.desk-recent .desk-asked { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 400; }
+.desk-recent li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .875rem; }
+.desk-recent .desk-asked, .desk-said { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 400; }
 .desk-form, .desk-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .desk-group { gap: 10px; }
 .desk-form h4 { margin-top: 10px; font-size: .9375rem; }
@@ -36,4 +42,4 @@
 .desk-source code { flex: 1; overflow-wrap: anywhere; }
 .desk-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 10px; }
 .desk-foot { justify-content: flex-end; }
-@media (pointer: coarse) { .desk summary, .desk-check { min-height: 44px; } .desk summary { line-height: 44px; } }
+@media (pointer: coarse) { .desk summary, .desk-check, .desk .small { min-height: 44px; } .desk summary { line-height: 44px; } }

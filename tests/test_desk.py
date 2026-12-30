@@ -13,6 +13,7 @@ from slack_sdk.web import WebClient
 
 from crewroom.channels import slack, telegram
 from crewroom.crew import desk as desks
+from crewroom.crew.desk import team
 from crewroom.engine.core import open_core
 from crewroom.server.http import Server
 from crewroom.system.callers import Principal, Refused
@@ -84,7 +85,7 @@ class World:
 
     def agent(self, name="Helper", channel=OPEN, on=True, **more):
         made = self.desk.save({"name": name, "channel": channel, "core": CORE, "account": "paid",
-                               "sources": [{"project": "shop", "public": True}], **more})
+                               "sources": [{"project": "shop", "public": True}], "tell_waiting": False, "second_look": False, **more})
         return self.desk.switch(made["id"], True) if on else made
 
     # what people do
@@ -164,6 +165,53 @@ def test_sure_answer_is_posted_and_the_run_is_confined(world):
     assert not world.core.db.all("SELECT * FROM tokens WHERE scope='desk'") and not world.core.rooms(Principal("owner"))
 
 
+@pytest.mark.parametrize("backed", [True, False, None])
+def test_a_second_look_must_find_every_sentence_before_it_answers_alone(world, backed):
+    from crewroom.engine.runner import run_turn
+
+    def run(spec, cancel):
+        if world.runs():
+            world.monkeypatch.setenv("FAKE_CLI", "[[fake quota]]" if backed is None else reply(sure=backed, unsure_why="You can get it in cash."))
+        return run_turn(spec, cancel=cancel)
+
+    world.agent(review="sure", second_look=True)
+    world.desk.run_turn = run
+    world.say("How long can I ask for a refund?")
+    first, second = world.runs()
+    assert REFUND in second["stdin"] and "within 30 days" in second["stdin"] and "--resume" not in second["argv"]
+    assert second["cwd"].endswith("nothing") and "--add-dir" not in second["argv"]      # it judges, it cannot look for more
+    if backed:
+        assert len(world.posted()) == 1 and not world.cards()
+    else:
+        [card] = world.cards()
+        assert not world.posted() and ("in cash" in card["text"] or backed is None) and "Send" in world.fake.buttons(card)
+
+
+def test_the_counts_say_what_was_done_and_go_to_the_team_once_a_week(world):
+    agent = world.agent(review="sure", remind_hours=0)
+    thread = world.say("How long can I ask for a refund?")
+    world.say("wrong: It is 14 days.", thread=thread, user=USER)
+    world.monkeypatch.setenv("FAKE_CLI", reply(sure=False))
+    for n, decision in enumerate(("Send", "say: Yes.", "Drop", None)):
+        world.say("Can I get a refund for an open box?", user=f"U7{n}")
+        if decision in ("Send", "Drop"):
+            world.press(decision)
+        elif decision:
+            world.say(decision, thread=world.cards()[-1]["ts"], user=USER, channel=CORE)
+    counted = ("5 questions. 1 answered alone (1 taken back), 1 sent as drafted, 1 answered by the team in its own words, 1 dropped, "
+               "{}. The team usually decided within 1 minute.")
+    assert world.desk.counted(agent) == "Last 7 days: " + counted.format("1 still open")
+    before = len(world.posted(CORE))
+    now = time.localtime()
+    monday = [time.mktime((now.tm_year, now.tm_mon, now.tm_mday - now.tm_wday + days, 9, 0, 5, 0, 0, -1)) for days in (0, 7)]
+    monday = monday[monday[0] < time.time()]
+    world.desk.now = lambda: max(monday, time.time() + 25 * 3600)
+    world.step()
+    world.step()
+    assert [t for t in world.posted(CORE)[before:] if "Last 7 days" in t] == [f"*Helper*: Last 7 days: {counted.format('1 left undecided')}\n"
+        "Asked more than once and not in the sources: Can I get a refund for an open box."]
+
+
 def test_a_seat_of_a_channel_has_only_the_one_tool(world):
     from crewroom.server import mcp
     listed = mcp.tools(world.core, Principal("desk", turn=1))
@@ -187,7 +235,7 @@ def test_the_number_of_a_question_is_not_taken_for_a_turn(world):
 def test_draft_waits_for_a_decider_and_silence_posts_nothing(world):
     world.agent()
     thread = world.say("How long can I ask for a refund?")
-    assert world.posted() == []                       # not even a neutral line unless switched on
+    assert world.posted() == []
     [card] = world.cards()
     assert "Draft:\nYou can get a refund" in card["text"] and "shop/faq.md" in card["text"]
     world.press("Send", user=OTHER)
@@ -220,6 +268,32 @@ def test_fix_writes_again_ok_sends_and_it_is_remembered(world):
     assert world.rows()[-1]["state"] == "waiting" and world.cards()[-1]["text"].count("saved:") == 1
 
 
+def test_an_old_answer_of_the_team_is_asked_about_before_it_is_used_alone_again(world):
+    agent = world.agent(review="sure")
+    db = world.core.db
+    old = db.insert("desk_answers", agent=agent["id"], question_id=0, question="How long can I ask for a refund?", text="A refund within 30 days.",
+                    by_who="Ann", channel=CORE, at=time.time() - 100 * 86400)
+    world.monkeypatch.setenv("FAKE_CLI", reply(path=f"saved:{old}", quote="refund within 30 days"))
+    world.say("How long can I ask for a refund?")
+    assert not world.posted() and "Is that still true?" in world.cards()[-1]["text"]
+    world.press("Send")
+    world.say("How long can I ask for a refund?", user=OTHER)
+    assert len(world.posted()) == 2 and not world.cards() and world.desk.learned(agent)[0]["used"] == 2
+
+
+def test_what_is_asked_twice_and_not_in_the_sources_is_listed_until_it_is_said_to_be_no_gap(world):
+    agent = world.agent(review="sure")
+    world.monkeypatch.setenv("FAKE_CLI", reply(sure=False, missing="Discount for schools"))
+    world.say("Do schools pay less?")
+    assert world.desk.gaps(agent) == []
+    world.say("Is there a discount when a school buys twenty?", user=OTHER)
+    [gap] = world.desk.gaps(agent)
+    assert gap["topic"] == "Discount for schools" and gap["asked"] == 2 and OTHER not in json.dumps(gap)
+    world.desk.settle_gap(gap["id"], "not_a_gap")
+    world.say("What is the discount for schools?", user="U7")
+    assert world.desk.gaps(agent) == [] and world.core.db.value("SELECT count(*) FROM desk_gaps") == 1
+
+
 def test_after_a_correction_the_team_sees_the_draft_and_the_asker_never_the_correction(world):
     world.agent(review="sure")
     world.monkeypatch.setenv("FAKE_CLI", reply(sure=False, unsure_why="unclear"))
@@ -248,10 +322,33 @@ def test_say_posts_the_teams_words_and_forget_and_drop(world):
     assert len(world.posted()) == 1 and world.rows()[-1]["state"] == "dropped"
 
 
-def test_neutral_line_only_when_switched_on(world):
-    world.agent(tell_waiting=True)
-    world.say("How long can I ask for a refund?")
-    assert world.posted() == [desks.NEUTRAL]
+def test_the_asker_hears_that_the_team_looks_and_that_nobody_did_and_any_teammate_may_answer(world):
+    world.agent(tell_waiting=True, remind_hours=0)
+    world.say("Good morning, team.", user=OTHER, channel=CORE)      # one of the team, who may not decide
+    first = world.say("How long can I ask for a refund?")
+    world.say("How long can I ask for a refund?", user="U7")
+    assert world.posted() == [team.CHECKING] * 2
+    world.say("I will call you.", thread=first, user=OTHER)
+    assert [r["state"] for r in world.rows()] == ["handled", "waiting"]
+    world.desk.now = lambda: time.time() + 24 * 3600 + 5
+    world.step()
+    assert world.rows()[1]["state"] == "gave_up" and world.posted()[2:] == [team.NOBODY]
+
+
+def test_a_wrong_answer_is_corrected_where_it_stands_and_the_asker_is_told(world):
+    world.agent(review="sure")
+    thread = world.say("How long can I ask for a refund?")
+    world.say("wrong: Never.", thread=thread, user=OTHER)
+    assert len(world.posted()) == 1 and not world.rows()[0]["taken_back"]
+    world.say("wrong: It is 14 days.", thread=thread, user=USER)
+    edited, told = world.posted()
+    assert "The team corrected this answer" in edited and "It is 14 days." in edited and "30 days" not in edited
+    assert told.startswith(f"<@{ASKER}> ") and "It is 14 days." in told and "is corrected" in world.posted(CORE)[-1]
+    [saved] = world.core.db.all("SELECT * FROM desk_answers")
+    assert saved["text"] == "It is 14 days." and world.rows()[0]["taken_back"] and world.rows()[0]["state"] == "posted"
+    world.say("wrong", thread=world.core_thread(), user=USER, channel=CORE)
+    assert "took it back" in world.posted()[0] and len(world.posted()) == 3 and not world.core.db.all("SELECT * FROM desk_answers")
+    assert world.rows()[0]["state"] == "waiting" and "Send" not in world.fake.buttons(world.cards()[-1])
 
 
 # ---- hostile questions and wrong sources
@@ -527,7 +624,7 @@ def test_telegram_groups(world):
         world.desk.run_due()
         bot.step(0)
 
-    agent = world.desk.save({"name": "Tg", "app": "telegram", "channel": "-100", "account": "paid", "review": "always",
+    agent = world.desk.save({"name": "Tg", "app": "telegram", "channel": "-100", "account": "paid", "tell_waiting": False,
                              "core": "-200", "sources": [{"project": "shop", "public": True}]})
     world.desk.switch(agent["id"], True)
     send = lambda text, chat, user=ASKER, **more: fake.write(text, user=user, chat_type="supergroup", chat={"id": chat, "type": "supergroup"}, **more)
@@ -546,4 +643,8 @@ def test_telegram_groups(world):
     send("human", -100, user=55, reply=answer.id)
     step()
     assert world.rows()[0]["state"] == "waiting"
+    send("wrong: It is 14 days.", -100, user=TG_USER, reply=answer.id)
+    step()
+    assert "14 days" in answer.text and "30 days" not in answer.text
+    assert any("14 days" in m.text for m in fake.messages if str(m.chat) == "-100" and m is not answer)
     fake.close()
