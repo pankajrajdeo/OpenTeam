@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import config, projects, prompts
+from . import config, interrupt, projects, prompts
 from .accounts import Accounts
 from .config import CHATS
 from .approvals import Approvals
@@ -26,6 +26,8 @@ from .db import DB
 from .files import Files
 from .memory import Memory
 from .redact import redact
+from .routines import Routines
+from .search import Search
 from .skills import Skills
 from .steps import Steps
 
@@ -218,6 +220,7 @@ class Core:
         self.files, self.steps, self.approvals = Files(self), Steps(self), Approvals(self)
         self.skills, self.memory = Skills(self), Memory(self)
         self.accounts = Accounts(self)
+        self.routines, self.search = Routines(self), Search(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
 
     @property
@@ -327,7 +330,7 @@ class Core:
                 raise Refused("busy", "A run is active in this room.", 409, next="Cancel it first.")
             for one in ids:
                 self.files.drop(one)
-                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals"):
+                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM rooms WHERE id=?", one)
                 self.db.run("DELETE FROM rooms WHERE id=?", one)
@@ -607,7 +610,7 @@ class Core:
         if state != "running":
             self.live.pop(turn_id, None)
             self.approvals.void(turn_id)
-            self.steps.close(turn_id, "stopped" if state in ("cancelled", "timeout", "lost") else "done")
+            self.steps.close(turn_id, "stopped" if state in ("cancelled", "timeout", "lost", "interrupted") else "done")
         self.db.update("turns", turn_id, state=state, **values)
         turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
         self._event("turn", turn["room"], turn["run"], {
@@ -841,7 +844,7 @@ class Core:
         return "ask" if door in CHATS and project and not self._may_write(door, project) and door in self._setting("decide_from", []) else None
 
     def say(self, p: Principal, room_id: str, *, text=None, to=None, mode="parallel", share=False,
-            request_id=None, files=None, access=None) -> dict:
+            request_id=None, files=None, access=None, now=False) -> dict:
         """Continue a room: answer its open question, add to its active run, or begin a new run."""
         self._allow(p, "owner", "lead", "web", *CHATS)
         room = self._room(p, room_id)
@@ -867,6 +870,7 @@ class Core:
                           next="Start a new conversation from that branch.")
         self._readable(room["cwd"])
         now_tree = tree(room["cwd"])
+        stop: list[int] = []
         if access is not None:
             if p.scope not in CHATS:
                 self.set_access(p, room_id, access)
@@ -889,7 +893,7 @@ class Core:
                 if not answered:
                     self._restrict(active, door)
                     seq = self._message(room_id, active["id"], p.sender, "ask", text, seats, files=self.files.attach(files, room_id) if files else None)
-                    if not all([self._queue(active, s, "inbox", [seq]) for s in seats]):
+                    if not interrupt.tell(self, active, seats, seq, stop, now=bool(now) and p.scope != "lead"):
                         raise Refused("limit_turns", f"This run has used its {limits['turns']} turns.", 429,
                                       next="Wait for it to finish, then say it again.")
                 out = {"room": room_id, "run": active["id"], "state": self._run(active["id"])["state"], "added_to_active_run": True}
@@ -922,7 +926,41 @@ class Core:
             run = self._begin(room_id, p.sender, text, seats, mode, policy, now_tree,
                               parent["id"] if parent else None, notices, files)
             return {"room": room_id, "run": run, "state": "queued", "seats": seats, "notices": notices}
-        return self._once(p, request_id, action)
+        result = self._once(p, request_id, action)
+        self._halt(stop)
+        return result
+
+    def _halt(self, turns: list[int]) -> None:
+        for turn in turns:
+            if turn in self.signals:
+                self.signals[turn].set()
+
+    def wake(self, check: dict) -> int | None:
+        """Go on with a conversation because a member asked for that earlier. Never with more rights than it had then, or has now.
+        None: nothing was started, because the conversation is at work or the check is gone."""
+        room = self.db.one("SELECT * FROM rooms WHERE id=?", check["room"])
+        if projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir():
+            raise Refused("copy_gone", "The separate copy of this conversation was removed.", 409)
+        self._readable(room["cwd"])
+        now_tree = tree(room["cwd"])
+        with self.db.tx():
+            if (self.db.value("SELECT state FROM checks WHERE id=?", check["id"]) != "open"
+                    or any(self._active(one) for one in self.family(room["id"]))):
+                return None
+            door, project = check["door"], self._project(room)
+            seat = next(s for s in self._seats(room["id"]) if s["name"] == check["seat"])
+            policy = {"door": door, "write": False}
+            if check["write"] and room["access"] != "read":
+                ask = check["ask"] or room["access"] == "ask"
+                if not ask or door not in CHATS or door in self._setting("decide_from", []):
+                    policy = self._policy(door, project, "ask" if ask else room["access"])
+                if not policy.get("ask") and self._loose(door, [seat]):
+                    policy["write"] = False
+            ask = f"It is time to check on something, as you asked. Your note to yourself:\n\n{check['note']}"
+            run = self._begin(room["id"], "crewroom", ask, [seat["name"]], "parallel", policy, now_tree,
+                              notices=self._change_notice(room, now_tree))
+            self.db.update("checks", check["id"], state="done")
+        return run
 
     # ---- the crew: named members, and which agents may be used --------------------------------------
 
@@ -1077,7 +1115,9 @@ class Core:
             parent = self.db.one("SELECT * FROM rooms WHERE id=?", room["parent_room"]) if room["parent_room"] else None
             ref = self._ref(parent or room)
             lead, teams = self._thread("web", ref)
-            return {"ref": ref, "rooms": [self.room(p, r["id"]) for r in ([lead] if lead else []) + teams]}
+            found = [lead] if lead else []
+            return {"ref": ref, "rooms": [self.room(p, r["id"]) for r in found + teams],
+                    "checks": self.routines.checks([r["id"] for r in found + teams])}
 
     def family(self, room_id: str) -> list[str]:
         """Every room of the conversation that a room belongs to."""
@@ -1112,7 +1152,7 @@ class Core:
         return {"deleted": gone}
 
     def say_in_thread(self, p: Principal, *, origin_ref=None, text=None, to=None, project=None, request_id=None, files=None, access=None,
-                      place=None, lead=None) -> dict:
+                      place=None, lead=None, now=False) -> dict:
         """`crew` is the lead. Other names go straight to these members: to the thread's latest team that has them all,
         or else to a new team of just them. Without names it goes to whoever asked something, else to the lead, else to
         the team this thread is about, else to a new lead."""
@@ -1126,7 +1166,7 @@ class Core:
             asking = lead if to else next((r for r in around if (self._latest(r["id"]) or {}).get("state") == "needs_input"),
                                           around[0] if around else None)
             if asking:
-                return self.say(p, asking["id"], text=text, request_id=request_id, files=files, access=access)
+                return self.say(p, asking["id"], text=text, request_id=request_id, files=files, access=access, now=now)
             project = project or next((t["project"] for t in teams), None)
             return self.start_task(p, text=text + self._earlier(teams), project=project, origin_ref=origin_ref, request_id=request_id,
                                    files=files, access=access, place=place, lead=chosen, around=teams)
@@ -1134,7 +1174,7 @@ class Core:
         for team in teams:
             found = [s["name"] for s in self._seats(team["id"]) if s["name"].lower() in wanted]
             if len(found) == len(wanted) and project in (None, team["project"]):
-                return self.say(p, team["id"], text=text, to=found, request_id=request_id, files=files, access=access)
+                return self.say(p, team["id"], text=text, to=found, request_id=request_id, files=files, access=access, now=now)
         around = ([lead] if lead else []) + teams
         project = project or next((r["project"] for r in around if r["project"]), None)
         return self._start_direct(p, sorted(wanted), text, self._earlier(around), project, origin_ref, request_id, files, access, place, around)
@@ -1388,7 +1428,7 @@ class Core:
         A lost turn does, whatever came after it: files may be half changed."""
         out = {}
         for turn in self.db.all("SELECT * FROM turns WHERE run=? AND (kind!='handoff' OR state='lost') "
-                                "ORDER BY id", run["id"]):
+                                "AND state!='interrupted' ORDER BY id", run["id"]):
             found = self._messages("turn=? AND kind='answer'", turn["id"])
             last, answer = out.get(turn["seat"], (turn, None))
             out[turn["seat"]] = (last if last["state"] == "lost" else turn, found[-1] if found else answer)
@@ -1501,7 +1541,7 @@ class Core:
                               for name, s in self._agents().items()},
                 "members": self.members(), "lead": self._setting("lead"), "decide_from": self._setting("decide_from", []),
                 "limits": loaded["limits"], "asks": [n for n in self._agents() if self._can_ask(n)], "device": p.device,
-                "approvals": len(self.approvals.pending()), "proposals": len(self._setting("proposals", [])),
+                "approvals": len(self.approvals.pending()), "proposals": len(self._setting("proposals", [])), "routines_stuck": self.routines.stuck(),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM turns WHERE started>?", day))}}
 
@@ -1658,7 +1698,7 @@ class Core:
     def claim(self) -> int | None:
         """Take the oldest queued turn whose seat is free."""
         with self.db.changed:  # look first: an empty transaction would wake the scheduler again
-            rows = self.db.all("SELECT id, run, room, seat FROM turns WHERE state='queued' ORDER BY id")
+            rows = self.db.all("SELECT id, run, room, seat FROM turns WHERE state='queued' ORDER BY told IS NULL, id")
             if not rows or len(self.signals) >= config.load()["limits"]["parallel_turns"]:
                 return None
             # A cancelled turn keeps its seat until its process is gone: two processes must not share a session.
@@ -1722,6 +1762,8 @@ class Core:
             seqs = json.loads(turn["seqs"])
             start = seat["last_seq_seen"] if session else 0
             entries, note = [], [turn["note"]] if turn["note"] else []
+            if turn["told"]:
+                note.append(interrupt.note(self, turn, before))
             if broken:
                 note.append(f"An earlier turn of yours in this run could change files and ended as {broken}. Its work may be "
                             "half done. For the rest of this run you are read-only: check the files and report their state.")
@@ -1774,8 +1816,8 @@ class Core:
 
     def _handled(self, room: str, seat: str) -> set[int]:
         """Entries this seat already got in a hand-off, follow-up or inbox turn."""
-        rows = self.db.all("SELECT seqs FROM turns WHERE room=? AND seat=? AND state='done'", room, seat)
-        return {s for row in rows for s in json.loads(row["seqs"])}
+        rows = self.db.all("SELECT seqs, told FROM turns WHERE room=? AND seat=? AND state='done'", room, seat)
+        return {s for row in rows for s in json.loads(row["seqs"]) + json.loads(row["told"] or "[]")}
 
     def _lead_note(self, room: dict, run: dict) -> str:
         loaded = config.load()
@@ -1948,7 +1990,7 @@ class Core:
                     or self.db.value(f"SELECT count(*) FROM runs WHERE parent_run=? AND state IN {ACTIVE}", run_id)):
                 return
             late = run["deadline"] < time.time()
-            turns = self.db.all("SELECT * FROM turns WHERE run=? ORDER BY id", run_id)
+            turns = self.db.all("SELECT * FROM turns WHERE run=? AND state!='interrupted' ORDER BY id", run_id)
             if run["mode"] == "deliberation" and self._next_round(run, turns, late):
                 return
             if not late and self._follow_up(run, turns):

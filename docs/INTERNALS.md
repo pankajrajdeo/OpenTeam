@@ -222,6 +222,23 @@ On the page:
 - `diagram.js` with `frame.html` and `frame.js`: Mermaid, SVG and HTML previews run in `<iframe sandbox="allow-scripts">`, which has no origin, under a CSP of its own with `connect-src 'none'`. They get their text by `postMessage`. Its two scripts carry `Cross-Origin-Resource-Policy: cross-origin`, because a frame without an origin could not load them otherwise.
 - `vendor/`: Temml (formulas) and Mermaid, the only third-party JavaScript, pinned in `vendor/README.md`.
 
+## Routines, check-backs, search, interrupting
+
+`routines.py` owns `routines`, `routine_runs` and `checks`. A thread of the scheduler calls `core.routines.tick()` every second; tests set `core.routines.clock`. The next time is claimed in one transaction before anything starts. A routine starts through `core.say_in_thread` as `Principal("web")` with access `read` or `ask`, never `write`; its conversation is `web:routine-ID` or `web:routine-ID-TIME`. A check-back (seat tool `check_back`) continues its room through `core.wake`, with no more rights than the run that set it had and the room has now; it waits while the conversation is at work.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/routines` | `{routines, checks, targets}`; `targets()` says who besides the crew a routine can be for |
+| `POST /api/routines` | Make or change one (`id`); the page only |
+| `POST /api/routines/NAME_OR_ID/run\|pause\|resume\|delete`, `POST /api/checks/ID/cancel` | The page and the owner, on this computer |
+| `GET /api/search?q=` | `[{room, name, seq, sender, at, line: [[text, hit]]}]`, newest first |
+
+`GET /api/conversations/ID` has `checks`, `GET /api/state` has `routines_stuck`, and an event of type `room` with state `routine` means both may have changed. The page opens a hit as `#room=ID&at=SEQ`.
+
+`search.py` keeps the FTS5 table `search` (rowid is `messages.seq`) with two triggers, and indexes older messages in the background (setting `search`). Without FTS5 it compares with `LIKE`.
+
+`say` and `say_in_thread` take `now`. Then the running turn of each addressed member ends as `interrupted` (only the turn, not the run) and a new turn of the same kind is queued, with the message in `turns.told`; the session goes on and the note says that the last step may be half done. An interrupted turn does not count for the rounds or the result of its run. A queued turn gets the message with it, and a turn whose answer is handed in already is left alone.
+
 ## Phone access (`remote.py`, `qr.py`)
 
 - A second listener (`PhoneServer`, `[remote] port`) with its own `Host`, `Origin` and identity checks. `Door`, started by the daemon, opens and closes it as `~/.crewroom/remote.json` says.

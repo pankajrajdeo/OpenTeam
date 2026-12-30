@@ -29,9 +29,21 @@ class Scheduler:
         self.stopping = threading.Event()
         self.threads: list[threading.Thread] = []
         self.main = threading.Thread(target=self._loop, name="scheduler", daemon=True)
+        # Routines have a thread of their own: starting one may read a large project, and turns must not wait for that.
+        self.timer = threading.Thread(target=self._timer, name="routines", daemon=True)
 
     def start(self) -> None:
         self.main.start()
+        self.timer.start()
+
+    def _timer(self) -> None:
+        while not self.stopping.is_set():
+            try:
+                self.core.search.index_old(self.stopping)
+                self.core.routines.tick()
+            except Exception:
+                log.exception("the routines failed; they go on")
+            self.stopping.wait(TICK_S)
 
     def _recover(self) -> None:
         """Before the first turn, but not before the daemon answers: ending old processes can take seconds."""
@@ -52,7 +64,7 @@ class Scheduler:
                 signal.set()
             self.core.db.changed.notify_all()
         end = time.monotonic() + seconds
-        for thread in [self.main, *self.threads]:
+        for thread in [self.main, self.timer, *self.threads]:
             if thread.is_alive():
                 thread.join(max(0.1, end - time.monotonic()))
 

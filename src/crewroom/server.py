@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import __version__, accounts, approvals, channels, config, files, mcp, memory, preview, projects, routes, skills, steps, voice  # noqa: F401  the last ones add routes
+from . import __version__, accounts, approvals, channels, config, files, mcp, memory, preview, projects, routes, routines, search, skills, steps, voice  # noqa: F401  the last ones add routes
 from .core import WEB_SESSION_S, Core, Principal, Refused, open_core
 from .scheduler import Scheduler
 
@@ -265,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/thread":
             return self._send(200, core.say_in_thread(p, origin_ref=body.get("origin_ref"), text=body.get("text"), to=body.get("to"),
                                                       project=body.get("project"), request_id=request_id, place=body.get("place"),
-                                                      lead=body.get("lead"), **more))
+                                                      lead=body.get("lead"), now=body.get("now") is True, **more))
         if path == "/api/voice":
             if p.scope not in ("owner", "web"):
                 raise Refused("not_allowed", "Only the page can ask for this.", 403)
@@ -288,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
         found = re.fullmatch(r"/api/rooms/([^/]+)/(say|cancel)", path)
         if found and found.group(2) == "say":
             return self._send(200, core.say(p, unquote(found.group(1)), text=body.get("text"), to=body.get("to") or None,
-                                            request_id=request_id, **more))
+                                            request_id=request_id, now=body.get("now") is True, **more))
         if found:
             return self._send(200, core.cancel(p, unquote(found.group(1)), request_id, body.get("run")))
         found = re.fullmatch(r"/api/deliveries/(\d+)", path)

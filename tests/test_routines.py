@@ -1,0 +1,341 @@
+"""Routines, check-backs, search and the message that interrupts."""
+import threading
+import time
+from datetime import datetime
+
+import pytest
+from crewroom.core import OWNER
+from stage import SLACK, WEB, Stage, git, until
+from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+
+
+def at(*when):
+    return datetime(*when).timestamp()
+
+
+@pytest.fixture
+def berlin(monkeypatch):
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+class Clock:
+    def __init__(self, stage, now):
+        self.now = now
+        stage.core.routines.clock = lambda: self.now
+
+
+def add(stage, **more):
+    values = {"name": "Morning check", "text": "Run the checks.", "when": {"every": "day", "at": "09:00"}, **more}
+    return stage.core.routines.save(WEB, **values)["id"]
+
+
+def one(stage):
+    [found] = stage.core.routines.list(WEB)["routines"]
+    return found
+
+
+def run_due(stage, clock, when):
+    """Let the clock reach `when`, and wait until what it started has ended."""
+    clock.now = when
+    stage.core.routines.tick()
+    found = one(stage)
+    if found["history"] and found["history"][0]["state"] == "running":
+        stage.finish(found["history"][0]["room"])
+        stage.core.routines.tick()
+    return one(stage)
+
+
+# ---- times ------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("schedule, after, expected", [
+    ({"every": "day", "at": "09:00"}, (2026, 3, 28, 9, 0), (2026, 3, 29, 9, 0)),               # across the change to summer time
+    ({"every": "day", "at": "09:00"}, (2026, 10, 24, 9, 0), (2026, 10, 25, 9, 0)),             # and back
+    ({"every": "weekdays", "at": "09:00"}, (2026, 3, 27, 9, 0), (2026, 3, 30, 9, 0)),          # Friday to Monday
+    ({"every": "week", "day": 2, "at": "18:30"}, (2026, 3, 25, 18, 30), (2026, 4, 1, 18, 30)),
+])
+def test_the_next_time_is_the_time_on_the_clock(berlin, schedule, after, expected):
+    from crewroom.routines import following
+    assert following(schedule, at(*after)) == at(*expected)
+
+
+def test_a_time_that_the_clocks_skip_or_repeat_counts_once(berlin):
+    from crewroom.routines import following
+    half_past_two = {"every": "day", "at": "02:30"}
+    skipped = following(half_past_two, at(2026, 3, 29, 0, 0))
+    assert datetime.fromtimestamp(skipped).strftime("%d %H:%M") == "29 03:30"
+    assert following(half_past_two, skipped) == at(2026, 3, 30, 2, 30)
+    first = following(half_past_two, at(2026, 10, 25, 0, 0))
+    assert datetime.fromtimestamp(first).strftime("%d %H:%M") == "25 02:30"
+    assert following(half_past_two, first) == at(2026, 10, 26, 2, 30)
+
+
+def test_a_routine_starts_a_conversation_of_its_own_each_time(berlin, stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.start()
+    add(stage, project="site", access="read")
+    assert one(stage)["next"] == at(2026, 3, 2, 9, 0)
+    first = run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    second = run_due(stage, clock, at(2026, 3, 3, 9, 0))
+    assert [h["state"] for h in second["history"]] == ["done", "done"]
+    rooms = {h["room"] for h in second["history"]}
+    assert len(rooms) == 2 and first["next"] == at(2026, 3, 3, 9, 0)
+    room = stage.core.room(WEB, second["history"][0]["room"])
+    assert room["room"]["name"] == "Morning check"
+    assert any("Started by the routine" in m["text"] for m in room["messages"])
+    assert not any(spec.write for _, spec in stage.turns)
+
+
+def test_the_same_conversation_can_go_on(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.start()
+    add(stage, same=True)
+    run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    found = run_due(stage, clock, at(2026, 3, 3, 9, 0))
+    assert len({h["room"] for h in found["history"]}) == 1
+    assert len(stage.core.room(WEB, found["history"][0]["room"])["runs"]) == 2
+
+
+def test_never_write_without_asking(stage, repo, home):
+    configure(home, repo)
+    stage.core.grant("site", "web")                # the page may change files without asking; a routine may not
+    stage.start()
+    refused("invalid", add, stage, project="site", access="write")
+    ident = add(stage, project="site", access="ask")
+    done = stage.core.routines.run_now(WEB, ident)
+    stage.finish(done["room"])
+    assert stage.turns[0][1].write and stage.core.db.one("SELECT policy FROM runs")["policy"] == '{"door": "web", "write": true, "ask": true}'
+
+
+def test_a_missed_time_runs_once_or_not_at_all(berlin, stage):
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.start()
+    add(stage)
+    found = run_due(stage, clock, at(2026, 3, 6, 10, 0))          # four days away: the last 09:00 was an hour ago
+    assert len(found["history"]) == 1 and found["next"] == at(2026, 3, 7, 9, 0)
+    found = run_due(stage, clock, at(2026, 3, 9, 8, 0))           # the last one was 23 hours ago
+    assert len(found["history"]) == 1 and "left out" in found["note"] and found["next"] == at(2026, 3, 9, 9, 0)
+
+
+def test_two_instances_start_one_run(stage, home):
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    add(stage)
+    other = Stage(home)
+    other.core.routines.clock = stage.core.routines.clock
+    clock.now = at(2026, 3, 2, 9, 0)
+    threads = [threading.Thread(target=s.core.routines.tick) for s in (stage, other)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert stage.core.db.value("SELECT count(*) FROM runs") == 1
+    assert stage.core.db.value("SELECT count(*) FROM routine_runs") == 1
+
+
+def test_no_second_run_while_the_last_one_goes(stage):
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    ident = add(stage, when={"every": "hours", "hours": 1})
+    clock.now = at(2026, 3, 2, 9, 0)
+    stage.core.routines.tick()                    # nothing runs the turn, so it stays
+    refused("busy", stage.core.routines.run_now, WEB, ident)
+    clock.now = at(2026, 3, 2, 10, 0)
+    stage.core.routines.tick()
+    assert stage.core.db.value("SELECT count(*) FROM runs") == 1
+    assert "still going" in one(stage)["note"] and one(stage)["next"] == at(2026, 3, 2, 11, 0)
+
+
+def test_three_failures_pause_a_routine_and_say_so(stage):
+    from crewroom.adapters import TurnResult
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.act = lambda seat, spec, tools: TurnResult("auth", error="sign in again")
+    stage.start()
+    ident = add(stage)
+    for day in (2, 3, 4):
+        found = run_due(stage, clock, at(2026, 3, day, 9, 0))
+    assert found["paused"] == "failures" and stage.core.state(WEB)["routines_stuck"] == 1
+    assert len(run_due(stage, clock, at(2026, 3, 5, 9, 0))["history"]) == 3
+    stage.core.routines.pause(WEB, ident, False)
+    assert one(stage)["paused"] is None and one(stage)["next"] == at(2026, 3, 6, 9, 0)
+
+
+def test_once_runs_one_time(stage):
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.start()
+    refused("invalid", add, stage, when={"every": "once", "date": "2026-03-01", "at": "09:00"})
+    add(stage, when={"every": "once", "date": "2026-03-02", "at": "09:00"})
+    found = run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    assert found["next"] is None and len(found["history"]) == 1
+
+
+def test_only_the_person_makes_routines(stage):
+    refused("not_allowed", stage.core.routines.save, OWNER, name="x", text="y", when={"every": "day", "at": "09:00"})
+    refused("not_allowed", stage.core.routines.save, SLACK, name="x", text="y", when={"every": "day", "at": "09:00"})
+
+
+# ---- check-backs ------------------------------------------------------------------------------------
+
+def test_a_member_checks_back_once(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    said = []
+
+    def act(seat, spec, tools):
+        if "It is time to check" in spec.prompt:
+            return "The job is done."
+        for number in (1, 2, 3):
+            tools.core.routines.check_back(tools.p, in_minutes=30, note=f"job {number}")
+        refused("limit_checks", tools.core.routines.check_back, tools.p, in_minutes=30, note="job 4")
+        refused("invalid", tools.core.routines.check_back, tools.p, in_minutes=2, note="too soon")
+        said.append(seat)
+        return "I will look later."
+    stage.act = act
+    stage.start()
+    room = stage.core.start_task(WEB, text="Start the job.", project="site")["room"]
+    stage.finish(room)
+    checks = stage.core.conversation(WEB, room)["checks"]
+    assert [c["note"] for c in checks] == ["job 1", "job 2", "job 3"]
+    for check in checks[1:]:
+        stage.core.routines.cancel_check(WEB, check["id"])
+    clock.now += 1801
+    stage.core.routines.tick()
+    stage.finish(room)
+    stage.core.routines.tick()
+    messages = stage.messages(room)
+    assert [m["sender"] for m in messages if "job 1" in m["text"] and m["kind"] == "ask"] == ["crewroom"]
+    assert messages[-1]["text"] == "The job is done."
+    assert len(stage.core.room(WEB, room)["runs"]) == 2 and not stage.core.routines.checks()
+
+
+def test_a_check_back_never_gets_more_rights_than_its_run_had(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.act = lambda seat, spec, tools: "ok" if "It is time" in spec.prompt else (
+        tools.core.routines.check_back(tools.p, in_minutes=5, note="again") and "ok")
+    stage.start()
+    room = stage.core.start_task(WEB, text="Look.", project="site")["room"]
+    stage.finish(room)
+    stage.core.grant("site", "web")               # allowed afterwards: the check still only reads
+    clock.now += 301
+    stage.core.routines.tick()
+    stage.finish(room)
+    assert [spec.write for _, spec in stage.turns] == [False, False]
+
+
+# ---- search -----------------------------------------------------------------------------------------
+
+def search(stage, query):
+    return [(f["sender"], "".join(t for t, _ in f["line"]), [t for t, hit in f["line"] if hit]) for f in stage.core.search.find(WEB, query)]
+
+
+@pytest.fixture(params=["index", "no index"])
+def searching(stage, request):
+    if request.param == "no index":
+        stage.core.search.fts = False
+    stage.act = lambda seat, spec, tools: "The café charges 100% twice; see cart_total() in price.py."
+    stage.start()
+    room = stage.core.start_task(WEB, text="Why is the invoice wrong?")["room"]
+    stage.finish(room)
+    return stage, room
+
+
+def test_search_finds_what_was_said_and_answered(searching):
+    stage, room = searching
+    [(sender, line, hit)] = search(stage, "invoice")
+    assert sender == "human" and hit == ["invoice"]
+    [(sender, line, hit)] = search(stage, "charges twice")
+    assert sender == "lead" and hit == ["charges", "twice"]
+    for query in ('100%', 'cart_total()', 'price.py', '"twice', 'twice OR', "(", "%"):
+        stage.core.search.find(WEB, query)             # signs never break it
+    assert search(stage, "cart_total()")[0][2] == ["cart_total"]
+    assert not search(stage, "nothing-like-this") and not search(stage, "")
+    refused("not_allowed", stage.core.search.find, SLACK, "invoice")
+    stage.core.forget(WEB, room)
+    assert not search(stage, "invoice") and not search(stage, "charges")
+
+
+def test_old_messages_are_indexed_at_the_first_start(stage, home):
+    stage.start()
+    room = stage.core.start_task(WEB, text="A question about lighthouses")["room"]
+    stage.finish(room)
+    stage.stop()
+    stage.core.db.run("DROP TRIGGER search_add")            # as if written before there was an index
+    later = Stage(home)
+    assert later.core.search.fts and later.core.db.value("SELECT count(*) FROM search") == 0
+    later.core.search.index_old()
+    assert later.core.db.value("SELECT count(*) FROM search") == 2
+    assert [f["room"] for f in later.core.search.find(WEB, "lightho")] == [room]
+
+
+# ---- interrupt and tell -----------------------------------------------------------------------------
+
+def working(stage, write=False):
+    """A member that stays at its first step until it is stopped."""
+    hold = threading.Event()
+
+    def act(seat, spec, tools):
+        if "stopped you to say this" in spec.prompt or "the person added this" in spec.prompt:
+            return "Done, with what you said."
+        tools.step({"key": "a", "kind": "read", "title": "a.py"})
+        hold.wait(20)
+        return "too late"
+    stage.act = act
+    stage.start()
+    return hold
+
+
+@pytest.mark.parametrize("write", [False, True], ids=["read turn", "write turn"])
+def test_interrupt_stops_the_step_and_goes_on_in_the_same_session(stage, repo, home, write):
+    configure(home, repo)
+    if write:
+        stage.core.grant("site", "web")
+    hold = working(stage)
+    seat = {"harness": "codex"}
+    started = stage.core.say_in_thread(WEB, origin_ref="web:a", text="Read it all.", to=["codex"], project="site",
+                                       access="write" if write else "read")
+    room = started["room"]
+    until(lambda: stage.turns)
+    if write:
+        (repo / "a.py").write_text("half\n")
+    out = stage.core.say(WEB, room, text="Only look at the first file.", now=True)
+    assert out["run"] == started["run"]                  # the run goes on
+    assert stage.finish(room)["state"] == "done"
+    hold.set()
+    first, second = (spec for _, spec in stage.turns)
+    assert second.session_id and "Only look at the first file." in second.prompt and "half done" in second.prompt
+    assert second.write == write and ("a.py" in second.prompt.split("## Note")[1]) == write
+    turns = stage.core.room(WEB, room)["turns"]
+    assert [t["state"] for t in turns] == ["interrupted", "done"]
+    assert [m["text"] for m in stage.messages(room, "answer")] == ["Done, with what you said."]
+    assert any("stopped to read this" in m["text"] for m in stage.messages(room, "notice"))
+    assert stage.core.room(WEB, room)["steps"][0]["state"] == "stopped"
+
+
+def test_after_this_step_is_still_the_usual(stage, repo, home):
+    hold = threading.Event()
+    stage.act = lambda seat, spec, tools: hold.wait(10) and f"answer {len(stage.turns)}"
+    stage.start()
+    room = stage.core.start_task(WEB, text="Begin.")["room"]
+    until(lambda: stage.turns)
+    stage.core.say(WEB, room, text="And this.")
+    hold.set()
+    assert stage.finish(room)["state"] == "done"
+    assert [t["state"] for t in stage.core.room(WEB, room)["turns"]] == ["done", "done"]
+
+
+def test_interrupt_only_the_member_that_is_named(stage, repo):
+    hold = threading.Event()
+    stage.act = lambda seat, spec, tools: "heard" if "Stop that" in spec.prompt else hold.wait(10) and f"{seat} done"
+    stage.start()
+    room = stage.team(repo, "ada", "grace")["room"]
+    until(lambda: len(stage.turns) == 2)
+    stage.core.say(OWNER, room, text="Stop that.", to=["ada"], now=True)
+    until(lambda: len(stage.turns) == 3)
+    hold.set()
+    assert stage.finish(room)["state"] == "done"
+    assert {(t["seat"], t["state"]) for t in stage.core.room(OWNER, room)["turns"]} == {("ada", "interrupted"), ("ada", "done"), ("grace", "done")}
+    assert {a["answer"] for a in stage.core.result(OWNER, room)["answers"]} == {"heard", "grace done"}
