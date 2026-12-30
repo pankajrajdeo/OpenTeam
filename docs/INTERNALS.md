@@ -157,6 +157,10 @@ An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `id
 - `telegram.json` (0600) holds the token, the bot, the link, `offset`, `offset_at`, `seen`, `posts`, `current`, `posting` (as for Teams) and `problem`.
 - `tests/fake_telegram.py` stands in for the Bot API over HTTP.
 
+## Channel agents (`desk.py`, `deskdoor.py`)
+
+Not rooms: tables `desk_agents`, `desk_questions`, `desk_answers`, `desk_posts`, `desk_runs`. A door posts what it reads in a watched channel to `POST /api/desk/door/message` (`{mine}`: then it does nothing else with it), button presses to `.../press`, and empties `GET .../outbox`, settling each post with its `remote_id` (scope: the chat app). The page and CLI use `/api/desk*` (`here`). The daemon's `Desk` thread runs one question as one turn through `runner.run_turn`, with a token of scope `desk` whose only MCP tool is `submit_answer`, the copy of the sources in `CREWROOM_HOME/desk/ID/public` as folder, and `internal/` added only when a person will read the draft. An adapter says with `confines_reads` whether it may answer a channel, else `unconfined` says why.
+
 ## Core, as used by the command line and the front doors
 
 `config.load()` returns the whole config with defaults (read again on every call); `config.home()`, `config.path()`, `config.url()`, `config.write_private(path, text)`. `CREWROOM_PORT` overrides the port.
