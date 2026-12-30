@@ -1,7 +1,10 @@
 // Settings > Chat apps: connect Slack, Teams and Telegram. Only on the computer that Crewroom runs on.
-import { h } from '../../parts/text.js';
+import { h } from '../../parts/element.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { app } from '../../app/state.js';
+import { api } from '../../app/server.js';
 import { addSection } from './settings.js';
-import { api, app, cancel, close, dialog, form } from '../../parts/ui.js';
 
 const NAMES = { slack: 'Slack', teams: 'Teams', telegram: 'Telegram' };
 const ABOUT = {
@@ -13,7 +16,7 @@ const ABOUT = {
 let data = null, channels = null, problem = {}, busy = {}, codes = {}, root = null, timer = 0, drawn = '';
 const typed = {};       // what is half filled in, kept while the cards are redrawn; never stored
 
-const copy = (text, what) => h('button', { type: 'button', class: 'quiet', 'aria-label': `Copy ${what}`, onclick: async (e) => {
+const copy = (text, what) => h('button', { type: 'button', class: 'b plain', 'aria-label': `Copy ${what}`, onclick: async (e) => {
   const button = e.currentTarget;
   try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch { button.textContent = 'Select the text to copy it'; }
   setTimeout(() => { button.textContent = 'Copy'; }, 2000);
@@ -50,7 +53,7 @@ function field(name, key, text, secret, hint) {
   const id = `${name} ${key}`;
   const input = h('input', { type: secret ? 'password' : 'text', name: key, 'aria-label': text, autocomplete: secret ? 'new-password' : 'off', spellcheck: 'false', autocapitalize: 'off', placeholder: hint ?? null, required: true, oninput: (e) => { typed[id] = e.target.value; } });
   input.value = typed[id] ?? '';
-  return h('label', { class: 'field' }, text, input);
+  return h('label', { class: 'f' }, text, input);
 }
 
 function connectForm(name, fields) {
@@ -58,7 +61,7 @@ function connectForm(name, fields) {
     e.preventDefault();
     send(name, 'connect', Object.fromEntries(new FormData(e.target)));
   } }, fields,
-  h('div', {}, h('button', { type: 'submit', class: 'primary', disabled: !!busy[name] }, busy[name] === 'connect' ? `Checking with ${name === 'teams' ? 'Microsoft, up to a minute' : NAMES[name]}…` : 'Connect')));
+  h('div', {}, h('button', { type: 'submit', class: 'b main', disabled: !!busy[name] }, busy[name] === 'connect' ? `Checking with ${name === 'teams' ? 'Microsoft, up to a minute' : NAMES[name]}…` : 'Connect')));
 }
 
 function setup(name, state) {
@@ -101,7 +104,7 @@ function linking(name, state) {
       made.url ? h('p', {}, out(made.url, 'Open Telegram and press Start', 'button')) : '',
       h('p', { role: 'status' }, 'Waiting for your message…')]
       : h('p', {}, state.code_waiting ? 'A code is waiting. If you no longer have it, make a new one.' : `Make a code, then send it to Crewroom in ${NAMES[name]}. Whoever sends it is the one person Crewroom listens to.`),
-    h('button', { type: 'button', disabled: !!busy[name], onclick: () => send(name, 'code') }, made || state.code_waiting ? 'New code' : 'Show a code'));
+    h('button', { type: 'button', class: 'b', disabled: !!busy[name], onclick: () => send(name, 'code') }, made || state.code_waiting ? 'New code' : 'Show a code'));
 }
 
 function channelList() {
@@ -129,12 +132,12 @@ function channelList() {
     })),
     !channels.projects.length ? h('p', {}, 'Add a project first, under the message box of a new conversation or in config.toml.') : '',
     h('p', {}, 'Everyone in a channel can read what is posted there. Only you can give the crew work, by writing @crew or a member’s name.'),
-    h('button', { type: 'button', onclick: async () => { channels = null; paint(true); await loadChannels(); paint(true); } }, 'Look again'));
+    h('button', { type: 'button', class: 'b', onclick: async () => { channels = null; paint(true); await loadChannels(); paint(true); } }, 'Look again'));
 }
 
 function disconnect(name) {
   dialog(`Disconnect ${NAMES[name]}?`, h('p', {}, `Crewroom forgets the ${name === 'teams' ? 'values' : name === 'slack' ? 'tokens' : 'token'} and stops listening there. Conversations stay on this page. Messages already in ${NAMES[name]} stay there.`),
-    form(async () => { close(); await send(name, 'disconnect'); }, h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Disconnect'))));
+    form(async () => { close(); await send(name, 'disconnect'); }, h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Disconnect'))));
 }
 
 function card(name) {
@@ -147,15 +150,15 @@ function card(name) {
   const body = [];
   if (!state.sdk) {
     body.push(h('p', {}, `${NAMES[name]} needs one more package from the Python package index. Nothing is installed until you press the button.`),
-      install?.state === 'running' ? h('div', { class: 'installing' }, h('progress', { 'aria-label': `Installing ${NAMES[name]} support` }), h('p', { class: 'note', role: 'status' }, install.line))
-        : h('button', { type: 'button', disabled: !!busy[name], onclick: () => send(name, 'install') }, `Install ${NAMES[name]} support`),
+      install?.state === 'running' ? h('div', { class: 'installing' }, h('progress', { 'aria-label': `Installing ${NAMES[name]} support` }), h('p', { class: 'quiet small', role: 'status' }, install.line))
+        : h('button', { type: 'button', class: 'b', disabled: !!busy[name], onclick: () => send(name, 'install') }, `Install ${NAMES[name]} support`),
       install?.state === 'failed' ? h('p', { class: 'error', role: 'alert' }, `It could not be installed. Look at your network and press the button again. ${install.error}`) : '');
   } else if (!state.configured) {
     body.push(setup(name, state));
   } else {
     if (state.problem) body.push(h('p', { class: 'error', role: 'alert' }, `${state.problem} If it stays, disconnect and connect again.`));
     else if (!state.on || !state.running) {
-      body.push(state.starts || !state.on ? h('div', { class: 'stopped' }, h('p', { class: 'error' }, `${NAMES[name]} is saved, but Crewroom is not listening there.`), h('button', { type: 'button', disabled: !!busy[name], onclick: () => send(name, 'start') }, 'Start listening'))
+      body.push(state.starts || !state.on ? h('div', { class: 'stopped' }, h('p', { class: 'error' }, `${NAMES[name]} is saved, but Crewroom is not listening there.`), h('button', { type: 'button', class: 'b', disabled: !!busy[name], onclick: () => send(name, 'start') }, 'Start listening'))
         : h('div', {}, h('p', { class: 'error' }, `${NAMES[name]} is saved, but nothing is listening. In a terminal on this computer, run:`), command(`crewroom ${name} run`, 'the command')));
     }
     if (name === 'slack' && state.outdated) {
@@ -166,12 +169,12 @@ function card(name) {
       body.push(h('p', {}, `Only you can give the crew work from ${NAMES[name]}.`),
         h('div', { class: 'decide' },
           h('div', {}, h('strong', {}, 'Decide from here'), h('p', { id: `decide-${name}` }, `When on, the crew may ask in ${NAMES[name]} to change files or run commands, and you allow or refuse each one with a button there.`)),
-          h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-checked': String(state.decide), 'aria-label': `Decide from ${NAMES[name]}`, 'aria-describedby': `decide-${name}`, onclick: () => send(name, 'decide', { on: !state.decide }) })));
+          h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(state.decide), 'aria-label': `Decide from ${NAMES[name]}`, 'aria-describedby': `decide-${name}`, onclick: () => send(name, 'decide', { on: !state.decide }) })));
       if (name === 'slack') body.push(h('h4', {}, 'Channels'), channelList());
     }
     body.push(h('div', { class: 'foot' },
-      state.linked ? h('button', { type: 'button', class: 'quiet', onclick: () => send(name, 'code') }, 'Link another account') : '',
-      h('button', { type: 'button', class: 'quiet bad', 'aria-label': `Disconnect ${NAMES[name]}`, onclick: () => disconnect(name) }, 'Disconnect')));
+      state.linked ? h('button', { type: 'button', class: 'b plain', onclick: () => send(name, 'code') }, 'Link another account') : '',
+      h('button', { type: 'button', class: 'b plain bad', 'aria-label': `Disconnect ${NAMES[name]}`, onclick: () => disconnect(name) }, 'Disconnect')));
     if (state.linked && codes[name] && state.code_waiting) body.push(linking(name, state));
   }
   if (problem[name]) body.push(h('p', { class: 'error', role: 'alert' }, problem[name]));
@@ -192,7 +195,7 @@ function paint(force) {
     data ? [card('slack'), card('teams'), card('telegram'),
       h('section', { class: 'chatapp', 'aria-labelledby': 'chat-whatsapp' }, h('header', {}, h('h3', { id: 'chat-whatsapp' }, 'WhatsApp'), h('p', { class: 'state off' }, 'Not offered')),
         h('p', {}, 'WhatsApp would need a public web address for this computer, and Meta’s terms do not allow general AI assistants there.'))]
-      : problem.page ? '' : h('p', { class: 'note' }, 'Loading…'),
+      : problem.page ? '' : h('p', { class: 'quiet small' }, 'Loading…'),
   ].flat().filter(Boolean));
   root.querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; });
   if (spot) root.querySelector(`[aria-label="${CSS.escape(spot)}"]`)?.focus();
@@ -200,7 +203,7 @@ function paint(force) {
 
 addSection({ id: 'chat', title: 'Chat apps', order: 20, live: false, draw(box) {
   box.append(h('h2', {}, 'Chat apps'), h('p', {}, 'Talk to your crew from a chat app. Messages go out from this computer, so it needs no public address, and it answers while the computer is on.'));
-  if (app.me.device) { box.append(h('p', { class: 'note' }, 'Chat apps can only be connected on the computer that Crewroom runs on.')); return; }
+  if (app.me.device) { box.append(h('p', { class: 'quiet small' }, 'Chat apps can only be connected on the computer that Crewroom runs on.')); return; }
   root = h('div', { class: 'chatapps' });
   drawn = '';
   box.append(root);

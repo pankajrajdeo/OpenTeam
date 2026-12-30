@@ -330,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
             more = {"Content-Security-Policy": FRAME_POLICY, "X-DNS-Prefetch-Control": "off"}
         elif file.name == "frame.js" or file.name.startswith("mermaid-"):
             more = {"Cross-Origin-Resource-Policy": "cross-origin"}
-        self._send(200, file.read_bytes(), TYPES[file.suffix], keep=file.parent.name == "vendor", more=more)
+        self._send(200, file.read_bytes(), TYPES[file.suffix], keep=file.parent.name in ("vendor", "fonts"), more=more)
 
     def _stream(self, p: Principal, after: int | None, room: str | None):
         core = self.server.core

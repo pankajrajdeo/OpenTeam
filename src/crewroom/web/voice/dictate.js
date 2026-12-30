@@ -1,6 +1,11 @@
 // Dictation in the message box: the words appear where the cursor was.
-import { h } from '../parts/text.js';
-import { $, api, app, cancel, close, dialog, form, label, store } from '../parts/ui.js';
+import { $, h } from '../parts/element.js';
+import { label } from '../parts/words.js';
+import { cancel, close, dialog, dialogOpen } from '../parts/dialog.js';
+import { form } from '../parts/field.js';
+import { store } from '../app/store.js';
+import { app } from '../app/state.js';
+import { api } from '../app/server.js';
 import { people } from '../views/conversation/talk.js';
 import { drawBox, fail, suggest, typed } from '../views/conversation/compose.js';
 import { Dictation, correct, supported } from './voice.js';
@@ -98,9 +103,9 @@ function setUpVoice(state) {
   const nameOf = (code) => (code === 'ba' ? 'Bashkir' : names.of(code));  // browsers have no name for that one
   const select = h('select', { name: 'language' }, [...state.languages].sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map((code) => h('option', { value: code }, nameOf(code))));
   select.value = state.language;
-  const size = h('p', { class: 'note' });
+  const size = h('p', { class: 'quiet small' });
   const bar = h('progress', { max: 1, value: 0, hidden: true, 'aria-label': 'Download' });
-  const button = h('button', { type: 'submit', class: 'primary' }, 'Download');
+  const button = h('button', { type: 'submit', class: 'b main' }, 'Download');
   let now = state;
   const draw = () => {
     const mb = (n) => Math.max(0, Math.round(n / 1e6));
@@ -119,7 +124,7 @@ function setUpVoice(state) {
         while (!now.ready) {
           draw();
           await new Promise((r) => setTimeout(r, 500));
-          if (!$('dialog').open) return;
+          if (!dialogOpen()) return;
           now = await api(`/api/voice?language=${encodeURIComponent(store.get('language'))}`);
           if (!now.downloading && !now.ready) throw new Error(now.error || 'The download stopped. Try again.');
         }
@@ -128,6 +133,6 @@ function setUpVoice(state) {
     close();
     dictate();
   }, h('p', {}, 'You speak, and the words appear in the message box. Your voice stays on this computer: the page itself turns it into text, with TinyASR, a small model by Telegram.'),
-  h('label', { class: 'field' }, 'Language you speak', select), size, bar, h('div', { class: 'row' }, cancel(), button)));
+  h('label', { class: 'f' }, 'Language you speak', select), size, bar, h('div', { class: 'acts' }, cancel(), button)));
   draw();
 }

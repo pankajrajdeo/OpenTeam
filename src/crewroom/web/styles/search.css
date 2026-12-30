@@ -1,9 +1,0 @@
-/* Hits inside the conversations, and the message that a hit leads to. */
-.found a { grid-template-columns: minmax(0, 1fr) auto; }
-.found h2 { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 12px !important; }
-.found .line-found { grid-column: 1 / -1; color: var(--muted); font-size: .8125rem; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.found mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklab, var(--wait) 24%, transparent); color: var(--text); font-weight: 550; }
-#log > li.found-message { border-radius: 10px; outline: none; animation: found 2.6s ease-out; }
-@keyframes found { 0%, 55% { background: color-mix(in oklab, var(--wait) 18%, transparent); box-shadow: 0 0 0 8px color-mix(in oklab, var(--wait) 18%, transparent); } 100% { background: transparent; box-shadow: 0 0 0 8px transparent; } }
-/* The reduced-motion rule ends animations: the mark then stays as long as the class does. */
-@media (prefers-reduced-motion: reduce) { #log > li.found-message { background: color-mix(in oklab, var(--wait) 18%, transparent); } }

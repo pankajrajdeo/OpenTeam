@@ -118,7 +118,7 @@ class Approvals:
 
     def shown(self, row: dict) -> dict:
         return {**{k: row[k] for k in ("id", "room", "run", "turn", "seat", "kind", "title", "state", "scope", "note", "door", "at", "decided")},
-                "scopes": json.loads(row["scopes"]), "detail": json.loads(row["detail"])}
+                "until": row["at"] + WAIT_S, "scopes": json.loads(row["scopes"]), "detail": json.loads(row["detail"])}
 
     def _tell(self, ident: int) -> None:
         row = self.db.one("SELECT * FROM approvals WHERE id=?", ident)

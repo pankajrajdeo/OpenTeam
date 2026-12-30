@@ -1,41 +1,17 @@
 // What a run or a separate copy changed in the files: the diff, remarks on its lines, the files marked as seen, and the
 // panel at the side that shows them.
-import { h } from '../../parts/text.js';
-import { $, api, app, cancel, close, dialog, form, hooks, icon, label, list, store, visible } from '../../parts/ui.js';
+import { $, h, icon } from '../../parts/element.js';
+import { label, list, visible } from '../../parts/words.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { diffView, plusMinus } from '../../parts/diff.js';
+import { form } from '../../parts/field.js';
+import { store } from '../../app/store.js';
+import { app } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { panelId } from '../../app/address.js';
+import { api } from '../../app/server.js';
 import { homeOf, leadRoom, rooms } from '../conversation/talk.js';
 import { openFile } from './viewer.js';
-
-/* ---------- a change of a file ---------- */
-
-// With `picks`, each line number is a button, and `lines` of the result says what each row holds.
-export function diffView(patch, picks) {
-  let [old, now, hunk] = [0, 0, 0];
-  const rows = [];
-  const lines = [];
-  for (const line of String(patch).split('\n')) {
-    const at = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
-    if (at) { [old, now] = [+at[1], +at[2]]; hunk++; if (rows.length) rows.push(h('tr', { class: 'gap' }, h('td', { colspan: 3 }, '⋯'))); continue; }
-    if (/^(diff --git|index |--- |\+\+\+ |new file|deleted file|similarity|old mode|new mode|\\ No newline)/.test(line)) continue;
-    if (line.startsWith('=== ')) { hunk++; rows.push(h('tr', { class: 'gap' }, h('td', { colspan: 3 }, line.slice(4)))); continue; }
-    if (!line && rows.length === 0) continue;
-    const kind = line[0] === '+' ? 'add' : line[0] === '-' ? 'cut' : '';
-    const number = (value, own) => h('td', { class: 'n' }, picks && own && value
-      ? h('button', { type: 'button', tabindex: lines.length ? '-1' : '0', 'aria-label': kind === 'cut' ? `Removed line ${value}` : `Line ${value}`, 'aria-pressed': 'false' }, String(value))
-      : value || '');
-    const row = h('tr', { class: kind }, number(kind === 'add' ? '' : old, kind === 'cut'), number(kind === 'cut' ? '' : now, kind !== 'cut'),
-      h('td', { class: 'c' }, h('span', { class: 'sr' }, { add: 'Added: ', cut: 'Removed: ' }[kind] ?? ''), visible(line.slice(1)) || ' '));
-    rows.push(row);
-    if (picks) lines.push({ row, kind, old, now, hunk, text: `${line[0] ?? ' '}${line.slice(1)}` });
-    if (kind !== 'add' && old) old++;
-    if (kind !== 'cut' && now) now++;
-  }
-  if (rows.at(-1)?.className === '' && !rows.at(-1).textContent.trim()) { rows.pop(); lines.pop(); }
-  const box = h('div', { class: `diff${picks ? ' picking' : ''}`, tabindex: '0', role: 'region', 'aria-label': 'Change' }, h('table', {}, h('tbody', {}, rows)));
-  box.lines = lines;
-  return box;
-}
-
-export const plusMinus = (x) => (x.added || x.removed ? h('span', { class: 'counts' }, x.added ? h('span', { class: 'plus' }, `+${x.added}`) : '', x.removed ? h('span', { class: 'minus' }, `−${x.removed}`) : '') : '');
 
 /* ---------- remarks that are not sent yet: kept in this browser, like drafts ---------- */
 
@@ -98,10 +74,10 @@ function picking(diff, path, view) {
   const error = h('p', { class: 'error', role: 'alert', hidden: true });
   const title = h('p', { class: 'remark-title' });
   const words = h('textarea', { rows: 3, maxlength: 4000, 'aria-label': 'Your remark', placeholder: 'What should be different, or what do you ask?' });
-  const ask = h('button', { type: 'button', class: 'primary' }, 'Ask');
-  const add = h('button', { type: 'button' }, 'Add remark');
+  const ask = h('button', { type: 'button', class: 'b main' }, 'Ask');
+  const add = h('button', { type: 'button', class: 'b' }, 'Add remark');
   const form = h('tr', { class: 'remarking' }, h('td', { colspan: 3 }, h('div', { class: 'remark-box' }, title, words, error,
-    h('div', { class: 'row wrap' }, ask, add, h('button', { type: 'button', class: 'quiet', onclick: () => clear() }, 'Cancel')))));
+    h('div', { class: 'acts' }, ask, add, h('button', { type: 'button', class: 'b plain', onclick: () => clear() }, 'Cancel')))));
 
   const mark = (from, to) => lines.forEach((l, i) => {
     const on = i >= from && i <= to;
@@ -217,7 +193,7 @@ function standing(diff, path, view, some = false) {
   for (const r of remarksOf(view.roomId).filter((x) => x.path === path)) {
     const at = find(diff.lines, r);
     const note = h('div', { class: 'remark-box' }, h('p', { class: 'remark-title' }, `Your remark on ${spoken(r)}${at < 0 ? '. The lines have changed since.' : ''}`), h('p', { class: 'words' }, r.words),
-      h('button', { type: 'button', class: 'unfold', onclick: () => { keepRemarks(view.roomId, remarksOf(view.roomId).filter((x) => x.id !== r.id)); view.remarks(); } }, 'Remove'));
+      h('button', { type: 'button', class: 'linkish', onclick: () => { keepRemarks(view.roomId, remarksOf(view.roomId).filter((x) => x.id !== r.id)); view.remarks(); } }, 'Remove'));
     const row = h('tr', { class: 'remarked' }, h('td', { colspan: 3 }, note));
     if (at >= 0) diff.lines[at + r.lines.length - 1].row.after(row); else if (!some) lost.push(row);
   }
@@ -243,15 +219,15 @@ function setAside(f, view) {
     Object.assign(f, await api(`/api/findings/${f.id}/dismiss`, { note: why.value.trim() || undefined }));
     close();
     view.notes();
-  }, h('p', {}, `“${f.title}” is set aside. The member that checks is told, so that it does not report it again.`), h('label', { class: 'field' }, 'Why (optional)', why),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Set it aside'))));
+  }, h('p', {}, `“${f.title}” is set aside. The member that checks is told, so that it does not report it again.`), h('label', { class: 'f' }, 'Why (optional)', why),
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Set it aside'))));
 }
 
 function findingView(f, view) {
-  const head = [h('p', { class: 'finding-title' }, f.title), f.weight === 'should' && OPEN.includes(f.state) ? h('p', { class: 'note' }, 'Should be repaired, not urgent.') : ''];
-  if (f.state === 'repaired') return h('div', { class: 'one done' }, head, h('p', { class: 'note' }, h('span', { class: 'plus' }, 'Repaired'), f.note ? `. ${f.note}` : ''));
-  if (f.state === 'dismissed') return h('div', { class: 'one done' }, head, h('p', { class: 'note' }, f.note ? `Not a problem: ${f.note}` : 'Not a problem, as you decided.'));
-  const said = h('p', { class: 'note', role: 'status', hidden: true });
+  const head = [h('p', { class: 'finding-title' }, f.title), f.weight === 'should' && OPEN.includes(f.state) ? h('p', { class: 'quiet small' }, 'Should be repaired, not urgent.') : ''];
+  if (f.state === 'repaired') return h('div', { class: 'one done' }, head, h('p', { class: 'quiet small' }, h('span', { class: 'plus' }, 'Repaired'), f.note ? `. ${f.note}` : ''));
+  if (f.state === 'dismissed') return h('div', { class: 'one done' }, head, h('p', { class: 'quiet small' }, f.note ? `Not a problem: ${f.note}` : 'Not a problem, as you decided.'));
+  const said = h('p', { class: 'quiet small', role: 'status', hidden: true });
   const say = (words, bad) => { said.className = bad ? 'error' : 'note'; said.textContent = words; said.hidden = false; };
   const send = async (button, text, to) => {
     button.disabled = true;
@@ -260,17 +236,17 @@ function findingView(f, view) {
   };
   const question = h('textarea', { rows: 2, maxlength: 2000, 'aria-label': `Your question to ${label(f.seat)}`, placeholder: `Your question to ${label(f.seat)}` });
   const asking = h('div', { class: 'asking', hidden: true }, question,
-    h('button', { type: 'button', class: 'primary', onclick: async (e) => {
+    h('button', { type: 'button', class: 'b main', onclick: async (e) => {
       const button = e.currentTarget;
       if (question.value.trim() && await send(button, `About your finding${f.path ? ` at \`${where(f)}\`` : ''}:\n\n${quoted(f)}\n\n${question.value.trim()}`, f.seat)) { asking.hidden = true; question.value = ''; button.disabled = false; }
     } }, 'Send question'));
   return h('div', { class: 'one' }, head,
-    f.why ? h('p', { class: 'words' }, f.why) : '', f.fix ? h('p', { class: 'words' }, h('span', { class: 'note' }, 'Smallest repair: '), f.fix) : '',
+    f.why ? h('p', { class: 'words' }, f.why) : '', f.fix ? h('p', { class: 'words' }, h('span', { class: 'quiet small' }, 'Smallest repair: '), f.fix) : '',
     f.state === 'still' ? h('p', { class: 'still' }, `Still there after the repair${f.note ? `: ${f.note}` : '.'}`) : '',
-    h('div', { class: 'row wrap' },
-      h('button', { type: 'button', onclick: (e) => send(e.currentTarget, `Repair what ${label(f.seat)} found${f.path ? ` at \`${where(f)}\`` : ''}. Check it first; these are its words:\n\n${quoted(f)}`, changer()) }, 'Repair'),
-      h('button', { type: 'button', onclick: () => setAside(f, view) }, 'Not a problem…'),
-      h('button', { type: 'button', class: 'quiet', 'aria-expanded': 'false', onclick: (e) => { asking.hidden = !asking.hidden; e.currentTarget.setAttribute('aria-expanded', String(!asking.hidden)); if (!asking.hidden) question.focus(); } }, 'Ask')),
+    h('div', { class: 'acts' },
+      h('button', { type: 'button', class: 'b', onclick: (e) => send(e.currentTarget, `Repair what ${label(f.seat)} found${f.path ? ` at \`${where(f)}\`` : ''}. Check it first; these are its words:\n\n${quoted(f)}`, changer()) }, 'Repair'),
+      h('button', { type: 'button', class: 'b', onclick: () => setAside(f, view) }, 'Not a problem…'),
+      h('button', { type: 'button', class: 'b plain', 'aria-expanded': 'false', onclick: (e) => { asking.hidden = !asking.hidden; e.currentTarget.setAttribute('aria-expanded', String(!asking.hidden)); if (!asking.hidden) question.focus(); } }, 'Ask')),
     asking, said);
 }
 
@@ -288,8 +264,8 @@ function findingCards(found, extra = () => '') {
 }
 
 // Where a finding cannot stand at its line, say where it was meant.
-const meant = (f) => (f.quote == null ? h('p', { class: 'note' }, f.path ? `${f.path}: no such line in the files.` : 'No place in the files was named.')
-  : h('div', {}, h('p', { class: 'note' }, f.at == null ? 'The lines have changed. They were:' : `At ${f.path}, line ${f.at}:`), h('pre', { class: 'quote', tabindex: '0' }, h('code', {}, visible(f.quote)))));
+const meant = (f) => (f.quote == null ? h('p', { class: 'quiet small' }, f.path ? `${f.path}: no such line in the files.` : 'No place in the files was named.')
+  : h('div', {}, h('p', { class: 'quiet small' }, f.at == null ? 'The lines have changed. They were:' : `At ${f.path}, line ${f.at}:`), h('pre', { class: 'quote', tabindex: '0' }, h('code', {}, visible(f.quote)))));
 
 /* ---------- what changed in the files ---------- */
 
@@ -323,7 +299,7 @@ function fileView(f, i, count, view) {
       picking(diff, f.name, view);
       standing(diff, f.name, view);
     }
-    body.append(diff ?? h('div', {}, h('p', { class: 'note' }, 'Not shown: it is not a text file, or too long.'), findingCards(found(), meant)(view)), f.gone ? '' : h('button', { type: 'button', class: 'unfold', onclick: () => openFile({ room: view.roomId, path: f.name }) }, 'Open the file'));
+    body.append(diff ?? h('div', {}, h('p', { class: 'quiet small' }, 'Not shown: it is not a text file, or too long.'), findingCards(found(), meant)(view)), f.gone ? '' : h('button', { type: 'button', class: 'linkish', onclick: () => openFile({ room: view.roomId, path: f.name }) }, 'Open the file'));
   };
   const show = (on) => {
     body.hidden = !on;
@@ -389,15 +365,15 @@ function stepView(found, state, view, redraw) {
       standing(diff, file.name, view, true);
     }
     const el = h('section', { class: 'file', 'aria-label': file.name }, h('p', { class: 'file-title' }, h('span', { class: 'mono' }, file.name), file.new ? h('span', { class: 'tag' }, 'new') : file.gone ? h('span', { class: 'tag' }, 'deleted') : ''),
-      diff ?? h('p', { class: 'note' }, 'Not shown: it is not a text file, or too long.'));
+      diff ?? h('p', { class: 'quiet small' }, 'Not shown: it is not a text file, or too long.'));
     return { el, redraw: () => { if (diff) standing(diff, file.name, view, true); } };
   });
-  const go = (by, words, primary) => h('button', { type: 'button', class: primary ? 'primary' : '', 'data-go': by, disabled: !steps[state.step + by], onclick: () => { state.step += by; redraw('.step-title'); } }, words);
+  const go = (by, words, primary) => h('button', { type: 'button', class: primary ? 'b main' : 'b', 'data-go': by, disabled: !steps[state.step + by], onclick: () => { state.step += by; redraw('.step-title'); } }, words);
   const el = h('div', { class: 'step-view' },
-    h('div', { class: 'step-head' }, h('p', { class: 'note', role: 'status' }, `Step ${state.step + 1} of ${steps.length}`), h('label', { class: 'seen-box' }, box, 'Seen')),
+    h('div', { class: 'step-head' }, h('p', { class: 'quiet small', role: 'status' }, `Step ${state.step + 1} of ${steps.length}`), h('label', { class: 'seen-box' }, box, 'Seen')),
     h('h3', { class: 'step-title', tabindex: '-1' }, step.title), step.text ? h('p', { class: 'words' }, step.text) : '',
-    step.gone.length ? h('p', { class: 'note' }, `Changed since the order was made: ${list([...new Set(step.gone)])}.`) : '',
-    drawn.map((d) => d.el), h('div', { class: 'row step-go' }, go(-1, 'Back'), go(1, 'Next', true)));
+    step.gone.length ? h('p', { class: 'quiet small' }, `Changed since the order was made: ${list([...new Set(step.gone)])}.`) : '',
+    drawn.map((d) => d.el), h('div', { class: 'acts step-go' }, go(-1, 'Back'), go(1, 'Next', true)));
   return { el, items: drawn };
 }
 
@@ -406,12 +382,12 @@ export function changesPanel(roomId, run) {
   let timer = null;
   const draw = async (box, focus) => {
     clearTimeout(timer);
-    if (!box.childElementCount) box.replaceChildren(h('p', { class: 'note' }, 'Loading…'));
+    if (!box.childElementCount) box.replaceChildren(h('p', { class: 'quiet small' }, 'Loading…'));
     const path = `/api/rooms/${encodeURIComponent(roomId)}/changes${run ? `?run=${run}` : ''}`;
     let found;
     try { found = await api(path); } catch (error) { return box.replaceChildren(h('p', { class: 'error' }, error.message)); }
     const error = h('p', { class: 'error', role: 'alert', hidden: true });
-    const act = (name, body, done) => h('button', { type: 'button', onclick: async (e) => {
+    const act = (name, body, done) => h('button', { type: 'button', class: 'b', onclick: async (e) => {
       const button = e.currentTarget;
       button.disabled = true;
       error.hidden = true;
@@ -427,7 +403,7 @@ export function changesPanel(roomId, run) {
     const foot = h('div', { class: 'remarks-foot', hidden: true });
     let to = changer(run);
     const elsewhere = h('div', { class: 'elsewhere' });
-    const tallied = h('p', { class: 'note' });
+    const tallied = h('p', { class: 'quiet small' });
     const drawFound = () => {
       tallied.hidden = !view.findings.length;
       if (view.findings.length) tallied.textContent = tally(view.findings);
@@ -448,7 +424,7 @@ export function changesPanel(roomId, run) {
       if (!waiting.length) return foot.replaceChildren();
       const many = waiting.length === 1 ? 'remark' : `${waiting.length} remarks`;
       const failed = h('p', { class: 'error', role: 'alert', hidden: true });
-      const send = h('button', { type: 'button', class: 'primary' }, `Send ${many} to ${label(to)}`);
+      const send = h('button', { type: 'button', class: 'b main' }, `Send ${many} to ${label(to)}`);
       send.addEventListener('click', async () => {
         send.disabled = true;
         failed.hidden = true;
@@ -462,8 +438,8 @@ export function changesPanel(roomId, run) {
         [...new Set([to, ...seats()])].map((name) => h('option', { value: name, selected: name === to }, label(name))));
       // Remarks on files that this view does not show are sent too, so say where they are.
       const elsewhere = waiting.filter((r) => !found.files.some((f) => f.name === r.path));
-      foot.replaceChildren(...elsewhere.map((r) => h('p', { class: 'note' }, `Also: ${r.path}, ${spoken(r)}: ${r.words} `, h('button', { type: 'button', class: 'unfold', onclick: () => { keepRemarks(roomId, remarksOf(roomId).filter((x) => x.id !== r.id)); view.remarks(); } }, 'Remove'))),
-        failed, h('div', { class: 'row wrap' }, who, send));
+      foot.replaceChildren(...elsewhere.map((r) => h('p', { class: 'quiet small' }, `Also: ${r.path}, ${spoken(r)}: ${r.words} `, h('button', { type: 'button', class: 'linkish', onclick: () => { keepRemarks(roomId, remarksOf(roomId).filter((x) => x.id !== r.id)); view.remarks(); } }, 'Remove'))),
+        failed, h('div', { class: 'acts' }, who, send));
     };
 
     const at = box.scrollTop;
@@ -485,10 +461,10 @@ export function changesPanel(roomId, run) {
       } }, words);
       return button;
     };
-    const turnTo = (on, words) => h('button', { type: 'button', class: 'turn-order', onclick: () => { state.on = on; state.step = null; redraw('.turn-order'); } }, words);
-    const bar = !found.files.length ? [] : order?.pending ? [h('p', { class: 'note', role: 'status' }, `${label(order.seat)} is putting it in order…`)]
-      : order?.steps ? [order.current ? '' : h('p', { class: 'note' }, 'This order is for an earlier state.'), h('div', { class: 'row wrap' }, state.on ? turnTo(false, 'All files') : turnTo(true, 'Read in order'), order.current ? '' : ask('Order it again'))]
-        : large(found.files) ? [order ? h('p', { class: 'note' }, `${label(order.seat)} did not hand in an order.`) : '', h('div', { class: 'row wrap order-bar' }, ask('Read in order'), h('span', { class: 'note' }, `${label(changer(run))} sorts it into steps.`))] : [];
+    const turnTo = (on, words) => h('button', { type: 'button', class: 'b low turn-order', onclick: () => { state.on = on; state.step = null; redraw('.turn-order'); } }, words);
+    const bar = !found.files.length ? [] : order?.pending ? [h('p', { class: 'quiet small', role: 'status' }, `${label(order.seat)} is putting it in order…`)]
+      : order?.steps ? [order.current ? '' : h('p', { class: 'quiet small' }, 'This order is for an earlier state.'), h('div', { class: 'acts' }, state.on ? turnTo(false, 'All files') : turnTo(true, 'Read in order'), order.current ? '' : ask('Order it again'))]
+        : large(found.files) ? [order ? h('p', { class: 'quiet small' }, `${label(order.seat)} did not hand in an order.`) : '', h('div', { class: 'acts order-bar' }, ask('Read in order'), h('span', { class: 'quiet small' }, `${label(changer(run))} sorts it into steps.`))] : [];
     const stepped = state.on && order?.steps && found.files.length ? stepView(found, state, view, redraw) : null;
     const files = stepped ? stepped.items : found.files.map((f, i) => fileView(f, i, found.files.length, view));
     view.count();
@@ -496,11 +472,11 @@ export function changesPanel(roomId, run) {
     drawFoot();
     box.classList.add('changes');
     box.replaceChildren(
-      h('p', { class: 'note' }, !found.git ? 'This folder is not a git repository, so changes cannot be shown.' : found.files.length ? [found.copy ? `Separate copy on ${found.branch}, since it was made from ${found.base}` : run ? 'Changed by this work' : `Not committed yet, on ${found.branch ?? 'no branch'}`, seen] : 'No files are changed.'),
-      tallied, ...bar, ...(stepped ? [error, stepped.el] : [h('div', { class: 'row wrap' }, undo, save), error, ...parts(roomId, { ...found, run: run ?? null }), elsewhere,
-        files.length ? h('p', { class: 'note' }, 'Press a line number to remark on it.', h('span', { class: 'keys' }, ' Keys: j and k for files, v for seen.')) : '',
+      h('p', { class: 'quiet small' }, !found.git ? 'This folder is not a git repository, so changes cannot be shown.' : found.files.length ? [found.copy ? `Separate copy on ${found.branch}, since it was made from ${found.base}` : run ? 'Changed by this work' : `Not committed yet, on ${found.branch ?? 'no branch'}`, seen] : 'No files are changed.'),
+      tallied, ...bar, ...(stepped ? [error, stepped.el] : [h('div', { class: 'acts' }, undo, save), error, ...parts(roomId, { ...found, run: run ?? null }), elsewhere,
+        files.length ? h('p', { class: 'quiet small' }, 'Press a line number to remark on it.', h('span', { class: 'keys' }, ' Keys: j and k for files, v for seen.')) : '',
         ...files.map((f) => f.el)]),
-      found.cut ? h('p', { class: 'note' }, 'There is more than can be shown here.') : '', foot);
+      found.cut ? h('p', { class: 'quiet small' }, 'There is more than can be shown here.') : '', foot);
     box.scrollTop = at;
     if (focus) box.querySelector(focus)?.focus();
     if (order?.pending) wait(box);
@@ -516,7 +492,7 @@ export function changesPanel(roomId, run) {
       draw(box);
     }, 3000);
   };
-  hooks.showPanel({ id: `changes:${roomId}:${run ?? ''}`, title: 'Changes', wide: true, draw });
+  hooks.showPanel({ id: panelId('changes', roomId, run), title: 'Changes', tab: 'changes', draw });
 }
 
 // j and k go from file to file, v marks the one that has the focus, anywhere in the panel.
@@ -536,3 +512,5 @@ document.addEventListener('keydown', (e) => {
   next?.querySelector('.name').focus();
   next?.scrollIntoView({ block: 'start' });
 });
+
+hooks.panels.changes = (room, run) => { changesPanel(room, /^\d+$/.test(run) ? Number(run) : run || undefined); };

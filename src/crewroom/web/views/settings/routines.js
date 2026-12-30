@@ -1,6 +1,11 @@
 // Tasks that run by themselves: Settings > Routines, and the check-backs that wait in the open conversation.
-import { h } from '../../parts/text.js';
-import { $, ago, api, app, cancel, clock, close, date, dialog, form, hooks, label, named, ready } from '../../parts/ui.js';
+import { $, h } from '../../parts/element.js';
+import { clock, date, label } from '../../parts/words.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { app, named, ready } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 import { addSection, redraw } from './settings.js';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -60,7 +65,7 @@ function edit(routine) {
     el.value = String(value ?? '');
     return el;
   };
-  const field = (words, el, ...more) => h('label', { class: 'field' }, words, el, ...more);
+  const field = (words, el, ...more) => h('label', { class: 'f' }, words, el, ...more);
   const people = [...new Set([...named().map((m) => m.name), ...ready(), ...(r.to ? [r.to] : [])])];
   const to = select('to', r.to ?? '', [['', 'The crew'], ...people.map((n) => [n, label(n)])]);
   const project = select('project', r.project ?? '', [['', 'No project'], ...app.me.projects.map((p) => [p.name, p.name])]);
@@ -104,8 +109,8 @@ function edit(routine) {
   inProject,
   h('div', { class: 'routine-pair' }, field('How often', every), parts.hours, parts.day, parts.date, parts.at),
   field('Conversation', same),
-  h('p', { class: 'note' }, 'It runs while this computer is on. A run that needs your yes or an answer waits for you.'),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, routine ? 'Save routine' : 'Add routine'))));
+  h('p', { class: 'quiet small' }, 'It runs while this computer is on. A run that needs your yes or an answer waits for you.'),
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, routine ? 'Save routine' : 'Add routine'))));
 }
 
 function remove(r) {
@@ -116,11 +121,11 @@ function remove(r) {
     await hooks.reload();
     redraw();
   }, h('p', {}, 'It does not run again. The conversations it made stay.'),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Delete routine'))));
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Delete routine'))));
 }
 
 function history(r) {
-  if (!r.history.length) return h('p', { class: 'note' }, 'It has not run yet.');
+  if (!r.history.length) return h('p', { class: 'quiet small' }, 'It has not run yet.');
   const [last] = r.history;
   const box = h('details', { class: 'history', open: open.has(r.id) },
     h('summary', {}, `Last run ${inWords(last.at)}: ${OUTCOME[last.state] ?? last.state}`),
@@ -137,7 +142,7 @@ function card(r, here) {
   const state = r.paused === 'failures' ? h('p', { class: 'needs-you' }, 'Needs you: it paused itself after 3 runs failed in a row. Look at the last run, then resume it.')
     : r.paused ? h('p', {}, 'Paused.')
       : h('p', { class: 'next' }, r.next ? `Next run ${inWords(r.next)}` : 'It ran its one time.');
-  const button = (words_, run, extra = '') => h('button', { type: 'button', class: `quiet ${extra}`, 'aria-label': `${words_} ${r.name}`, onclick: (e) => run(e.currentTarget) }, words_);
+  const button = (words_, run, extra = '') => h('button', { type: 'button', class: `b plain ${extra}`, 'aria-label': `${words_} ${r.name}`, onclick: (e) => run(e.currentTarget) }, words_);
   return h('article', { class: 'routine' },
     h('h3', { dir: 'auto' }, r.name), h('p', {}, words), state, r.note && !r.paused ? h('p', {}, r.note) : '',
     history(r),
@@ -147,7 +152,7 @@ function card(r, here) {
 }
 
 const checkWords = (c) => `${c.seat === 'lead' ? 'The crew' : label(c.seat)} looks at this again ${inWords(c.at)}`;
-const cancelCheck = (c, after) => h('button', { type: 'button', class: 'quiet', 'aria-label': `Cancel: ${checkWords(c)}`, onclick: async (e) => {
+const cancelCheck = (c, after) => h('button', { type: 'button', class: 'b plain', 'aria-label': `Cancel: ${checkWords(c)}`, onclick: async (e) => {
   e.currentTarget.disabled = true;
   await api(`/api/checks/${c.id}/cancel`, {}).catch(() => {});
   after();
@@ -158,10 +163,10 @@ addSection({ id: 'routines', title: 'Routines', order: 16, live: true, draw(box)
   const here = !app.me.device;
   box.append(h('h2', {}, 'Routines'), h('p', {}, 'A task that runs by itself at the times you choose. It only reads, or asks you before each change.'));
   if (problem) box.append(h('p', { class: 'error', role: 'alert' }, problem));
-  if (!data) return box.append(h('p', { class: 'note' }, 'Loading…'));
+  if (!data) return box.append(h('p', { class: 'quiet small' }, 'Loading…'));
   box.append(...data.routines.map((r) => card(r, here)),
-    ...(data.routines.length ? [] : [h('p', { class: 'note' }, 'No routines yet.')]),
-    here ? h('button', { type: 'button', class: 'add', onclick: () => edit(null) }, 'New routine') : h('p', { class: 'note' }, 'Routines are changed on the computer that Crewroom runs on.'));
+    ...(data.routines.length ? [] : [h('p', { class: 'quiet small' }, 'No routines yet.')]),
+    here ? h('button', { type: 'button', class: 'b add', onclick: () => edit(null) }, 'New routine') : h('p', { class: 'quiet small' }, 'Routines are changed on the computer that Crewroom runs on.'));
   if (data.checks.length) {
     box.append(h('h2', {}, 'Waiting to check again'), h('p', {}, 'A member asked to look at something once more later.'),
       h('ul', { class: 'waiting-checks' }, data.checks.map((c) => h('li', {},

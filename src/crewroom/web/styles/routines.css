@@ -1,27 +1,27 @@
 /* Routines, check-backs and the choice next to Send. */
 .routine { padding: 14px 0; border-bottom: 1px solid var(--line); }
-.routine h3 { margin: 0 0 2px; font-size: .9375rem; overflow-wrap: anywhere; }
-.routine > p { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.routine h3 { margin: 0 0 2px; font-size: var(--t14); overflow-wrap: anywhere; }
+.routine > p { color: var(--quiet); font-size: var(--t14); overflow-wrap: anywhere; }
 .routine > p.next { color: var(--text); }
-.routine > p.needs-you { color: var(--wait); }
+.routine > p.needs-you { color: var(--you-text); }
 .routine .acts { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0 -12px; }
-.history { margin-top: 4px; font-size: .875rem; }
-.history summary { width: fit-content; min-height: 28px; cursor: pointer; color: var(--muted); border-radius: 6px; line-height: 28px; }
+.history { margin-top: 4px; font-size: var(--t14); }
+.history summary { width: fit-content; min-height: 28px; cursor: pointer; color: var(--quiet); border-radius: var(--r-in); line-height: 28px; }
 .history ul { display: grid; margin-top: 4px; }
 .history li { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--line); }
-.history small { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
+.history small { grid-column: 1 / -1; color: var(--quiet); overflow-wrap: anywhere; }
 .waiting-checks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.waiting-checks p { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
-.waiting-checks strong { font-size: .9375rem; }
-.waiting-checks a { font-size: .875rem; }
+.waiting-checks p { color: var(--quiet); font-size: var(--t14); overflow-wrap: anywhere; }
+.waiting-checks strong { font-size: var(--t14); }
+.waiting-checks a { font-size: var(--t14); }
 .routine-pair { display: flex; flex-wrap: wrap; gap: 12px; }
 .routine-pair[hidden] { display: none; }
-.routine-pair > .field { flex: 1 1 150px; min-width: 0; }
-.routine-pair > .field[hidden] { display: none; }
+.routine-pair > .f { flex: 1 1 150px; min-width: 0; }
+.routine-pair > .f[hidden] { display: none; }
 .routine-pair select, .routine-pair input { width: 100%; }
 #dialog textarea[name="text"] { min-height: 80px; }
 .checks { padding: 4px 0; }
-.checks li { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--muted); font-size: .875rem; }
+.checks li { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--quiet); font-size: var(--t14); }
 .checks li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .checks button { min-height: 32px; }
 #tell { flex: none; }

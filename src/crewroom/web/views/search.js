@@ -1,6 +1,9 @@
 // What the field above the conversations finds inside them, and the way to the message that was found.
-import { h } from '../parts/text.js';
-import { $, ago, api, app, hooks, label } from '../parts/ui.js';
+import { $, h } from '../parts/element.js';
+import { ago, label } from '../parts/words.js';
+import { app } from '../app/state.js';
+import { hooks } from '../app/hooks.js';
+import { api } from '../app/server.js';
 
 let found = [];
 let asked = '';
@@ -51,7 +54,7 @@ export function jumpTo() {
   if (!el?.isConnected) return;
   app.jump = null;
   app.pinned = false;
-  el.querySelector('.unfold[aria-expanded="false"]')?.click();
+  el.querySelector('.linkish[aria-expanded="false"]')?.click();
   el.closest('li').querySelector('details')?.setAttribute('open', '');
   const to = () => el.scrollIntoView({ block: 'center' });
   to();

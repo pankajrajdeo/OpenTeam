@@ -1,10 +1,17 @@
 // Settings > Teams: members who work together again and again, how they do it and where they ask the person.
-import { h } from '../../parts/text.js';
-import { $, ago, api, app, cancel, close, dialog, face, form, hooks, label, list, named, pick, ready } from '../../parts/ui.js';
+import { $, h } from '../../parts/element.js';
+import { ago, label, list } from '../../parts/words.js';
+import { face } from '../../parts/face.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { pick } from '../../parts/menu.js';
+import { app, named, ready } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 import { WORDS } from '../conversation/talk.js';
 import { addSection, redraw } from './settings.js';
 import { choice, typed } from '../conversation/compose.js';
-import { engine, extras, helpers, models, skills } from '../../parts/fields.js';
+import { engine, extras, helpers, models, skills } from './fields.js';
 import { accountField } from './usage.js';
 
 const WAYS = {
@@ -37,7 +44,7 @@ const leave = () => { editing = null; loaded = null; redraw(); };
 /* ---------- small fields ---------- */
 
 function toggle(title, about, on, change) {
-  const button = h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-checked': String(!!on), 'aria-label': title, onclick: () => {
+  const button = h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(!!on), 'aria-label': title, onclick: () => {
     const next = button.getAttribute('aria-checked') !== 'true';
     button.setAttribute('aria-checked', String(next));
     change(next);
@@ -45,13 +52,13 @@ function toggle(title, about, on, change) {
   return h('div', { class: 'team-switch' }, h('div', {}, h('strong', {}, title), h('p', {}, about)), button);
 }
 
-const number = (title, value, max, hint, change, min = 1) => h('label', { class: 'field' }, title,
+const number = (title, value, max, hint, change, min = 1) => h('label', { class: 'f' }, title,
   h('input', { type: 'number', min, max, value: value ?? '', placeholder: String(max), inputmode: 'numeric', oninput: (e) => change(e.target.value ? Number(e.target.value) : null) }), h('small', {}, hint));
 
 function choices(title, value, options, change) {
   const select = h('select', { onchange: (e) => change(e.target.value) }, options.map(([v, words]) => h('option', { value: v }, words)));
   select.value = String(value ?? '');
-  return h('label', { class: 'field' }, title, select);
+  return h('label', { class: 'f' }, title, select);
 }
 
 /* ---------- the editor ---------- */
@@ -66,7 +73,7 @@ function editor(box) {
   const name = h('input', { value: team.name, required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'Letters, digits, - and _, beginning with a letter', autocomplete: 'off', placeholder: 'build', oninput: () => { team.name = name.value; } });
   const about = h('input', { value: team.about ?? '', maxlength: 200, autocomplete: 'off', placeholder: 'Makes a change and has it reviewed', oninput: () => { team.about = about.value; } });
   const who = h('div', { class: 'team-rows' });
-  const honest = h('p', { class: 'note', role: 'status' });
+  const honest = h('p', { class: 'quiet small', role: 'status' });
   const allOn = h('div', { class: 'team-all' });
   const ways = h('fieldset', { class: 'team-ways' }, h('legend', { class: 'sr' }, 'How they work'));
   const asks = h('div', {});
@@ -121,10 +128,10 @@ function editor(box) {
     const drawAccount = () => account.replaceChildren(row.member ? '' : accountField(row.harness, row.account));
     account.addEventListener('change', (e) => { if (e.target.name === 'account') row.account = e.target.value || null; });
     const own = h('details', { class: 'team-own', open: row.open }, h('summary', {}, 'Name, task and what it may use'),
-      h('label', { class: 'field' }, 'Name in the team', h('input', { value: row.name ?? '', maxlength: 24, pattern: '[A-Za-z0-9][A-Za-z0-9_\\-]*', autocomplete: 'off', placeholder: 'Chosen for you', oninput: (e) => { row.name = e.target.value.trim() || null; } })),
-      h('label', { class: 'field' }, 'What this one looks at (optional)', h('textarea', { maxlength: 1000, rows: 2, oninput: (e) => { row.role = e.target.value.trim() || null; } }, row.role ?? '')), account, kit);
+      h('label', { class: 'f' }, 'Name in the team', h('input', { value: row.name ?? '', maxlength: 24, pattern: '[A-Za-z0-9][A-Za-z0-9_\\-]*', autocomplete: 'off', placeholder: 'Chosen for you', oninput: (e) => { row.name = e.target.value.trim() || null; } })),
+      h('label', { class: 'f' }, 'What this one looks at (optional)', h('textarea', { maxlength: 1000, rows: 2, oninput: (e) => { row.role = e.target.value.trim() || null; } }, row.role ?? '')), account, kit);
     own.addEventListener('toggle', () => { row.open = own.open; });
-    const about = h('p', { class: 'note team-about' });
+    const about = h('p', { class: 'quiet small team-about' });
     const show = () => {
       const member = row.member && named().find((m) => m.name === row.member);
       fields.modelField.hidden = own.hidden = !!row.member;
@@ -147,8 +154,8 @@ function editor(box) {
     drawAccount();
     drawKit();
     show();
-    return h('div', { class: 'team-row', role: 'group', 'aria-label': `Member ${i + 1}` }, h('div', { class: 'team-line' }, part, h('label', { class: 'field' }, 'Who', select), fields.modelField, fields.effortField, about,
-      h('button', { type: 'button', class: 'quiet team-drop', 'aria-label': `Remove member ${i + 1}`, disabled: rows.length < 2, onclick: () => { rows.splice(i, 1); fitParts(); drawRows(); } }, 'Remove')), own);
+    return h('div', { class: 'team-row', role: 'group', 'aria-label': `Member ${i + 1}` }, h('div', { class: 'team-line' }, part, h('label', { class: 'f' }, 'Who', select), fields.modelField, fields.effortField, about,
+      h('button', { type: 'button', class: 'b plain team-drop', 'aria-label': `Remove member ${i + 1}`, disabled: rows.length < 2, onclick: () => { rows.splice(i, 1); fitParts(); drawRows(); } }, 'Remove')), own);
   }
 
   function drawRows() {
@@ -164,8 +171,8 @@ function editor(box) {
   }
 
   function drawAll() {
-    allOn.replaceChildren(h('span', {}, 'All on'), ...agents.map((n) => h('button', { type: 'button', 'data-on': n, onclick: () => refill(n) }, label(n))),
-      agents.length > 1 ? h('button', { type: 'button', 'data-on': '', onclick: () => refill('') }, 'Mixed') : '');
+    allOn.replaceChildren(h('span', {}, 'All on'), ...agents.map((n) => h('button', { type: 'button', class: 'b', 'data-on': n, onclick: () => refill(n) }, label(n))),
+      agents.length > 1 ? h('button', { type: 'button', class: 'b', 'data-on': '', onclick: () => refill('') }, 'Mixed') : '');
   }
 
   function drawWays() {
@@ -198,7 +205,7 @@ function editor(box) {
     fitParts(); drawWays(); drawAsks(); drawMore(); drawRows();
   }
 
-  const starts = editing.name ? '' : h('div', { class: 'team-starts' }, STARTS.map(([title, start]) => h('button', { type: 'button', onclick: (e) => {
+  const starts = editing.name ? '' : h('div', { class: 'team-starts' }, STARTS.map(([title, start]) => h('button', { type: 'button', class: 'b', onclick: (e) => {
     for (const b of e.currentTarget.parentElement.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
     begin(start);
   }, 'aria-pressed': 'false' }, title)));
@@ -210,13 +217,13 @@ function editor(box) {
     await hooks.reload();
     leave();
   }, starts ? h('p', { class: 'team-from' }, 'Start from') : '', starts,
-  h('div', { class: 'team-pair two' }, h('label', { class: 'field' }, 'Name', name), h('label', { class: 'field' }, 'What it is for', about)),
-  h('h3', {}, 'Who'), allOn, who, h('button', { type: 'button', class: 'team-add', onclick: () => { rows.push({ part: 'checks', harness: agents[rows.length % agents.length] }); drawRows(); who.lastElementChild.querySelector('select').focus(); } }, 'Add a member'), honest,
+  h('div', { class: 'team-pair two' }, h('label', { class: 'f' }, 'Name', name), h('label', { class: 'f' }, 'What it is for', about)),
+  h('h3', {}, 'Who'), allOn, who, h('button', { type: 'button', class: 'b team-add', onclick: () => { rows.push({ part: 'checks', harness: agents[rows.length % agents.length] }); drawRows(); who.lastElementChild.querySelector('select').focus(); } }, 'Add a member'), honest,
   h('h3', {}, 'How they work'), ways,
   h('h3', {}, 'Where they ask you'), asks,
   h('details', { class: 'team-limits' }, h('summary', {}, 'More: repairs and limits'), more),
-  h('p', { class: 'note' }, 'A team has no rights of its own. Its working member changes files only where the conversation allows it, and the others only read.'),
-  h('div', { class: 'team-foot' }, h('button', { type: 'button', onclick: leave }, 'Cancel'), h('button', { type: 'submit', class: 'primary' }, old ? 'Save team' : 'Add team')));
+  h('p', { class: 'quiet small' }, 'A team has no rights of its own. Its working member changes files only where the conversation allows it, and the others only read.'),
+  h('div', { class: 'team-foot' }, h('button', { type: 'button', class: 'b', onclick: leave }, 'Cancel'), h('button', { type: 'submit', class: 'b main' }, old ? 'Save team' : 'Add team')));
   whole.classList.add('team-form');
   box.append(h('h2', { tabindex: '-1' }, old ? `Change ${label(old)}` : 'New team'), whole);
   drawAll();
@@ -233,7 +240,7 @@ function removeTeam(team) {
     close();
     await hooks.reload();
     leave();
-  }, h('p', {}, 'Its conversations stay, and so do its members.'), h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Delete team'))));
+  }, h('p', {}, 'Its conversations stay, and so do its members.'), h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Delete team'))));
 }
 
 // The task is put into the message box again, so the person sees project and access before it starts.
@@ -248,15 +255,15 @@ function again(team, run) {
 const outcome = (run) => (run.state === 'done' && run.error ? 'Done, something is left open' : WORDS[run.state] ?? run.state);
 
 function card(team, runs) {
-  const more = h('button', { type: 'button', class: 'quiet', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `More for ${label(team.name)}`, onclick: () => pick(more, `More for ${label(team.name)}`, [
+  const more = h('button', { type: 'button', class: 'b plain', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `More for ${label(team.name)}`, onclick: () => pick(more, `More for ${label(team.name)}`, [
     { title: 'Duplicate', act: () => { editing = { ...team, name: `${team.name.slice(0, 19)}-copy`, copied: true }; redraw(); } },
     { title: 'Delete…', act: () => removeTeam(team) }]) }, 'More');
-  return h('section', { class: 'team' }, h('div', { class: 'member' }, face(team.name, 'team', `big${team.problem ? ' off' : ''}`),
+  return h('section', { class: 'team' }, h('div', { class: 'member' }, face(team.name, `big${team.problem ? ' off' : ''}`),
     h('div', {}, h('strong', {}, label(team.name)), team.about ? h('p', {}, team.about) : '', h('p', {}, `${WAYS[team.way][0]}: ${doing(team)}`), team.problem ? h('p', { class: 'error' }, team.problem) : ''),
-    app.me.device ? '' : h('div', { class: 'acts' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Change ${label(team.name)}`, onclick: () => { editing = team; redraw(); } }, 'Change'), more)),
+    app.me.device ? '' : h('div', { class: 'acts' }, h('button', { type: 'button', class: 'b plain', 'aria-label': `Change ${label(team.name)}`, onclick: () => { editing = team; redraw(); } }, 'Change'), more)),
   runs?.length ? h('details', { class: 'team-runs' }, h('summary', {}, runs.length === 1 ? 'Last task' : `Last ${runs.length} tasks`), h('ul', {}, runs.map((run) => h('li', {},
     h('a', { href: `#room=${encodeURIComponent(run.room)}`, dir: 'auto' }, run.ask.split('\n')[0]), h('span', { class: `st-${run.state}` }, `${outcome(run)} · ${[run.project, ago(run.ended ?? run.started)].filter(Boolean).join(' · ')}`),
-    h('button', { type: 'button', class: 'quiet', 'aria-label': `Run again: ${run.ask.slice(0, 80)}`, onclick: () => again(team, run) }, 'Run again'))))) : '');
+    h('button', { type: 'button', class: 'b plain', 'aria-label': `Run again: ${run.ask.slice(0, 80)}`, onclick: () => again(team, run) }, 'Run again'))))) : '');
 }
 
 addSection({ id: 'teams', title: 'Teams', order: 11, live: false, draw(box) {
@@ -265,7 +272,7 @@ addSection({ id: 'teams', title: 'Teams', order: 11, live: false, draw(box) {
   const rows = h('div', {});
   const fill = () => rows.replaceChildren(...teams.map((t) => card(t, loaded?.find((x) => x.name === t.name)?.runs)));
   box.append(h('h2', {}, 'Teams'), h('p', {}, 'Members who work together the same way each time. Write @ and the name of a team here or in a chat app. The crew can use them too.'), rows,
-    app.me.device ? h('p', { class: 'note' }, 'Teams are changed on the computer that Crewroom runs on.') : h('button', { type: 'button', class: 'add', onclick: () => { editing = {}; redraw(); } }, teams.length ? 'Add a team' : 'Make the first team'));
+    app.me.device ? h('p', { class: 'quiet small' }, 'Teams are changed on the computer that Crewroom runs on.') : h('button', { type: 'button', class: 'b add', onclick: () => { editing = {}; redraw(); } }, teams.length ? 'Add a team' : 'Make the first team'));
   fill();
   api('/api/teams').then((found) => { loaded = found; if (rows.isConnected) fill(); }).catch(() => {});
 } });

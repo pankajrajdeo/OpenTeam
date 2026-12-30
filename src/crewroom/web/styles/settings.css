@@ -1,0 +1,33 @@
+/* The frame of the settings and what their sections share. */
+.set { display: grid; grid-template-columns: 200px minmax(0, 720px); gap: var(--s48); max-width: 1016px; margin: 0 auto; padding: var(--s16) var(--s24) var(--s48); }
+#settings-nav { position: sticky; top: 0; display: grid; gap: 2px; }
+#settings-nav a { display: flex; align-items: center; min-height: var(--control); padding: 0 var(--s12); border-radius: var(--r-in); color: inherit; text-decoration: none; outline-offset: -2px; }
+#settings-nav a[aria-current] { background: var(--chosen); }
+.section h2 { margin: var(--s32) 0 var(--s4); font-size: var(--t16); } .section > :is(h2, div):first-child, .section > div:first-child > h2:first-child { margin-top: 0; }
+.section h3 { margin: var(--s24) 0 var(--s4); }
+.section > p, .section > div > p { max-width: 68ch; color: var(--quiet); } .section .error { color: var(--bad); }
+.section .add { margin-top: var(--s16); } .section > .acts { margin-top: var(--s12); }
+.f.narrow { max-width: 280px; margin-top: var(--s12); }
+/* rows of members, phones, tools */
+.member { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s4) var(--s12); padding: var(--s12) 0; border-bottom: 1px solid var(--line); }
+.member p { color: var(--quiet); font-size: var(--t13); overflow-wrap: anywhere; } .member .acts { gap: var(--s4); }
+.member.plain, .member.phone { grid-template-columns: minmax(0, 1fr) auto; }
+.option { display: flex; align-items: center; justify-content: space-between; gap: var(--s16); padding: var(--s12) 0; border-bottom: 1px solid var(--line); } .option > div { min-width: 0; } .option p { color: var(--quiet); font-size: var(--t13); overflow-wrap: anywhere; }
+.memo { width: 100%; margin-top: var(--s12); padding: var(--s12); border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); font: var(--t13)/1.6 var(--mono); resize: vertical; }
+.proposal { display: grid; gap: var(--s8); padding: var(--s12) 0; border-bottom: 1px solid var(--line); }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s8); }
+.face.off { opacity: .5; }
+/* a phone that is paired here */
+.pairing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s24); margin-top: var(--s12); } .pairing > div { display: grid; flex: 1; justify-items: start; gap: var(--s8); min-width: 220px; } .pairing p { color: var(--quiet); overflow-wrap: anywhere; }
+.pairing .pair-code { color: var(--text); font: 600 var(--t24)/1.2 var(--mono); user-select: all; }
+svg.qr { width: 220px; height: 220px; flex: none; border-radius: var(--r-out); }
+/* What only the computer may do is not offered on a phone (the server refuses it too). */
+body.on-phone :is(.here-only, #settings-nav li:has(> a[href="#settings=phone"])) { display: none; }
+@media (hover: hover) { #settings-nav a:hover { background: var(--hover); } #settings-nav a[aria-current]:hover { background: var(--chosen); } }
+@media (max-width: 960px) { .set { grid-template-columns: 160px minmax(0, 1fr); gap: var(--s24); } }
+@media (max-width: 700px) {
+  .set { grid-template-columns: minmax(0, 1fr); padding: var(--s8) var(--s16) calc(var(--s48) + env(safe-area-inset-bottom)); }
+  #settings-nav { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .member:has(.acts > .b + .b) { grid-template-columns: auto minmax(0, 1fr); } .member:has(.acts > .b + .b) .acts { grid-column: 2; margin-left: calc(-1 * var(--s12)); }
+  .pairing { justify-content: center; }
+}

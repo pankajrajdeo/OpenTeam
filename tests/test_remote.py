@@ -171,9 +171,9 @@ def test_an_unpaired_phone_sees_only_the_page_for_the_code(site):
     stranger = Client(site.port)
     status, page, _ = stranger.call("GET", "/")
     assert status == 200 and b"Pair this phone" in page
-    for path in ("/views/pair.js", "/styles/app.css", "/manifest.webmanifest", "/sw.js", "/assets/icon-180.png"):
+    for path in ("/views/pair.js", "/styles/tokens.css", "/styles/pair.css", "/manifest.webmanifest", "/sw.js", "/assets/icon-180.png"):
         assert stranger.call("GET", path)[0] == 200, path
-    for path in ("/app/app.js", "/index.html", "/api/state", "/api/events", "/api/notice"):
+    for path in ("/app/start.js", "/index.html", "/api/state", "/api/events", "/api/notice"):
         assert stranger.call("GET", path)[0] == 401, path
     assert b'id="composer"' in paired(site).call("GET", "/")[1]
 

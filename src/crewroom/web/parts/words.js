@@ -1,0 +1,51 @@
+// How names, times and figures are said.
+import { h } from './element.js';
+
+export const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const YEAR = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+export const date = { format: (at) => (new Date(at).getFullYear() === new Date().getFullYear() ? DAY : YEAR).format(at) };
+export const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+export const label = (name) => ({ lead: 'Crew', crew: 'Crew', human: 'You', crewroom: 'Crewroom' }[name] ?? (name ? name[0].toUpperCase() + name.slice(1) : ''));
+export const list = (names) => new Intl.ListFormat('en').format(names);
+export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export function ago(t) {
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return s < 604800 ? `${Math.floor(s / 86400)}d` : date.format(t * 1000);
+}
+
+// The same in a sentence.
+export function since(t) {
+  const s = Math.max(0, Date.now() / 1000 - t);
+  return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `on ${date.format(t * 1000)}`;
+}
+
+export function when(t) {
+  const at = new Date(t * 1000);
+  const today = at.toDateString() === new Date().toDateString();
+  return h('time', { datetime: at.toISOString(), title: at.toLocaleString() }, today ? clock.format(at) : `${date.format(at)}, ${clock.format(at)}`);
+}
+
+// How long something took: "1 min 50 s". What still runs counts as "1:50"; start.js keeps those with data-since going.
+export function lasted(from, to) {
+  const s = Math.max(0, Math.round(to - from));
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`;
+}
+export function running(from) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - from));
+  const two = (n) => String(n).padStart(2, '0');
+  return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+}
+export const ticking = (from) => h('time', { 'data-since': from }, running(from));
+
+export const tokens = (u) => [u.input != null && `${compact.format(u.input)} read`, u.cached ? `${compact.format(u.cached)} of it cached` : '', u.output != null && `${compact.format(u.output)} written`,
+  u.helpers ? `${compact.format(u.helpers)} by sub-agents` : '', u.cost_usd >= 0.01 ? `about $${u.cost_usd.toFixed(2)} if it were paid by use` : ''].filter(Boolean).join(', ');
+
+// Characters that are not seen, or that turn the order of a line around, are written out: what is approved must be what is read.
+export const visible = (text) => String(text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, (c) => `\u27e8U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}\u27e9`);
+// The colours a program puts into its output for a terminal say nothing here.
+export const output = (text) => visible(String(text ?? '').replace(/\u001b\[[0-9;:?]*[A-Za-z]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, ''));

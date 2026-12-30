@@ -1,9 +1,15 @@
 // Settings > Crew: who works here, with which agent, and who leads.
-import { h } from '../../parts/text.js';
-import { $, api, app, cancel, close, dialog, face, form, hooks, label, list, named, ready } from '../../parts/ui.js';
+import { $, h } from '../../parts/element.js';
+import { label, list } from '../../parts/words.js';
+import { face } from '../../parts/face.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { app, named, ready } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 import { addSection } from './settings.js';
 import { accountField } from './usage.js';
-import { extras, helpers, skills } from '../../parts/fields.js';
+import { extras, helpers, skills } from './fields.js';
 
 function editMember(member) {
   const tools = Object.keys(app.me.harnesses);
@@ -11,13 +17,13 @@ function editMember(member) {
   harness.value = member?.harness ?? ready()[0] ?? tools[0];
   const model = h('select', { name: 'model' });
   const effort = h('select', { name: 'effort' });
-  const field = h('label', { class: 'field' }, 'Effort', effort);
+  const field = h('label', { class: 'f' }, 'Effort', effort);
   let models = [];
   // A company cloud has its own model ids: the pinned ones are offered and any other id or ARN can be typed.
   const typed = h('input', { name: 'model', list: 'pinned-models', autocomplete: 'off', spellcheck: 'false', value: member?.model ?? '', disabled: true });
   const pinned = h('datalist', { id: 'pinned-models' });
-  const typedField = h('label', { class: 'field', hidden: true }, 'Model id (empty for the usual one)', typed, pinned);
-  const modelField = h('label', { class: 'field' }, 'Model', model);
+  const typedField = h('label', { class: 'f', hidden: true }, 'Model id (empty for the usual one)', typed, pinned);
+  const modelField = h('label', { class: 'f' }, 'Model', model);
   const account = h('div', {});
   const pick = (login) => {
     const cloud = ['bedrock', 'vertex'].includes(login?.kind);
@@ -56,11 +62,11 @@ function editMember(member) {
     await api('/api/members', { ...body, skills: skill.value(), ...reach.value(), sub: sub.value(), was: member?.name });
     close();
     await hooks.reload();
-  }, h('label', { class: 'field' }, 'Name', h('input', { name: 'name', value: member?.name ?? '', required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'Letters, digits, - and _, beginning with a letter', autocomplete: 'off', placeholder: 'ada' })),
-  h('label', { class: 'field' }, 'Works with', harness), account, modelField, typedField, field,
-  h('label', { class: 'field' }, 'What they are good at (optional)', h('textarea', { name: 'role', maxlength: 1000, placeholder: 'Reviews code for mistakes that tests do not catch' }, member?.role ?? '')),
+  }, h('label', { class: 'f' }, 'Name', h('input', { name: 'name', value: member?.name ?? '', required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'Letters, digits, - and _, beginning with a letter', autocomplete: 'off', placeholder: 'ada' })),
+  h('label', { class: 'f' }, 'Works with', harness), account, modelField, typedField, field,
+  h('label', { class: 'f' }, 'What they are good at (optional)', h('textarea', { name: 'role', maxlength: 1000, placeholder: 'Reviews code for mistakes that tests do not catch' }, member?.role ?? '')),
   reach.box, sub.box, skill.box,
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, member ? 'Save member' : 'Add member'))));
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, member ? 'Save member' : 'Add member'))));
   accounts();
   fill();
   sub.draw(harness.value);
@@ -73,7 +79,7 @@ function removeMember(member) {
     close();
     await hooks.reload();
   }, h('p', {}, 'Earlier conversations keep what they said. You can add them again at any time.'),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Remove member'))));
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Remove member'))));
 }
 
 /* ---------- the page ---------- */
@@ -91,7 +97,7 @@ function lookOnly(box) {
   const rows = [...named().map((m) => [m.name, m.harness, [label(m.harness), m.model, m.role].filter(Boolean).join(' · ')]),
     ...Object.entries(app.me.harnesses).map(([n, s]) => [n, n, s.ok ? 'Ready' : s.off ? 'Switched off' : s.reason ?? 'Not found'])];
   box.append(h('h2', {}, 'Crew'), h('p', {}, 'The crew is changed on the computer that Crewroom runs on.'),
-    ...rows.map(([name, harness, about]) => h('div', { class: 'member' }, face(name, harness, 'big'), h('div', {}, h('strong', {}, label(name)), h('p', {}, about)))));
+    ...rows.map(([name, harness, about]) => h('div', { class: 'member' }, face(name, 'big'), h('div', {}, h('strong', {}, label(name)), h('p', {}, about)))));
 }
 
 addSection({ id: 'crew', title: 'Crew', order: 10, live: true, draw(box) {
@@ -102,15 +108,15 @@ addSection({ id: 'crew', title: 'Crew', order: 10, live: true, draw(box) {
   box.append(...[
     h('h2', {}, 'Named members'),
     h('p', {}, 'Give an agent a name, a model and something it is good at. Then write @name here or in a chat app, and the crew can call on them too.'),
-    named().map((m) => h('div', { class: 'member' }, face(m.name, m.harness, `big${app.me.harnesses[m.harness]?.ok ? '' : ' off'}`),
+    named().map((m) => h('div', { class: 'member' }, face(m.name, `big${app.me.harnesses[m.harness]?.ok ? '' : ' off'}`),
       h('div', {}, h('strong', {}, label(m.name)), h('p', {}, [label(m.harness), m.model, m.effort && `${m.effort} effort`, m.web && 'web', m.tools?.length && list(m.tools), m.sub && 'sub-agents', m.skills?.length && `${m.skills.length} ${m.skills.length === 1 ? 'skill' : 'skills'}`].filter(Boolean).join(' · ')), m.role ? h('p', {}, m.role) : ''),
-      h('div', { class: 'acts' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Change ${label(m.name)}`, onclick: () => editMember(m) }, 'Change'), h('button', { type: 'button', class: 'quiet bad', 'aria-label': `Remove ${label(m.name)}`, onclick: () => removeMember(m) }, 'Remove')))),
-    h('button', { type: 'button', class: 'add', onclick: () => editMember(null) }, 'Add a member'),
+      h('div', { class: 'acts' }, h('button', { type: 'button', class: 'b plain', 'aria-label': `Change ${label(m.name)}`, onclick: () => editMember(m) }, 'Change'), h('button', { type: 'button', class: 'b plain bad', 'aria-label': `Remove ${label(m.name)}`, onclick: () => removeMember(m) }, 'Remove')))),
+    h('button', { type: 'button', class: 'b add', onclick: () => editMember(null) }, 'Add a member'),
     h('h2', {}, 'Coding agents on this computer'),
     h('p', {}, 'Switch off what you do not want to use. With only one left on, the whole crew works with that one.'),
-    Object.entries(app.me.harnesses).map(([name, s]) => h('div', { class: 'member' }, face(name, name, `big${s.ok ? '' : ' off'}`),
+    Object.entries(app.me.harnesses).map(([name, s]) => h('div', { class: 'member' }, face(name, `big${s.ok ? '' : ' off'}`),
       h('div', {}, h('strong', {}, label(name)), h('p', { class: s.ok || s.off ? null : 'error' }, s.ok ? `Ready, version ${s.version ?? 'unknown'}` : s.off ? 'Switched off' : s.reason ?? 'Not found')),
-      s.ok || s.off ? h('div', { class: 'acts' }, h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-checked': String(!s.off), 'aria-label': `Use ${label(name)}`,
+      s.ok || s.off ? h('div', { class: 'acts' }, h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(!s.off), 'aria-label': `Use ${label(name)}`,
         onclick: () => crew({ off: Object.entries(app.me.harnesses).filter(([n, o]) => (n === name ? !o.off : o.off)).map(([n]) => n) }) })) : '')),
     h('h2', {}, 'Who leads'),
     h('p', {}, 'The lead reads your message first, answers it or forms a team, and tells you the result.'),

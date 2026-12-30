@@ -1,7 +1,12 @@
 // The page on a phone: Settings > Phone (on the computer) and Settings > Notices, the notices themselves, and staying
 // connected when the phone sleeps.
-import { h } from '../../parts/text.js';
-import { ago, api, app, cancel, close, dialog, form, hooks, when } from '../../parts/ui.js';
+import { h } from '../../parts/element.js';
+import { ago, when } from '../../parts/words.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { app } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 import { addSection, redraw } from './settings.js';
 
 const secure = location.protocol === 'https:';
@@ -54,11 +59,11 @@ hooks.stream = (source) => {
 const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
 function toggle(name, on, change) {
-  return h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-checked': String(on), 'aria-label': name, onclick: change });
+  return h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(on), 'aria-label': name, onclick: change });
 }
 
 function line(title, text, control) {
-  return h('div', { class: 'choice' }, h('div', {}, h('strong', {}, title), h('p', {}, text)), control ?? '');
+  return h('div', { class: 'option' }, h('div', {}, h('strong', {}, title), h('p', {}, text)), control ?? '');
 }
 
 async function subscription() {
@@ -96,7 +101,7 @@ async function onPhone(box) {
     }
   };
   box.append(line('Notices on this phone', on ? 'On. The phone says when something waits or a long task has ended.' : 'Say when something waits for you or a long task has ended.', toggle('Notices on this phone', on, change)),
-    h('p', { class: 'note' }, 'The notice goes through the push service of Apple, Google or Mozilla and carries no text. The phone then asks your computer what happened.'), problem);
+    h('p', { class: 'quiet small' }, 'The notice goes through the push service of Apple, Google or Mozilla and carries no text. The phone then asks your computer what happened.'), problem);
 }
 
 function onComputer(box) {
@@ -145,7 +150,7 @@ function removePhone(phone, done) {
     close();
     done();
   }, h('p', {}, 'It is signed out at once. To use it again, pair it again.'),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Remove phone'))));
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Remove phone'))));
 }
 
 function renamePhone(phone, done) {
@@ -154,7 +159,7 @@ function renamePhone(phone, done) {
     await api(`/api/remote/devices/${phone.id}`, { name: data.get('name') });
     close();
     done();
-  }, h('label', { class: 'field' }, 'Name', input), h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Save name'))));
+  }, h('label', { class: 'f' }, 'Name', input), h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Save name'))));
   input.select();
 }
 
@@ -184,7 +189,7 @@ function phonePage(box) {
     }, 2000);
   };
   const draw = () => {
-    if (!now) { body.replaceChildren(problem ? h('p', { class: 'error', role: 'alert' }, problem) : h('p', { class: 'note' }, 'Asking Tailscale…')); return; }
+    if (!now) { body.replaceChildren(problem ? h('p', { class: 'error', role: 'alert' }, problem) : h('p', { class: 'quiet small' }, 'Asking Tailscale…')); return; }
     const power = toggle('Phone access', now.on, (e) => run(e, async () => {
       now = await api('/api/remote', { on: !now.on });
       if (!now.on) pairingCode = null;
@@ -195,12 +200,12 @@ function phonePage(box) {
       line('Phone access', now.on ? `On. Your phone reaches this page at ${now.url ?? `https://${now.name}/`}` : 'Off. Nothing outside this computer reaches Crewroom.', power),
       now.problem ? h('p', { class: 'error', role: 'alert' }, `${now.problem} ${now.next ?? ''}`) : '',
       problem ? h('p', { class: 'error', role: 'alert' }, problem) : '',
-      now.problem && !now.on ? h('button', { type: 'button', class: 'add', onclick: (e) => run(e, async () => { now = await api('/api/remote'); }) }, 'Check again') : '',
-      h('p', { class: 'note' }, now.on ? 'Switching it off removes this entry from Tailscale and closes the door for every phone.' : 'Switching it on runs this command, which shows Crewroom to your own Tailscale devices only:'),
+      now.problem && !now.on ? h('button', { type: 'button', class: 'b add', onclick: (e) => run(e, async () => { now = await api('/api/remote'); }) }, 'Check again') : '',
+      h('p', { class: 'quiet small' }, now.on ? 'Switching it off removes this entry from Tailscale and closes the door for every phone.' : 'Switching it on runs this command, which shows Crewroom to your own Tailscale devices only:'),
       now.on ? '' : h('pre', { class: 'command' }, h('code', {}, now.command)),
       now.on ? h('h3', {}, 'Pair a phone') : '',
       now.on && !pairingCode ? h('p', {}, 'Install Tailscale on the phone and sign in with the same account as here. Then show a code and scan it.') : '',
-      now.on && !pairingCode ? h('button', { type: 'button', class: 'add', onclick: (e) => run(e, async () => {
+      now.on && !pairingCode ? h('button', { type: 'button', class: 'b add', onclick: (e) => run(e, async () => {
         const made = await api('/api/remote/code', {});
         pairingCode = { ...made, until: Date.now() + made.minutes * 60000 };
         watch();
@@ -208,16 +213,16 @@ function phonePage(box) {
       now.on && pairingCode ? h('div', { class: 'pairing' }, qr(pairingCode.qr), h('div', {},
         h('p', {}, 'Scan this with the camera of the phone, or open the address there and type the code.'),
         h('p', { class: 'pair-code' }, `${pairingCode.code.slice(0, 4)}-${pairingCode.code.slice(4)}`),
-        h('p', { class: 'path note' }, pairingCode.link.split('#')[0]),
-        h('p', { class: 'note' }, `Works once, until ${new Date(pairingCode.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`),
-        h('button', { type: 'button', onclick: () => { pairingCode = null; draw(); } }, 'Hide'))) : '',
+        h('p', { class: 'quiet small path' }, pairingCode.link.split('#')[0]),
+        h('p', { class: 'quiet small' }, `Works once, until ${new Date(pairingCode.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`),
+        h('button', { type: 'button', class: 'b', onclick: () => { pairingCode = null; draw(); } }, 'Hide'))) : '',
       h('h3', {}, 'Paired phones'),
       now.devices.length ? '' : h('p', {}, 'None yet.'),
       ...now.devices.map((phone) => h('div', { class: 'member phone' },
         h('div', {}, h('strong', {}, phone.name), h('p', {}, phone.login), h('p', {}, 'Paired ', when(phone.paired), ` · last used ${ago(phone.seen) === 'now' ? 'just now' : `${ago(phone.seen)} ago`}`, phone.notices ? ' · gets notices' : '')),
-        h('div', { class: 'acts' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Rename ${phone.name}`, onclick: () => renamePhone(phone, again) }, 'Rename'),
-          h('button', { type: 'button', class: 'quiet bad', 'aria-label': `Remove ${phone.name}`, onclick: () => removePhone(phone, again) }, 'Remove')))),
-      h('p', { class: 'note' }, 'A phone can write, answer, stop, attach files, and allow an action once or refuse it. Everything else is done on this computer. A phone that is not used for 30 days is signed out.'),
+        h('div', { class: 'acts' }, h('button', { type: 'button', class: 'b plain', 'aria-label': `Rename ${phone.name}`, onclick: () => renamePhone(phone, again) }, 'Rename'),
+          h('button', { type: 'button', class: 'b plain bad', 'aria-label': `Remove ${phone.name}`, onclick: () => removePhone(phone, again) }, 'Remove')))),
+      h('p', { class: 'quiet small' }, 'A phone can write, answer, stop, attach files, and allow an action once or refuse it. Everything else is done on this computer. A phone that is not used for 30 days is signed out.'),
     ].filter(Boolean));
   };
   box.append(h('h2', {}, 'Phone'), h('p', {}, 'Use this page from your phone, over your own private Tailscale network.'), body);

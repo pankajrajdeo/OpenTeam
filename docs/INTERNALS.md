@@ -86,7 +86,7 @@ Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and o
 | `POST /api/session` `{code}` | Exchange the one-time code from `crewroom open` for a cookie |
 | `GET /api/state` | `{version, me: {scope}, projects: [{name, write, blocked}], harnesses, members, lead, limits, usage_today}` |
 | `GET /api/rooms?limit=` | `[{id, name, origin, project, state, ask, seats: [name], parent_room, updated_at}]` |
-| `GET /api/rooms/ID` | `{room, seats, runs, turns, messages, children, last_event}` |
+| `GET /api/rooms/ID` | `{room, seats, runs, turns, messages, children, last_event, steps, approvals, live}`. An approval has `until`: without an answer by then it is not done |
 | `POST /api/tasks` `{text, project?, request_id}` | Start a lead conversation. Returns `{room, run}` |
 | `POST /api/rooms/ID/say` `{text, to?, request_id}` | Continue, or answer an open question |
 | `POST /api/rooms/ID/cancel` `{run?, request_id}` | Stop the active run; with `run`, only that one (else `not_active`) |
@@ -113,7 +113,7 @@ The `slack`, `teams` and `telegram` scopes (`config.CHATS`) each see only the ro
 
 `rooms.origin_ref` is a thread in a chat app. `rooms.talk` is the reference the page chose for a conversation that began there. `ref` in a room's summary is the one the page uses: `talk`, else `origin_ref`, else `room:ID`.
 
-The web page is the files in `web/`, served without sign-in: `app/app.js` (state, drawing, actions), `parts/text.js` (Markdown to elements), `voice/voice.js` (dictation) with `voice/voice-mic.js` (sound to 16 kHz), `voice/voice-worker.js` and `voice/voice-helper.js` (the engine and its threads), and `app/theme.js`, which runs before the page is drawn. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the `CREWROOM_*_BIN` variables set to `tests/fakes/`.
+The web page is the files in `web/`, served without sign-in: `app/` (`start.js` draws and moves about, `state.js`, `address.js`, `server.js`, `load.js`, `live.js`, and `hooks.js`: what a view may ask of the page around it), `views/` (one file for each place on the page), `parts/` (the one button, field, dialog, menu, row and so on, `text.js` for Markdown to elements), `voice/voice.js` (dictation) with `voice/voice-mic.js` (sound to 16 kHz), `voice/voice-worker.js` and `voice/voice-helper.js` (the engine and its threads), and `app/theme.js`, which runs before the page is drawn. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the `CREWROOM_*_BIN` variables set to `tests/fakes/`.
 
 ## Saved teams
 

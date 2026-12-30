@@ -1,0 +1,65 @@
+/* The frame: the list, the work, and one panel at the right. */
+.app { display: grid; grid-template-columns: 264px minmax(0, 1fr); height: 100dvh; }
+.app.open { grid-template-columns: 264px minmax(0, 1fr) minmax(0, min(46vw, 760px)); }
+.app.open.wider { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); } .app.open.wider .side { display: none; }
+.app:not(.open) > .panel { display: none; }
+.gate { max-width: 34rem; margin: 18vh auto 0; padding: 0 var(--s24); }
+.gate h1 { font-size: var(--t24); } .gate p { margin: var(--s8) 0 var(--s24); }
+
+/* the list */
+.side { display: flex; flex-direction: column; min-height: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--side); }
+.brand { display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 var(--s12) 0 var(--s16); }
+.brand > a:first-child { display: flex; align-items: center; gap: 10px; min-height: var(--control); color: inherit; font-size: var(--t16); font-weight: 600; text-decoration: none; }
+.find { padding: 0 var(--s12) var(--s8); }
+.list { flex: 1; min-height: 0; padding: var(--s4) var(--s8) var(--s16); overflow-y: auto; overscroll-behavior: contain; }
+.list h2 { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--s8); font-size: var(--t13); }
+.list h2 a { display: flex; align-items: center; min-height: 28px; color: inherit; text-decoration: none; }
+.list section + section, #yours:not([hidden]) + #projects:not(:empty), #projects:not(:empty) ~ .found { margin-top: var(--s12); }
+#list-note > :is(p, .bones) { padding: var(--s8); }
+.list .more { color: var(--quiet); font-weight: 400; }
+.talk { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s8); min-height: 36px; padding: 7px var(--s8); border-radius: var(--r-in); color: inherit; line-height: 1.4; text-decoration: none; outline-offset: -2px; }
+.talk .new { font-weight: 600; }
+.talk > time { color: var(--quiet); font-size: var(--t12); }
+.talk .under { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s8); min-width: 0; margin-top: 1px; overflow: hidden; font-size: var(--t13); white-space: nowrap; }
+.talk .st { font-weight: 400; } .talk .st.yours { font-weight: 500; }
+.talk[aria-current] { background: var(--chosen); }
+.side > footer { padding: var(--s8); }
+.side > footer a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 var(--s8); border-radius: var(--r-in); color: inherit; font-weight: 500; text-decoration: none; outline-offset: -2px; }
+.side > footer .faces { margin-left: auto; }
+.side > footer a[aria-current] { background: var(--chosen); }
+/* hits inside the conversations, and the message that a hit leads to */
+.found .talk { min-height: 0; }
+.found .line-found { grid-column: 1 / -1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--quiet); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; }
+mark { border-radius: 2px; background: none; color: var(--text); font-weight: 600; }
+.log > li.found-message { outline: 2px solid var(--accent); outline-offset: var(--s8); border-radius: var(--r-in); }
+
+/* the work, with its head */
+.work { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ground); }
+.work > .top { display: flex; align-items: center; gap: var(--s8); min-height: 56px; padding: calc(var(--s8) + env(safe-area-inset-top)) var(--s12) var(--s8) var(--s24); }
+.top .name { flex: 1; min-width: 0; line-height: 1.35; }
+.top h1 { font-size: var(--t16); line-height: 1.35; }
+#about { color: var(--quiet); font-size: var(--t13); } #about:empty { display: none; }
+#about a { position: relative; color: inherit; } #about a::after { content: ""; position: absolute; inset: -4px -6px -10px; }
+.top .back { display: none; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
+.col { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24); }
+.notices:not(:empty) { display: grid; gap: var(--s8); width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24) var(--s8); }
+
+@media (hover: hover) and (pointer: fine) { .talk:hover, .side > footer a:hover { background: var(--hover); } :is(.talk, .side > footer a)[aria-current]:hover { background: var(--chosen); } .list h2 a:hover, .brand > a:first-child:hover { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* Not enough room for three: the list steps aside, and then the work does. */
+@media (max-width: 1240px) { .app.open { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); } .app.open .side, #panel-wider { display: none; } .app.open .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); } }
+@media (max-width: 860px) { .app.open { grid-template-columns: minmax(0, 1fr); } .app.open > .work { display: none; } }
+@media (max-width: 700px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  body[data-view="list"] .work, body:not([data-view="list"]) .side { display: none; }
+  .work > .top { padding: calc(var(--s4) + env(safe-area-inset-top)) calc(var(--s8) + env(safe-area-inset-right)) var(--s4) calc(var(--s16) + env(safe-area-inset-left)); }
+  .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); }
+  .col, .notices:not(:empty) { padding-left: calc(var(--s16) + env(safe-area-inset-left)); padding-right: calc(var(--s16) + env(safe-area-inset-right)); }
+}
+@media (pointer: coarse) { .talk, .side > footer a { min-height: 44px; } }
+/* The page as tall as what can be seen, while a phone shows its keyboard. */
+body.keyboard .app { height: var(--seen); }
+/* Too low for a list or a conversation between its bars: then the page itself scrolls. */
+@media (max-height: 480px) { .work > .top { min-height: 44px; padding-top: calc(2px + env(safe-area-inset-top)); padding-bottom: 2px; } }
+@media (forced-colors: active) { .talk[aria-current], .side > footer a[aria-current] { outline: 2px solid Highlight; } }

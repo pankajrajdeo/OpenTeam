@@ -1,6 +1,10 @@
 // Projects: the folders the crew works in.
-import { h } from '../../parts/text.js';
-import { api, app, cancel, close, dialog, form, hooks } from '../../parts/ui.js';
+import { h } from '../../parts/element.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { app } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 import { addSection } from '../settings/settings.js';
 import { editChecks } from '../panel/checks.js';
 
@@ -19,7 +23,7 @@ export function addProject(done = () => {}) {
   name.addEventListener('input', () => { own = true; });
   const guess = () => { if (!own) name.value = folder.value.replace(/\/+$/, '').split('/').pop().replace(/[^\w.-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 48); };
   folder.addEventListener('input', guess);
-  const choose = h('button', { type: 'button', onclick: async () => {
+  const choose = h('button', { type: 'button', class: 'b', onclick: async () => {
     choose.disabled = true;
     try { const found = await api('/api/choose-folder', {}); if (found.folder) { folder.value = found.folder; guess(); } } catch { folder.focus(); }
     choose.disabled = false;
@@ -30,8 +34,8 @@ export function addProject(done = () => {}) {
     await hooks.reload();
     done(made.name);
   }, h('p', {}, 'A project is a folder on this computer. The crew works only in the project of the conversation.'),
-  h('div', { class: 'pair' }, h('label', { class: 'field' }, 'Folder', folder), choose), h('label', { class: 'field' }, 'Name', name),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Add project'))));
+  h('div', { class: 'pair' }, h('label', { class: 'f' }, 'Folder', folder), choose), h('label', { class: 'f' }, 'Name', name),
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Add project'))));
 }
 
 const until = (t) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(t * 1000);
@@ -47,8 +51,8 @@ export function allowChanges(project, done = () => {}) {
     done();
   }, h('p', {}, 'Codex may then change files and run commands in this folder without asking you, because a sandbox keeps it there. Claude changes files of the project without asking, and asks you before each command. Agents that can do neither only read.'),
   h('p', {}, 'It counts for conversations on this page in which you choose “Changes allowed”, and ends by itself.'),
-  h('label', { class: 'field' }, 'For how long', hours),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Allow changes'))));
+  h('label', { class: 'f' }, 'For how long', hours),
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Allow changes'))));
 }
 
 export const endChanges = async (project) => { await api(`/api/projects/${encodeURIComponent(project)}/allow`, { hours: 0 }); await hooks.reload(); };
@@ -59,7 +63,7 @@ function removeProject(p) {
     close();
     await hooks.reload();
   }, h('p', {}, 'The folder and its files stay as they are. Only Crewroom forgets it.'),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Remove from the list'))));
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Remove from the list'))));
 }
 
 const proposed = (name) => { const n = (app.me.check_proposals ?? []).filter((p) => p === name).length; return n ? h('p', { class: 'needs-you' }, n === 1 ? 'A member proposed a check.' : `Members proposed ${n} checks.`) : ''; };
@@ -73,9 +77,9 @@ addSection({ id: 'projects', title: 'Projects', order: 12, live: true, draw(box)
       h('div', {}, h('strong', {}, p.name), h('p', { class: 'path' }, p.folder ?? ''), p.blocked ? h('p', { class: 'error' }, 'macOS does not let Crewroom read this folder. Run crewroom doctor on this computer.') : '',
         p.checks?.length ? h('p', {}, `Checks: ${p.checks.join(', ')}`) : '', proposed(p.name),
         p.write && p.until ? h('p', {}, `Changes without asking are allowed until ${until(p.until)}.`) : ''),
-      here ? h('div', { class: 'acts' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Setup and checks of ${p.name}`, onclick: () => editChecks(p.name) }, 'Checks…'),
-        p.write && p.until ? h('button', { type: 'button', class: 'quiet', 'aria-label': `End changes in ${p.name}`, onclick: () => endChanges(p.name) }, 'End that now') : h('button', { type: 'button', class: 'quiet', 'aria-label': `Allow changes in ${p.name}`, onclick: () => allowChanges(p.name) }, 'Allow changes…'),
-        p.own ? h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove ${p.name}`, onclick: () => removeProject(p) }, 'Remove') : '') : '')),
-    here ? h('button', { type: 'button', class: 'add', onclick: () => addProject() }, 'Add a project') : h('p', { class: 'note' }, 'Projects are added on the computer that Crewroom runs on.'),
+      here ? h('div', { class: 'acts' }, h('button', { type: 'button', class: 'b plain', 'aria-label': `Setup and checks of ${p.name}`, onclick: () => editChecks(p.name) }, 'Checks…'),
+        p.write && p.until ? h('button', { type: 'button', class: 'b plain', 'aria-label': `End changes in ${p.name}`, onclick: () => endChanges(p.name) }, 'End that now') : h('button', { type: 'button', class: 'b plain', 'aria-label': `Allow changes in ${p.name}`, onclick: () => allowChanges(p.name) }, 'Allow changes…'),
+        p.own ? h('button', { type: 'button', class: 'b plain', 'aria-label': `Remove ${p.name}`, onclick: () => removeProject(p) }, 'Remove') : '') : '')),
+    here ? h('button', { type: 'button', class: 'b add', onclick: () => addProject() }, 'Add a project') : h('p', { class: 'quiet small' }, 'Projects are added on the computer that Crewroom runs on.'),
   ].flat());
 } });

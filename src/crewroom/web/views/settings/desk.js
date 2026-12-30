@@ -1,8 +1,13 @@
 // Settings > Channel agents: helpers that answer in a channel, what waits for the core team, and what they were told.
-import { h } from '../../parts/text.js';
+import { h } from '../../parts/element.js';
+import { label, when } from '../../parts/words.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { app, ready } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 import { addSection } from './settings.js';
-import { api, app, cancel, close, dialog, form, hooks, label, ready, when } from '../../parts/ui.js';
-import { engine } from '../../parts/fields.js';
+import { engine } from './fields.js';
 import { upload } from '../panel/viewer.js';
 
 const STATES = { queued: 'Starting', running: 'Looking it up', posted: 'Answered', chatter: 'Not a question', sorted: 'Sorted', failed: 'Not posted',
@@ -53,14 +58,14 @@ function waitingCard(q) {
     h('p', { class: 'meta' }, `${agent?.name ?? ''} · from ${q.who || 'someone'} · `, when(q.at)),
     h('p', { class: 'desk-asked' }, q.text),
     h('p', { class: 'desk-why' }, q.why),
-    h('label', { class: 'field' }, q.draft ? 'Draft. Change it here to send your own words.' : 'Your answer', own),
-    q.internal ? h('p', { class: 'note' }, 'Internal files were in reach while this was written. Check that nothing internal is in it.') : '',
-    q.note ? h('p', { class: 'note' }, `Note: ${q.note}`) : '',
+    h('label', { class: 'f' }, q.draft ? 'Draft. Change it here to send your own words.' : 'Your answer', own),
+    q.internal ? h('p', { class: 'quiet small' }, 'Internal files were in reach while this was written. Check that nothing internal is in it.') : '',
+    q.note ? h('p', { class: 'quiet small' }, `Note: ${q.note}`) : '',
     q.sources.length ? h('details', {}, h('summary', {}, 'What it rests on'), sources(q.sources)) : '',
     h('div', { class: 'desk-row' },
-      h('button', { type: 'button', class: 'primary', onclick: () => (own.value.trim() === q.draft.trim() && q.draft ? decide('send') : decide('say', own.value)) }, 'Post it'),
-      h('button', { type: 'button', onclick: () => decide('drop') }, 'Drop')),
-    h('div', { class: 'desk-row' }, fix, h('button', { type: 'button', onclick: () => decide('fix', fix.value) }, 'Write it again')));
+      h('button', { type: 'button', class: 'b main', onclick: () => (own.value.trim() === q.draft.trim() && q.draft ? decide('send') : decide('say', own.value)) }, 'Post it'),
+      h('button', { type: 'button', class: 'b', onclick: () => decide('drop') }, 'Drop')),
+    h('div', { class: 'desk-row' }, fix, h('button', { type: 'button', class: 'b', onclick: () => decide('fix', fix.value) }, 'Write it again')));
 }
 
 function agentCard(a) {
@@ -71,25 +76,25 @@ function agentCard(a) {
   question.addEventListener('input', () => typed.set(`try ${a.id}`, question.value));
   return h('li', { class: 'desk-card' },
     h('header', {}, h('h4', {}, a.name), h('span', { class: `desk-state ${state[1]}` }, state[0]),
-      h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-checked': String(a.on), 'aria-label': `${a.name} on`, onclick: () => act(`/api/desk/agents/${a.id}/on`, { on: !a.on }) })),
+      h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(a.on), 'aria-label': `${a.name} on`, onclick: () => act(`/api/desk/agents/${a.id}/on`, { on: !a.on }) })),
     h('p', {}, `${a.app === 'slack' ? 'Slack' : 'Telegram'}${a.channel ? ' ' : ', '}${channelName(a.app, a.channel)}. `,
       a.task === 'sort' ? 'Sorts questions for the core team.' : a.review === 'sure' ? 'Answers alone when it is sure.' : 'Always asks first.',
       ` Core team: ${a.core ? channelName(a.app, a.core) : 'this page'}.`),
     a.problems.length ? h('ul', { class: 'desk-problems' }, a.problems.map((p) => h('li', {}, p))) : '',
     h('form', { class: 'desk-row', onsubmit: (e) => { e.preventDefault(); act(`/api/desk/agents/${a.id}/try`, { question: question.value }); } },
-      question, h('button', { type: 'submit' }, 'Try it')),
+      question, h('button', { type: 'submit', class: 'b' }, 'Try it')),
     tried ? h('div', { class: 'desk-tried', role: 'status' }, ['queued', 'running'].includes(tried.state) ? h('p', {}, 'Looking it up…') : [
       h('p', {}, h('strong', {}, 'It would: '), tried.would ?? ''), tried.draft ? h('p', { class: 'desk-asked' }, tried.draft) : '',
       tried.why ? h('p', { class: 'desk-why' }, tried.why) : '', sources(tried.sources)]) : '',
     h('div', { class: 'desk-row' },
-      h('button', { type: 'button', onclick: () => edit(a) }, 'Change'),
-      h('button', { type: 'button', class: 'quiet bad', onclick: () => remove(a) }, 'Delete')));
+      h('button', { type: 'button', class: 'b', onclick: () => edit(a) }, 'Change'),
+      h('button', { type: 'button', class: 'b plain bad', onclick: () => remove(a) }, 'Delete')));
 }
 
 function remove(a) {
   dialog(`Delete ${a.name}?`, form(async () => { await api(`/api/desk/agents/${a.id}/delete`, {}); close(); drawn = ''; await load(); },
     h('p', {}, 'Its questions and everything it remembers are deleted. What it posted stays in the channel.'),
-    h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Delete'))));
+    h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Delete'))));
 }
 
 function answerRow(one) {
@@ -98,18 +103,18 @@ function answerRow(one) {
     const text = h('textarea', { rows: '6', name: 'text', 'aria-label': 'The answer', required: true });
     text.value = one.text;
     dialog('Change the answer', form(async () => { await api(`/api/desk/answers/${one.id}`, { text: text.value }); close(); drawn = ''; await load(); },
-      h('p', {}, one.question), text, h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Save'))));
+      h('p', {}, one.question), text, h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Save'))));
   };
   return h('li', { class: 'desk-card' },
     h('p', { class: 'meta' }, `${agent?.name ?? ''} · from ${one.by_who} · `, when(one.at)),
     h('p', { class: 'desk-asked' }, one.question), h('p', {}, one.text),
-    h('div', { class: 'desk-row' }, h('button', { type: 'button', onclick: change }, 'Change'),
-      h('button', { type: 'button', class: 'quiet bad', onclick: () => act(`/api/desk/answers/${one.id}`, { delete: true }) }, 'Forget')));
+    h('div', { class: 'desk-row' }, h('button', { type: 'button', class: 'b', onclick: change }, 'Change'),
+      h('button', { type: 'button', class: 'b plain bad', onclick: () => act(`/api/desk/answers/${one.id}`, { delete: true }) }, 'Forget')));
 }
 
 /* ---------- the form of one channel agent ---------- */
 
-const field = (text, control, hint) => h('label', { class: 'field' }, text, control, hint ? h('small', {}, hint) : '');
+const field = (text, control, hint) => h('label', { class: 'f' }, text, control, hint ? h('small', {}, hint) : '');
 const select = (name, options, value) => {
   const box = h('select', { name }, options.map(([v, t, off]) => h('option', { value: v, disabled: !!off }, t)));
   box.value = value;
@@ -150,11 +155,11 @@ function editor() {
     core = select('core', options(a.core, 'No channel: I decide on this page'), a.core);
     core.addEventListener('change', who);
     places.replaceChildren(
-      found.configured ? '' : h('p', { class: 'note' }, 'First connect this app under Chat apps.'),
+      found.configured ? '' : h('p', { class: 'quiet small' }, 'First connect this app under Chat apps.'),
       field('Channel it answers in', channel, kind.value === 'slack' ? 'Invite the Crewroom app to the channel to see it here: send /invite @Crewroom there.'
         : 'In BotFather send /setprivacy and choose Disable, add the bot to the group, write one message there, then open this form again.'),
       found.problem ? h('p', { class: 'error' }, found.problem) : '',
-      h('p', { class: 'note' }, 'Teams is not offered: Crewroom’s Teams app only receives one-to-one chats.'));
+      h('p', { class: 'quiet small' }, 'Teams is not offered: Crewroom’s Teams app only receives one-to-one chats.'));
     who();
   };
   const who = () => {
@@ -177,7 +182,7 @@ function editor() {
   const picked = engine({ harness: a.harness || fine.find((n) => ready().includes(n)) || fine[0], model: a.model, effort: a.effort }, { onAgent: () => logins() });
   for (const option of picked.harness.options) if (!fine.includes(option.value)) option.disabled = true;
   const account = h('select', { name: 'account' });
-  const why = h('p', { class: 'note' });
+  const why = h('p', { class: 'quiet small' });
   const [confirmRow, confirm] = check('confirm', '', false);
   const own = h('div', { class: 'desk-group' }, picked.all);
   const agentName = () => (member.value ? data.members.find((m) => m.name === member.value)?.harness : picked.harness.value);
@@ -228,7 +233,7 @@ function editor() {
         control = path;
       }
       return h('li', { class: 'desk-source' }, h('div', { class: 'desk-row' }, control,
-        h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove source ${i + 1}`, onclick: () => { chosen.splice(i, 1); drawSources(); } }, 'Remove')), row);
+        h('button', { type: 'button', class: 'b plain', 'aria-label': `Remove source ${i + 1}`, onclick: () => { chosen.splice(i, 1); drawSources(); } }, 'Remove')), row);
     }));
   };
   drawSources();
@@ -274,21 +279,21 @@ function editor() {
     h('h3', {}, a.id ? `Change ${a.name}` : 'New channel agent'),
     field('Name it signs with', name), field('App', kind), places, field('What starts it', trigger), field('Its task', task),
     h('h4', {}, 'Who answers'), data.members.length ? field('A member of your crew', member) : '', own, field('Login', account), why, confirmRow,
-    blocked.length ? h('p', { class: 'note' }, `Not offered: ${blocked.map((c) => `${label(c.name)}. ${c.why}`).join(' ')}`) : '',
+    blocked.length ? h('p', { class: 'quiet small' }, `Not offered: ${blocked.map((c) => `${label(c.name)}. ${c.why}`).join(' ')}`) : '',
     h('h4', {}, 'What it may read'),
-    h('p', { class: 'note' }, 'It reads a copy of these and nothing else. Internal sources are used for drafts that the core team checks, and are never quoted.'),
+    h('p', { class: 'quiet small' }, 'It reads a copy of these and nothing else. Internal sources are used for drafts that the core team checks, and are never quoted.'),
     list,
     h('div', { class: 'desk-row' },
-      h('button', { type: 'button', disabled: !data.projects.length, onclick: () => add({ project: data.projects[0], sub: '', public: false }) }, 'Add a project folder'),
-      h('button', { type: 'button', onclick: () => add({ path: '', public: false }) }, 'Add a file by its path'),
-      h('button', { type: 'button', onclick: () => file.click() }, 'Upload a file'), file),
+      h('button', { type: 'button', class: 'b', disabled: !data.projects.length, onclick: () => add({ project: data.projects[0], sub: '', public: false }) }, 'Add a project folder'),
+      h('button', { type: 'button', class: 'b', onclick: () => add({ path: '', public: false }) }, 'Add a file by its path'),
+      h('button', { type: 'button', class: 'b', onclick: () => file.click() }, 'Upload a file'), file),
     h('h4', {}, 'The core team'), field('Their channel', core, 'A private channel. Drafts go there, with Send, Change and Drop.'), people,
     field('Before an answer is posted', review), tellRow,
     h('details', {}, h('summary', {}, 'Limits and times'), h('div', { class: 'desk-numbers' }, numbers.map((n) => n[2]))),
     error,
     h('div', { class: 'desk-row desk-foot' },
-      h('button', { type: 'button', onclick: () => { editing = null; drawn = ''; paint(); } }, 'Cancel'),
-      h('button', { type: 'submit', class: 'primary' }, 'Save')));
+      h('button', { type: 'button', class: 'b', onclick: () => { editing = null; drawn = ''; paint(); } }, 'Cancel'),
+      h('button', { type: 'submit', class: 'b main' }, 'Save')));
   logins();
   return form_;
 }
@@ -306,11 +311,11 @@ function paint() {
   const spot = held?.getAttribute('aria-label'), caret = held?.selectionStart;
   const open = [...root.querySelectorAll('details')].map((d) => d.open);
   const parts = [problem ? h('p', { class: 'error', role: 'alert' }, problem) : ''];
-  if (!data) parts.push(problem ? '' : h('p', { class: 'note' }, 'Loading…'));
+  if (!data) parts.push(problem ? '' : h('p', { class: 'quiet small' }, 'Loading…'));
   else {
     if (data.waiting.length) parts.push(h('h3', {}, 'Needs you'), h('ul', { class: 'desk-list' }, data.waiting.map(waitingCard)));
-    parts.push(data.agents.length ? h('ul', { class: 'desk-list' }, data.agents.map(agentCard)) : h('p', { class: 'note' }, 'No channel agent yet.'),
-      h('button', { type: 'button', class: 'add', onclick: () => edit(null) }, 'New channel agent'));
+    parts.push(data.agents.length ? h('ul', { class: 'desk-list' }, data.agents.map(agentCard)) : h('p', { class: 'quiet small' }, 'No channel agent yet.'),
+      h('button', { type: 'button', class: 'b add', onclick: () => edit(null) }, 'New channel agent'));
     if (data.answers.length) parts.push(h('h3', {}, 'What the core team told it'), h('ul', { class: 'desk-list' }, data.answers.map(answerRow)));
     if (data.recent.length) {
       parts.push(h('h3', {}, 'Recent questions'), h('ul', { class: 'desk-recent' }, data.recent.map((q) => h('li', {},
@@ -326,7 +331,7 @@ function paint() {
 
 addSection({ id: 'agents', title: 'Channel agents', order: 26, live: false, draw(box) {
   box.append(h('h2', {}, 'Channel agents'), h('p', {}, 'A channel agent answers questions in a channel from the sources you name. When it is not sure, it asks your core team, and it remembers what they say. It answers while this computer is on.'));
-  if (app.me.device) { box.append(h('p', { class: 'note' }, 'Channel agents can only be set up on the computer that Crewroom runs on.')); return; }
+  if (app.me.device) { box.append(h('p', { class: 'quiet small' }, 'Channel agents can only be set up on the computer that Crewroom runs on.')); return; }
   root = h('div', { class: 'desk' });
   drawn = '';
   editing = null;

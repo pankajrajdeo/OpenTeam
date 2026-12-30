@@ -1,6 +1,11 @@
-// Limits of each coding agent (the gauge at the upper right), Settings > Usage and accounts, and the choice of a login for a member.
-import { h } from '../../parts/text.js';
-import { $, api, app, cancel, clock, close, compact, date, dialog, form, hooks, label } from '../../parts/ui.js';
+// Limits of each coding agent (said at the upper right when one comes near), Settings > Usage and accounts, and the choice of a login for a member.
+import { $, h } from '../../parts/element.js';
+import { clock, compact, date, label } from '../../parts/words.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { app } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 import { addSection } from './settings.js';
 
 let data = null;      // GET /api/usage
@@ -9,7 +14,6 @@ let elsewhere = false;
 let problem = '';
 let box = null;       // the settings section, while it is shown
 
-const SHORT = { claude: 'Cl', codex: 'Cx', antigravity: 'Ag' };
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' });
 
@@ -48,50 +52,25 @@ setInterval(() => {
   if (app.me !== state && Date.now() - read > 3000 || Date.now() - read > 60000) { state = app.me; read = Date.now(); load(); }
 }, 500);
 
-/* ---------- the gauge ---------- */
-
-function ring(agent) {
-  const NS = 'http://www.w3.org/2000/svg';
-  const make = (tag, props) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) el.setAttribute(k, v); return el; };
-  const used = agent.hit ? 100 : agent.tight?.used;
-  const level = used >= 100 ? 'full' : used >= 80 ? 'warn' : '';
-  const svg = make('svg', { viewBox: '0 0 30 30', 'aria-hidden': 'true', class: `ring ${level}${agent.paid ? ' paid' : ''}` });
-  svg.append(make('circle', { class: 'track', cx: 15, cy: 15, r: 12.5 }));
-  if (used && !agent.paid) svg.append(make('circle', { class: 'fill', cx: 15, cy: 15, r: 12.5, transform: 'rotate(-90 15 15)', 'stroke-dasharray': `${(78.54 * used) / 100} 78.54` }));
-  const text = make('text', { x: 15, y: 15.5, 'text-anchor': 'middle', 'dominant-baseline': 'middle' });
-  text.textContent = SHORT[agent.name] ?? agent.label.slice(0, 2);
-  svg.append(text);
-  return svg;
-}
+/* ---------- at the upper right ---------- */
 
 const shown = () => (data?.harnesses ?? []).filter((a) => a.ok);
 
-function words(agent) {
-  if (agent.paid) return `${agent.label}: paid by use`;
-  if (agent.hit) return `${agent.label}: limit reached${agent.hit.until ? `, ${resets(agent.hit.until)}` : ''}`;
-  return agent.tight ? `${agent.label}: ${agent.tight.used} percent used, ${agent.tight.name}` : `${agent.label}: limits not known`;
-}
+const used = (a) => (a.paid ? 0 : a.hit ? 100 : a.tight?.used ?? 0);
 
+// Only when a limit comes near, and then in words. The rest stands in the settings.
 function head() {
-  const agents = shown();
+  const near = shown().reduce((a, b) => (!a || used(b) > used(a) ? b : a), null);
   const host = $('usage');
-  host.hidden = !agents.length;
-  if (!agents.length) return;
-  let button = $('usage-open');
-  if (!button) {
-    button = h('button', { type: 'button', id: 'usage-open', class: 'quiet gauges', popovertarget: 'usage-pop' });
-    host.replaceChildren(button);
-  }
-  const weight = (a) => (a.hit ? 101 : a.tight?.used ?? -1);
-  const tightest = agents.reduce((a, b) => (weight(b) > weight(a) ? b : a));
-  button.replaceChildren(...agents.map((a) => h('span', { class: `gauge${a === tightest ? ' tightest' : ''}` }, ring(a))));
-  button.setAttribute('aria-label', `Usage limits. ${agents.map(words).join('. ')}`);
-  button.title = 'Usage limits';
+  host.hidden = !near || used(near) < 80;
+  if (host.hidden) return;
+  if (!$('usage-open')) host.replaceChildren(h('button', { type: 'button', id: 'usage-open', class: 'b plain low', popovertarget: 'usage-pop', title: 'Usage limits' }));
+  $('usage-open').textContent = near.hit ? `${near.label}: limit reached` : `${near.label}: ${near.tight.used} % used`;
   if ($('usage-pop').matches(':popover-open')) popover();
 }
 
 function meter(window) {
-  const used = window.used;
+  const { used } = window;
   const fill = h('i');
   fill.style.width = `${used ?? 0}%`;
   return h('div', { class: 'window' },
@@ -107,15 +86,15 @@ function swap(agent, login) {
   const others = agent.logins.filter((l) => l.account !== login.account);
   if (!others.length) return '';
   const select = h('select', { name: 'account' }, others.map((l) => h('option', { value: l.account ?? '' }, l.name)));
-  return h('button', { type: 'button', class: 'swap', onclick: () => {
+  return h('button', { type: 'button', class: 'b swap', onclick: () => {
     $('usage-pop').hidePopover();
     dialog(`Use another ${agent.label} login`, form(async (values) => {
       await post('/api/logins/default', { harness: agent.name, account: values.get('account') || null });
       close();
       await changed();
-    }, h('label', { class: 'field' }, 'Login for the crew', select),
-    h('p', { class: 'note' }, 'Members that name a login of their own keep it. A conversation that goes on starts a new session under the new login.'),
-    h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Use it'))));
+    }, h('label', { class: 'f' }, 'Login for the crew', select),
+    h('p', { class: 'quiet small' }, 'Members that name a login of their own keep it. A conversation that goes on starts a new session under the new login.'),
+    h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Use it'))));
   } }, 'Use another account');
 }
 
@@ -123,17 +102,17 @@ function limitsOf(agent, login, here) {
   if (login.kind !== 'subscription') {
     return [h('p', { class: 'paid-line' }, 'Paid by use, so there is no plan limit.'),
       h('dl', { class: 'spent' }, h('dt', {}, 'Today'), h('dd', {}, amount(login.spent.today)), h('dt', {}, 'Last 30 days'), h('dd', {}, amount(login.spent.month))),
-      login.spent.month.cost_usd ? h('p', { class: 'note' }, 'The cost is the estimate of Claude Code for work done through Crewroom. Your cloud bill decides.') : ''];
+      login.spent.month.cost_usd ? h('p', { class: 'quiet small' }, 'The cost is the estimate of Claude Code for work done through Crewroom. Your cloud bill decides.') : ''];
   }
   const limits = login.limits;
-  if (!limits) return [h('p', { class: 'note' }, agent.ok ? 'Not read yet.' : agent.reason ?? 'Not available.')];
+  if (!limits) return [h('p', { class: 'quiet small' }, agent.ok ? 'Not read yet.' : agent.reason ?? 'Not available.')];
   const hit = limits.hit;
   return [
     hit ? h('p', { class: 'reached', role: here ? null : 'status' }, `Limit reached. ${names(login.members, agent.label)} cannot work ${hit.until ? `until ${moment(hit.until)}` : 'for now'}.`) : '',
     hit && login.default ? swap(agent, login) : '',
     limits.windows.map(meter),
-    limits.note ? h('p', { class: 'note' }, limits.note) : '',
-    limits.at ? h('p', { class: 'note' }, `Read ${new Date(limits.at * 1000).toDateString() === new Date().toDateString() ? 'at ' : ''}${moment(limits.at)}`) : '',
+    limits.note ? h('p', { class: 'quiet small' }, limits.note) : '',
+    limits.at ? h('p', { class: 'quiet small' }, `Read ${new Date(limits.at * 1000).toDateString() === new Date().toDateString() ? 'at ' : ''}${moment(limits.at)}`) : '',
   ];
 }
 
@@ -158,7 +137,7 @@ async function changed() {
   await hooks.reload();
 }
 
-const field = (text, control, help) => h('label', { class: 'field' }, text, control, help ? h('small', {}, help) : '');
+const field = (text, control, help) => h('label', { class: 'f' }, text, control, help ? h('small', {}, help) : '');
 const input = (name, props = {}) => h('input', { name, autocomplete: 'off', spellcheck: 'false', ...props });
 
 // Follows the login that runs: its link, its code, and a field for a code to paste.
@@ -167,12 +146,12 @@ async function follow(agent) {
   const link = h('p', {});
   const code = h('p', { class: 'code-shown' });
   const paste = input('code', { id: 'paste-code' });
-  const send = h('button', { type: 'button', class: 'primary', onclick: async () => {
+  const send = h('button', { type: 'button', class: 'b main', onclick: async () => {
     try { await post('/api/logins/code', { code: paste.value }); paste.value = ''; status.textContent = 'Checking the code…'; } catch (error) { status.textContent = error.message; }
   } }, 'Send code');
   const pasted = h('div', { class: 'paste', hidden: true }, field('Code from the page, if it shows one', paste), send);
-  const end = h('button', { type: 'button', onclick: () => close() }, 'Cancel');
-  const view = dialog(`Signing in to ${agent}`, h('div', { class: 'flow' }, status, link, code, pasted, h('div', { class: 'row' }, end)));
+  const end = h('button', { type: 'button', class: 'b', onclick: () => close() }, 'Cancel');
+  const view = dialog(`Signing in to ${agent}`, h('div', { class: 'flow' }, status, link, code, pasted, h('div', { class: 'acts' }, end)));
   let done = false;
   view.addEventListener('close', async () => { if (!done) { done = true; await post('/api/logins/cancel').catch(() => {}); } }, { once: true });
   while (view.open && !done) {
@@ -180,7 +159,7 @@ async function follow(agent) {
     if (!view.open) return;
     if (flow.state === 'waiting') {
       status.textContent = flow.url ? 'Waiting for you to finish on the sign-in page. It may have opened in your browser already.' : 'Starting…';
-      if (flow.url && !link.firstChild) link.append(h('a', { href: flow.url, target: '_blank', rel: 'noopener noreferrer', class: 'button' }, 'Open the sign-in page'), h('span', { class: 'note' }, ` ${new URL(flow.url).host}`));
+      if (flow.url && !link.firstChild) link.append(h('a', { href: flow.url, target: '_blank', rel: 'noopener noreferrer', class: 'b' }, 'Open the sign-in page'), h('span', { class: 'quiet small' }, ` ${new URL(flow.url).host}`));
       code.textContent = flow.code ? `Type this code on that page: ${flow.code}` : '';
       pasted.hidden = !flow.paste;
     } else {
@@ -221,7 +200,7 @@ function addLogin(agent, organization = false) {
       part.replaceChildren(
         choices.length > 1 ? field('How to sign in', ways(choices)) : '',
         agent.organizations ? field('Email (optional)', input('email', { type: 'email' }), 'Filled in on the sign-in page for you.') : '',
-        agent.organizations ? h('p', { class: 'note' }, organization ? 'The sign-in page asks which organization to use. Choose the other one there. Both logins then stay, side by side.' : 'If your account belongs to more than one organization, the sign-in page asks which one.') : '');
+        agent.organizations ? h('p', { class: 'quiet small' }, organization ? 'The sign-in page asks which organization to use. Choose the other one there. Both logins then stay, side by side.' : 'If your account belongs to more than one organization, the sign-in page asks which one.') : '');
     } else if (k === 'api') {
       part.replaceChildren(field('API key (leave empty to sign in on the Console page instead)', input('key:ANTHROPIC_API_KEY', { type: 'password' }), 'Saved on this computer in a file only you can read, and never shown again.'));
     } else part.replaceChildren(...cloud(k));
@@ -235,9 +214,9 @@ function addLogin(agent, organization = false) {
     const exported = input('export');
     const models = ['opus', 'sonnet', 'haiku'].map((f) => input(`model:${f}`, { placeholder: bedrock ? `us.anthropic.claude-${f}-…` : `claude-${f}-…` }));
     const project = input('project', { placeholder: 'my-project' });
-    const note = h('p', { class: 'note', role: 'status' });
+    const note = h('p', { class: 'quiet small', role: 'status' });
     const over = logins.settings.length ? h('div', { class: 'takeover' }, h('p', {}, h('strong', {}, 'Already working in the terminal?')),
-      logins.settings.map((folder) => h('button', { type: 'button', onclick: async () => {
+      logins.settings.map((folder) => h('button', { type: 'button', class: 'b', onclick: async () => {
         try {
           const found = await post('/api/logins/takeover', { folder });
           kind.value = found.kind; draw();
@@ -253,17 +232,17 @@ function addLogin(agent, organization = false) {
       field('Or access key id', input('key:AWS_ACCESS_KEY_ID', { type: 'password' })),
       field('Secret access key', input('key:AWS_SECRET_ACCESS_KEY', { type: 'password' })),
       field('Session token (if your key has one)', input('key:AWS_SESSION_TOKEN', { type: 'password' })),
-      h('p', { class: 'note' }, 'A profile with single sign-on is safer: then nothing is saved. Keys go to a file that only you can read, and are never shown again.')) : '';
-    return [over, h('p', { class: 'note taken', role: 'status' }),
+      h('p', { class: 'quiet small' }, 'A profile with single sign-on is safer: then nothing is saved. Keys go to a file that only you can read, and are never shown again.')) : '';
+    return [over, h('p', { class: 'quiet small taken', role: 'status' }),
       field('Region', region, bedrock ? 'May stay empty when the profile names a region.' : 'global, eu, us or a region such as us-east5.'),
       bedrock ? [field('AWS profile (optional)', profile, logins.profiles.length ? 'Choose one of the profiles on this computer.' : 'No AWS profile was found on this computer.'),
         h('datalist', { id: 'aws-profiles' }, logins.profiles.map((p) => h('option', { value: p })))] : field('Google Cloud project', project),
-      h('fieldset', {}, h('legend', {}, 'Models'), h('p', { class: 'note' }, bedrock ? 'The inference profile ids or ARNs that your company allows. Haiku is used for small side jobs; fill in at least the one you want to use.' : 'The model ids that your project may use.'),
+      h('fieldset', {}, h('legend', {}, 'Models'), h('p', { class: 'quiet small' }, bedrock ? 'The inference profile ids or ARNs that your company allows. Haiku is used for small side jobs; fill in at least the one you want to use.' : 'The model ids that your project may use.'),
         field('Opus', models[0]), field('Sonnet', models[1]), field('Haiku', models[2])),
       field('Sign-in command (optional)', refresh, 'Claude Code runs it when the sign-in has expired.'),
       bedrock ? [h('details', {}, h('summary', {}, 'More settings'), field('Command that prints credentials', exported), field('Endpoint address', input('base_url', { placeholder: 'https://…' })),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'mantle' }), 'Use the Mantle endpoint')), keys,
-        !logins.aws ? h('p', { class: 'note' }, 'The aws command is not installed here. Single sign-on needs it: brew install awscli') : ''] : note].flat().filter(Boolean);
+        !logins.aws ? h('p', { class: 'quiet small' }, 'The aws command is not installed here. Single sign-on needs it: brew install awscli') : ''] : note].flat().filter(Boolean);
   }
 
   kind.addEventListener('change', draw);
@@ -277,7 +256,7 @@ function addLogin(agent, organization = false) {
     await start(agent, '/api/logins', body);
   }, several ? field('How do you pay for Claude?', kind) : '',
   field('Name for this login', name, 'Your own short word for it.'), part,
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Continue'))));
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Continue'))));
   kind.value = 'subscription';
   draw();
 }
@@ -289,19 +268,19 @@ function removeLogin(agent, login) {
     close();
     await changed();
   }, h('p', {}, login.own ? 'Crewroom forgets it and deletes the folder it made for it, with the sessions kept there.' : 'Crewroom forgets it. Its folder was made outside Crewroom and stays as it is.'),
-  login.own && agent.name === 'claude' && login.kind === 'subscription' ? h('p', { class: 'note' }, 'Claude Code may keep the sign-in in the Mac keychain. It stays there unused.') : '',
+  login.own && agent.name === 'claude' && login.kind === 'subscription' ? h('p', { class: 'quiet small' }, 'Claude Code may keep the sign-in in the Mac keychain. It stays there unused.') : '',
   members.length ? h('p', {}, `${members.map(label).join(', ')} will use the crew's login from now on.`) : '',
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Remove login'))));
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Remove login'))));
 }
 
 async function check(agent, login, out, button) {
   button.disabled = true;
-  out.replaceChildren(h('p', { class: 'note' }, 'Checking with one very small turn…'));
+  out.replaceChildren(h('p', { class: 'quiet small' }, 'Checking with one very small turn…'));
   try {
     const found = await post('/api/logins/check', { harness: agent.name, account: login.account });
     out.replaceChildren(found.ok ? h('p', {}, `It works, with ${found.model}.`) : h('p', { class: 'error' }, found.words),
-      found.problem === 'expired' && login.refresh ? h('button', { type: 'button', onclick: () => signAgain(agent, login, out) }, 'Sign in again') : '',
-      found.said ? h('details', {}, h('summary', {}, 'What the service said'), h('p', { class: 'note' }, found.said)) : '');
+      found.problem === 'expired' && login.refresh ? h('button', { type: 'button', class: 'b', onclick: () => signAgain(agent, login, out) }, 'Sign in again') : '',
+      found.said ? h('details', {}, h('summary', {}, 'What the service said'), h('p', { class: 'quiet small' }, found.said)) : '');
   } catch (error) { out.replaceChildren(h('p', { class: 'error' }, error.message)); }
   button.disabled = false;
 }
@@ -323,20 +302,20 @@ function loginCard(agent, login) {
   const out = h('div', { class: 'out' });
   const signed = who && (who.signed_in === false ? 'Not signed in' : [who.how, who.org, who.plan && `${who.plan} plan`, who.email].filter(Boolean).join(' · ') || 'Signed in');
   const cloud = own && own.kind !== 'subscription' ? [own.kind_label, own.region, own.profile && `profile ${own.profile}`, own.has_keys && 'saved key'].filter(Boolean).join(' · ') : '';
-  const checkButton = h('button', { type: 'button', 'aria-label': `Check ${login.name}`, onclick: (e) => check(agent, own, out, e.currentTarget) }, 'Check');
+  const checkButton = h('button', { type: 'button', class: 'b', 'aria-label': `Check ${login.name}`, onclick: (e) => check(agent, own, out, e.currentTarget) }, 'Check');
   return h('div', { class: `login${login.default ? ' chosen' : ''}` },
     h('div', { class: 'top' }, h('h4', {}, login.name), login.default ? h('span', { class: 'badge' }, 'Used by the crew') : ''),
     signed || cloud ? h('p', { class: who?.signed_in === false ? 'error' : 'who' }, cloud || signed) : '',
-    own?.folder && !own.own ? h('p', { class: 'note path' }, own.folder) : '',   // Crewroom's own folders tell nothing
+    own?.folder && !own.own ? h('p', { class: 'quiet small path' }, own.folder) : '',   // Crewroom's own folders tell nothing
     ...limitsOf(agent, login, true),
-    login.members.length ? h('p', { class: 'note' }, `Members on this login: ${login.members.map(label).join(', ')}`) : '',
+    login.members.length ? h('p', { class: 'quiet small' }, `Members on this login: ${login.members.map(label).join(', ')}`) : '',
     own ? h('div', { class: 'acts' },
-      !login.default && full.several ? h('button', { type: 'button', 'aria-label': `Use ${login.name} for the crew`, onclick: act(out, () => post('/api/logins/default', { harness: agent.name, account: login.account })) }, 'Use for the crew') : '',
-      own.kind !== 'subscription' ? [checkButton, own.refresh ? h('button', { type: 'button', onclick: () => signAgain(agent, own, out) }, 'Sign in again') : '']
-        : own.own ? h('button', { type: 'button', 'aria-label': `Log in again to ${login.name}`, onclick: () => signAgain(agent, own, out) }, 'Log in again') : '',
-      login.account && !own.from_config ? h('button', { type: 'button', class: 'quiet bad', 'aria-label': `Remove the login ${login.name}`, onclick: () => removeLogin(full, own) }, 'Remove') : '',
-      own.from_config ? h('span', { class: 'note' }, 'Set in config.toml') : '') : '',
-    own?.kind !== 'subscription' && own ? h('p', { class: 'note' }, 'Check runs one very small turn and costs a fraction of a cent.') : '',
+      !login.default && full.several ? h('button', { type: 'button', class: 'b', 'aria-label': `Use ${login.name} for the crew`, onclick: act(out, () => post('/api/logins/default', { harness: agent.name, account: login.account })) }, 'Use for the crew') : '',
+      own.kind !== 'subscription' ? [checkButton, own.refresh ? h('button', { type: 'button', class: 'b', onclick: () => signAgain(agent, own, out) }, 'Sign in again') : '']
+        : own.own ? h('button', { type: 'button', class: 'b', 'aria-label': `Log in again to ${login.name}`, onclick: () => signAgain(agent, own, out) }, 'Log in again') : '',
+      login.account && !own.from_config ? h('button', { type: 'button', class: 'b plain bad', 'aria-label': `Remove the login ${login.name}`, onclick: () => removeLogin(full, own) }, 'Remove') : '',
+      own.from_config ? h('span', { class: 'quiet small' }, 'Set in config.toml') : '') : '',
+    own?.kind !== 'subscription' && own ? h('p', { class: 'quiet small' }, 'Check runs one very small turn and costs a fraction of a cent.') : '',
     out);
 }
 
@@ -344,15 +323,15 @@ function agentPart(agent) {
   const full = logins?.harnesses.find((a) => a.name === agent.name);
   const out = h('div', { class: 'out' });
   return h('section', { class: 'agent' }, h('h3', {}, agent.label),
-    !agent.ok ? h('p', { class: 'note' }, agent.reason ?? 'Not available') : '',
+    !agent.ok ? h('p', { class: 'quiet small' }, agent.reason ?? 'Not available') : '',
     agent.logins.map((l) => loginCard(agent, l)),
     full?.several ? h('div', { class: 'acts' },
-      h('button', { type: 'button', 'aria-label': `Add a ${agent.label} login`, onclick: () => addLogin(full) }, 'Add a login'),
-      full.organizations ? h('button', { type: 'button', onclick: () => addLogin(full, true) }, 'Use another organization') : '') : '',
+      h('button', { type: 'button', class: 'b', 'aria-label': `Add a ${agent.label} login`, onclick: () => addLogin(full) }, 'Add a login'),
+      full.organizations ? h('button', { type: 'button', class: 'b', onclick: () => addLogin(full, true) }, 'Use another organization') : '') : '',
     full?.found.length ? h('div', { class: 'found' }, h('h4', {}, 'Logins found on this computer'),
-      h('ul', {}, full.found.map((f) => h('li', {}, h('span', {}, f.name, h('span', { class: 'note path' }, f.folder)),
-        h('button', { type: 'button', 'aria-label': `Use the login ${f.name}`, onclick: act(out, () => post('/api/logins/use', { harness: agent.name, folder: f.folder })) }, 'Use this login')))),
-      agent.name === 'claude' ? h('p', { class: 'note' }, 'A login in a folder of its own shares no settings or sessions with your usual one. Crewroom sends its own settings with each turn, so work goes on as before, in a new session.') : '') : '',
+      h('ul', {}, full.found.map((f) => h('li', {}, h('span', {}, f.name, h('span', { class: 'quiet small path' }, f.folder)),
+        h('button', { type: 'button', class: 'b', 'aria-label': `Use the login ${f.name}`, onclick: act(out, () => post('/api/logins/use', { harness: agent.name, folder: f.folder })) }, 'Use this login')))),
+      agent.name === 'claude' ? h('p', { class: 'quiet small' }, 'A login in a folder of its own shares no settings or sessions with your usual one. Crewroom sends its own settings with each turn, so work goes on as before, in a new session.') : '') : '',
     full && !full.several && full.by_hand.length ? h('div', { class: 'by-hand' },
       h('p', {}, `${agent.label} holds one Google account at a time, for the app and the terminal together. To change it, run these two commands in the Terminal:`),
       h('pre', { tabindex: '0' }, full.by_hand.join('\n')),
@@ -365,20 +344,20 @@ function history() {
   const most = Math.max(1, ...days.map((d) => d.input + d.output));
   const day = (d) => date.format(new Date(`${d.day}T12:00:00`));
   const said = (d) => `${day(d)}: ${compact.format(d.input + d.output)} tokens, ${d.runs} ${d.runs === 1 ? 'task' : 'tasks'}`;
-  const readout = h('p', { class: 'note readout', 'aria-hidden': 'true' }, said(days.at(-1)));
+  const readout = h('p', { class: 'quiet small readout', 'aria-hidden': 'true' }, said(days.at(-1)));
   const bars = days.map((d) => {
     const fill = h('i');
     fill.style.height = `${d.input + d.output ? Math.max(3, ((d.input + d.output) / most) * 100) : 0}%`;
     return h('li', { onpointerenter: () => { readout.textContent = said(d); }, onclick: () => { readout.textContent = said(d); } }, fill, h('span', { class: 'sr' }, said(d)));
   });
   return [h('h2', {}, 'What Crewroom used'), h('p', {}, 'Tokens per day over the last 14 days, in the conversations kept here.'),
-    h('figure', { class: 'chart' }, h('figcaption', { class: 'note' }, `Highest day ${compact.format(most === 1 ? 0 : most)} tokens`), h('ol', {}, bars),
-      h('div', { class: 'axis note', 'aria-hidden': 'true' }, h('span', {}, day(days[0])), h('span', {}, day(days.at(-1)))), readout),
+    h('figure', { class: 'chart' }, h('figcaption', { class: 'quiet small' }, `Highest day ${compact.format(most === 1 ? 0 : most)} tokens`), h('ol', {}, bars),
+      h('div', { class: 'axis quiet small', 'aria-hidden': 'true' }, h('span', {}, day(days[0])), h('span', {}, day(days.at(-1)))), readout),
     members.length ? h('div', { class: 'table', tabindex: '0', role: 'region', 'aria-label': 'Use by member' }, h('table', {},
       h('thead', {}, h('tr', {}, ['Member', 'Works with', 'Turns', 'Read', 'Written'].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, members.map((m) => h('tr', {}, h('td', {}, m.name === 'lead' ? 'Crew lead' : label(m.name)), h('td', {}, data.harnesses.find((a) => a.name === m.harness)?.label ?? label(m.harness)),
         h('td', {}, m.turns), h('td', {}, compact.format(m.input)), h('td', {}, compact.format(m.output)))))))
-      : h('p', { class: 'note' }, 'Nothing used yet.')];
+      : h('p', { class: 'quiet small' }, 'Nothing used yet.')];
 }
 
 function render() {
@@ -389,9 +368,9 @@ function render() {
   box.replaceChildren(...[
     h('h2', {}, 'Usage and accounts'),
     h('p', {}, 'The limits of each coding agent, and which login the crew uses. A member can name a login of its own on the Crew page.'),
-    elsewhere ? h('p', { class: 'note' }, 'Logins can be changed on the computer that Crewroom runs on.') : '',
+    elsewhere ? h('p', { class: 'quiet small' }, 'Logins can be changed on the computer that Crewroom runs on.') : '',
     problem ? h('p', { class: 'error', role: 'alert' }, problem) : '',
-    data ? [data.harnesses.map(agentPart), history()] : h('p', { class: 'note' }, 'Loading…'),
+    data ? [data.harnesses.map(agentPart), history()] : h('p', { class: 'quiet small' }, 'Loading…'),
   ].flat(3).filter(Boolean));
   box.querySelectorAll('.out').forEach((el, i) => el.append(...(kept[i] ?? [])));
   if (focus) [...box.querySelectorAll('button, a, summary')].find((el) => (el.getAttribute('aria-label') ?? el.textContent) === focus)?.focus({ preventScroll: true });

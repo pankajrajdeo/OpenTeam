@@ -3,8 +3,12 @@
 //   fileCards(files, { room })   what a message brought
 //   fileContext(room, files)     for markdown(text, ...): file names open the viewer, pictures of the message are shown
 //   thumb(file, { onRemove })    an upload in the message box; upload(file, onProgress) sends it
-import { h, markdown, math } from '../../parts/text.js';
-import { api, hooks } from '../../parts/ui.js';
+import { h, icon } from '../../parts/element.js';
+import { hooks } from '../../app/hooks.js';
+import { panelId } from '../../app/address.js';
+import { api } from '../../app/server.js';
+import { rooms } from '../conversation/talk.js';
+import { markdown, math } from '../../parts/text.js';
 import { diagram, frame, onLarge } from '../../parts/diagram.js';
 import { highlight, highlightLines } from '../../parts/highlight.js';
 
@@ -28,23 +32,9 @@ function addresses(target) {
   return { raw: base, download: `${base}&download=1`, preview: (more) => `${base}&${new URLSearchParams({ preview: 1, ...more })}` };
 }
 
-function glyph(...paths) {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  for (const d of paths) {
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
-  return svg;
-}
-const downloadGlyph = () => glyph('M12 4v11', 'M7 11l5 5 5-5', 'M5 20h14');
-
 /* ---------- cards in the conversation ---------- */
 
-const saveLink = (file) => h('a', { class: 'button quiet icon file-save', href: `/api/files/${file.id}?download=1`, download: shownName(file), 'aria-label': `Download ${shownName(file)}`, title: 'Download' }, downloadGlyph());
+const saveLink = (file) => h('a', { class: 'b plain only file-save', href: `/api/files/${file.id}?download=1`, download: shownName(file), 'aria-label': `Download ${shownName(file)}`, title: 'Download' }, icon('save'));
 
 // The width and height attributes keep the room free before the picture arrives.
 function fitted(file, wide, high) {
@@ -62,7 +52,7 @@ export function fileCards(files, { room } = {}) {
     pictures.length ? h('ul', { class: `pics${one ? ' one' : ''}` }, pictures.map((f) => h('li', {},
       h('button', { type: 'button', class: 'pic', 'aria-label': `Open ${shownName(f)}`, onclick: () => open(f) },
         h('img', { src: `/api/files/${f.id}`, alt: f.caption || shownName(f), loading: 'lazy', decoding: 'async', ...(one ? fitted(f, 480, 340) : {}) })),
-      saveLink(f), f.caption ? h('p', { class: 'note' }, f.caption) : ''))) : '',
+      saveLink(f), f.caption ? h('p', { class: 'quiet small' }, f.caption) : ''))) : '',
     others.length ? h('ul', { class: 'cards' }, others.map((f) => h('li', { class: 'card' },
       h('button', { type: 'button', class: 'open', onclick: () => open(f) },
         h('span', { class: `mark m-${ending(shownName(f))}`, 'aria-hidden': 'true' }, ending(shownName(f)).slice(0, 4).toUpperCase() || 'FILE'),
@@ -98,7 +88,7 @@ export function thumb(file, { onRemove } = {}) {
   const el = h('div', { class: 'thumb' },
     picture ? h('img', { src: url, alt: '' }) : h('span', { class: `mark m-${ending(name)}`, 'aria-hidden': 'true' }, ending(name).slice(0, 4).toUpperCase() || 'FILE'),
     h('span', { class: 'what' }, h('strong', {}, name), note, bar),
-    h('button', { type: 'button', class: 'quiet icon', 'aria-label': `Remove ${name}`, title: 'Remove', onclick: () => { el.remove(); if (local && url) URL.revokeObjectURL(url); onRemove?.(); } }, glyph('M6 6l12 12', 'M18 6L6 18')));
+    h('button', { type: 'button', class: 'b plain only', 'aria-label': `Remove ${name}`, title: 'Remove', onclick: () => { el.remove(); if (local && url) URL.revokeObjectURL(url); onRemove?.(); } }, icon('close')));
   el.progress = (part) => { bar.hidden = false; bar.value = part; };
   el.done = (row) => { bar.hidden = true; note.textContent = size(row?.size ?? file.size); };
   el.fail = (message) => { bar.hidden = true; el.classList.add('failed'); note.textContent = message; note.setAttribute('role', 'alert'); };
@@ -128,11 +118,11 @@ export function upload(file, onProgress) {
 
 let wide = false;       // full width stays while one goes from file to file
 
-onLarge((kind, text) => hooks.showPanel({ id: `diagram ${Date.now()}`, title: kind === 'svg' ? 'SVG picture' : 'Diagram', wide: true,
+onLarge((kind, text) => hooks.showPanel({ id: panelId('diagram', Date.now()), title: kind === 'svg' ? 'SVG picture' : 'Diagram',
   draw(box) { box.classList.add('viewer'); box.classList.toggle('full', wide); box.append(h('div', { class: 'viewer-bar' }, h('span', { class: 'meta' }), fullButton(box)), h('div', { class: 'viewer-body pad' }, diagram(kind, text, { large: true }))); } }));
 
 function fullButton(box) {
-  const button = h('button', { type: 'button', class: 'full-toggle', 'aria-pressed': String(wide) }, 'Full width');
+  const button = h('button', { type: 'button', class: 'b low full-toggle', 'aria-pressed': String(wide) }, 'Full width');
   button.addEventListener('click', () => {
     wide = !wide;
     box.classList.toggle('full', wide);
@@ -143,7 +133,7 @@ function fullButton(box) {
 
 export function openFile(target) {
   const name = target.path ? target.path.split('/').pop() : target.name ? shownName(target) : 'File';
-  hooks.showPanel({ id: `file ${target.id ?? `${target.room} ${target.path} ${target.line ?? ''}`}`, title: name, wide: true, draw: (box) => draw(box, target, name) });
+  hooks.showPanel({ id: target.id ? panelId('stored', target.id) : panelId('file', target.room, target.path, target.line), title: name, draw: (box) => draw(box, target, name) });
 }
 
 function draw(box, target, name) {
@@ -154,13 +144,13 @@ function draw(box, target, name) {
   const extra = h('span', { class: 'viewer-extra' });
   const files = target.files ?? [];
   const at = files.findIndex((f) => f.id === target.id);
-  const step = (by, words) => h('button', { type: 'button', disabled: !files[at + by], onclick: () => openFile({ ...files[at + by], files }) }, words);
-  const download = h('a', { class: 'button', href: where.download, download: name }, downloadGlyph(), 'Download');
-  const tab = h('a', { class: 'button', href: where.raw, target: '_blank', rel: 'noopener', hidden: true }, 'Open in a new tab');
+  const step = (by, words) => h('button', { type: 'button', class: 'b', disabled: !files[at + by], onclick: () => openFile({ ...files[at + by], files }) }, words);
+  const download = h('a', { class: 'b', href: where.download, download: name }, icon('save'), 'Download');
+  const tab = h('a', { class: 'b', href: where.raw, target: '_blank', rel: 'noopener', hidden: true }, 'Open in a new tab');
   const note = h('p', { class: 'viewer-note', hidden: true });
   const body = h('div', { class: 'viewer-body' });
   box.append(h('div', { class: 'viewer-bar' }, meta,
-    files.length > 1 ? h('span', { class: 'group' }, step(-1, 'Previous'), h('span', { class: 'note' }, `${at + 1} of ${files.length}`), step(1, 'Next')) : '',
+    files.length > 1 ? h('span', { class: 'group' }, step(-1, 'Previous'), h('span', { class: 'quiet small' }, `${at + 1} of ${files.length}`), step(1, 'Next')) : '',
     h('span', { class: 'group end' }, extra, fullButton(box), tab, download)), note, body);
   const tell = (words) => { note.textContent = [note.textContent, words].filter(Boolean).join(' '); note.hidden = false; };
   const view = { target, where, name, body, extra, tell, tab, download };
@@ -185,7 +175,7 @@ function draw(box, target, name) {
     } catch (error) {
       if (!box.isConnected) return;
       download.hidden = !target.id;       // a file of the folder that is refused is refused as a download too
-      body.replaceChildren(h('div', { class: 'viewer-state' }, h('p', { class: 'error', role: 'alert' }, error.message), h('button', { type: 'button', onclick: load }, 'Try again')));
+      body.replaceChildren(h('div', { class: 'viewer-state' }, h('p', { class: 'error', role: 'alert' }, error.message), h('button', { type: 'button', class: 'b', onclick: load }, 'Try again')));
     }
   };
   load();
@@ -197,7 +187,7 @@ function picture({ body, extra, where, name }) {
   body.classList.add('stage-body');
   const img = h('img', { class: 'fit', src: where.raw, alt: name, draggable: 'false' });
   const stage = h('div', { class: 'stage', tabindex: '0', role: 'group', 'aria-label': `${name}. Plus and minus zoom, 0 fits it.` }, img);
-  const level = h('span', { class: 'note', 'aria-live': 'polite' }, 'Fit');
+  const level = h('span', { class: 'quiet small', 'aria-live': 'polite' }, 'Fit');
   let zoom = 0;         // 0 means: fitted
   const show = (next, x = stage.clientWidth / 2, y = stage.clientHeight / 2) => {
     const before = img.getBoundingClientRect();
@@ -216,9 +206,9 @@ function picture({ body, extra, where, name }) {
   };
   const now = () => zoom || img.clientWidth / (img.naturalWidth || 1);
   extra.append(h('span', { class: 'group' },
-    h('button', { type: 'button', onclick: () => show(0) }, 'Fit'), h('button', { type: 'button', onclick: () => show(1) }, '100%'),
-    h('button', { type: 'button', class: 'icon', 'aria-label': 'Zoom out', onclick: () => show(now() / 1.25) }, '−'),
-    h('button', { type: 'button', class: 'icon', 'aria-label': 'Zoom in', onclick: () => show(now() * 1.25) }, '+'), level));
+    h('button', { type: 'button', class: 'b', onclick: () => show(0) }, 'Fit'), h('button', { type: 'button', class: 'b', onclick: () => show(1) }, '100%'),
+    h('button', { type: 'button', class: 'b only', 'aria-label': 'Zoom out', onclick: () => show(now() / 1.25) }, '−'),
+    h('button', { type: 'button', class: 'b only', 'aria-label': 'Zoom in', onclick: () => show(now() * 1.25) }, '+'), level));
   stage.addEventListener('wheel', (e) => {
     e.preventDefault();
     const box = stage.getBoundingClientRect();
@@ -244,7 +234,7 @@ function picture({ body, extra, where, name }) {
 function pdf({ body, where, name, tell }) {
   // Phones often show no PDF, or only its first page, inside a page.
   if (navigator.pdfViewerEnabled === false) {
-    body.append(h('div', { class: 'viewer-state' }, h('p', {}, 'This browser cannot show a PDF here.'), h('a', { class: 'button primary', href: where.raw, target: '_blank', rel: 'noopener' }, 'Open in a new tab')));
+    body.append(h('div', { class: 'viewer-state' }, h('p', {}, 'This browser cannot show a PDF here.'), h('a', { class: 'b main', href: where.raw, target: '_blank', rel: 'noopener' }, 'Open in a new tab')));
     return;
   }
   if (matchMedia('(pointer: coarse)').matches) tell('If only the first page shows, open it in a new tab.');
@@ -280,7 +270,7 @@ function source(view, text, language, line) {
 // A drawn form and the text behind it, with a button between them.
 function both(view, drawn, data, language) {
   const holder = h('div', { class: 'holder' });
-  const button = h('button', { type: 'button' });
+  const button = h('button', { type: 'button', class: 'b' });
   let shown = view.target.line ? 'source' : 'drawn';
   const set = () => {
     button.textContent = shown === 'source' ? 'Preview' : 'Source';
@@ -377,7 +367,7 @@ function documentView(view, data) {
 function slides(view, data) {
   if (!data.slides.length) { view.body.append(h('p', { class: 'viewer-state' }, 'There are no slides in this file.')); return; }
   view.body.append(h('ol', { class: 'slides' }, data.slides.map((slide, i) => h('li', {},
-    h('p', { class: 'note' }, `Slide ${i + 1}`),
+    h('p', { class: 'quiet small' }, `Slide ${i + 1}`),
     h('div', { class: 'slide prose md' }, slide.title ? h('h3', {}, slide.title) : '', blocks(view, slide.blocks)),
     slide.notes.length ? h('details', {}, h('summary', {}, 'Speaker notes'), h('div', { class: 'prose md' }, blocks(view, slide.notes))) : ''))));
 }
@@ -392,8 +382,8 @@ function table(view, first) {
   const { body } = view;
   body.classList.add('table-body');
   const search = h('input', { type: 'search', 'aria-label': 'Find in the table', placeholder: 'Find in the table', autocomplete: 'off' });
-  const status = h('p', { class: 'note', role: 'status' });
-  const more = h('button', { type: 'button' }, 'Show more rows');
+  const status = h('p', { class: 'quiet small', role: 'status' });
+  const more = h('button', { type: 'button', class: 'b' }, 'Show more rows');
   const tabs = h('div', { class: 'sheets', role: 'tablist', 'aria-label': 'Sheets' });
   const scroller = h('div', { class: 'grid', tabindex: '0', role: 'region', 'aria-label': `Table in ${view.name}` });
 
@@ -426,7 +416,7 @@ function table(view, first) {
     const head = h('tr', {}, h('th', { class: 'row-no', scope: 'col' }, h('span', { class: 'sr' }, 'Row')), data.header.map((title, n) => {
       const way = sort?.[0] === n ? sort[1] : 0;
       return h('th', { scope: 'col', class: align(n), 'aria-sort': way ? (way > 0 ? 'ascending' : 'descending') : null },
-        data.spans?.length ? title : h('button', { type: 'button', title: 'Sort by this column', onclick: () => {
+        data.spans?.length ? title : h('button', { type: 'button', class: 'b', title: 'Sort by this column', onclick: () => {
           sort = way === 0 ? [n, 1] : way > 0 ? [n, -1] : null;
           const left = scroller.scrollLeft;
           drawn();
@@ -506,7 +496,10 @@ function table(view, first) {
 
 function none(view, data) {
   view.body.append(h('div', { class: 'viewer-state' }, h('p', {}, data.why ?? 'This kind of file cannot be shown here.'),
-    data.held ? '' : h('a', { class: 'button primary', href: view.where.download, download: view.name }, 'Download')));
+    data.held ? '' : h('a', { class: 'b main', href: view.where.download, download: view.name }, 'Download')));
 }
 
 const SHOW = { image: picture, pdf, table, text, code: text, markdown: prose, document: documentView, slides, none };
+
+hooks.panels.file = (room, path, line) => openFile({ room, path, line: Number(line) || undefined });
+hooks.panels.stored = (id) => { const file = rooms().flatMap((r) => [...r.messages.flatMap((m) => m.files ?? []), ...(r.steps ?? []).map((s) => s.file).filter(Boolean)]).find((f) => String(f.id) === id); if (file) openFile(file); };

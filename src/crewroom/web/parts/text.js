@@ -4,31 +4,27 @@
 //
 // A caller may pass a context so that names of files open them:
 //   { open(path, line), picture(target, words) -> element or null, stamp: changes when the pictures do }
-import temml from '../assets/vendor/temml-0.14.1.js';
+import { h } from './element.js';
+import { copyButton } from './button.js';
 import { highlight } from './highlight.js';
 import { diagram } from './diagram.js';
 
-export function h(tag, props = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value == null || value === false) continue;
-    if (key === 'class') el.className = value;
-    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
-    else el.setAttribute(key, value === true ? '' : value);
-  }
-  el.append(...kids.flat(3).filter((kid) => kid != null && kid !== false && kid !== ''));
-  return el;
-}
-
 /* ---------- formulas ---------- */
+
+let temml = null;      // half a megabyte: read when the first formula comes
+const drawing = import.meta.resolve('../assets/vendor/temml-0.14.1.js');
 
 export function math(tex, display = false) {
   const el = h(display ? 'div' : 'span', { class: display ? 'math display' : 'math' });
-  try {
-    if (tex.length > 5000) throw new Error('too long');
-    temml.render(tex, el, { displayMode: display, trust: false, throwOnError: true, maxSize: [25, 250], maxExpand: 500, macros: {} });
-  } catch {
-    return display ? h('pre', { class: 'math-source' }, h('code', {}, tex)) : h('code', { class: 'math-source' }, `$${tex}$`);
+  const draw = () => {
+    try {
+      if (tex.length > 5000) throw new Error('too long');
+      temml.render(tex, el, { displayMode: display, trust: false, throwOnError: true, maxSize: [25, 250], maxExpand: 500, macros: {} });
+    } catch { el.replaceChildren(h('code', { class: 'math-source' }, display ? tex : `$${tex}$`)); }
+  };
+  if (temml) draw(); else {
+    el.append(h('code', { class: 'math-source' }, display ? tex : `$${tex}$`));
+    import(drawing).then((m) => { temml = m.default; draw(); }).catch(() => {});
   }
   el.dataset.tex = tex;
   if (!display) return el;
@@ -166,12 +162,7 @@ const rows = (lines, env) => lines.flatMap((l, i) => [i ? h('br') : '', ...inlin
 /* ---------- code and tables ---------- */
 
 function codeBlock(name, code, pending = false) {
-  const copy = h('button', { type: 'button', class: 'copy' }, 'Copy code');
-  copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(code); copy.textContent = 'Copied'; } catch { copy.textContent = 'Select it to copy'; }
-    setTimeout(() => { copy.textContent = 'Copy code'; }, 1600);
-  });
-  return h('figure', { class: `code${pending ? ' pending' : ''}` }, h('figcaption', {}, h('span', {}, name || 'text'), copy),
+  return h('figure', { class: `code${pending ? ' pending' : ''}` }, h('figcaption', {}, h('span', {}, name || 'text'), copyButton(code)),
     h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, highlight(code, name))));
 }
 
@@ -198,12 +189,12 @@ function words(cell) {
 
 function tableTools(table) {
   const read = () => toCsv([...table.rows].map((tr) => [...tr.cells].map(words)));
-  const copy = h('button', { type: 'button' }, 'Copy as CSV');
+  const copy = h('button', { type: 'button', class: 'b plain low' }, 'Copy as CSV');
   copy.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(read()); copy.textContent = 'Copied'; } catch { copy.textContent = 'Could not copy. Download it instead.'; }
     setTimeout(() => { copy.textContent = 'Copy as CSV'; }, 2000);
   });
-  return h('div', { class: 'table-tools' }, copy, h('button', { type: 'button', onclick: () => download('table.csv', `\ufeff${read()}`, 'text/csv') }, 'Download CSV'));
+  return h('div', { class: 'table-tools' }, copy, h('button', { type: 'button', class: 'b plain low', onclick: () => download('table.csv', `\ufeff${read()}`, 'text/csv') }, 'Download CSV'));
 }
 
 // sides: "", "right" or "center" for each column; cell(value) makes the content of one cell.
@@ -247,7 +238,7 @@ function csvBlock(text, mark) {
   const top = Array.from({ length: Math.min(50, Math.max(...all.map((r) => r.length))) }, (_, n) => all[0][n] ?? '');
   const sides = top.map((_, n) => (all.length > 1 && all.slice(1, 50).every((r) => /^\s*-?[\d.,]+%?\s*$/.test(r[n] ?? '0')) ? 'right' : ''));
   const table = tableOf(top, all.slice(1, 501), sides, (c) => c);
-  return all.length > 501 ? h('div', {}, table, h('p', { class: 'note' }, `The first 500 of ${all.length - 1} rows are shown.`)) : table;
+  return all.length > 501 ? h('div', {}, table, h('p', { class: 'quiet small' }, `The first 500 of ${all.length - 1} rows are shown.`)) : table;
 }
 
 /* ---------- blocks ---------- */
