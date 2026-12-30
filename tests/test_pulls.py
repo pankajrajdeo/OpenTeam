@@ -7,7 +7,7 @@ import threading
 import pytest
 from crewroom import github, projects
 from crewroom.core import OWNER, Principal
-from stage import AGENT, SLACK, WEB, git, until
+from stage import AGENT, SLACK, WEB, git
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 from test_server import Client, site  # noqa: F401
 

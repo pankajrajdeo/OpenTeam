@@ -11,6 +11,7 @@ The first public version.
 - Tool servers (MCP) of your own, such as Linear or Notion: connect them under Settings, Tools, sign in in the browser once, and give them to members of any coding agent.
 - A project can have a setup command and up to six checks. Members run the checks before they hand in changes, and you can run them beside the changed files.
 - "Open a pull request…" beside the changes of a separate copy. It shows everything that would be sent, and sends it with `gh` only when you press the button. A member can write the title and the text for you.
+- A conversation shows what became of its pull request: checks, comments, conflicts, and the one next step. You can ask for a repair there, or let the crew go on by itself when a check fails or somebody comments.
 - Saved teams: members, a way of working (build and review, one after another, check each other, each alone), where it asks you, and limits. Started with `@name`, by the lead, or with `crewroom team run`.
 - Slack, Teams and Telegram are connected on the page. In them: live progress with the plan and the last steps, choices and (if you switch it on) approvals as buttons, files both ways.
 - Reached from any MCP client, from a local web page, and from Slack or Telegram (Microsoft Teams as a preview).

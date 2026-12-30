@@ -27,6 +27,7 @@ from .files import Files
 from .memory import Memory
 from .projectchecks import ProjectChecks
 from .pulls import Pulls
+from .pullwatch import PullWatch
 from .redact import redact
 from .routines import Routines
 from .search import Search
@@ -228,7 +229,7 @@ class Core:
         self.accounts = Accounts(self)
         self.routines, self.search = Routines(self), Search(self)
         self.teams = SavedTeams(self)
-        self.checks, self.pulls = ProjectChecks(self), Pulls(self)
+        self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
 
     @property
@@ -338,6 +339,7 @@ class Core:
                 raise Refused("busy", "A run is active in this room.", 409, next="Cancel it first.")
             for one in ids:
                 self.files.drop(one)
+                self.db.run("DELETE FROM pull_events WHERE pull IN (SELECT id FROM pulls WHERE room=?)", one)
                 for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs", "pulls"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM rooms WHERE id=?", one)
@@ -998,13 +1000,15 @@ class Core:
                 self.signals[turn].set()
 
     def wake(self, check: dict) -> int | None:
-        """Go on with a conversation because a member asked for that earlier. Never with more rights than it had then, or has now.
+        """Go on with a conversation because a member asked for that earlier, or because of news on its pull request. Never with more rights than it had then, or has now.
         None: nothing was started, because the conversation is at work or the check is gone."""
         room = self.db.one("SELECT * FROM rooms WHERE id=?", check["room"])
         if projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir():
             raise Refused("copy_gone", "The separate copy of this conversation was removed.", 409)
         self._readable(room["cwd"])
         now_tree = tree(room["cwd"])
+        about = json.loads(check["about"]) if check["about"] else None
+        ask_text = self.pull_watch.wording(about) if about else f"It is time to check on something, as you asked. Your note to yourself:\n\n{check['note']}"
         with self.db.tx():
             if (self.db.value("SELECT state FROM checks WHERE id=?", check["id"]) != "open"
                     or any(self._active(one) for one in self.family(room["id"]))):
@@ -1018,10 +1022,11 @@ class Core:
                     policy = self._policy(door, project, "ask" if ask else room["access"])
                 if not policy.get("ask") and self._loose(door, [seat]):
                     policy["write"] = False
-            ask = f"It is time to check on something, as you asked. Your note to yourself:\n\n{check['note']}"
-            run = self._begin(room["id"], "crewroom", ask, [seat["name"]], "parallel", policy, now_tree,
+            run = self._begin(room["id"], "crewroom", ask_text, [seat["name"]], "parallel", policy, now_tree,
                               notices=self._change_notice(room, now_tree))
             self.db.update("checks", check["id"], state="done")
+            if about:
+                self.pull_watch.told(about)
         return run
 
     # ---- the crew: named members, and which agents may be used --------------------------------------
@@ -1196,6 +1201,8 @@ class Core:
     def conversation(self, p: Principal, room_id: str) -> dict:
         """Everything of the conversation that a room belongs to: its rooms in full, the lead's first."""
         self._allow(p, "owner", "web")
+        ours = self.family(room_id)
+        unsent = self.pull_watch.unsent(self.db.all(f"SELECT * FROM pulls WHERE room IN ({','.join('?' * len(ours))})", *ours))
         with self.db.changed:
             room = self._room(p, room_id)
             parent = self.db.one("SELECT * FROM rooms WHERE id=?", room["parent_room"]) if room["parent_room"] else None
@@ -1203,7 +1210,7 @@ class Core:
             lead, teams = self._thread("web", ref)
             found = [lead] if lead else []
             return {"ref": ref, "rooms": [self.room(p, r["id"]) for r in found + teams],
-                    "checks": self.routines.checks([r["id"] for r in found + teams]), "pulls": self.pulls.of([r["id"] for r in found + teams])}
+                    "checks": self.routines.checks([r["id"] for r in found + teams]), "pulls": self.pull_watch.of([r["id"] for r in found + teams], unsent)}
 
     def family(self, room_id: str) -> list[str]:
         """Every room of the conversation that a room belongs to."""
@@ -1461,7 +1468,7 @@ class Core:
                 "seats": [s["name"] for s in self._seats(room["id"])], "parent_room": room["parent_room"], "ref": self._ref(room),
                 "harnesses": {s["name"]: s["harness"] for s in self._seats(room["id"])},
                 "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
-                "access": room["access"], "web": bool(room["web"]),
+                "access": room["access"], "web": bool(room["web"]), "pull": self.pull_watch.brief(room["id"]),
                 "approvals": self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])}
 
     def rooms(self, p: Principal, limit: int = 50) -> list[dict]:

@@ -16,6 +16,7 @@ from .core import Core
 log = logging.getLogger("crewroom")
 MARKER = "crewroom"  # CREWROOM_CHILD=crewroom is in the environment of every CLI that a turn starts
 TICK_S = 1.0
+PULLS_S = 5.0
 
 
 class Scheduler:
@@ -31,10 +32,20 @@ class Scheduler:
         self.main = threading.Thread(target=self._loop, name="scheduler", daemon=True)
         # Routines have a thread of their own: starting one may read a large project, and turns must not wait for that.
         self.timer = threading.Thread(target=self._timer, name="routines", daemon=True)
+        self.pulls = threading.Thread(target=self._pulls, name="pulls", daemon=True)      # it waits for the network
 
     def start(self) -> None:
         self.main.start()
         self.timer.start()
+        self.pulls.start()
+
+    def _pulls(self) -> None:
+        while not self.stopping.is_set():
+            try:
+                self.core.pull_watch.tick()
+            except Exception:
+                log.exception("looking at the pull requests failed; it goes on")
+            self.stopping.wait(PULLS_S)
 
     def _timer(self) -> None:
         while not self.stopping.is_set():

@@ -9,12 +9,11 @@ from __future__ import annotations
 import json
 import re
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import config, github, projects
+from . import github, projects
 from .approvals import guarded
 from .redact import redact
 from .routes import route
@@ -22,6 +21,7 @@ from .routes import route
 refuse = projects.refuse
 LONG = 8_000_000         # characters of a change that are looked through for keys
 TITLE, TEXT = 256, 60_000
+SOON_S = 15              # then GitHub is asked for the first time what became of it
 UNCLEAR = "The branch was sent. Whether the pull request was opened is not known. Look on GitHub before you try again."
 AGAIN = "Close this and open it again to see what is there now."
 
@@ -98,7 +98,7 @@ class Pulls:
                 "commits": self._commits(cwd, target, not saved), "files": files, "careful": self._careful(top, files, unread), "secrets": found,
                 "checks": [{"name": c["name"], "last": c["last"] and {k: c["last"][k] for k in ("id", "state", "exit", "started", "ended", "current")}} for c in checks["checks"]],
                 "pull": open_now and {"number": open_now["number"], "url": open_now["url"], "draft": bool(open_now["isDraft"]), "title": open_now["title"]},
-                "title": self._first_name(ident), "text": self.footer(ident), "writer": self._writer(room)[1], "written": self.written(p, ident)}
+                "title": self._first_name(ident), "text": self.footer(ident), "writer": (self.worker(room) or {}).get("seat"), "written": self.written(p, ident)}
 
     def _heads(self, cwd: str, repo) -> dict[str, str]:
         listed = github.git(cwd, repo, "ls-remote", "--heads", "origin", timeout=60)
@@ -197,28 +197,27 @@ class Pulls:
         rooms = self.core.family(ident)
         return self.db.value(f"SELECT name FROM rooms WHERE id IN ({','.join('?' * len(rooms))}) ORDER BY created LIMIT 1", *rooms)
 
-    def _writer(self, room: dict) -> tuple[str | None, str | None]:
-        """(its room, the member) that writes the text on request: who changed the files last, else who worked here last."""
+    def worker(self, room: dict) -> dict | None:
+        """The last turn of the member to ask about this work: who changed its files last, else who worked here last."""
         rooms = self.core.family(room["id"])
         turns = self.db.all(f"SELECT t.* FROM turns t JOIN rooms r ON r.id=t.room WHERE r.cwd=? AND r.id IN ({','.join('?' * len(rooms))}) ORDER BY t.id DESC", room["cwd"], *rooms)
-        best = next((t for t in turns if t["tree"] and self._changed_files(t)), turns[0] if turns else None)
-        return (best["room"], best["seat"]) if best else (None, None)
+        return next((t for t in turns if t["tree"] and self._changed_files(t)), turns[0] if turns else None)
 
     def write(self, p, ident: str, request_id=None) -> dict:
         """Ask that member for a title and a text. It only reads; nothing is sent with it."""
         room = self._place(p, ident)
-        where, seat = self._writer(room)
-        if not seat:
+        turn = self.worker(room)
+        if not turn:
             raise refuse("nobody", "Nobody worked here yet who could write it.", 409)
         base = room["base"] or "the project's main branch"
         ask = (f"Write the title and the text of a pull request for the work on this branch, compared with {base}. Read the changes first. People who did not follow "
                "this conversation read it. First line: `Title: ` and at most 70 characters that say what is different now. Then an empty line and the text: why it "
                "was needed, what changed in behaviour, how it was checked with the real result, and what is open. Say \"not checked\" where nothing was checked. "
                "No praise, no list of files, under 200 words, Markdown. Your whole answer is that title and text; nothing is sent before the person has read it.")
-        before = _tree(room["cwd"])
+        before, seat = _tree(room["cwd"]), turn["seat"]
 
         def action():
-            return {"run": self.core._begin(where, "crewroom", ask, [seat], "parallel", {"door": "web", "write": False}, before), "seat": seat}
+            return {"run": self.core._begin(turn["room"], "crewroom", ask, [seat], "parallel", {"door": "web", "write": False}, before), "seat": seat}
         done = self.core._once(p, request_id, action)
         with self.db.tx():
             self.db.run("UPDATE rooms SET pull_text=? WHERE id=?", done["run"], ident)
@@ -293,7 +292,7 @@ class Pulls:
         found = {"number": pull["number"], "url": pull["url"], "draft": pull["draft"], "new": not seen["pull"]}
 
         def action():
-            row = self.keep(room["id"], url=found["url"], repo=repo.full, number=found["number"], branch=branch, base=seen["base"], head=commit)
+            row = self.keep(room["id"], url=found["url"], repo=repo.full, number=found["number"], branch=branch, base=seen["base"], head=commit, login=seen["login"])
             words = f"{'Draft' if found['draft'] else 'Pull request'} #{found['number']} was opened" if found["new"] else f"The new commits were sent to pull request #{found['number']}"
             self.core._message(room["id"], None, "crewroom", "notice", f"{words} on {repo.full}, as {seen['login']}: {found['url']}", ["human"])
             return {**found, "id": row, "head": commit}
@@ -301,17 +300,15 @@ class Pulls:
 
     def keep(self, room: str, *, url: str, **values) -> int:
         """The row of a pull request in this conversation. The caller holds the transaction."""
-        now, family = time.time(), self.core.family(room)
+        now, family = self.core.pull_watch.clock(), self.core.family(room)
+        values.update(state="open", pushed=now, watch=1, note=None, pause=None, next=now + SOON_S, updated=now)
         row = self.db.value(f"SELECT id FROM pulls WHERE url=? AND room IN ({','.join('?' * len(family))})", url, *family)
         if row:
-            self.db.update("pulls", row, **values, updated=now)
+            self.db.update("pulls", row, **values)
         else:
-            row = self.db.insert("pulls", room=room, url=url, **values, state="open", created=now, updated=now)
+            row = self.db.insert("pulls", room=room, url=url, **values, created=now)
         self.core._event("room", room, None, {"room": room, "state": "pull"})
         return row
-
-    def of(self, rooms: list[str]) -> list[dict]:
-        return self.db.all(f"SELECT id, room, url, repo, number, branch, base, head, state FROM pulls WHERE room IN ({','.join('?' * len(rooms))}) ORDER BY id DESC", *rooms)
 
     @staticmethod
     def _commit(cwd: str, branch: str, head: str, tree: str, title: str) -> str:

@@ -14,6 +14,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `preview.py` | What the page shows of a file (see Files on the page) |
 | `projectchecks.py` | The setup and checks of a project, and running them (see Checks of a project) |
 | `pulls.py`, `github.py` | Pull requests: what would be sent, and sending it; the calls of `gh` and git behind them (see Pull requests) |
+| `pullwatch.py` | What becomes of a pull request: its checks and comments, and who goes on with it |
 | `redact.py` | Secret patterns, used before storage and before anything is posted out |
 | `accounts.py` | Logins, limits and what was used ([ACCOUNTS.md](ACCOUNTS.md)) |
 | `server.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
@@ -305,6 +306,17 @@ It is refused when `redact()` finds something in the added lines of the change, 
 | `POST /api/rooms/ID/pull/write`, `GET /api/rooms/ID/pull/text` | Let a member write the text, and how far that is |
 
 All four are for the page on this computer (`web`, `here`): not for the owner's token, a member, a phone or a chat app. `pulls` holds one row for each pull request of a conversation, and `GET /api/conversations/ID` lists them as `pulls`.
+
+**What comes back (`pullwatch.py`).** `core.pull_watch` asks `gh` in a thread of the scheduler: every 2 minutes while checks run, else every 10, more slowly after a refusal, and no more once it is merged, closed or without a change for three days. `pulls.data` is the last answer in our form; `parts`, `tone` and `next` of `shown()` are worked out from it, without a model. `pull_events` (unique by `key`) holds each failed check of a commit and each comment. `told` is set in the transaction in which a run begins with it, so a restart loses and doubles nothing.
+
+A wake is a row in `checks` with `about` `{pull, head, checks: [event], comments: [event], person?, why?}`, and `core.wake` starts it with the rights that the member had. By itself that happens only while `pulls.auto` is on (off at first), and only for a failed check or a comment of an owner, member or collaborator who is no bot: once per failure and commit, 3 times per commit, 10 times for comments, 5 times in a row without a message of the person. Comments, logs and names go into one frame (`wording`). Nothing is sent by it.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/pulls/ID` | Everything for the panel, with checks and comments |
+| `POST /api/pulls/ID/look`, `/seen` | Ask GitHub now; the comments were read. Page and phone |
+| `POST /api/pulls/ID/ask` `{what: repair\|why\|comment, event?}` | Send the member to it. From a phone each change needs a yes |
+| `POST /api/pulls/ID/auto` `{on}`, `/ready` `{head}` | The page on this computer only |
 
 ## Phone access (`remote.py`, `qr.py`)
 

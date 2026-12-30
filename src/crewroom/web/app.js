@@ -10,7 +10,7 @@ import { changesPanel, memberPanel } from './work.js';
 import './crew.js';
 import './projects.js';
 import './checks.js';
-import './pulls.js';
+import { drawStrip, pullWord } from './pulls.js';
 import './usage.js';
 import './tools.js';
 import './phone.js';
@@ -52,7 +52,7 @@ function talks() {
     const main = group.find((r) => r.lead) ?? group.at(-1);
     const latest = group.reduce((a, b) => (b.updated_at > a.updated_at ? b : a));
     const state = group.map((r) => r.state).filter((s) => rank(s) >= 0).sort((a, b) => rank(a) - rank(b))[0] ?? (main.lead ? main : latest).state;
-    return { id: main.id, ids: group.map((r) => r.id), name: main.name || main.ask || 'Untitled', project: group.find((r) => r.project)?.project, origin: main.origin, state, asks: group.reduce((n, r) => n + (r.approvals ?? 0), 0), at: latest.updated_at };
+    return { id: main.id, ids: group.map((r) => r.id), name: main.name || main.ask || 'Untitled', project: group.find((r) => r.project)?.project, origin: main.origin, pull: group.find((r) => r.pull)?.pull, state, asks: group.reduce((n, r) => n + (r.approvals ?? 0), 0), at: latest.updated_at };
   }).sort((a, b) => b.at - a.at);
 }
 
@@ -73,7 +73,7 @@ function row(talk) {
   const fresh = unread(talk);
   return h('li', {}, h('a', { class: fresh ? 'unread' : null, href: `#room=${encodeURIComponent(talk.id)}`, 'aria-current': talk.ids.includes(app.id) ? 'page' : null },
     h('span', { class: 'name', dir: 'auto' }, talk.name, fresh ? h('span', { class: 'sr' }, ' (new)') : ''), h('time', { datetime: new Date(talk.at * 1000).toISOString() }, ago(talk.at)),
-    state || from || talk.project ? h('span', { class: 'sub' }, state, h('span', {}, [talk.project, from].filter(Boolean).join(' · '))) : ''));
+    state || from || talk.project || talk.pull ? h('span', { class: 'sub' }, state, pullWord(talk.pull), h('span', {}, [talk.project, from].filter(Boolean).join(' · '))) : ''));
 }
 
 function drawList() {
@@ -247,6 +247,7 @@ function deleteTalk() {
 
 function draw() {
   drawHead();
+  drawStrip();
   drawList();
   drawSettings();
   drawStatus();

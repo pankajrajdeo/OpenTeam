@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import __version__, accounts, approvals, channels, config, desk, files, mcp, memory, preview, projectchecks, projects, pulls, routes, routines, saved_teams, search, signin, skills, steps, voice  # noqa: F401  the last ones add routes
+from . import __version__, accounts, approvals, channels, config, desk, files, mcp, memory, preview, projectchecks, projects, pulls, pullwatch, routes, routines, saved_teams, search, signin, skills, steps, voice  # noqa: F401  the last ones add routes
 from .core import WEB_SESSION_S, Core, Principal, Refused, open_core
 from .scheduler import Scheduler
 

@@ -414,9 +414,13 @@ class Door:
         rows = self.core.db.all("SELECT * FROM events WHERE id>? ORDER BY id LIMIT 500", self.last)
         for row in rows:
             self.last = row["id"]
-            if row["type"] not in ("approval", "run"):
+            if row["type"] not in ("approval", "run", "room"):
                 continue
             data = json.loads(row["data"])
+            if row["type"] == "room":
+                if data.get("news"):
+                    notify(self.core, "pull", row["room"])
+                continue
             run = self.core.db.one("SELECT * FROM runs WHERE id=?", row["run"])
             if row["type"] == "approval" and data.get("state") == "pending":
                 notify(self.core, "waiting", row["room"])
@@ -445,8 +449,11 @@ def start(main: Server) -> Door:
 
 # ---- notices --------------------------------------------------------------------------------------------------
 
+NOTICES = {"waiting": "Something waits for your answer", "ended": "A long task has ended", "pull": "There is news on a pull request"}
+
+
 def notify(core, kind: str, room: str) -> None:
-    """Say that something waits for the person ("waiting") or that long work ended ("ended"). Returns at once."""
+    """Say that something waits for the person ("waiting"), that long work ended ("ended"), or that a pull request has news ("pull"). Returns at once."""
     found = core.db.one("SELECT * FROM rooms WHERE id=?", room)
     if found and found["parent_room"]:
         room = found["parent_room"]
@@ -454,7 +461,7 @@ def notify(core, kind: str, room: str) -> None:
     name = (found or {}).get("name") or "a conversation"
     before = core.__dict__.get("notice")
     core.notice = {"id": max(int(time.time() * 1000), before["id"] + 1 if before else 0), "title": "Crewroom needs you",
-                   "body": f"{'Something waits for your answer' if kind == 'waiting' else 'A long task has ended'}: {name[:80]}",
+                   "body": f"{NOTICES[kind]}: {name[:80]}",
                    "room": room, "url": f"/#room={room}"}
     rows = core.db.all("SELECT id, push, seen FROM devices WHERE push IS NOT NULL AND seen>?", time.time() - WEB_SESSION_S)
     if rows:

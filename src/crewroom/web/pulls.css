@@ -20,3 +20,28 @@ dialog:has(.pull-form) { width: min(640px, calc(100vw - 32px)); }
 .pull-careful li, .pull-stop li { overflow-wrap: anywhere; }
 .pull-end { display: grid; gap: 4px; padding-top: 16px; border-top: 1px solid var(--line); }
 @media (pointer: coarse) { .pull-form .check { min-height: 44px; } }
+
+/* What came back: the line under the title, the panel, and the word in the list. */
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 12px 6px 16px; border-bottom: 1px solid var(--line); background: var(--side); font-size: .875rem; }
+.strip[hidden] { display: none; }
+.strip .strip-what { display: flex; flex: 1 1 200px; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; padding: 4px 8px; font-weight: 400; text-align: start; white-space: normal; }
+.strip .strip-what svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.strip strong { flex: none; font-weight: 600; }
+.strip .strip-what span { min-width: 0; color: var(--muted); }
+.strip .bad, .pull-word.bad { color: var(--bad) !important; }
+.strip .good, .pull-word.good { color: var(--good) !important; }
+.strip > .error { flex-basis: 100%; padding: 0 8px; }
+.pull-panel { display: grid; gap: 16px; }
+.pull-panel h3 { margin: 0 0 6px !important; }
+.pull-name { overflow-wrap: anywhere; }
+.pull-auto { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; font-size: .875rem; }
+.pull-auto .switch { flex: none; }
+.pull-auto small { display: block; margin-top: 2px; color: var(--muted); font-size: .8125rem; }
+.pull-panel .pull-checks li { min-height: 32px; }
+.pull-panel .checkup .came { flex: 1; }
+.pull-comments article { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); font-size: .875rem; }
+.pull-comments header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.pull-comments header .mono, .pull-comments header time { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.pull-comments .said { max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pull-comments .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+@media (pointer: coarse) { .strip .strip-what, .pull-panel .pull-checks li { min-height: 44px; } }
