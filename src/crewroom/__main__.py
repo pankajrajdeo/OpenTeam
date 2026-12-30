@@ -71,12 +71,23 @@ def rotate_logs() -> None:
             pass
 
 
+def drop_old_rundirs() -> None:
+    """A crash can leave a turn's private folder behind, with its seat token in it."""
+    for folder in (config.home() / "run").glob("*"):
+        try:
+            if time.time() - folder.stat().st_mtime > 86400:
+                shutil.rmtree(folder, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def serve(args):
     from . import server
 
     def keep_small():
         while True:
             rotate_logs()
+            drop_old_rundirs()
             time.sleep(3600)
 
     threading.Thread(target=keep_small, daemon=True).start()

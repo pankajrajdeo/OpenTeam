@@ -11,7 +11,8 @@ import time
 import uuid
 from collections import deque
 
-from .adapters import Invalid, TurnResult, TurnSpec, clean_env, get, home
+from .adapters import Invalid, TurnResult, TurnSpec, get, home
+from .config import ConfigError
 
 __all__ = ["run_turn", "kill_orphan", "TurnSpec", "TurnResult", "Invalid"]
 
@@ -132,8 +133,8 @@ def run_turn(spec: TurnSpec, *, on_start=None, on_session=None,
     try:
         rundir.mkdir(parents=True, mode=0o700)
         return _run(spec, rundir, on_start, on_session, cancel)
-    except Invalid as error:
-        return TurnResult("failed", error=error.message)
+    except (Invalid, ConfigError, OSError) as error:  # a bad account or folder ends this turn only
+        return TurnResult("failed", error=str(error))
     finally:
         shutil.rmtree(rundir, ignore_errors=True)
 
