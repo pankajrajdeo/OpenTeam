@@ -117,6 +117,8 @@ def chat_job(name: str) -> str:
 
 
 def ensure_sdk(name: str, dry: bool = False) -> None:
+    if name not in SDKS:      # it needs nothing but Python
+        return
     module, package = SDKS[name]
     if not venv_python().exists():
         if dry:

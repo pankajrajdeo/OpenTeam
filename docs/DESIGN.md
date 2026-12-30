@@ -147,6 +147,8 @@ It listens on 127.0.0.1 only; `crewroom open` signs the browser in with a one-ti
 - **Stated limit:** agents can read project files, and replies are stored in Slack, where the members of a channel and workspace administrators can read them.
 - Later: images and files as evidence, one Slack app per member for real autocomplete.
 
+Telegram is a third such door (`telegram.py`, long polling, standard library only). It has no threads, so a reply or a conversation younger than four hours decides where a message goes. See [TELEGRAM.md](TELEGRAM.md).
+
 ## 11. Microsoft Teams, a preview
 
 Teams is a second chat door with the rules of section 10: one linked person, read-only without a grant, no web, a secret filter, a daily budget, names as plain words, and a kill switch. The core knows only "a chat app" and the name of it. What the two doors share is in `door.py`; each keeps its own text format, connection and deliveries.

@@ -15,7 +15,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `mcp.py` | Tool definitions and JSON-RPC, over `core` |
 | `bridge.py` | `crewroom stdio` |
 | `door.py` | What the chat apps share: the client of `/api/*`, saved state and link codes, commands and names, progress and deliveries |
-| `slack.py`, `teams.py` | The process of each chat app. HTTP clients of `/api/*` only |
+| `slack.py`, `teams.py`, `telegram.py` | The process of each chat app. HTTP clients of `/api/*` only |
 | `install.py`, `__main__.py` | launchd, client registration, doctor, command line |
 | `config.py` | `config.toml`, defaults, paths |
 
@@ -99,7 +99,7 @@ Event types: `message`, `turn`, `run`, `room`, `notice`. `data` for a message is
 A message row: `{seq, room, run, turn, sender, recipients, kind, reply_to, text, summary?, at}`. A question that was copied to the lead's room has the original as `reply_to` and the child run as `ref_run`.
 A delivery: `{id, room, run, origin_ref, kind: "ack"|"said"|"question"|"result"|"failure", sender, harness, text, state}`. `said` is a member of a team speaking under its own name (`sender`); a team that the lead started from a chat app speaks in the lead's thread. `result` is the lead's reply, or the end of a team's work that was stopped or went wrong in part.
 
-The `slack` and `teams` scopes (`config.CHATS`) each see only the rooms with their own origin and the rooms shared with them. Everything else is `not_found`.
+The `slack`, `teams` and `telegram` scopes (`config.CHATS`) each see only the rooms with their own origin and the rooms shared with them. Everything else is `not_found`.
 
 `rooms.origin_ref` is a thread in a chat app. `rooms.talk` is the reference the page chose for a conversation that began there. `ref` in a room's summary is the one the page uses: `talk`, else `origin_ref`, else `room:ID`.
 
@@ -121,25 +121,36 @@ The web page is the files in `web/`, served without sign-in: `app.js` (state, dr
 
 `teams.py` has the same functions, and the same things hold with `teams` for `slack`. `link_status()` adds `problem`: the last trouble with the connection, or None. What differs:
 
-- `door.Bot` is the base of both bots. A door gives it `post`, `edit`, `parts`, `later`, `reason`, `known` and `post_delivery`, and calls `act` with one message for the crew.
+- `door.Bot` is the base of the bots. A door gives it `post`, `edit`, `parts`, `later`, `reason`, `known` and `post_delivery`, may override `ref_of_delivery`, and calls `act` with one message for the crew.
 - `Connection` runs Microsoft's SDK (`microsoft_teams`, imported only in `_sdk()`) on a thread and event loop of its own. Incoming messages go into a queue; one thread does all the work. The SDK reconnects by itself. When it gives up, `_serve` starts a new connection every 30 seconds.
 - `_sdk()` restores the environment after the import, because the SDK loads the `.env` file of the current folder.
 - `origin_ref` is `CHAT;messageid=ROOT`, and `request_id` is `teams:CHAT:ACTIVITY_ID`.
 - `teams.json` (0600) holds the bot's values, the link and: `flat` (None, `absent` or `refused`: whether the chat has threads), `current` (the conversation of a chat without threads), `project`, `posts` (the bot's last 300 messages and their conversation, for quotes), `posting` (the delivery being posted: the ids of its parts so far and whether the next one is `unsure`) and `seen` (the last 500 message ids).
 - `tests/fake_teams.py` stands in for the SDK. `tests/test_teams_sdk.py` runs the real one against a local socket and is skipped where the SDK is not installed.
 
+## Telegram process
+
+`telegram.py` has the same functions as `teams.py`, plus `connect(token) -> {bot, code, url, topics}`, which checks a token, saves it and returns a link code; it raises `door.Refused` with words for the person, so a page can call it as `setup` does. Standard library only. What differs:
+
+- One thread: a `getUpdates` poll of at most 2 seconds, then progress and deliveries. `offset` is saved after each message; a message met while the daemon is down is not confirmed and comes again. An offset older than 6 days is dropped, because Telegram may number from a new place after a quiet week.
+- A private chat has no threads. A conversation is `BOT_ID-MESSAGE_ID` of the message it began with, `origin_ref` is `CHAT:BOT_ID-MESSAGE_ID`, and `request_id` is `telegram:CHAT:BOT_ID-MESSAGE_ID`. A reply goes to the conversation of the quoted message (`posts`, the last 1000 messages), else a message goes to `current` if that is less than 4 hours older.
+- The token is part of every address, so errors of `call()` are reworded and scrubbed; nothing else may carry the address.
+- Text is cut as Markdown, counted in UTF-16 units, and each message becomes Telegram HTML when it is sent; a message Telegram cannot parse is sent as plain text.
+- `telegram.json` (0600) holds the token, the bot, the link, `offset`, `offset_at`, `seen`, `posts`, `current`, `posting` (as for Teams) and `problem`.
+- `tests/fake_telegram.py` stands in for the Bot API over HTTP.
+
 ## Core, as used by the command line and the front doors
 
 `config.load()` returns the whole config with defaults (read again on every call); `config.home()`, `config.path()`, `config.url()`, `config.write_private(path, text)`. `CREWROOM_PORT` overrides the port.
 
-`server.main()` runs the daemon in the foreground (SIGTERM is a clean stop). `bridge.main()` is `crewroom stdio`. Token files in `CREWROOM_HOME`, mode 0600, written by the daemon when missing: `token` (owner), `slack-token` and `teams-token`.
+`server.main()` runs the daemon in the foreground (SIGTERM is a clean stop). `bridge.main()` is `crewroom stdio`. Token files in `CREWROOM_HOME`, mode 0600, written by the daemon when missing: `token` (owner), `slack-token`, `teams-token` and `telegram-token`.
 
 Local commands open the same database with `core.open_core()` and need no running daemon:
 
 ```python
 c = core.open_core()
 c.login_code() -> str                                    # one-time, ten minutes; the link is URL/#code=CODE
-c.grant(project, door, write=True, hours=8) -> dict      # door: "web" | "slack" | "teams"
+c.grant(project, door, write=True, hours=8) -> dict      # door: "web" | "slack" | "teams" | "telegram"
 c.revoke(project, door) -> int
 c.grants() -> [{project, door, write, expires}]
 c.prune(days) -> int                                     # rooms idle for that long, never an active one

@@ -11,7 +11,7 @@ from crewroom import config, core, db
 from crewroom import adapters
 from crewroom.adapters import TurnResult
 from crewroom.core import OWNER, Core, Refused
-from stage import AGENT, SLACK, TEAMS, WEB, Stage, Tools, git, history, until
+from stage import AGENT, SLACK, TEAMS, TELEGRAM, WEB, Stage, Tools, git, history, until
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ def stage(home, tmp_path):
     made.stop()
 
 
-both = pytest.mark.parametrize("chat", [SLACK, TEAMS], ids=lambda p: p.scope)      # the same rules for every chat app
+both = pytest.mark.parametrize("chat", [SLACK, TEAMS, TELEGRAM], ids=lambda p: p.scope)      # the same rules for every chat app
 
 
 def configure(home, repo, **tables):

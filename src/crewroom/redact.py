@@ -18,6 +18,7 @@ _PATTERNS = [
     ("payment key", r"\b(?:[rs]k_live|whsec)_[A-Za-z0-9]{20,}"),
     ("service token", r"\b(?:gsk_|xai-|dckr_pat_|hvs\.|GOCSPX-|SG\.)(?=[\w.\-]*\d)[\w.\-]{20,}"),
     ("signed token", r"\beyJ[A-Za-z0-9_\-]{6,}\.eyJ[A-Za-z0-9_\-]{6,}\.[A-Za-z0-9_\-]{10,}"),
+    ("Telegram token", r"(?<!\d)\d{6,12}:AA[A-Za-z0-9_\-]{30,}"),
     ("crewroom token", r"\bcrw_[A-Za-z0-9_\-]{30,}"),
 ]
 _RULES = [(name, re.compile(pattern, re.S)) for name, pattern in _PATTERNS]

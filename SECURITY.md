@@ -46,6 +46,7 @@ For work from Slack or the web page only Codex may write, and only during a gran
 - Agents do not see your own MCP servers, and cannot start teams. Only a lead can, within its limits.
 - The cookie of the web page is valid for 30 days. Cookies do not know ports, so your browser also sends it to other servers on 127.0.0.1.
 - Slack: the computer connects out, and only the one linked person can give work. What the agents answer is stored by Slack.
+- Telegram: the same, with one linked account in a private chat. Bot chats are not end-to-end encrypted, and Telegram stores them.
 - Rooms are kept in a database that is not encrypted, until you run `crewroom prune` or `delete`. Known forms of secrets are removed first; other secrets are not recognised.
 - Text in a file or on a web page can mislead an agent. Answers of agents are marked as untrusted, but a person has to judge them.
 - What an agent reads goes to its vendor, under the terms of your own account.

@@ -131,7 +131,7 @@ def test_a_chat_app_has_a_job_and_a_line_in_doctor(home, tmp_path, monkeypatch, 
     app, title = importlib.import_module(f"crewroom.{name}"), name.capitalize()
     monkeypatch.setattr(install, "ensure_sdk", lambda *a, **k: None)
     assert said() == [(None, f"{title} is not set up")]
-    app._save(client_secret="s", bot_token="s")
+    app._save(client_secret="s", bot_token="s", token="s")
     assert said() == [(None, f"{title} is off")]
     install.chat_on(name)
     assert said() == [(False, f"{title} is on but no person is linked")]
@@ -159,7 +159,8 @@ def test_command_line():
                  "grant --project p --write --door slack --expires 8h", "prune --days 3", "delete a b",
                  "share abc --off", "slack on", "slack off", "slack setup", "slack run", "slack status",
                  "grant --project p --write --door teams", "share abc --door teams", "teams on", "teams off", "teams setup",
-                 "teams run", "teams status"):
+                 "teams run", "teams status", "grant --project p --write --door telegram", "share abc --door telegram",
+                 "telegram on", "telegram off", "telegram setup", "telegram run", "telegram status"):
         assert parser().parse_args(line.split()).run
 
 
