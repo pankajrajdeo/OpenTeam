@@ -31,7 +31,9 @@ Slack, Teams --(socket mode, outbound only)------------------+      |
 | Turn | One execution of one seat's CLI. The unit of queueing, retry and accounting. |
 | Lead | A CLI session started by the daemon that acts as coordinator when no coding agent is present (web, Slack). It has the `lead` scope and lives in a one-seat parent room; the teams it starts are child rooms. |
 
-**Saved teams: two verbs.** *Continue* (`continue_team`) keeps the seats, CLI sessions and transcript. *Start another like it* (`start_team(like=room)`) copies the roster only, with fresh sessions. There is no separate preset library.
+**Saved teams: two verbs.** *Continue* (`continue_team`) keeps the seats, CLI sessions and transcript. *Start another like it* (`start_team(like=room)`) copies the roster only, with fresh sessions.
+
+**Saved teams by name.** The person keeps a team on the page: its members, how they work, where it asks, and its limits. It is started with `@name` or `start_team(team=name)`. It is a template like a named member: a room keeps the copy it was made with, and a team never carries rights.
 
 ## 3. Storage (SQLite, WAL)
 
@@ -54,6 +56,10 @@ Turn and run states: `queued`, `running`, `needs_input` (runs only), `done`, `fa
 
 - **parallel**: every seat answers independently and sees no one else.
 - **deliberation**: exactly one independent round and one checking round. In the second, each seat sees the others' answers, checks the claims, answers again in full and ends with "Confirmed" and "Still disputed" lists.
+- **review** (saved teams only): one builds, the others check its answer and the changed files, and what they find is repaired and checked again. It ends when nothing is found, or after the set number of repairs, and then says what is left.
+- **relay** (saved teams only): plan, work, check, one after another, each with what was written before.
+
+In both, code decides who comes next, not a model, and one member at most changes files. A saved team can stop for the person at two points: after the plan, and before changed files are kept. Silence is never a yes. At its limit it asks whether to go on. The state is saved with each step, so a restart in any phase loses nothing.
 
 **Tasks without a coding agent** (web, Slack) go to the lead. It answers a small question alone, continues a saved room, or starts a child team with the same `start_team` that any coding agent uses. It never waits: its turn ends, and when the child room finishes the daemon queues a new lead turn carrying the result. Its harness, model and effort, the models it may pick, and its budget are set in the config. Child seats hold seat tokens, so nesting stops at one level by construction.
 
@@ -109,8 +115,8 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 
 ## 8. MCP tools
 
-Coordinator (owner, and the lead within its limits): `list_models`, `start_team` (with `dry_run`, `like`, `wait_seconds`), `continue_team`, `team_status`, `team_result`, `read_transcript`, `team_cancel`, `list_teams`.
-Seat: `message_teammate`, `read_room`, `ask_user`, `submit_result` (`answer`, a short `summary` that fits a phone). `message_teammate` is offered only when it may be used (section 4).
+Coordinator (owner, and the lead within its limits): `list_models`, `start_team` (with `team`, `dry_run`, `like`, `wait_seconds`), `continue_team`, `team_status`, `team_result`, `read_transcript`, `team_cancel`, `list_teams`.
+Seat: `message_teammate`, `read_room`, `ask_user`, `submit_result` (`answer`, a short `summary` that fits a phone, and `findings` from a member that checks in a saved team). `message_teammate` is offered only when it may be used (section 4).
 
 Tools carry MCP annotations. `start_team` and `continue_team` are marked destructive, because a team may hold a seat with write access, so some clients ask before calling them. After a checking round, `team_result` adds `before_checking`, a summary of the first answer, for each seat that answered again.
 

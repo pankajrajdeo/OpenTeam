@@ -13,6 +13,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
 
 if sys.version_info < (3, 11):  # before the imports that need it
@@ -29,19 +30,20 @@ class Failed(Exception):
 
 # ---- the running daemon --------------------------------------------------------------------------------------
 
-def request(path: str, headers: dict | None = None, timeout: float = 30):
+def request(path: str, headers: dict | None = None, timeout: float = 30, data: bytes | None = None):
     try:
         token = os.environ.get("CREWROOM_TOKEN") or (config.home() / "token").read_text().strip()
     except FileNotFoundError:
         raise Failed("there is no token yet: start the daemon (`crewroom install` or `crewroom serve`)") from None
-    ask = urllib.request.Request(config.url() + path,
+    ask = urllib.request.Request(config.url() + path, data,
                                  headers={"Authorization": f"Bearer {token}", **(headers or {})})
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
         return opener.open(ask, timeout=timeout)
     except urllib.error.HTTPError as error:
         try:
-            raise Failed(json.loads(error.read())["error"]["message"]) from None
+            said = json.loads(error.read())["error"]
+            raise Failed("\n".join(filter(None, [said["message"], said.get("next")]))) from None
         except (ValueError, KeyError, TypeError):
             raise Failed(f"the daemon answered {error.code}") from None
     except OSError:
@@ -50,6 +52,11 @@ def request(path: str, headers: dict | None = None, timeout: float = 30):
 
 def get(path: str):
     with request(path) as reply:
+        return json.load(reply)
+
+
+def post(path: str, body: dict):
+    with request(path, {"Content-Type": "application/json"}, 60, json.dumps(body).encode()) as reply:
         return json.load(reply)
 
 
@@ -222,6 +229,23 @@ def share(args):
     print(f"{args.room} is " + ("no longer shared" if args.off else f"shared with {done['door'].capitalize()}"))
 
 
+def team_(args):
+    if args.action == "list":
+        for team in get("/api/teams"):
+            who = ", ".join(f"{m['name']} ({' '.join(filter(None, [m['harness'], m.get('model')]))}, {m['part']})" for m in team["members"])
+            print(printable(f"{team['name']}  {team['about'] or ''}\n  {who}" + (f"\n  {team['problem']}" if team["problem"] else "")))
+        return
+    if not args.name or not args.task:
+        raise Failed('name the team and its task: crewroom team run NAME "task"')
+    found = next((t["name"] for t in get("/api/teams") if t["name"].lower() == args.name.lower()), None)
+    if not found:
+        raise Failed(f"there is no team {args.name!r}; `crewroom team list` shows them")
+    ident = str(uuid.uuid4())
+    done = post("/api/thread", {"origin_ref": f"web:{ident}", "text": args.task, "to": [found], "project": args.project, "access": args.access if args.project else None,
+                                "request_id": ident})
+    print(f"{found} works on it: {done['room']}\nFollow it with `crewroom tail {done.get('team_room', done['room'])}`, or on the page: {config.url()}/#room={done['room']}")
+
+
 def prune(args):
     from . import core
 
@@ -321,6 +345,13 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument("--door", choices=config.CHATS, help="which one; default: the one that is on")
     sub.add_argument("--off", action="store_true")
     add("remote", remote_, "use the page from a phone, over Tailscale").add_argument("action", choices=["on", "off", "status"])
+    sub = add("team", team_, "list your saved teams, or give one a task")
+    sub.add_argument("action", choices=["list", "run"])
+    sub.add_argument("name", nargs="?")
+    sub.add_argument("task", nargs="?")
+    sub.add_argument("--project", help="the project it works in; without one it reads no files")
+    sub.add_argument("--access", choices=["read", "ask", "write"], default="read",
+                     help="read (default) changes nothing; ask waits on the page for your yes to each change; write lets its working member change files")
     add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
     add("delete", delete, "delete rooms").add_argument("room", nargs="+")
     for name, text in (("slack", "talk to your rooms from Slack"), ("teams", "talk to your rooms from Microsoft Teams (a preview)"),

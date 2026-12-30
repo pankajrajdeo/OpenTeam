@@ -60,7 +60,7 @@ SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False
         f", nor for a {'read-only ' if a.web == 'writing' else ''}{a.name} seat" for a in adapters.ADAPTERS.values()
         if a.web != "always") + ". Default false.")}}
 
-LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts, and the members the user has named. Read it before you name a model.",
+LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts, and the members and ready-made teams of the user. Read it before you name a model.",
                     harness=_s("Only this one."), refresh=_b("Ask the CLIs again. Default false."))
 START_TEAM = _tool(
     "start_team",
@@ -76,7 +76,11 @@ START_TEAM = _tool(
             "\"Find why tests/test_login.py::test_expiry fails about one run in ten since commit 4f2a. It passes alone. Start "
             "from src/session.py. Change nothing. Answer with the cause, the lines that show it, and the smallest fix.\""),
     seats={"type": "array", "items": SEAT, "description": "1 to 6 seats. One is enough to ask one agent; two different "
-           "harnesses suit a second opinion. Leave out with `like`."},
+           "harnesses suit a second opinion. Leave out with `like` or `team`."},
+    team=_s("Name of a ready-made team that the user has set up, instead of `seats` and `mode`: it has its own members and way of working. "
+            "list_models shows them under `ready_teams`."),
+    write=_b("Only with `team`: its working member may change files. Only if the user wants changes. Left out, it may do what the conversation allows, "
+             "and for a team started by a coding agent that is reading only."),
     like=_s("Room id: a new team with the same seats and no memory. To keep the memory use continue_team instead."),
     name=_s("Short title."), mode=MODE,
     cwd=_s("Absolute folder to work in. Default: your own working folder."),
@@ -102,7 +106,8 @@ PAGING = dict(seq=_n("One entry in full."), after=_n("Entries after this number.
               offset=_n("With seq: start at this character."), limit=_n("Entries at most. Default 20."))
 READ_TRANSCRIPT = _tool("read_transcript", "Read the transcript of a room, or one entry in full.", ["room"], room=ROOM, **PAGING)
 TEAM_CANCEL = _tool("team_cancel", "Stop the active work of a room. The room stays and can be continued.", ["room"], IN_ROOM, room=ROOM)
-LIST_TEAMS = _tool("list_teams", "Saved teams, latest first, with their subject. Look here before you start a team on an old subject.",
+LIST_TEAMS = _tool("list_teams", "Teams at work and earlier ones, each with its room and subject, latest first. Look here before you start a team on an "
+                   "old subject. (Ready-made teams that have not started are in list_models.)",
                    limit=_n("Default 20."))
 MESSAGE = _tool(
     "message_teammate", "Ask one teammate something. You do not wait: the reply comes in a later turn of yours. "
@@ -122,7 +127,8 @@ REMEMBER = _tool("remember", "Propose one lasting fact about this project for la
 SUMMARY = _s("At most three sentences that can be read on a phone.")
 SUBMIT = _tool(
     "submit_result", "Hand in your complete answer. Call it once, at the end of your turn; an answer that is not handed in is lost.",
-    ["answer"], IN_ROOM, answer=_s("The complete answer: result first, then its evidence, then what is uncertain."), summary=SUMMARY)
+    ["answer"], IN_ROOM, answer=_s("The complete answer: result first, then its evidence, then what is uncertain."), summary=SUMMARY,
+    findings=_s("What you found when you checked the work: some if anything must be repaired, else none.", enum=["none", "some"]))
 LEAD_SUBMIT = _tool(
     "submit_result", "Hand in your reply to the person when the request is settled. Not in a turn in which you started or "
     "continued a team: end that turn with one short sentence.",
@@ -144,7 +150,9 @@ TOOLS = {
 
 
 def tools(core: Core, p: Principal) -> list[dict]:
-    return [t for t in TOOLS[p.scope] if t is not MESSAGE or core.may_message_now(p)]
+    checks = p.scope == "seat" and core.teams.checking(core._turn(p))
+    check = {**SUBMIT, "inputSchema": {**SUBMIT["inputSchema"], "required": ["answer", "findings"]}} if checks else _without(SUBMIT, "findings")
+    return [check if t is SUBMIT else t for t in TOOLS[p.scope] if t is not MESSAGE or core.may_message_now(p)]
 
 
 def initialize(scope: str, params: dict) -> dict:
@@ -205,7 +213,8 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
     elif name == "list_teams":
         return core.rooms(p, args.get("limit", 20))
     elif name == "list_models":
-        return {**core.models(p, **args), **({"members": core.members()} if core.members() else {})}
+        ready = [{k: t[k] for k in ("name", "about", "way", "members", "problem")} for t in core.teams.listed()]
+        return {**core.models(p, **args), **({"members": core.members()} if core.members() else {}), **({"ready_teams": ready} if ready else {})}
     elif name == "share_file":
         return core.files.share(p, **args)
     elif name == "remember":

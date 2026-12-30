@@ -98,6 +98,11 @@ CREATE INDEX files_room ON files(room);
 CREATE TABLE devices (
   id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, login TEXT NOT NULL, paired REAL NOT NULL,
   seen REAL NOT NULL, push TEXT);
+""", """
+CREATE TABLE saved_teams (
+  name TEXT PRIMARY KEY COLLATE NOCASE, about TEXT, spec TEXT NOT NULL, version TEXT NOT NULL, created REAL NOT NULL);
+ALTER TABLE rooms ADD COLUMN team TEXT;
+ALTER TABLE runs ADD COLUMN flow TEXT;
 """]
 
 

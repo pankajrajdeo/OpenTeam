@@ -7,6 +7,7 @@ Crewroom runs installed coding CLIs as seats of a saved room. Read [docs/DESIGN.
 | Path | What it holds |
 |---|---|
 | `src/crewroom/core.py` | Every operation and every policy decision; the only writer of the database |
+| `saved_teams.py` | Saved teams and their ways of working, called by the core (`teams.py` is Microsoft Teams) |
 | `scheduler.py`, `runner.py` | Threads for turns; one CLI process from start to end |
 | `adapters.py` | One class per CLI: everything the rest knows about it. [docs/ADAPTERS.md](docs/ADAPTERS.md) says how to add one |
 | `prompts.py`, `instructions/` | What seats, leads and clients are told |
