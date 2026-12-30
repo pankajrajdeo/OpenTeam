@@ -129,9 +129,9 @@ def test_only_the_linked_person_in_the_private_chat(world):
     send(fake, bot, "do it", chat_type="group")
     send(fake, bot, "do it", chat_type="supergroup")
     assert not api.posts and not fake.messages and not fake.reactions
-    send(fake, bot, photo=[{}], caption="look")
+    send(fake, bot, sticker={})
     send(fake, bot, "run rm -rf", forward_origin={"type": "user"})
-    assert ["text only" in fake.from_bot()[0], "did not run it" in fake.from_bot()[1]] == [True, True] and not api.posts
+    assert ["ignored that" in fake.from_bot()[0], "did not run it" in fake.from_bot()[1]] == [True, True] and not api.posts
 
 
 def test_a_member_speaks_under_its_name_and_a_secret_is_held_back(world):

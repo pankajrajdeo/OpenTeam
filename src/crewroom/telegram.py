@@ -8,6 +8,7 @@ A conversation is named `BOT-MESSAGE`, after the message it began with: the bot'
 numbers start alike. A private chat has no threads here, so `posts` says which conversation each message belongs to.
 """
 import contextlib
+import functools
 import html
 import json
 import logging
@@ -16,6 +17,7 @@ import socket
 import ssl
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from . import door
@@ -24,7 +26,7 @@ log = logging.getLogger("crewroom.telegram")
 
 API = "https://api.telegram.org"
 TICK = 2               # seconds a poll may wait, and so the longest a post waits for one
-EDIT_EVERY = 4.0       # least seconds between edits of a progress message
+EDIT_EVERY = 3.0       # least seconds between edits of a progress message
 PART, PARTS = 3900, 3  # UTF-16 units per message (Telegram takes 4096), messages per reply
 HOURS = 4              # a new message goes on with the latest conversation if that is younger than this
 TOKEN = re.compile(r"\d{3,}:[A-Za-z0-9_-]{30,}")
@@ -39,7 +41,8 @@ HELP = """Send me a task.
 • `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@crew` to the lead. Several names ask each of them.
 • /status shows what is running, and /stop stops it. Sent as a reply, they mean that conversation.
 • /rooms lists recent rooms, and /projects the projects you can name.
-I read text only. This chat is not end-to-end encrypted: it passes through Telegram's servers."""
+Send a photo or a document and the crew reads it; files they share come back here.
+This chat is not end-to-end encrypted: it passes through Telegram's servers."""
 
 _store = door.Store("telegram")
 _load, _save, _only_one = _store.load, _store.save, _store.only_one
@@ -110,9 +113,10 @@ def _scrub(text):
     return TOKEN.sub("(token)", str(text))
 
 
-def call(token, method, wait=15, **params):
-    request = urllib.request.Request(f"{API}/bot{token}/{method}", data=json.dumps(params).encode(),
-                                     headers={"Content-Type": "application/json"})
+def call(token, method, wait=15, upload=None, **params):
+    """`upload` is (field, file name, bytes), for the methods that take a file."""
+    data, kind = door.multipart(params, *upload) if upload else (json.dumps(params).encode(), "application/json")
+    request = urllib.request.Request(f"{API}/bot{token}/{method}", data=data, headers={"Content-Type": kind})
     try:
         with urllib.request.urlopen(request, timeout=wait) as reply:
             answer = json.loads(reply.read())
@@ -166,6 +170,7 @@ def _problem(e):
 
 class Bot(door.Bot):
     name, help, store = "telegram", HELP, _store
+    most_upload = 50_000_000                 # what a bot may send
     which_to_stop = "To stop one, reply /stop to a message of its conversation."
     edit_every = property(lambda self: EDIT_EVERY)
 
@@ -205,7 +210,8 @@ class Bot(door.Bot):
         # After a week without any, Telegram numbers updates from a random place, which may be below the saved one.
         offset = s.get("offset", 0) if time.time() - s.get("offset_at", 0) < 6 * 86400 else 0
         try:
-            updates = call(self.token, "getUpdates", wait=wait + 15, offset=offset, timeout=wait, allowed_updates=["message"])
+            updates = call(self.token, "getUpdates", wait=wait + 15, offset=offset, timeout=wait,
+                           allowed_updates=["message", "callback_query"])
         except Failed as e:
             self.poll_after = time.time() + (_later(e) or 30)
             if e.code is None:
@@ -216,6 +222,8 @@ class Bot(door.Bot):
             try:
                 if update.get("message"):
                     self.handle(update["message"])
+                elif update.get("callback_query"):
+                    self.pressed(update["callback_query"])
             except door.Down as e:           # not confirmed: Telegram gives it again when the daemon is back
                 self.poll_after = time.time() + 5
                 return log.warning("the daemon does not answer: %s", e)
@@ -251,11 +259,26 @@ class Bot(door.Bot):
             return
         _save(seen=[*_load().get("seen", []), number][-500:])
 
+    def pressed(self, query):
+        """A button under a message. Only the linked person's counts."""
+        s = _load()
+        message = query.get("message") or {}
+        chat = str((message.get("chat") or {}).get("id"))
+        if not s.get("on") or not s.get("link"):
+            return
+        if (query.get("from") or {}).get("id") != s["link"]["user"] or chat != s["link"]["channel"]:
+            note = "Only the person who linked Crewroom can answer this."
+        else:
+            self.date = int(time.time())
+            note = self.press(query.get("data"), chat)
+        with contextlib.suppress(Failed):        # it also ends the waiting sign on the button
+            self.call("answerCallbackQuery", callback_query_id=query.get("id"), **({"text": note[:200], "show_alert": True} if note else {}))
+
     def link(self, s, who, number, date, code):
         """One person, by the code shown on the computer. Nobody else gets a reply."""
         right = self.store.try_code(code)
         if right:
-            _save(link=who, code=None, since=date, seen=[], progress={}, posts={}, current=None, posting=None)
+            _save(link=who, code=None, since=date, seen=[], progress={}, posts={}, current=None, posting=None, cards={})
             text = "Linked. Only you can use me.\n\n" + HELP
         elif s.get("link") == who:
             text = "That code is not valid or has expired. `crewroom telegram setup` on your computer shows a new one."
@@ -270,8 +293,11 @@ class Bot(door.Bot):
         """Find the conversation a message belongs to, and pass it on."""
         number = message["message_id"]
         own = f"{s['bot_id']}-{number}"
-        if "text" not in message:
-            return self.say(chat, "I read text only and ignored that. Send the task as text.", own)
+        attached = self.attached(message)
+        if attached:
+            text = (message.get("caption") or "").strip()
+        elif "text" not in message:
+            return self.say(chat, "I read text, photos and documents, and ignored that. Send the task as text.", own)
         if message.get("forward_origin") or message.get("via_bot"):
             return self.say(chat, "That was forwarded or written by another bot, so I did not run it. Copy the text into a "
                                   "message of your own and say what to do with it.", own)
@@ -287,8 +313,9 @@ class Bot(door.Bot):
             if name not in COMMANDS:
                 return self.say(chat, f"I do not know /{command[1]}. /help lists what I know.", None)
             text = name                      # words after a command are not a task
-        if not text:
+        if not text and not attached:
             return True
+        text = text or "Please look at the attached file."
         replied = (message.get("reply_to_message") or {}).get("message_id")
         quoted = s.get("posts", {}).get(str(replied))
         current = s.get("current") or {}
@@ -308,7 +335,34 @@ class Bot(door.Bot):
             with contextlib.suppress(Failed):           # "seen", also when a busy room posts nothing new
                 self.call("setMessageReaction", chat_id=chat, message_id=number,
                           reaction=[{"type": "emoji", "emoji": "\N{EYES}"}])
-        return self.act(chat, thread, own, text, fresh)
+        ids = self.receive_files([(name, size, functools.partial(self.fetch_file, ident)) for ident, name, size in attached])
+        return self.act(chat, thread, own, text, fresh, files=ids)
+
+    @staticmethod
+    def attached(message):
+        """[(file id, name, size)] of a message. A photo comes in several sizes: the last is the largest."""
+        if message.get("forward_origin") or message.get("via_bot"):
+            return []
+        found = []
+        photo = (message.get("photo") or [{}])[-1]
+        if photo.get("file_id"):
+            found.append((photo["file_id"], f"photo-{message['message_id']}.jpg", photo.get("file_size")))
+        document = message.get("document") or {}
+        if document.get("file_id"):
+            found.append((document["file_id"], document.get("file_name") or "file", document.get("file_size")))
+        return found
+
+    def fetch_file(self, ident):
+        try:
+            path = self.call("getFile", file_id=ident)["file_path"]
+            data, _ = door.download(f"{API}/file/bot{self.token}/{urllib.parse.quote(path)}")
+        except Failed as e:
+            if "too big" in str(e):
+                raise door.Refused("That file is larger than 20 MB, which is the most Telegram hands to a bot.") from None
+            raise
+        except OSError as e:                      # the address holds the token
+            raise Failed(f"Telegram cannot be reached: {type(e).__name__}") from None
+        return data
 
     def began(self, channel, thread):
         _save(current={"thread": thread, "at": self.date})
@@ -347,6 +401,47 @@ class Bot(door.Bot):
             if "not modified" not in str(e):
                 raise
 
+    def card_html(self, card):
+        text = to_html(to_telegram(card["text"])[0])
+        if card["code"]:
+            text += f"\n<pre>{html.escape(card['code'], quote=False)}</pre>"
+        if card["foot"]:
+            text += "\n" + to_html(card["foot"])
+        rows = [[{"text": label[:60], "callback_data": data} for label, data, _ in card["buttons"]]]
+        if card["buttons"] and card["buttons"][0][1].startswith("q:"):
+            rows = [[button] for button in rows[0]]       # choices stand under each other
+        return {"text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True},
+                "reply_markup": {"inline_keyboard": rows if card["buttons"] else []}}
+
+    def post_card(self, channel, thread, card):
+        root = int(thread.rpartition("-")[2]) if thread and thread.startswith(f"{_load()['bot_id']}-") else None
+        more = {"reply_parameters": {"message_id": root, "allow_sending_without_reply": True}} if root else {}
+        sent = self.call("sendMessage", chat_id=channel, **self.card_html(card), **more)["message_id"]
+        self.remember(sent, thread or f"{_load()['bot_id']}-{sent}")
+        return sent
+
+    def edit_card(self, channel, ts, card):
+        try:
+            self.call("editMessageText", chat_id=channel, message_id=ts, **self.card_html(card))
+        except Failed as e:
+            if "not modified" not in str(e):
+                raise
+
+    def upload_file(self, channel, thread, name, kind, data):
+        photo = kind in ("image/png", "image/jpeg", "image/webp") and len(data) <= 10_000_000
+        method, field = ("sendPhoto", "photo") if photo else ("sendDocument", "document")
+        root = int(thread.rpartition("-")[2]) if thread and thread.startswith(f"{_load()['bot_id']}-") else None
+        more = {"reply_parameters": json.dumps({"message_id": root, "allow_sending_without_reply": True})} if root else {}
+        try:
+            sent = self.call(method, wait=120, upload=(field, name, data), chat_id=channel, **more)
+        except Failed as e:
+            if not photo or e.code != 400:            # a picture Telegram will not show goes as a document
+                raise
+            sent = self.call("sendDocument", wait=120, upload=("document", name, data), chat_id=channel, **more)
+        if thread:
+            self.remember(sent["message_id"], thread)
+        return True
+
     def parts(self, text):
         return to_telegram(text)
 
@@ -360,7 +455,7 @@ class Bot(door.Bot):
         return channel == _load()["link"]["channel"]
 
     def post_delivery(self, d, channel, thread):
-        text = self.wording(d, thread, "Reply to answer.")
+        text = door.flat_tables(self.wording(d, thread, "Reply to answer."))
         if d["kind"] == "said":
             text = f"**{d['sender']}**\n\n{text}"
         # Telegram cannot be asked what arrived. After an attempt that broke off, what was surely posted is not posted

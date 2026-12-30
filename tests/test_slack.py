@@ -195,7 +195,7 @@ def test_a_private_channel_is_a_project_with_people_in_it(world):
     group(fake, bot, "@crew do it", user="U2")             # nobody else gives work
     assert len(posts()) == before and not api.bodies("/thread")
     thread = group(fake, bot, "<@UBOT> why does the login fail in docs?")
-    assert api.bodies("/thread")[0] == {"text": "@crew why does the login fail in docs?", "project": "my-app", "to": ["crew"],
+    assert api.bodies("/thread")[0] == {"text": "@crew why does the login fail in docs?", "project": "my-app", "access": "read", "to": ["crew"],
                                         "origin_ref": f"G1:{thread}", "request_id": f"slack:G1:{thread}"}
     group(fake, bot, "I think it is the cache", thread)    # people talking
     assert len(api.bodies("/thread")) == 1
@@ -226,12 +226,6 @@ def test_names_in():
     assert slack.names_in(slack._plain("<@U0ABC123> and <@U1|codex> say yes")) == []
 
 
-def test_files_are_not_used(world):
-    fake, api, bot = world
-    assert "text only" in fake.from_bot(send(fake, bot, "see this", subtype="file_share"))[0]
-    assert not api.posts
-
-
 def run_setup(monkeypatch, capsys, fake, tokens=("xapp-1", "xoxb-1")):
     answers = iter(tokens)
     monkeypatch.setattr("getpass.getpass", lambda prompt: next(answers))
@@ -248,7 +242,7 @@ def test_setup_and_link(world, monkeypatch, capsys):
     assert "manifest_json=" in out and "xoxb-1" not in out and "xapp-1" not in out
     file = slack.config.home() / "slack.json"
     assert stat.S_IMODE(file.stat().st_mode) == 0o600 and code not in file.read_text()
-    assert slack.link_status() == {"configured": True, "on": True, "linked": False, "running": False, "code_waiting": True}
+    assert slack.link_status() == {"configured": True, "on": True, "linked": False, "running": False, "code_waiting": True, "problem": None}
 
     slack._save(since=0)
     send(fake, bot, "do something")                                # not linked: ignored

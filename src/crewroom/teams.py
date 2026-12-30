@@ -5,22 +5,28 @@ queue; one thread does all the work, so messages are handled in order. Teams kee
 no socket is open is lost.
 """
 import asyncio
+import base64
 import contextlib
+import functools
 import logging
 import os
 import queue
 import re
 import threading
 import time
+import urllib.parse
 
 from . import door
 
 log = logging.getLogger("crewroom.teams")
 
 TICK = 2.0             # seconds between looks at the daemon
-EDIT_EVERY = 4.0       # least seconds between edits of a progress message
+EDIT_EVERY = 3.0       # least seconds between edits of a progress message
 PART, PARTS = 10_000, 3  # characters per message, messages per reply; Teams takes about 80 KB in UTF-16
 CONNECT_S = 45         # the SDK gives up on a first connection after 30
+INLINE = 1_000_000     # a picture up to this size goes inside a message; other files need more than a bot like this has
+FILE_HOSTS = (".sharepoint.com", ".sharepoint-df.com", ".sharepoint.us")   # where Teams keeps what a person attaches
+FILE_INFO = "application/vnd.microsoft.teams.file.download.info"
 
 LIMITS = """This is a preview:
 • Microsoft calls this way of connecting ("socket mode") a public preview, and recommends it for development and testing only.
@@ -36,7 +42,7 @@ HELP = """Send me a task. The replies to it are a conversation with your crew.
 • `rooms` lists recent rooms, and `status` shows what is running. In a conversation it shows that one.
 • `stop` stops the work of this conversation.
 • `projects` lists the projects you can name.
-I read text only.
+Attach a file to your message and the crew reads it. A pasted picture has to be attached as a file.
 
 """ + LIMITS
 ADMIN = """I would like to use a small private Teams app, a bot that only I talk to. It runs on my own computer and connects out to
@@ -90,6 +96,24 @@ def _style(line, code):
         done.append(piece)
     line = "".join(done)
     return line + "  " if line.strip() else line       # a line ends where the writer ended it
+
+
+def adaptive(card):
+    """An Adaptive Card. Every word is a TextRun, which is shown as it is: no formatting and no hidden link."""
+    def block(text, **more):
+        return {"type": "RichTextBlock", "inlines": [{"type": "TextRun", "text": text or " ", **more}]}
+    plain = [re.sub(r"^_(.*)_$", r"\1", line.replace("**", "").replace("`", "'")) for line in card["text"].split("\n")]
+    body = [block(line) for line in plain if line.strip()]
+    if card["code"]:
+        body.append({"type": "Container", "style": "emphasis",
+                     "items": [block(line, fontType="Monospace") for line in card["code"].split("\n")]})
+    if card["foot"]:
+        body.append(block(card["foot"], isSubtle=True))
+    styles = {"primary": "positive", "danger": "destructive"}
+    actions = [{"type": "Action.Submit", "title": label[:80], "data": {"crewroom": data},
+                **({"style": styles[style]} if style else {})} for label, data, style in card["buttons"]]
+    content = {"type": "AdaptiveCard", "version": "1.4", "body": body, **({"actions": actions} if actions else {})}
+    return [{"content_type": "application/vnd.microsoft.card.adaptive", "content": content}]
 
 
 def to_teams(text):
@@ -197,10 +221,11 @@ class Connection:
         finally:
             call.cancel()
 
-    def send(self, chat, text, service_url, thread=None, replace=None):
+    def send(self, chat, text, service_url, thread=None, replace=None, attachments=None):
         """Post a message, or replace one of ours. Returns its id."""
         def make():
-            message = self.sdk[2](text=text, text_format="extendedmarkdown", id=replace)
+            message = self.sdk[2](text=text, text_format="extendedmarkdown", id=replace,
+                                  **({"attachments": attachments} if attachments else {}))
             if thread and not replace:
                 return self.app.reply(chat, thread, message, service_url=service_url)
             return self.app.send(chat, message, service_url=service_url)
@@ -214,6 +239,7 @@ class Bot(door.Bot):
     their own that many accounts do not have: there the chat is one conversation, `current`, until a new one starts.
     `flat` in the saved state says so: "absent" when messages name no thread, "refused" when Teams took no reply in one."""
     name, help, store = "teams", HELP, _store
+    most_upload = INLINE
     edit_every = property(lambda self: EDIT_EVERY)
 
     def __init__(self, connection=None):
@@ -261,9 +287,13 @@ class Bot(door.Bot):
             return
         who = {"user": user, "channel": chat, "service_url": activity.service_url}
         link, text, code = s.get("link") or {}, _plain(activity), None
-        if any((a.content_type or "") != "text/html" for a in activity.attachments or []):     # that one repeats the text
+        value = getattr(activity, "value", None)
+        if isinstance(value, dict) and value.get("crewroom"):
+            return self.pressed(who, link, seen, value["crewroom"])
+        attached = [a for a in activity.attachments or [] if (a.content_type or "") != "text/html"]   # that one repeats the text
+        if any(a.content_type != FILE_INFO for a in attached):
             text = None
-        else:
+        elif not attached:
             code = door.link_code(text)
         if code:
             return self.link(who, link, seen, code)
@@ -276,13 +306,26 @@ class Bot(door.Bot):
         flat = "absent" if not root else None if root != seen or s.get("flat") == "absent" else s.get("flat")
         if flat != s.get("flat"):          # a message in a thread, or one that names its thread, shows that there are threads
             s = _save(flat=flat)
-        self.attempt(lambda: self.take(s, chat, root, seen, text, activity), chat, root or seen)
+        self.attempt(lambda: self.take(s, chat, root, seen, text, activity, attached), chat, root or seen)
+
+    def pressed(self, who, link, seen, data):
+        """A button of a card: Teams hands it over as a message with a value."""
+        if link.get("user") != who["user"]:
+            note = "Only the person who linked Crewroom can answer this."
+        else:
+            _save(seen=[*_load().get("seen", []), seen][-500:])
+            note = self.press(data, who["channel"])
+        if note:
+            try:
+                self.connection.send(who["channel"], to_teams(note)[0], who["service_url"])
+            except Exception as e:
+                log.warning("could not reply: %s", _reason(e))
 
     def link(self, who, link, seen, code):
         """One person, by the code shown on the computer. Strangers get no reply unless a code is waiting."""
         right = self.store.try_code(code)
         if right:
-            _save(link=who, code=None, seen=[seen], progress={}, posts={}, current=None, project=None, flat=None)
+            _save(link=who, code=None, seen=[seen], progress={}, posts={}, current=None, project=None, flat=None, cards={})
             text = "Linked. Only you can use me.\n\n" + HELP
         elif right is False or link.get("user") == who["user"]:
             text = "That code is not valid or has expired. `crewroom teams setup` on your computer shows a new one."
@@ -294,12 +337,14 @@ class Bot(door.Bot):
         except Exception as e:
             log.warning("could not reply: %s", _reason(e))
 
-    def take(self, s, chat, root, seen, text, activity):
+    def take(self, s, chat, root, seen, text, activity, attached=()):
         """Find the conversation a message belongs to, and pass it on."""
         if text is None:
-            return self.say(chat, "I read text only and ignored that file. Send the task as text.", root)
-        if not text:
+            return self.say(chat, "I could not read what came with that, so nothing was run. Attach it as a file (the paperclip), "
+                                  "or send the task as text.", root)
+        if not text and not attached:
             return True
+        text = text or "Please look at the attached file."
         choice = re.fullmatch(r"(?:@crew\s+)?project\s+`?([\w.-]+)`?", text, re.I)
         if choice:
             return self.choose(chat, root, choice[1])
@@ -315,7 +360,15 @@ class Bot(door.Bot):
         else:                              # no threads here: the chat goes on with its current conversation
             fresh = not s.get("current") or door.before_colon(text, self.projects())[0]
             thread, new = (seen, True) if fresh else (s["current"], False)
-        return self.act(chat, thread, seen, text, new, usual=s.get("project"))
+        ids = self.receive_files([(a.name or "file", None, functools.partial(self.fetch_file, a)) for a in attached])
+        return self.act(chat, thread, seen, text, new, usual=s.get("project"), files=ids)
+
+    def fetch_file(self, attachment):
+        content = attachment.content if isinstance(attachment.content, dict) else {}
+        url = urllib.parse.urlsplit(str(content.get("downloadUrl") or ""))
+        if url.scheme != "https" or not (url.hostname or "").endswith(FILE_HOSTS):
+            raise door.Refused("That file is not kept by Microsoft 365, so I did not fetch it.")
+        return door.download(url.geturl())[0]      # the address is its own permission
 
     def choose(self, chat, root, wanted):
         known = {n.lower(): n for n in self.projects()}
@@ -332,18 +385,19 @@ class Bot(door.Bot):
 
     # ---- outgoing
 
-    def post(self, channel, thread, text):
+    def post(self, channel, thread, text, attachments=None):
         text, where = self.checked(text), _load()["link"]["service_url"]
+        more = {"attachments": attachments} if attachments else {}
         sent = refused = None
         if thread and not _load().get("flat"):
             try:
-                sent = self.connection.send(channel, text, where, thread=thread)
+                sent = self.connection.send(channel, text, where, thread=thread, **more)
             except Exception as e:
                 if _status(e) not in (400, 403, 404):
                     raise
                 refused = e                # no threads in this chat, or the first message was deleted
         if sent is None:
-            sent = self.connection.send(channel, text, where)
+            sent = self.connection.send(channel, text, where, **more)
             if _status(refused) in (400, 403):
                 log.warning("this chat takes no replies in a thread: %s", _reason(refused))
                 _save(flat="refused")
@@ -353,6 +407,19 @@ class Bot(door.Bot):
 
     def edit(self, channel, ts, text):
         self.connection.send(channel, self.checked(text), _load()["link"]["service_url"], replace=ts)
+
+    def post_card(self, channel, thread, card):
+        return self.post(channel, thread, "", attachments=adaptive(card))
+
+    def edit_card(self, channel, ts, card):
+        self.connection.send(channel, "", _load()["link"]["service_url"], replace=ts, attachments=adaptive(card))
+
+    def upload_file(self, channel, thread, name, kind, data):
+        if kind not in ("image/png", "image/jpeg", "image/gif") or len(data) > INLINE:
+            return False
+        url = f"data:{kind};base64,{base64.b64encode(data).decode()}"
+        self.post(channel, thread, "", attachments=[{"content_type": kind, "content_url": url, "name": name}])
+        return True
 
     def parts(self, text):
         return to_teams(text)
@@ -367,7 +434,7 @@ class Bot(door.Bot):
         return channel == _load()["link"]["channel"]
 
     def post_delivery(self, d, channel, thread):
-        text = self.wording(d, thread, "Reply to answer.")
+        text = door.flat_tables(self.wording(d, thread, "Reply to answer."))
         if d["kind"] == "said":
             text = f"**{d['sender']}**\n\n{text}"
         # Teams cannot be asked what arrived. After an attempt that broke off, what was surely posted is not posted again,
@@ -420,27 +487,44 @@ def setup():
     for key, label, ask in (("client_id", "CLIENT_ID", input), ("tenant_id", "TENANT_ID", input), ("client_secret", "CLIENT_SECRET", getpass)):
         keep = " (Enter keeps the saved one)" if s.get(key) else ""
         values[key] = ask(f"{label}{keep}: ").strip() or s.get(key, "")
-    for key in ("client_id", "tenant_id"):
-        values[key] = values[key].lower()
-        if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", values[key]):
-            raise SystemExit(f"That does not look right: {key.upper()} has the form 00000000-0000-0000-0000-000000000000.")
-    if not values["client_secret"]:
-        raise SystemExit("CLIENT_SECRET is needed.")
     print("Connecting to Microsoft to check them. This can take half a minute.")
+    try:
+        done = connect(**values, sdk=sdk)
+    except door.Refused as e:
+        raise SystemExit(str(e)) from None
+    print("\nThe bot can connect. The values are saved for this user only.\nRun `crewroom teams on` if it is not running yet. Then "
+          f"open the chat with Crewroom in Teams and send it this within ten minutes:\n\n   link {done['code']}\n")
+
+
+def connect(client_id, tenant_id, client_secret, sdk=None):
+    """Connect once with the bot's three values and save them. Returns {code}. Raises door.Refused with words for
+    the person."""
+    s = _load()
+    values = {"client_id": str(client_id or "").strip().lower(), "tenant_id": str(tenant_id or "").strip().lower(),
+              "client_secret": str(client_secret or "").strip()}
+    for key in ("client_id", "tenant_id"):
+        if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", values[key]):
+            raise door.Refused(f"That does not look right: {key.upper()} has the form 00000000-0000-0000-0000-000000000000.")
+    if not values["client_secret"]:
+        raise door.Refused("CLIENT_SECRET is needed.")
+    if sdk is None:
+        try:
+            sdk = _sdk()
+        except SystemExit as e:
+            raise door.Refused(str(e)) from None
     connection = Connection(sdk, values["client_id"], values["tenant_id"], values["client_secret"], lambda activity: None)
     try:
         end = time.time() + CONNECT_S
         while not connection.up.is_set() and not connection.over.is_set() and time.time() < end:
             time.sleep(0.05)
         if not connection.up.is_set():
-            raise SystemExit(f"The bot could not connect. {connection.problem or 'Microsoft did not answer in time.'}\nNothing was saved.")
+            raise door.Refused(f"The bot could not connect. {connection.problem or 'Microsoft did not answer in time.'}\nNothing was saved.")
     finally:
         connection.stop()
     code, waiting = door.new_code()
     same = all(s.get(k) == values[k] for k in ("client_id", "tenant_id"))
     _save(**values, on=True, code=waiting, problem=None, link=s.get("link") if same else None)
-    print("\nThe bot can connect. The values are saved for this user only.\nRun `crewroom teams on` if it is not running yet. Then "
-          f"open the chat with Crewroom in Teams and send it this within ten minutes:\n\n   link {code}\n")
+    return {"code": code}
 
 
 def link_status():

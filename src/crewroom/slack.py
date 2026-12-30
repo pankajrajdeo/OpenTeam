@@ -4,6 +4,7 @@ It decides no policy and never touches the database. One thread does all the wor
 in order; only the socket library uses others, and those just fill a queue.
 """
 import contextlib
+import functools
 import http.client
 import json
 import logging
@@ -18,8 +19,13 @@ from .door import Down, Refused, names_in, pick_project  # noqa: F401
 log = logging.getLogger("crewroom.slack")
 
 TICK = 2.0            # seconds between looks at the daemon
-EDIT_EVERY = 4.0      # least seconds between edits of a progress message
+EDIT_EVERY = 3.0      # least seconds between edits of a progress message
 PART, PARTS = 3500, 3  # characters per message, messages per reply
+BLOCK = 3000           # characters Slack takes in one block of text
+API = None             # another address for the Web API, for trials
+FILE_HOSTS = ("https://files.slack.com/",)     # the bot token goes to no other place
+# Errors that only the person can repair, kept for the settings page and `doctor`.
+BROKEN = ("invalid_auth", "not_authed", "account_inactive", "token_revoked", "token_expired")
 # Slack answers after which the same call may work later. Any other error is final for that message.
 LATER = ("ratelimited", "internal_error", "fatal_error", "service_unavailable", "request_timeout", "team_added_to_org",
          "invalid_auth", "not_authed", "account_inactive", "token_revoked", "token_expired")
@@ -30,9 +36,9 @@ MANIFEST = {
         "app_home": {"home_tab_enabled": False, "messages_tab_enabled": True, "messages_tab_read_only_enabled": False},
         "bot_user": {"display_name": "Crewroom", "always_online": False}},
     "oauth_config": {"scopes": {"bot": ["chat:write", "chat:write.customize", "groups:history", "groups:read",
-                                        "im:history", "im:read", "im:write", "reactions:write"]}},
+                                        "im:history", "im:read", "im:write", "reactions:write", "files:read", "files:write"]}},
     "settings": {
-        "event_subscriptions": {"bot_events": ["message.groups", "message.im"]}, "interactivity": {"is_enabled": False},
+        "event_subscriptions": {"bot_events": ["message.groups", "message.im"]}, "interactivity": {"is_enabled": True},
         "org_deploy_enabled": False, "socket_mode_enabled": True, "token_rotation_enabled": False}}
 
 ICONS = {a.name: a.icon for a in adapters.ADAPTERS.values()}
@@ -43,7 +49,8 @@ HELP = """Send me a task. Its thread is the conversation about it.
 • Start with a project name to choose the folder, for example `my-app: why does the login test fail?`
 • `rooms` lists recent rooms, and `status` shows what is running. In a thread it shows that room.
 • `stop` stops the work of this thread.
-• `projects` lists the projects you can name."""
+• `projects` lists the projects you can name.
+• Send a file with your message and the crew reads it. Pictures and files they share are posted in the thread."""
 
 
 _store = door.Store("slack")
@@ -76,6 +83,53 @@ def to_slack(text):
     return door.pages(text, _style, PART, PARTS, 1000, "\n_Shortened. The rest is on the Crewroom page on your computer._")
 
 
+def _sections(mrkdwn):
+    """Block Kit sections of already escaped text."""
+    return [{"type": "section", "text": {"type": "mrkdwn", "text": mrkdwn[i:i + BLOCK], "verbatim": True}}
+            for i in range(0, len(mrkdwn), BLOCK)]
+
+
+def _context(mrkdwn):
+    return {"type": "context", "elements": [{"type": "mrkdwn", "text": mrkdwn[:BLOCK], "verbatim": True}]}
+
+
+def card_blocks(card):
+    blocks = [b for part in to_slack(card["text"]) for b in _sections(part)]
+    if card["code"]:            # a rich_text block takes its text literally: nothing in it is formatting
+        blocks.append({"type": "rich_text", "elements": [{"type": "rich_text_preformatted",
+                                                          "elements": [{"type": "text", "text": card["code"]}]}]})
+    if card["foot"]:
+        blocks.append(_context(to_slack(card["foot"])[0]))
+    if card["buttons"]:
+        blocks.append({"type": "actions", "elements": [
+            {"type": "button", "action_id": f"crewroom_{n}", "value": data, "text": {"type": "plain_text", "text": label[:75]},
+             **({"style": style} if style else {})} for n, (label, data, style) in enumerate(card["buttons"])]})
+    return blocks
+
+
+def table_block(rows):
+    """A table block, or None where Slack's limits (100 rows, 20 columns, 10,000 characters) do not allow one."""
+    if len(rows) > 100 or len(rows[0]) > 20 or sum(len(c) for row in rows for c in row) > 10_000:
+        return None
+    return {"type": "table", "rows": [[{"type": "raw_text", "text": cell or " "} for cell in row] for row in rows]}
+
+
+def _messages(text):
+    """[(text, blocks or None)] of one reply. A table is a message of its own: Slack takes one per message."""
+    pieces = door.split_tables(text)
+    if all(kind == "text" for kind, _ in pieces):
+        return [(part, None) for part in to_slack(text)]
+    out = []
+    for kind, piece in pieces[:8]:
+        if kind == "text":
+            out += [(part, None) for part in to_slack(piece)]
+        else:
+            block = table_block(piece)
+            parts = to_slack(door.aligned(piece))
+            out += [(parts[0], [block])] if block else [(part, None) for part in parts]
+    return out
+
+
 # ---- the bot -------------------------------------------------------------------------------------------------
 
 def _later(e):
@@ -104,7 +158,7 @@ class Bot(door.Bot):
         client.send_socket_mode_response({"envelope_id": request.envelope_id})
         if client.session_id() != self.session:     # the first event may be handled before the "hello"
             self.session, self.gap = client.session_id(), True
-        if request.type == "events_api":
+        if request.type in ("events_api", "interactive"):
             self.inbox.put(request.payload)
 
     def on_raw(self, client, message, raw=None):
@@ -136,19 +190,46 @@ class Bot(door.Bot):
                     raise
             self.progress()
             self.deliver()
+            _note(None)
         except Down as e:
             log.warning("the daemon does not answer: %s", e)
         except Exception as e:
             self.quiet_until = time.time() + (_later(e) or 5)
             log.warning("Slack: %s", _reason(e))
+            if _reason(e) in BROKEN:
+                _note("Slack did not accept the tokens any more.")
 
     # ---- incoming
 
     def receive(self, payload):
+        if payload.get("type") == "block_actions":
+            return self.pressed(payload)
         event, team = payload.get("event") or {}, _load().get("team")
         if (team and payload.get("team_id") == team and event.get("team", team) == team
                 and event.get("type") == "message" and event.get("channel_type") in ("im", "group")):
             self.handle(event)
+
+    def pressed(self, payload):
+        """A button. Only the linked person's counts; anybody else in the channel is told so, and only they see it."""
+        s = _load()
+        user, team = (payload.get("user") or {}).get("id"), (payload.get("team") or {}).get("id")
+        channel, message = (payload.get("channel") or {}).get("id"), payload.get("message") or {}
+        actions = payload.get("actions") or []
+        if not (s.get("on") and s.get("link") and user and channel and actions) or team != s.get("team") or not self.known(channel):
+            return
+        if user != s["link"]["user"]:
+            note = "Only the person who linked Crewroom can answer this."
+        else:
+            try:
+                note = self.press(actions[0].get("value"), channel)
+            except Exception as e:          # Slack failed; the card is brought up to date on a later look
+                return log.warning("could not show the answer: %s", _reason(e))
+        if note:
+            try:
+                self.web.chat_postEphemeral(channel=channel, user=user, text=to_slack(note)[0],
+                                            thread_ts=message.get("thread_ts"))
+            except Exception as e:
+                log.warning("could not reply: %s", _reason(e))
 
     def catch_up(self):
         """Handle what was sent while there was no connection: new messages, and new replies in recent threads."""
@@ -196,7 +277,7 @@ class Bot(door.Bot):
         """One person, by the code shown on the computer. Strangers get no reply unless a code is waiting."""
         right = self.store.try_code(code)
         if right:
-            _save(link=who, code=None, since=float(ts), seen=[], progress={}, channels={})
+            _save(link=who, code=None, since=float(ts), seen=[], progress={}, channels={}, access={}, cards={})
             text = "Linked. Only you can use me.\n\n" + HELP
         elif right is False or s.get("link") == who:
             _save(seen=[*s.get("seen", []), ts][-500:])
@@ -241,9 +322,25 @@ class Bot(door.Bot):
         channel = event["channel"]
         with contextlib.suppress(Exception):
             self.web.reactions_add(channel=channel, name="eyes", timestamp=ts)
-        if event.get("subtype") == "file_share":
-            return self.say(channel, "I read text only and ignored that file. Send the task as text.", thread)
-        return self.act(channel, thread, ts, text, thread == ts, only) if text else True
+        sent = event.get("files") or []
+        ids = self.receive_files([(f.get("name") or "file", f.get("size"), functools.partial(self.fetch_file, f)) for f in sent])
+        if not text and not ids:
+            return True
+        access = None
+        if only:          # read only unless the person chose otherwise for this channel on the computer
+            access = _load().get("access", {}).get(channel, "read")
+            access = access if self.decides() else "read"
+        return self.act(channel, thread, ts, text or "Please look at the attached file.", thread == ts, only,
+                        files=ids, access=access)
+
+    def fetch_file(self, found):
+        url = found.get("url_private_download") or found.get("url_private") or ""
+        if not url.startswith(FILE_HOSTS):
+            raise Refused("That file is kept outside Slack, so I did not fetch it. Attach the file itself.")
+        data, kind = door.download(url, {"Authorization": f"Bearer {self.web.token}"})
+        if kind == "text/html" and found.get("mimetype") != "text/html":       # Slack's sign-in page
+            raise Refused("Slack did not hand over the file. The app needs to be updated: see Settings, Chat apps on the Crewroom page.")
+        return data
 
     # ---- outgoing
 
@@ -252,7 +349,22 @@ class Bot(door.Bot):
                                          unfurl_links=False, unfurl_media=False, **more)["ts"]
 
     def edit(self, channel, ts, text):
-        self.web.chat_update(channel=channel, ts=ts, text=text, parse="none")
+        """The progress message: who works and the plan, then the last steps in small print."""
+        main, _, small = text.partition("\n\n")
+        blocks = _sections(main) + ([_context(small)] if small else [])
+        self.web.chat_update(channel=channel, ts=ts, text=self.checked(text), blocks=blocks, parse="none")
+
+    def post_card(self, channel, thread, card, **more):
+        return self.post(channel, thread, to_slack(card["text"])[0], blocks=card_blocks(card), **more)
+
+    def edit_card(self, channel, ts, card):
+        text = self.checked(to_slack(card["text"])[0])
+        self.web.chat_update(channel=channel, ts=ts, text=text, blocks=_sections(text), parse="none")
+
+    def upload_file(self, channel, thread, name, kind, data):
+        self.web.files_upload_v2(channel=channel, thread_ts=thread, content=data, filename=name, title=name,
+                                 request_file_info=False)
+        return True
 
     def parts(self, text):
         return to_slack(text)
@@ -276,8 +388,15 @@ class Bot(door.Bot):
             _save(posting={"id": d["id"], "at": time.time()})
         who = {"username": d["sender"], "icon_emoji": ICONS.get(d.get("harness"), ":white_circle:")} if d["kind"] == "said" else {}
         mark = {"event_type": "crewroom_delivery", "event_payload": {"id": str(d["id"])}}
-        for part in to_slack(text)[len(sent):]:
-            sent.append(self.post(channel, thread or (sent[0] if sent else None), part, metadata=mark, **who))
+        for part, blocks in _messages(text)[len(sent):]:
+            where = thread or (sent[0] if sent else None)
+            try:
+                sent.append(self.post(channel, where, part, metadata=mark, **({"blocks": blocks} if blocks else {}), **who))
+            except Exception as e:
+                reply = getattr(e, "response", None)
+                if not blocks or reply is None or reply.get("error") != "invalid_blocks":
+                    raise
+                sent.append(self.post(channel, where, part, metadata=mark, **who))      # the columns as plain text
         return sent[0]
 
     def arrived(self, d, channel, thread, since):
@@ -309,44 +428,66 @@ def _sdk():
     return WebClient, SocketModeClient
 
 
+def client(token):
+    WebClient, _ = _sdk()
+    return WebClient(token=token, timeout=15, retry_handlers=[], **({"base_url": API} if API else {}))
+
+
+def connect(app, bot):
+    """Check the two tokens with Slack and save them. Returns {code, bot, workspace}. Used by `setup` and by the
+    settings page; raises door.Refused with words for the person."""
+    app, bot, s = (app or "").strip(), (bot or "").strip(), _load()
+    if not app.startswith("xapp-") or not bot.startswith("xoxb-"):
+        raise Refused("Those do not look right: the app-level token starts with xapp- and the bot token with xoxb-.")
+    web = client(bot)
+    try:
+        me = web.auth_test()
+        web.apps_connections_open(app_token=app)
+    except Exception as e:
+        raise Refused(f"Slack did not accept the tokens: {_reason(e)}") from None
+    code, waiting = door.new_code()
+    same = s.get("team") == me["team_id"] and s.get("bot_token") == bot
+    scopes = str((getattr(me, "headers", None) or {}).get("x-oauth-scopes") or "")
+    _save(bot_token=bot, app_token=app, team=me["team_id"], bot_user=me.get("user_id"), on=True, problem=None,
+          bot=me.get("user"), workspace=me.get("team"), scopes=[x.strip() for x in scopes.split(",") if x.strip()],
+          since=s["since"] if same and s.get("on") else time.time(),
+          link=s.get("link") if same else None, channels=s.get("channels", {}) if same else {},
+          access=s.get("access", {}) if same else {}, code=waiting)
+    return {"code": code, "bot": me.get("user"), "workspace": me.get("team")}
+
+
+def manifest_link():
+    return "https://api.slack.com/apps?new_app=1&manifest_json=" + urllib.parse.quote(json.dumps(MANIFEST))
+
+
 def setup():
     """Ask for the two tokens, check them with Slack, and show a one-time link code."""
     from getpass import getpass
-    WebClient, _ = _sdk()
+    _sdk()
     s, manifest = _load(), json.dumps(MANIFEST)
     if not s.get("bot_token"):
-        print("1. Open this link, choose your workspace and create the app:\n\n   https://api.slack.com/apps?new_app=1&manifest_json="
-              + urllib.parse.quote(manifest) + "\n\n   If the link does not work: Create New App, From a manifest, JSON, and paste:\n\n" + manifest
+        print("1. Open this link, choose your workspace and create the app:\n\n   " + manifest_link()
+              + "\n\n   If the link does not work: Create New App, From a manifest, JSON, and paste:\n\n" + manifest
               + "\n\n2. Basic Information, App-Level Tokens: generate one with the scope connections:write."
                 "\n3. Install App: install it and copy the Bot User OAuth Token.\n")
     keep = " (Enter keeps the saved one)" if s.get("bot_token") else ""
     app = getpass(f"App-level token, xapp-...{keep}: ").strip() or s.get("app_token", "")
     bot = getpass(f"Bot token, xoxb-...{keep}: ").strip() or s.get("bot_token", "")
-    if not app.startswith("xapp-") or not bot.startswith("xoxb-"):
-        raise SystemExit("Those do not look right: the app-level token starts with xapp- and the bot token with xoxb-.")
-    web = WebClient(token=bot, timeout=15)
     try:
-        me = web.auth_test()
-        web.apps_connections_open(app_token=app)
-    except Exception as e:
-        raise SystemExit(f"Slack did not accept the tokens: {_reason(e)}") from None
-    code, waiting = door.new_code()
-    same = s.get("team") == me["team_id"] and s.get("bot_token") == bot
-    _save(bot_token=bot, app_token=app, team=me["team_id"], bot_user=me.get("user_id"), on=True,
-          since=s["since"] if same and s.get("on") else time.time(),
-          link=s.get("link") if same else None, channels=s.get("channels", {}) if same else {},
-          code=waiting)
+        done = connect(app, bot)
+    except Refused as e:
+        raise SystemExit(str(e)) from None
     print("\nThe tokens work and are saved for this user only.\nRun `crewroom slack on` if it is not running yet. Then, in "
-          f"Slack, open Crewroom under Apps and send it this within ten minutes:\n\n   link {code}\n")
+          f"Slack, open Crewroom under Apps and send it this within ten minutes:\n\n   link {done['code']}\n")
 
 
 def link_status():
-    return _store.status("bot_token")
+    return {**_store.status("bot_token"), "problem": _load().get("problem")}
 
 
 def on():
     if not _load().get("on"):
-        _save(on=True, since=time.time())      # what was sent while Slack was off is never run
+        _save(on=True, since=time.time(), problem=None)      # what was sent while Slack was off is never run
 
 
 def off():
@@ -356,7 +497,7 @@ def off():
 def run():
     """Stay connected until stopped. Survives sleep, network loss and restarts of the daemon."""
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
-    WebClient, SocketModeClient = _sdk()
+    _, SocketModeClient = _sdk()
     with _only_one() as free:
         if not free:
             raise SystemExit("The Slack process is already running.")
@@ -364,9 +505,15 @@ def run():
             s = _load()
             if s.get("on") and s.get("bot_token"):
                 # No retry inside the library: it could post a message twice.
-                bot = Bot(WebClient(token=s["bot_token"], timeout=15, retry_handlers=[]))
+                bot = Bot(client(s["bot_token"]))
                 _serve(bot, SocketModeClient, s["bot_token"], s["app_token"])
             time.sleep(TICK)
+
+
+def _note(problem):
+    """For `status`, `doctor` and the settings page."""
+    if _load().get("problem") != problem:
+        _save(problem=problem)
 
 
 def _serve(bot, SocketModeClient, bot_token, app_token, patience=60):

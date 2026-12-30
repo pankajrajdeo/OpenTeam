@@ -9,7 +9,7 @@ import struct
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, urlparse
 
 TEAM, USER, CHANNEL, BOT = "T1", "U1", "D1", "UBOT"
 
@@ -18,6 +18,7 @@ class FakeSlack:
     def __init__(self):
         self.messages, self.calls, self.acks, self.fail = [], [], [], {}
         self.sockets, self.connections, self.clock = [], 0, time.time()
+        self.private, self.uploads, self.shared, self.files, self.whispers = {}, {}, [], {}, []
         self.lock = threading.RLock()
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), type("Handler", (_Handler,), {"slack": self}))
         self.server.daemon_threads = True
@@ -47,6 +48,21 @@ class FakeSlack:
             _send(sock, json.dumps(envelope))
         return envelope["envelope_id"]
 
+    def attach(self, name, data, mimetype="text/plain"):
+        """A file that a person attaches to a message: the entry of its `files`."""
+        ident = f"F{len(self.files) + 1}"
+        self.files[f"/files/{ident}"] = (mimetype, data)
+        return {"id": ident, "name": name, "size": len(data), "mimetype": mimetype, "url_private_download": f"{self.url}/files/{ident}"}
+
+    def press(self, message, value, user=USER):
+        """A person presses a button of one of our messages, as the payload Slack sends for it."""
+        return {"type": "block_actions", "user": {"id": user, "team_id": TEAM}, "team": {"id": TEAM},
+                "channel": {"id": message["channel"]}, "actions": [{"value": value, "action_id": "a"}],
+                "message": {"ts": message["ts"], **({"thread_ts": message["thread_ts"]} if "thread_ts" in message else {})}}
+
+    def buttons(self, message):
+        return {e["text"]["text"]: e["value"] for b in message.get("blocks") or [] if b["type"] == "actions" for e in b["elements"]}
+
     def drop(self):
         for sock in list(self.sockets):
             try:
@@ -74,14 +90,34 @@ class FakeSlack:
             return failure or {"ok": True, **answer}       # "lost": done, but the answer never arrives
 
     def do_auth_test(self, args):
-        return {"team_id": TEAM, "team": "Sample", "user_id": BOT, "bot_id": "B1"}
+        return {"team_id": TEAM, "team": "Sample", "user": "crewroom", "user_id": BOT, "bot_id": "B1"}
 
     def do_apps_connections_open(self, args):
         return {"url": self.url.replace("http", "ws") + "/socket?ticket=1"}
 
+    def do_users_conversations(self, args):
+        return {"channels": [{"id": i, "name": n} for i, n in self.private.items()]}
+
+    def do_chat_postEphemeral(self, args):
+        self.whispers.append((args["user"], args["text"]))
+        return {}
+
+    def do_files_getUploadURLExternal(self, args):
+        ident = f"U{len(self.uploads) + 1}"
+        self.uploads[ident] = {"name": args["filename"], "length": int(args["length"])}
+        return {"upload_url": f"{self.url}/upload/{ident}", "file_id": ident}
+
+    def do_files_completeUploadExternal(self, args):
+        found = args["files"]
+        for one in json.loads(found) if isinstance(found, str) else found:
+            self.shared.append({**self.uploads[one["id"]], "channel": args.get("channel_id"), "thread": args.get("thread_ts")})
+        return {"files": []}
+
     def do_chat_postMessage(self, args):
         row = {"type": "message", "user": BOT, "bot_id": "B1", "team": TEAM, "ts": self.stamp(), "text": args["text"],
                "channel": args["channel"], "args": args}
+        if args.get("blocks"):
+            row["blocks"] = self.blocks(args["blocks"])
         if args.get("thread_ts"):
             row["thread_ts"] = args["thread_ts"]
         if args.get("metadata"):
@@ -93,8 +129,13 @@ class FakeSlack:
     def do_chat_update(self, args):
         row = next(m for m in self.messages if m["ts"] == args["ts"])
         row["text"] = args["text"]
+        row["blocks"] = self.blocks(args.get("blocks"))
         row.setdefault("edits", []).append((time.time(), args["text"]))
         return {"ts": args["ts"]}
+
+    @staticmethod
+    def blocks(value):
+        return json.loads(value) if isinstance(value, str) else value or []
 
     def do_reactions_add(self, args):
         return {}
@@ -127,7 +168,15 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path.startswith("/upload/"):
+            self.slack.uploads[self.path.rsplit("/", 1)[1]]["data"] = body
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"OK")
+            return
+        body = body.decode()
         args = json.loads(body) if "json" in self.headers.get("Content-Type", "") else dict(parse_qsl(body))
         answer = self.slack.call(self.path.rsplit("/", 1)[1], args)
         if answer == "lost":
@@ -143,6 +192,15 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path.startswith("/files/"):
+            signed = self.headers.get("Authorization", "").startswith("Bearer xoxb-")
+            kind, data = self.slack.files[urlparse(self.path).path] if signed else ("text/html", b"<html>Sign in")
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         key = self.headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         self.send_response(101)
         self.send_header("Upgrade", "websocket")

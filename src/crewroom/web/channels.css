@@ -1,0 +1,48 @@
+/* Settings > Chat apps */
+.chatapps { display: grid; gap: 16px; margin-top: 20px; }
+.chatapp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; }
+.chatapp header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.chatapp header h3 { margin: 0; font-size: 1rem; }
+.chatapp p { max-width: 62ch; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.chatapp h4 { font-size: .875rem; }
+.chatapp .error { color: var(--bad); }
+.chatapp .state { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
+.chatapp .state::before { content: ""; width: 8px; height: 8px; border: 1.5px solid var(--control); border-radius: 50%; }
+.chatapp .state.good { color: var(--good); } .chatapp .state.wait { color: var(--wait); } .chatapp .state.bad { color: var(--bad); }
+.chatapp .state.good::before, .chatapp .state.wait::before, .chatapp .state.bad::before { border: 0; background: currentcolor; }
+.chatapp .button, .chatapp button { justify-self: start; }
+
+.steps { display: grid; gap: 20px; counter-reset: step; }
+.steps > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; position: relative; padding-left: 36px; counter-increment: step; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--control); border-radius: 50%; font-size: .75rem; font-weight: 600; }
+.steps > li.later::before, .steps > li.later h4 { color: var(--muted); }
+.steps > li.later::before { border-color: var(--line); }
+.steps summary { min-height: 32px; cursor: pointer; font-size: .875rem; color: var(--accent); }
+.connect { display: grid; gap: 12px; max-width: 420px; margin-top: 4px; }
+.connect input { font-family: var(--mono); font-size: .875rem; }
+
+.command { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; margin: 4px 0; }
+.command pre { margin: 0; max-height: 160px; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--side); font-size: .75rem; line-height: 1.5; }
+.link { display: grid; gap: 8px; }
+.linkcode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.linkcode code { padding: 8px 14px; border: 1px dashed var(--control); border-radius: 10px; font-size: 1.25rem; font-weight: 600; letter-spacing: .04em; user-select: all; }
+.decide { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-block: 1px solid var(--line); }
+.decide strong { font-size: .875rem; }
+.decide .switch { flex: none; }
+.channels, .installing, .notice, .stopped { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.channels li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 150px) minmax(0, 170px); align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.channels li strong { overflow: hidden; text-overflow: ellipsis; font-size: .875rem; }
+.channels li select { width: 100%; font-size: .875rem; }
+.gone { color: var(--bad); font-weight: 400; }
+.installing progress { width: 100%; max-width: 320px; accent-color: var(--accent); }
+.notice { padding: 12px; border: 1px solid var(--wait-line); border-radius: 10px; background: var(--wait-bg); }
+.notice p { color: var(--text); }
+.chatapp .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 560px) {
+  .chatapp { padding: 14px; }
+  .steps > li { padding-left: 32px; }
+  .channels li { grid-template-columns: minmax(0, 1fr); }
+  .command { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) { .steps summary { min-height: 44px; line-height: 44px; } .chatapp p a:not(.button) { display: inline-block; padding: 12px 0; } }

@@ -188,12 +188,6 @@ def test_a_message_that_comes_twice_runs_once(world):
     assert len(api.bodies("/thread")) == 1
 
 
-def test_files_are_not_read(world):
-    fake, api, bot = world
-    said = fake.from_bot(send(fake, bot, "look at this", files=["application/vnd.microsoft.teams.file.download.info"]))
-    assert said == ["I read text only and ignored that file. Send the task as text.  "] and api.posts == []
-
-
 def test_nothing_happens_while_it_is_off(world):
     fake, api, bot = world
     teams.off()
