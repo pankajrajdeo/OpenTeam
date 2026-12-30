@@ -6,7 +6,7 @@ import { api, app, cancel, close, dialog, form } from '../../parts/ui.js';
 const NAMES = { slack: 'Slack', teams: 'Teams', telegram: 'Telegram' };
 const ABOUT = {
   slack: 'Write to your crew in direct messages and in private channels, with progress and answers in the thread.',
-  teams: 'A preview: a one-to-one chat with your own bot. It needs a work or school account that may add apps, and messages sent while this computer sleeps are lost.',
+  teams: 'A preview: a one-to-one chat with your own bot, and channel agents in teams and group chats. It needs a work or school account that may add apps. What you write to the bot while this computer sleeps is lost.',
   telegram: 'Your own bot in a private chat. These chats are not end-to-end encrypted.',
 };
 

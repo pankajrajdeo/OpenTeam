@@ -6,15 +6,14 @@ Typical use: an open channel where many people post questions, and a private cha
 
 ## Set it up
 
-1. Connect Slack or Telegram under Settings, **Chat apps** ([Slack](SLACK.md), [Telegram](TELEGRAM.md)).
+1. Connect Slack, Teams or Telegram under Settings, **Chat apps** ([Slack](SLACK.md), [Teams](TEAMS.md), [Telegram](TELEGRAM.md)).
 2. Add the bot to both channels.
    - Slack: send `/invite @Crewroom` in each. An app made before channel agents existed lacks some permissions: the page names them. Add them at api.slack.com/apps (OAuth and Permissions: `channels:history`, `channels:read`, `groups:history`, `groups:read`; Event Subscriptions: `message.channels`, `message.groups`), install the app again and reconnect it.
+   - Teams (a preview, not yet tried in a real organisation): [add the app to the team or group chat](TEAMS.md#in-a-channel-or-a-group-chat). It gets only messages that mention `@Crewroom`, until the app has a [permission](TEAMS.md#every-message) for all. Do not count on private channels.
    - Telegram: in @BotFather send `/setprivacy` and choose **Disable** (or make the bot an administrator), add it to both groups, and write one message in each.
 3. Open Settings, **Channel agents**, press **New channel agent**, fill in the form and press **Save**.
 4. Try a question on its card. Nothing is posted.
 5. Switch it on. From a terminal: `crewroom desk check NAME`, then `crewroom desk on NAME`.
-
-Teams is not offered: Crewroom's Teams app receives one-to-one chats only.
 
 ## Which login it may use
 
@@ -44,4 +43,4 @@ Only the people you chose for the agent can decide. Silence never posts anything
 
 ## For people who ask
 
-They get the answer in a thread (in Telegram, as a reply), with the source names and a note that an AI answered. A reply `human` sends the question to the core team. Nothing anyone writes there can start other work of your crew, change a file or show an internal one.
+They get the answer in a thread (in Telegram and in group chats of Teams, as a reply), with the source names and a note that an AI answered. A reply `human` sends the question to the core team. Nothing anyone writes there can start other work of your crew, change a file or show an internal one.

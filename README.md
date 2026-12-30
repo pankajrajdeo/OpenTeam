@@ -116,7 +116,7 @@ The same crew in a private chat with your own bot: `crewroom telegram setup`, th
 
 ### Microsoft Teams (preview)
 
-The same crew in a one-to-one chat with a bot: `crewroom teams setup`, then `crewroom teams on`. Microsoft calls the connection it uses a preview for development and testing. What you send while the computer is asleep or offline is not delivered later. You need a work or school account that may upload custom apps. The [Teams guide](docs/TEAMS.md) has the steps and a text for your administrator.
+The same crew in a one-to-one chat with a bot: `crewroom teams setup`, then `crewroom teams on`. Microsoft calls the connection it uses a preview for development and testing. What you send while the computer is asleep or offline is not delivered later. [Channel agents](docs/CHANNEL-AGENT.md) can answer in team channels and group chats too; that has not been tried in a real organisation yet. You need a work or school account that may upload custom apps. The [Teams guide](docs/TEAMS.md) has the steps and a text for your administrator.
 
 ## Safety
 

@@ -1,14 +1,14 @@
 # Talk to Crewroom from Microsoft Teams (preview)
 
-You write to a bot in a one-to-one chat in Teams, on any device. The bot runs on your own computer and connects out to Microsoft, so it needs no public address.
+You write to a bot in a one-to-one chat in Teams, on any device. A [channel agent](CHANNEL-AGENT.md) can also answer other people in a team channel or a group chat. The bot runs on your own computer and connects out to Microsoft, so it needs no public address.
 
 **Read this first.**
 
 - **It is a preview.** Microsoft calls this way of connecting, *socket mode*, a [public preview](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/agent-connectivity). It is meant for development and testing; for production Microsoft recommends a public HTTPS address, which Crewroom does not have. It may change or stop working.
-- **Nothing is delivered later.** A message that you send while the computer is asleep, off or offline is lost for the bot. Send it again. [Slack](SLACK.md) catches up on what it missed; here Microsoft offers no way to.
+- **Nothing is delivered later.** A message that you send to the bot while the computer is asleep, off or offline is lost for it. Send it again. In channels and group chats a channel agent reads again what it missed, but only [with a permission](#every-message).
 - **It needs a Microsoft 365 work or school account** that may upload custom apps. In many organisations an administrator has to allow that. [What to ask for](#ask-your-administrator) is below.
 - **A personal Microsoft account**: [Microsoft's instructions](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/quickstart-create-agent-teams-sdk) ask for a work or school account with permission to install custom apps. We found no page that says a personal account can do it, and none that rules it out, so do not count on it. Slack works in any workspace where you may add an app.
-- It has been tested against Microsoft's SDK and a stand-in for its service, and not yet in a real organisation.
+- **It has not been tried in a real organisation.** It has been tested with Microsoft's SDK against a stand-in for its service.
 
 ## Set it up
 
@@ -35,7 +35,7 @@ You can also do step 3 on the page: Settings, **Chat apps**, Teams. It offers to
 4. Open the installation link and add the app. Run `crewroom teams on`.
 5. In the chat with **Crewroom**, send `link` and the code, within ten minutes. After five wrong tries you need a new code.
 
-The bot answers "Linked". From now on it listens only to you, in this one-to-one chat. Group chats and channels are ignored.
+The bot answers "Linked". From now on it works only for you. In a channel or a group chat it does nothing until you set up a [channel agent](#in-a-channel-or-a-group-chat) there or connect the channel to a project.
 
 ## Use it
 
@@ -68,6 +68,47 @@ Projects are folders that you name in `~/.crewroom/config.toml`:
 [projects]
 my-app = "/path/to/my-app"
 ```
+
+## In a channel or a group chat
+
+A channel agent answers the questions of other people there and asks your core team when it is not sure. What it does and how the core team decides is in [Channel agents](CHANNEL-AGENT.md). Here is what Teams needs.
+
+1. Add the app. `teams app get APP_ID --install-link` prints the link (`teams app list` shows the id). Open it, press **Add**, then search for the team or group chat with the questions, choose it and press **Go**. Do the same for the core team. An owner of the team may have to do it.
+2. Open Settings, **Channel agents**, and choose **Teams (preview)**. The channels of a team appear in the form shortly after the app was added to it.
+3. For the core team choose a group chat, or a standard channel of a small team. Everybody who can read it sees the drafts. Private channels are marked: Microsoft says that a bot cannot post in them.
+4. People can be chosen as deciders after they wrote there once and mentioned `@Crewroom`. They are kept by their Microsoft Entra object id, so nobody can decide by taking another person's name.
+
+The command that creates the bot allows teams and group chats. If yours does not offer them: `teams app update APP_ID --scopes personal,team,groupChat`, then add it again.
+
+### Every message
+
+Without more, the bot gets only messages that mention it. Questions have to begin with `@Crewroom`, and so do replies such as `ok` or `human`. The buttons work without that. The form says which of the two it is, as far as it has seen.
+
+To get every message, give the app two permissions and add it again:
+
+```sh
+teams app rsc set APP_ID --permissions ChannelMessage.Read.Group,ChatMessage.Read.Chat
+```
+
+Then remove the app from the team or chat and add it again, as in step 1. Adding it is the consent, for that team or chat only. If Teams refuses, your organisation has switched such consent off: see [the text for channels](#for-channels-and-group-chats). Crewroom notices the first message that does not mention it.
+
+With these permissions the bot receives everything that people write there, and Crewroom can read again what came while the computer slept: the last 50 posts and their replies, from Microsoft Graph. Only what a channel agent watches is read again.
+
+The parts of the manifest that matter, if you write it yourself:
+
+```json
+"supportsChannelFeatures": "tier1",
+"bots": [{ "botId": "CLIENT_ID", "scopes": ["personal", "team", "groupChat"] }],
+"webApplicationInfo": { "id": "CLIENT_ID" },
+"authorization": { "permissions": { "resourceSpecific": [
+  { "name": "ChannelMessage.Read.Group", "type": "Application" },
+  { "name": "ChatMessage.Read.Chat", "type": "Application" }
+] } }
+```
+
+### Your crew in a channel
+
+Write `@Crewroom project my-app` in a channel or group chat to connect it. After that `@Crewroom` and a task, or `@Crewroom @codex` and a question, starts a conversation in that thread. Only you can give work there, and the crew only reads. `@Crewroom done 3: what came out` ticks off a task that the crew left for you. Everybody in the channel can read the answers. Files that are attached in a channel do not reach the bot; send them in the one-to-one chat.
 
 ## What you see while they work
 
@@ -109,10 +150,28 @@ If `teams login` says that you may not upload custom apps, or the bot cannot con
 >    *.service.signalr.net and smba.trafficmanager.net.
 > The bot uses the "socket mode" delivery method, which Microsoft lists as a public preview.
 
+### For channels and group chats
+
+Send this as well if a channel agent is to answer there:
+
+> The same app is also to be added to one team and one group chat, where it answers questions from documents that I choose.
+> It needs two resource-specific permissions, which apply only where the app is added: ChannelMessage.Read.Group and
+> ChatMessage.Read.Chat. With them it receives every message of that team or chat, reads the ones it missed while my computer
+> was asleep, and passes questions to an AI service, with a login that our organisation allows for this. Without them it sees only messages that mention it.
+> Please either allow resource-specific consent for this app, or approve it beforehand:
+>     New-MgBetaTeamAppPreapproval -TeamsAppId APP_ID -ResourceSpecificApplicationPermissionsAllowedForTeams
+>     @('ChannelMessage.Read.Group') -ResourceSpecificApplicationPermissionsAllowedForChats @('ChatMessage.Read.Chat')
+>     -TeamLevelSensitivityLabelCondition AnySensitivityLabel    (all on one line)
+> If outgoing traffic is filtered: also HTTPS to graph.microsoft.com.
+> The app must be allowed for the people who add it to the team and the chat, not only for me.
+
+The command is from [Microsoft's page on approval](https://learn.microsoft.com/en-us/microsoftteams/preapproval-rsc-permissions), which has more options, such as limiting it to certain teams.
+
 ## If something is wrong
 
 - `crewroom teams status` shows whether it is on, linked and running, and the last problem with the connection. `crewroom doctor` checks the rest. `teams app doctor` checks Microsoft's side.
 - **No answer to a message**: the computer was asleep or offline. Send it again.
+- **No answer in a channel**: mention `@Crewroom`. If that works, the permission of [Every message](#every-message) is missing. If not, the app is not in that team or chat.
 - **"Microsoft refused socket mode (403)"**: turn it on with `teams app update APP_ID --messaging-mode socket`. Microsoft offers it only for newly created bots, so for an older one create a new bot. If it stays, your organisation may not have it yet. It is not available in the clouds for governments.
 - **"Microsoft did not accept the application id, tenant id or secret"**: the secret is wrong or has expired. `teams app auth secret create APP_ID` makes a new one; then run `crewroom teams setup` again.
 - **A reply says "You may have this message already"**: the connection broke while it was posted, and Teams cannot be asked whether it arrived.
