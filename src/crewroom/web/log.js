@@ -121,7 +121,7 @@ export function drawLog() {
     }
   }
   quiet(Infinity);
-  if (app.sending) put('sending', app.sending.text, () => h('li', { class: 'msg mine sending' }, app.sending.files?.length ? fileCards(app.sending.files, {}) : '', h('div', { class: 'bubble' }, h('div', { class: 'prose' }, plain(app.sending.text))), h('span', { class: 'about' }, 'Sending…')));
+  if (app.sending && app.sending.id === app.id) put('sending', app.sending.text, () => h('li', { class: 'msg mine sending' }, app.sending.files?.length ? fileCards(app.sending.files, {}) : '', h('div', { class: 'bubble' }, h('div', { class: 'prose' }, plain(app.sending.text))), h('span', { class: 'about' }, 'Sending…')));
   const now = working();
   for (const { room, turn } of now) {
     put(`l${turn.id}`, String(turn.attempt), () => { const live = liveTurn(room, turn); lives.set(turn.id, live); return live.el; });

@@ -125,5 +125,6 @@ class Scheduler:
         finally:
             with core.db.changed:
                 core.signals.pop(turn_id, None)
+                core.holding.pop(turn_id, None)
                 core.db.commits += 1  # its seat is free now
                 core.db.changed.notify_all()

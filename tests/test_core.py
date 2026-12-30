@@ -643,6 +643,33 @@ def test_scopes(stage, repo, home):
     refused("not_allowed", core.deliveries, WEB)
 
 
+def test_one_writer_at_a_time_in_a_folder_and_the_page_says_who_is_there(stage, repo, home):
+    configure(home, repo)
+    stage.core.grant("site", "web", hours=1)
+    gate, together = threading.Event(), []
+
+    def act(seat, spec, tools):
+        if spec.write:
+            together.append(len(stage.core.holding))
+        if "first" in spec.prompt.split("## Objective")[1]:
+            gate.wait(10)
+        return "done"
+    stage.act = act
+    stage.start()
+    talks = [stage.core.say_in_thread(WEB, origin_ref=f"web:{n}", text=n, to=["codex"], project="site")["room"] for n in ("first", "second", "third")]
+    until(lambda: len(stage.turns) == 1)
+    lead = stage.core.say_in_thread(WEB, origin_ref="web:q", text="a question", project="site")["room"]
+    assert stage.finish(lead)["state"] == "done"                      # a lead does not wait, it only reads meanwhile
+    [spec] = [spec for seat, spec in stage.turns if seat == "lead"]
+    assert not spec.write and "Someone else is changing files in this folder" in spec.prompt
+    waits = stage.core.room(WEB, talks[1])["turns"][0]
+    assert waits["state"] == "queued" and waits["behind"] == {"seat": "codex", "room": talks[0], "name": "first"}
+    gate.set()
+    for room in talks:
+        assert stage.finish(room)["state"] == "done"
+    assert together == [1, 1, 1] and not stage.core.holding
+
+
 # ---- the lead ---------------------------------------------------------------------------------------
 
 def lead_act(stage, seats, seen=None, **more):

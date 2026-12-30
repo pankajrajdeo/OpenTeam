@@ -223,6 +223,7 @@ class Core:
         self.db = db
         self._adapters = adapters
         self.signals: dict[int, threading.Event] = {}   # running turn -> its cancel event, set by the scheduler
+        self.holding: dict[int, str] = {}               # running turn -> the folder in which it may change files
         self.closing = False                            # ends every wait at shutdown
         self.files, self.steps, self.approvals = Files(self), Steps(self), Approvals(self)
         self.skills, self.memory, self.recall = Skills(self), Memory(self), Recall(self)
@@ -1498,7 +1499,7 @@ class Core:
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
                                                "started", "ended", "error")}, "team": self.teams.shown(json.loads(r["flow"] or "null"))} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
-                                                "error", "started", "ended")},
+                                                "error", "started", "ended")}, **({"behind": self.behind(t)} if t["state"] == "queued" and p.scope not in CHATS else {}),
                            "usage": json.loads(t["usage"] or "{}")} for t in turns],
                 "steps": self.steps.of_room(room_id), "approvals": self.approvals.of_room(room_id),
                 "live": {str(t): v for t, v in self.live.items() if any(x["id"] == t for x in turns)},
@@ -1817,9 +1818,11 @@ class Core:
             # A cancelled turn keeps its seat until its process is gone: two processes must not share a session.
             busy = {(t["room"], t["seat"]) for i in list(self.signals)
                     for t in self.db.all("SELECT room, seat FROM turns WHERE id=?", i)}
-            turn = next((t for t in rows if (t["room"], t["seat"]) not in busy and not self._folder_taken(t)), None)
+            free = [t for t in rows if (t["room"], t["seat"]) not in busy]
+            turn = next((t for t in free if not self.behind(t) or self._leads(t)), None)
             if not turn:
                 return None
+            folder, taken = self._changes_in(turn), self.behind(turn)
         with self.db.tx():
             if self.db.value("SELECT state FROM turns WHERE id=?", turn["id"]) != "queued":
                 return None
@@ -1827,17 +1830,29 @@ class Core:
             if run["state"] == "queued":
                 self._run_state(run, "running")
             self._turn_state(turn["id"], "running", started=time.time(), pid=None, pid_started=None, error=None)
+            if folder and not taken:            # from now on, not only once it has begun: the next turn is claimed at once
+                self.holding[turn["id"]] = folder
             return turn["id"]
 
     def writing(self, cwd: str) -> bool:
         """Is a turn at work now that may change files in this folder?"""
-        return bool(self.db.one("SELECT 1 FROM turns t JOIN rooms r ON r.id=t.room WHERE t.state='running' AND t.tree IS NOT NULL AND r.cwd=?", cwd))
+        return cwd in list(self.holding.values())
 
-    def _folder_taken(self, turn: dict) -> bool:
-        """Two members never change the same folder at once, whichever conversations they belong to."""
+    def _changes_in(self, turn: dict) -> str | None:
+        """The folder in which this turn may change files, if it may."""
         row = self.db.one("SELECT s.write, r.cwd, u.policy FROM seats s JOIN rooms r ON r.id=s.room JOIN runs u ON u.id=? WHERE s.room=? AND s.name=?",
                           turn["run"], turn["room"], turn["seat"])
-        return bool(row["write"] and json.loads(row["policy"])["write"] and self.writing(row["cwd"]))
+        return row["cwd"] if row and row["write"] and json.loads(row["policy"])["write"] else None
+
+    def behind(self, turn: dict) -> dict | None:
+        """Two members never change the same folder at once, whichever conversations they belong to: who is there already."""
+        folder = self._changes_in(turn) if self.holding else None
+        there = next((i for i, f in list(self.holding.items()) if f == folder and i != turn["id"]), None) if folder else None
+        return there and self.db.one("SELECT t.seat, t.room, r.name FROM turns t JOIN rooms r ON r.id=t.room WHERE t.id=?", there)
+
+    def _leads(self, turn: dict) -> bool:
+        """A lead does not wait for the folder: it answers, and only reads meanwhile."""
+        return bool(self.db.value("SELECT lead FROM rooms WHERE id=?", turn["room"]))
 
     def _session_key(self, room: dict, seat: dict, login: str | None) -> str:
         """A session belongs to the folder of the login it was made under."""
@@ -1854,7 +1869,8 @@ class Core:
         with self.db.tx():
             self._restrict(run, run["policy"]["door"])  # a grant may have ended since the run began
         broken = self._broken_write(run["id"], seat["name"])
-        write = bool(seat["write"] and run["policy"]["write"] and not broken and self.teams.may_write(run, seat["name"]))
+        held = seat["write"] and run["policy"]["write"] and turn_id not in self.holding
+        write = bool(seat["write"] and run["policy"]["write"] and not held and not broken and self.teams.may_write(run, seat["name"]))
         asks = write and bool(run["policy"].get("ask"))
         edits = write and not asks and self._asks_beyond(run["policy"]["door"], seat["harness"])
         if asks and not self._can_ask(seat["harness"]):
@@ -1879,6 +1895,9 @@ class Core:
             entries, note = [], [turn["note"]] if turn["note"] else []
             if turn["told"]:
                 note.append(interrupt.note(self, turn, before))
+            if held:
+                note.append("Someone else is changing files in this folder now, so in this turn you only read. If the request needs a change, say that it "
+                            "has to wait for them, or have it done in a separate copy.")
             if broken:
                 note.append(f"An earlier turn of yours in this run could change files and ended as {broken}. Its work may be "
                             "half done. For the rest of this run you are read-only: check the files and report their state.")
@@ -1991,6 +2010,7 @@ class Core:
 
     def finish_turn(self, turn_id: int, result, now_tree: dict) -> None:
         """Commit what a turn produced, retry it, or record why it failed; then move the run on."""
+        self.holding.pop(turn_id, None)             # its process is gone
         with self.db.tx():
             turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
             self.accounts.turned(turn, result)   # before the usage is saved: it notes the login, and a limit that was hit
@@ -2065,6 +2085,7 @@ class Core:
 
     def interrupted(self, turn_id: int, now_tree: dict | None, clean: bool) -> None:
         """The daemon stopped (clean) or crashed while this turn was running."""
+        self.holding.pop(turn_id, None)             # its process is gone
         with self.db.tx():
             self.db.update("turns", turn_id, pid=None)
             turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)

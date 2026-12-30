@@ -252,7 +252,7 @@ export function drawBox() {
   $('chips').hidden = $('clip').hidden = !!app.dictating;
   $('send').textContent = busy ? 'Uploading…' : question ? 'Send answer' : 'Send';
   $('send').disabled = !!app.sending || !!app.dictating || busy || !(text.trim() || files().some((f) => f.row)) || !app.online || (inTalk && !app.talk);
-  $('hint').textContent = drawTell(question, to ?? []) ?? hint(goes, to?.length === 1 && people().find((p) => p.name.toLowerCase() === to[0])?.team);
+  $('hint').textContent = drawTell(question, to ?? []) ?? hint(goes, to?.length === 1 ? people().find((p) => p.name.toLowerCase() === to[0])?.team : undefined);
 }
 
 export function typed() {
@@ -334,13 +334,13 @@ export async function send(option) {
   const sign = JSON.stringify([id, fresh, text, ids, question?.seq, now]);
   if (app.sent?.sign !== sign) app.sent = { sign, request_id: crypto.randomUUID(), ref: `web:${crypto.randomUUID()}` };
   const { request_id, ref } = app.sent;
-  app.sending = { text, files: sent.map((f) => f.row) };
+  app.sending = { id, text, files: sent.map((f) => f.row) };
   app.pinned = true;
-  fail('');
-  if (own) { $('text').value = ''; waiting.delete(id ?? ''); drawFiles(); typed(); }
-  hooks.redraw();
   let done;
   try {
+    fail('');
+    if (own) { $('text').value = ''; waiting.delete(id ?? ''); drawFiles(); typed(); }
+    hooks.redraw();
     done = question
       ? await api(`/api/rooms/${encodeURIComponent(question.room.room.id)}/say`, { text, files: ids, to: seatOf(question.room, question.sender) ? [question.sender] : undefined, request_id })
       : await api('/api/thread', { origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, request_id, now, ...fresh });

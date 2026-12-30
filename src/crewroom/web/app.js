@@ -138,9 +138,10 @@ function drawWorking() {
     const busy = inside.flatMap((r) => (r.turns ?? []).filter((t) => t.run === active(r).id && t.state === 'running').map((t) => ({ name: t.seat, harness: seatOf(r, t.seat)?.harness })));
     const who = busy.length ? busy : room.seats.slice(0, 1);
     const names = list([...new Set(busy.map((b) => label(b.name)))]);
+    const { behind } = busy.length ? {} : inside.flatMap((r) => r.turns ?? []).find((t) => t.state === 'queued' && t.behind) ?? {};
     const does = inside.map((r) => phase(active(r))).find(Boolean) ?? 'working';
     rows.push(h('li', {}, h('span', { class: 'faces' }, who.slice(0, 4).map((b) => face(b.name, b.harness, busy.length ? 'busy' : ''))),
-      h('span', {}, approvals().some((a) => inside.includes(a.home)) ? 'Waits for your yes · ' : busy.length ? `${names} ${busy.length > 1 ? 'are' : 'is'} ${does} · ` : 'Starting · ', h('time', { 'data-since': run.started ?? Date.now() / 1000 }, lasted(run.started ?? Date.now() / 1000))),
+      h('span', {}, approvals().some((a) => inside.includes(a.home)) ? 'Waits for your yes · ' : busy.length ? `${names} ${busy.length > 1 ? 'are' : 'is'} ${does} · ` : behind ? [`Waits until ${label(behind.seat)} is done in this folder: `, h('a', { href: `#room=${encodeURIComponent(behind.room)}` }, behind.name), ' · '] : 'Starting · ', h('time', { 'data-since': run.started ?? Date.now() / 1000 }, lasted(run.started ?? Date.now() / 1000))),
       h('button', { type: 'button', onclick: (e) => stop(room.room.id, run.id, e.currentTarget) }, rooms().filter(active).length > inside.length ? `Stop ${names || label(room.seats[0]?.name)}` : 'Stop')));
   }
   const focused = $('working').contains(document.activeElement);
