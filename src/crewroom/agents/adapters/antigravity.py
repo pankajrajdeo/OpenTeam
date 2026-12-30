@@ -9,7 +9,7 @@ from pathlib import Path
 from ...engine import acts
 from ...system import config
 from .. import tools as toolbox
-from .base import (SERVER, Adapter, Invalid, Parser, Registration, _add, _capture, _delta, _status, _window, brought, classify,
+from .base import (SERVER, Adapter, Invalid, NoCopy, Parser, Registration, _add, _ask, _capture, _delta, _status, _window, brought, classify,
                    clean_env)
 
 
@@ -113,6 +113,7 @@ class Antigravity(Adapter):
     tools = True
     login, login_check = "agy login", ("models",)
     parser = AntigravityParser
+    forks = "answer"
 
     holds_login = ()
     by_hand = (("logout",), ("login",))
@@ -156,10 +157,27 @@ class Antigravity(Adapter):
             raise Invalid("invalid_effort", f"{model} already fixes the effort", [match.group(2)])
         return match.group(1), match.group(2)
 
+    def fork(self, spec):
+        # The key is named after another product. Under any other one the mark is passed over, and the whole session is copied.
+        where = {"jetbrains": {"air": {"fork": {"messageId": spec.copy_of["mark"]}}}}
+        asks = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {}}},
+                {"jsonrpc": "2.0", "id": 2, "method": "session/fork",
+                 "params": {"sessionId": spec.copy_of["session"], "cwd": spec.cwd, "mcpServers": [], "_meta": where}}]
+        found = _ask([self.binary() or self.program, "acp", "--gemini-dir", str(self.folder())], self.env(spec), asks,
+                     lambda e: None if "method" in e else e.get("id"), (2,)).get(2) or {}
+        made = (found.get("result") or {}).get("sessionId")
+        if not made:
+            raise NoCopy(str((found.get("error") or {}).get("message") or "Antigravity did not answer")[:300])
+        return made
+
+    @staticmethod
+    def folder() -> Path:
+        """A settings folder of our own hides the user's global MCP servers, hooks and settings. It is shared by all seats and
+        holds the conversations, so it must not be removed."""
+        return config.home() / "antigravity"
+
     def build(self, spec, rundir):
-        # A settings folder of our own hides the user's global MCP servers, hooks and settings.
-        # It is shared by all seats and holds the conversations, so it must not be removed.
-        gemini = config.home() / "antigravity"
+        gemini = self.folder()
         agents = gemini / "config" / "agents"
         agents.mkdir(parents=True, exist_ok=True, mode=0o700)
         agent_file = agents / "crewroom-reader.md"

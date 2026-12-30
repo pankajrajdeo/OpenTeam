@@ -10,6 +10,7 @@ import os
 import secrets
 import time
 from contextlib import contextmanager
+from itertools import count
 from pathlib import Path
 
 from ..system import config
@@ -107,7 +108,7 @@ def fit(top: str, now: str, changes: list[tuple[str, str]], only=None) -> tuple[
             files[name] = begun[name]
     new = {n: files.get(n) for n in begun.keys() | files.keys() if begun.get(n) != files.get(n)}
     if not new:
-        return git(top, "rev-parse", f"{now}^{{tree}}").stdout.strip(), sorted(unfit)
+        return tree_of(top, now), sorted(unfit)
     index = config.home() / "run" / f"index-{secrets.token_hex(6)}"
     index.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     env = {**os.environ, "GIT_INDEX_FILE": str(index)}
@@ -121,6 +122,15 @@ def fit(top: str, now: str, changes: list[tuple[str, str]], only=None) -> tuple[
         return made, sorted(unfit)
     finally:
         index.unlink(missing_ok=True)
+
+
+def tree_of(top: str, commit: str) -> str:
+    return git(top, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
+
+
+def names(top: str, now: str, target: str) -> list[tuple[str, str]]:
+    """The files that `lay` would change, and how."""
+    return [(name, "removed" if to is None else "restored" if here else "brought back") for name, (here, to) in sorted(_differ(top, now, target).items())]
 
 
 def lay(top: str, now: str, target: str) -> dict:
@@ -142,21 +152,25 @@ def lay(top: str, now: str, target: str) -> dict:
 class States:
     def __init__(self, core):
         self.core, self.db = core, core.db
-        self.next = 0.0
+        self.next, self.keys = 0.0, count(-2**40, -1)      # below the numbers of turns and tasks in core.holding
 
     @contextmanager
-    def held(self, folder: str):
-        """Nobody begins to change this folder meanwhile, and nobody is changing it now."""
-        mine = object()
+    def held(self, top: str):
+        """Nobody begins to change this repository meanwhile, whichever of its folders they work in, and nobody is changing it now."""
+        root = Path(top).resolve()
+        within = lambda folder: Path(folder).resolve().is_relative_to(root)
+        ours = [r["cwd"] for r in self.db.all("SELECT DISTINCT cwd FROM main.rooms") if within(r["cwd"])]
         with self.db.changed:
-            if self.core.writing(folder):
+            if any(within(folder) for folder in list(self.core.holding.values())):
                 raise refuse("busy", "Somebody is changing files in this folder now.", 409, next="Wait for it to finish, or stop it.")
-            self.core.holding[mine] = folder
+            keys = [next(self.keys) for _ in ours]
+            self.core.holding.update(zip(keys, ours))
         try:
             yield
         finally:
             with self.db.changed:
-                self.core.holding.pop(mine, None)
+                for key in keys:
+                    self.core.holding.pop(key, None)
                 self.db.commits += 1
                 self.db.changed.notify_all()
 
@@ -167,7 +181,8 @@ class States:
         top = top_of(room["cwd"])
         if not top:
             return None
-        ident = self.db.insert("edits", folder=top, room=room["id"], turn=turn, task=task, back=back, seat=seat, at=time.time())
+        repo = git(top, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+        ident = self.db.insert("edits", folder=top, repo=repo, room=room["id"], turn=turn, task=task, back=back, seat=seat, at=time.time())
         commit, why = save(top, ref(ident, "a"), f"Before change {ident} of Crewroom")
         self.db.update("edits", ident, before=commit, why=why)
         return ident
@@ -179,7 +194,7 @@ class States:
             return None
         commit, why = save(row["folder"], ref(ident, "b"), f"After change {ident} of Crewroom") if row["before"] else (None, None)
         if commit and git(row["folder"], "diff-tree", "--quiet", row["before"], commit).returncode == 0:
-            self._drop([row])
+            self.drop([row])
             return None
         self.db.update("edits", ident, after=commit, why=row["why"] or why, ended=time.time())
         return {**row, "after": commit}
@@ -188,20 +203,27 @@ class States:
         """The process of a turn is gone, and its folder is not free yet."""
         same = now == json.loads(self.db.value("SELECT tree FROM turns WHERE id=?", turn_id) or "null")
         for row in self.db.all("SELECT * FROM edits WHERE turn=? AND ended IS NULL", turn_id):
-            self._drop([row]) if same else self.end(row["id"])
+            self.drop([row]) if same else self.end(row["id"])
 
     def recover(self) -> None:
         self.db.run("UPDATE edits SET why=coalesce(why,?), ended=? WHERE ended IS NULL", CRASHED, time.time())
 
-    def _drop(self, rows: list[dict]) -> None:
+    def drop(self, rows: list[dict]) -> None:
         by: dict[str, list[int]] = {}
         for row in rows:
-            by.setdefault(row["folder"], []).append(row["id"])
-        for folder, idents in by.items():
-            if Path(folder).is_dir():
-                git(folder, "update-ref", "--stdin", data="".join(f"delete {ref(i, side)}\n" for i in idents for side in "ab"))
+            by.setdefault(row["repo"], []).append(row["id"])           # a separate copy may be gone; its states are kept in the project
+        for repo, idents in by.items():
+            if Path(repo).is_dir():
+                git(repo, "update-ref", "--stdin", data="".join(f"delete {ref(i, side)}\n" for i in idents for side in "ab"))
         for row in rows:
             self.db.run("DELETE FROM edits WHERE id=?", row["id"])
+
+    def forget(self, rooms: list[str], runs: list[tuple[str, int]]) -> None:
+        """Conversations were deleted: nothing of their files is kept either."""
+        self.drop(self.db.all(f"SELECT * FROM edits WHERE room IN ({','.join('?' * len(rooms))})", *rooms))
+        for cwd in {cwd for cwd, _ in runs}:                   # as earlier versions kept them
+            if Path(cwd).is_dir():
+                git(cwd, "update-ref", "--stdin", data="".join(f"delete refs/crewroom/{run}\n" for where, run in runs if where == cwd))
 
     def tick(self) -> None:
         """Now and then: remove the states that are old, and those of conversations that were deleted."""
@@ -210,7 +232,7 @@ class States:
         self.next = time.monotonic() + 3600
         old = self.db.all("SELECT * FROM edits WHERE ended IS NOT NULL AND (at<? OR room NOT IN (SELECT id FROM main.rooms)) LIMIT 500", time.time() - DAYS * 86400)
         if old:
-            self._drop(old)
+            self.drop(old)
 
     # ---- what one run changed
 
@@ -234,7 +256,7 @@ class States:
         if broken or not (rows or old):
             raise refuse("no_snapshot", f"This cannot be undone here: {broken['why']}." if broken else
                          "There is no saved state from before this work, so it cannot be undone here.", 409)
-        with self.held(cwd):
+        with self.held(top):
             ident = self.begin(room)
             try:
                 now = self.db.value("SELECT before FROM edits WHERE id=?", ident)

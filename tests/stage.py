@@ -44,6 +44,7 @@ class FakeAdapters:
     def resume_command(harness, session, cwd, account=None):
         return f"{harness} --resume {session}"
 
+    get = staticmethod(adapters.get)
     efforts = staticmethod(adapters.efforts)
     read_only = staticmethod(adapters.read_only)
     lists_files = staticmethod(adapters.lists_files)
@@ -106,7 +107,7 @@ class Stage:
                 return TurnResult("timeout", error="too slow")
         result = box[0]
         if isinstance(result, str):
-            result = TurnResult("done", result, usage={"input": 10, "output": 2, "cost_usd": 0.01, "cumulative": {"n": len(self.turns)}})
+            result = TurnResult("done", result, usage={"input": 10, "output": 2, "cost_usd": 0.01, "cumulative": {"n": len(self.turns)}}, mark=f"m{len(self.turns)}")
         if result.session_id is None and result.status != "session_lost":
             result.session_id = session
         return result

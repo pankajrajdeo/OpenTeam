@@ -187,7 +187,7 @@ class Accounts:
 
     def stopped_by_limit(self, run_id: int) -> dict | None:
         """The seat whose used-up limit ended this run, if that is why it failed."""
-        return self.db.one("SELECT s.harness, s.account FROM turns t JOIN seats s ON s.room=t.room AND s.name=t.seat JOIN runs r ON r.id=t.run "
+        return self.db.one("SELECT s.harness, s.account FROM main.turns t JOIN seats s ON s.room=t.room AND s.name=t.seat JOIN main.runs r ON r.id=t.run "
                            "WHERE t.run=? AND r.state='failed' AND t.state='failed' AND t.error LIKE 'quota:%' ORDER BY t.id DESC LIMIT 1", run_id)
 
     def called(self, harness: str, account: str | None) -> str:
@@ -245,11 +245,11 @@ class Accounts:
         month, today = time.time() - 30 * 86400, time.mktime(date.today().timetuple())
         days = {str(since + timedelta(days=i)): {"day": str(since + timedelta(days=i)), "runs": 0, "input": 0, "output": 0}
                 for i in range(DAYS)}
-        for row in self.db.all("SELECT started FROM runs WHERE started>=?", start):
+        for row in self.db.all("SELECT started FROM main.runs WHERE started>=?", start):
             if day := days.get(str(date.fromtimestamp(row["started"]))):
                 day["runs"] += 1
         members, paid = {}, {}
-        for row in self.db.all("SELECT t.usage, t.started, s.name, s.harness FROM turns t JOIN seats s ON s.room=t.room AND s.name=t.seat "
+        for row in self.db.all("SELECT t.usage, t.started, s.name, s.harness FROM main.turns t JOIN seats s ON s.room=t.room AND s.name=t.seat "
                                "WHERE t.started>=?", min(start, month)):
             used = json.loads(row["usage"] or "{}")
             tokens = {"input": used.get("input") or 0, "output": used.get("output") or 0}
@@ -642,7 +642,7 @@ class Accounts:
             if name in (config.load()["accounts"].get(harness) or {}):
                 raise refuse("from_config", "This login is set in config.toml. Remove it there.")
             raise refuse("not_found", "There is no such login.", 404)
-        if self.db.value("SELECT 1 FROM turns t JOIN seats s ON s.room=t.room AND s.name=t.seat WHERE t.state='running' AND s.harness=?", harness):
+        if self.db.value("SELECT 1 FROM main.turns t JOIN seats s ON s.room=t.room AND s.name=t.seat WHERE t.state='running' AND s.harness=?", harness):
             raise refuse("busy", "A member is working with this coding agent now. Wait until it has finished.", 409)
         folder, own = self.own_folder(harness, name), self.own_folder(harness, name).parent
         self._save(harness, name, None)

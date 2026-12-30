@@ -29,15 +29,14 @@ class Runs:
                          "not_before>?) AND NOT EXISTS (SELECT 1 FROM turns WHERE run=r.id AND state IN ('queued','running')))", now) >= limits["active_runs"]:
             raise Refused("limit_active", f"{limits['active_runs']} runs are active already.", 429,
                           next="Wait for one to finish or cancel one.")
-        if self.db.value("SELECT count(*) FROM runs WHERE started>?", now - 3600) >= limits["runs_per_hour"]:
-            raise Refused("limit_hour", f"{limits['runs_per_hour']} runs were started within the last hour.", 429)
+        self.room_left()
         if parent_run:
             policy = self.core._under(policy, self.core._run(parent_run)["policy"])
         policy = self.core.routines.marked(policy)      # refused when too many started by themselves today
         door = policy["door"]
         if door in CHATS and parent_run is None:
             most = config.load()[door]["runs_per_day"]
-            if self.db.value("SELECT count(*) FROM runs WHERE started>? AND parent_run IS NULL AND "
+            if self.db.value("SELECT count(*) FROM main.runs WHERE started>? AND parent_run IS NULL AND "
                              "json_extract(policy,'$.door')=?", now - 86400, door) >= most:
                 raise Refused("limit_day", f"{door.capitalize()} may start {most} runs a day, and they are used up.", 429,
                               next=f"Continue on the machine, or raise {door}.runs_per_day in the config.")
@@ -61,6 +60,12 @@ class Runs:
         if door in CHATS:
             self.core._deliver(room, run_id, "ack", "Working on it.")
         return run_id
+
+    def room_left(self) -> None:
+        """Refused when this hour is used up. What was set aside counts too: it was used."""
+        most = config.load()["limits"]["runs_per_hour"]
+        if self.db.value("SELECT count(*) FROM main.runs WHERE started>?", time.time() - 3600) >= most:
+            raise Refused("limit_hour", f"{most} runs were started within the last hour.", 429)
 
     def _queue(self, run: dict, seat: str, kind: str, seqs=(), depth: int = 0, parent: int | None = None,
                input_to: int | None = None) -> bool:

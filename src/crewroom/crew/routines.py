@@ -159,7 +159,7 @@ class Routines:
     def full_today(self) -> int | None:
         """The ceiling, when as many runs have started by themselves in the last 24 hours."""
         most = config.load()["limits"]["auto_per_day"]
-        found = self.db.value("SELECT count(*) FROM runs WHERE started>? AND json_extract(policy, '$.auto')=1", time.time() - 86400)
+        found = self.db.value("SELECT count(*) FROM main.runs WHERE started>? AND json_extract(policy, '$.auto')=1", time.time() - 86400)
         return most if found >= most else None
 
     def room_today(self) -> None:
@@ -331,7 +331,7 @@ class Routines:
 
     def _going(self, row: dict) -> bool:
         """Is its last run, or the conversation it goes on in, still at work?"""
-        if self.db.one("SELECT 1 FROM routine_runs u LEFT JOIN runs r ON r.id=u.run WHERE u.routine=? AND "
+        if self.db.one("SELECT 1 FROM routine_runs u LEFT JOIN main.runs r ON r.id=u.run WHERE u.routine=? AND "
                        f"(u.state IN ('starting','looking') OR u.state='running' AND r.state IN {ACTIVE})", row["id"]):
             return True
         return bool(row["same"] and row["room"] and any(self.core._active(one) for one in self.core.family(row["room"])))
@@ -454,7 +454,7 @@ class Routines:
         self.core._event("room", room, None, {"room": room, "state": "routine"})
 
     def _settle(self, now: float) -> None:
-        rows = self.db.all("SELECT u.*, r.state run_state, r.error run_error FROM routine_runs u LEFT JOIN runs r ON r.id=u.run "
+        rows = self.db.all("SELECT u.*, r.state run_state, r.error run_error FROM routine_runs u LEFT JOIN main.runs r ON r.id=u.run "
                            "WHERE u.state IN ('running','starting','looking')")
         for row in rows:
             state, error = row["run_state"], row["run_error"]

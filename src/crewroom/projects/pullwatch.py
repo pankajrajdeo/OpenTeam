@@ -49,11 +49,11 @@ class PullWatch:
 
     def tick(self) -> None:
         now = self.clock()
-        for row in self.db.all("SELECT * FROM pulls WHERE state='open' AND watch=1 AND coalesce(next,0)<=?", now):
+        for row in self.db.all("SELECT * FROM pulls WHERE state='open' AND watch=1 AND room IN (SELECT id FROM rooms) AND coalesce(next,0)<=?", now):
             if self.core.closing:
                 return
             self.look(row)
-        for row in self.db.all("SELECT * FROM pulls WHERE state='open' AND auto=1"):
+        for row in self.db.all("SELECT * FROM pulls WHERE state='open' AND auto=1 AND room IN (SELECT id FROM rooms)"):
             self._go_on(row, now)
 
     def look(self, row: dict) -> None:

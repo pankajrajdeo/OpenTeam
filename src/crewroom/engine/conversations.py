@@ -213,18 +213,21 @@ class Conversations:
         with self.db.tx():
             if not self.db.one("SELECT id FROM rooms WHERE id=?", room_id):
                 raise Refused("not_found", f"No room {room_id!r}.", 404)
-            ids = [room_id] + [r["id"] for r in self.db.all("SELECT id FROM rooms WHERE parent_room=?", room_id)]
+            ids = [room_id] + [r["id"] for r in self.db.all("SELECT id FROM main.rooms WHERE parent_room=? OR aside IN (SELECT id FROM backs WHERE room=?)",
+                                                            room_id, room_id) if r["id"] != room_id]
             if any(self.core._active(i) for i in ids):
                 raise Refused("busy", "A run is active in this room.", 409, next="Cancel it first.")
+            self.core.states.forget(ids, [(r["cwd"], r["id"]) for r in self.db.all(
+                f"SELECT o.cwd, r.id FROM main.runs r JOIN main.rooms o ON o.id=r.room WHERE o.id IN ({','.join('?' * len(ids))})", *ids)])
             for one in ids:
                 self.core.files.drop(one)
                 self.core.tasks.forget(one)
                 self.db.run("DELETE FROM pull_events WHERE pull IN (SELECT id FROM pulls WHERE room=?)", one)
-                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs", "pulls", "seen", "findings", "orders"):
+                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs", "pulls", "seen", "findings", "orders", "backs"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
-                folder = self.db.value("SELECT cwd FROM rooms WHERE id=?", one)
+                folder = self.db.value("SELECT cwd FROM main.rooms WHERE id=?", one)
                 self.db.run("DELETE FROM rooms WHERE id=?", one)
-                if not self.db.one("SELECT 1 FROM rooms WHERE cwd=?", folder):
+                if not self.db.one("SELECT 1 FROM main.rooms WHERE cwd=?", folder):
                     projects.forget_copy(folder)
 
     def prune(self, days: float) -> int:

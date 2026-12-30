@@ -226,7 +226,7 @@ ALTER TABLE routines ADD COLUMN until TEXT;
 ALTER TABLE routine_runs ADD COLUMN looks INTEGER NOT NULL DEFAULT 1;
 """, """
 CREATE TABLE edits (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, folder TEXT NOT NULL, room TEXT NOT NULL, turn INTEGER, task INTEGER, back INTEGER, seat TEXT,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, folder TEXT NOT NULL, repo TEXT NOT NULL, room TEXT NOT NULL, turn INTEGER, task INTEGER, back INTEGER, seat TEXT,
   before TEXT, after TEXT, why TEXT, at REAL NOT NULL, ended REAL);
 CREATE INDEX edits_folder ON edits(folder, at);
 CREATE TABLE backs (

@@ -53,6 +53,8 @@ class Shelf:
             for m in self.db.all("SELECT * FROM messages WHERE room=? ORDER BY seq", room["id"]):
                 who = {"human": m["who"] or "You", "crewroom": "Crewroom"}.get(m["sender"], m["sender"])
                 out += [f"**{who}**, {day(m['at'])}", m["text"]]
+        back = self.core.backs.told(room_id)
+        out += ["*The person went back in this conversation. What was set aside then is not in this file.*"] if back else []
         name = re.sub(r"[^\w -]+", "", rooms[0]["name"]).strip()[:60] or "Conversation"
         return {"name": f"{name}.md", "text": "\n\n".join(out) + "\n"}
 

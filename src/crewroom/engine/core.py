@@ -38,6 +38,7 @@ from ..system.callers import Principal, Refused
 from ..system.config import CHATS
 from ..system.redact import redact
 from .approvals import Approvals
+from .backs import Backs
 from .conversations import Conversations
 from .db import ACTIVE, DB
 from .posts import Posts
@@ -89,7 +90,7 @@ class Core:
         self.sessions, self.crew, self.conversations = Sessions(self), Crew(self), Conversations(self)
         self.work, self.questions, self.runs = Work(self), Questions(self), Runs(self)
         self.turns, self.seat_tools = Turns(self), SeatTools(self)
-        self.reading, self.posts = Reading(self), Posts(self)
+        self.reading, self.posts, self.backs = Reading(self), Posts(self), Backs(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
         for part, names in DOORS.items():
             for name in names.split():
@@ -102,13 +103,13 @@ class Core:
             raise Refused("not_allowed", f"A {p.scope} token cannot do this.", 403)
 
     def _turn(self, p: Principal) -> dict:
-        turn = self.db.one("SELECT * FROM turns WHERE id=?", p.turn)
+        turn = self.db.one("SELECT * FROM main.turns WHERE id=?", p.turn)
         if not turn or turn["state"] != "running":
             raise Refused("turn_over", "This turn has ended, so its tools no longer work.", 409)
         return turn
 
     def _run(self, run_id: int) -> dict:
-        run = self.db.one("SELECT * FROM runs WHERE id=?", run_id)
+        run = self.db.one("SELECT * FROM main.runs WHERE id=?", run_id)         # also one that was set aside: approvals, routines and others name it
         return {**run, "seats": json.loads(run["seats"]), "policy": json.loads(run["policy"]), "flow": json.loads(run["flow"] or "null")}
 
     def _latest(self, room: str) -> dict | None:
@@ -149,6 +150,9 @@ class Core:
 
     def _room(self, p: Principal, room_id) -> dict:
         room = self.db.one("SELECT * FROM rooms WHERE id=?", room_id)
+        aside = None if room else self.db.one("SELECT * FROM main.rooms WHERE id=?", room_id)
+        if aside and self._visible(p, aside):
+            raise Refused("set_aside", "The person went back to a point before this work began, so it does not count any more.", 404)
         if not room or not self._visible(p, room):  # the same words, so that nothing is revealed
             raise Refused("not_found", f"No room {room_id!r}.", 404, next="`list_teams` shows the rooms.")
         return room
@@ -384,7 +388,7 @@ class Core:
             row["recipients"] = json.loads(row["recipients"])
             for key in ("files", "options"):
                 row[key] = json.loads(row[key]) if row[key] else None
-            for key in ("summary", "ref_run", "files", "options"):
+            for key in ("summary", "ref_run", "files", "options", "aside"):
                 if row[key] is None:
                     del row[key]
         return rows
@@ -398,7 +402,7 @@ class Core:
             self.approvals.void(turn_id)
             self.steps.close(turn_id, "stopped" if state in ("cancelled", "timeout", "lost", "interrupted") else "done")
         self.db.update("turns", turn_id, state=state, **values)
-        turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
+        turn = self.db.one("SELECT * FROM main.turns WHERE id=?", turn_id)
         self._event("turn", turn["room"], turn["run"], {
             "turn": turn_id, "seat": turn["seat"], "state": state, "attempt": turn["attempt"], "model": turn["model"],
             "usage": json.loads(turn["usage"] or "{}"), "error": turn["error"]})

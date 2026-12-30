@@ -11,7 +11,7 @@ from ...engine import acts
 from ...engine.approvals import guarded
 from ...system import config
 from .. import tools as toolbox
-from .base import SERVER, Adapter, Parser, Registration, _ask, _capture, _delta, _status, _window, classify, clean_env
+from .base import SERVER, Adapter, NoCopy, Parser, Registration, _ask, _capture, _delta, _status, _window, classify, clean_env
 
 
 class CodexParser(Parser):
@@ -335,6 +335,7 @@ class Codex(Adapter):
     tested = "0.180.0"
     own_memory, own_rules = "off", ("AGENTS.md",)
     efforts = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")
+    forks, marks = "answer", False         # `exec` does not tell the id of a turn
     # session_ids stays a UUID: for an unknown id that is not one, codex silently starts a new session
     read_only_by = "sandbox"
     read_only = ("OS sandbox read-only: no writes and no network from the shell. The shell can read any "
@@ -418,6 +419,38 @@ class Codex(Adapter):
         account = (self._server(entry, "account/read") or {}).get("account") or {}
         return {"signed_in": True, "how": out.strip().splitlines()[0][:80] if out.strip() else None, "email": account.get("email"),
                 "org": account.get("workspaceName"), "plan": account.get("planType")}
+
+    def fork(self, spec):
+        """The app server copies a thread up to one of its turns. Like a turn there, it would start the person's own MCP servers."""
+        old = spec.copy_of
+        argv = [self.binary() or self.program, "app-server", "-c", "notify=[]", *(x for f in (*self.OFF, "hooks") for x in ("--disable", f))]
+
+        def ask(*calls):
+            asks = [{"id": "begin", "method": "initialize", "params": {"clientInfo": {"name": "crewroom", "version": __version__}, "capabilities": {"experimentalApi": True}}},
+                    {"method": "initialized"}, *({"id": m, "method": m, "params": p} for m, p in calls)]
+            replies = _ask(argv, self.env(spec), asks, lambda e: None if "method" in e else e.get("id"), tuple(m for m, _ in calls))
+            for method, _ in calls:
+                if "result" not in replies.get(method, {}):
+                    raise NoCopy(str(((replies.get(method) or {}).get("error") or {}).get("message") or "Codex did not answer")[:300])
+                yield replies[method]["result"]
+
+        found, = ask(("config/read", {"cwd": spec.cwd, "includeLayers": False}))
+        mark, page = old.get("mark"), None
+        for _ in range(20):
+            if mark:
+                break
+            turns, = ask(("thread/turns/list", {"threadId": old["session"], "sortDirection": "desc", "limit": 100, **({"cursor": page} if page else {})}))
+            # it tells whole seconds
+            mark = next((t["id"] for t in turns.get("data") or [] if int(old["started"]) <= (t.get("startedAt") or 0) <= old["ended"]), None)
+            page = turns.get("nextCursor")
+            if not page:
+                break
+        if not mark:
+            raise NoCopy("Codex does not have that answer in its own record any more")
+        off = {f"mcp_servers.{name if re.fullmatch('[A-Za-z0-9_-]+', name) else json.dumps(name)}.enabled": False
+               for name in (found.get("config") or {}).get("mcp_servers") or {}}
+        made, = ask(("thread/fork", {"threadId": old["session"], "lastTurnId": mark, "cwd": spec.cwd, "excludeTurns": True, "config": off}))
+        return (made.get("thread") or {}).get("id")
 
     def registration(self, name, bridge, env):
         flags = [x for pair in env for x in ("--env", pair)]

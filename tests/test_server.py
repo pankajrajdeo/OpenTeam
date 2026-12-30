@@ -106,7 +106,7 @@ def test_web_session(site):
     assert status == 200 and guest.call("POST", "/api/tasks", {"text": "hello", "request_id": "2"}, **crumb)[1] == first
     site.finish(first["room"])
     room = guest.call("GET", f"/api/rooms/{first['room']}", **crumb)[1]
-    assert set(room) == {"room", "seats", "runs", "turns", "messages", "children", "last_event", "steps", "approvals", "live"}
+    assert set(room) == {"room", "seats", "runs", "turns", "messages", "children", "last_event", "steps", "approvals", "live", "backs"}
     assert guest.call("POST", f"/api/rooms/{first['room']}/say", {"text": "more", "request_id": "3"}, **crumb)[0] == 200
 
 

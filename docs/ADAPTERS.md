@@ -37,6 +37,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 | `experimental` | Why it cannot be relied on yet. Use this in place of `tested` until step 7 is done |
 | `efforts`, `models()`, `split_model()`, `takes_unlisted()` | What a seat may ask for |
 | `resume`, `session_ids` | Whether it can resume, and what a whole session id looks like. Another id is never given to the CLI |
+| `forks`, `marks`, `fork()` | Whether it can copy a session as it was after an earlier answer (`answer`) or step (`step`), so that a member can go back; whether it needs `mark` for that. `fork()` makes the copy without a model call and returns its id; without it `build()` asks for it when `spec.copy_of` is set. The old session must stay unchanged |
 | `read_only_by` | `tools removed`, `sandbox`, `rules` or `none`. With `none` it can only be a seat that may write |
 | `read_only`, `reads` | The same for people, in sentences, and in a few words for the agent that picks the seats |
 | `lists_files` | Whether a read-only seat can list a folder. If not, its prompt names the files |
@@ -57,6 +58,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 - [ ] The user's own MCP servers, hooks, plugins and settings do not reach a seat.
 - [ ] A project cannot make the CLI run something, or `refuses()` says no.
 - [ ] An unknown session gives `session_lost`, never a new session in silence.
+- [ ] A copy of a session has a new id, and does not know what came after its mark. A mark that is not there gives `session_lost`.
 - [ ] An empty answer, a quota error and a missing sign-in are not `done`.
 - [ ] Usage is of this turn only, or `None` where the CLI does not say.
 - [ ] No other model is ever used in place of the one asked for.

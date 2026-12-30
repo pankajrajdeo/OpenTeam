@@ -161,6 +161,24 @@ def test_models_and_efforts(harness):
 
 
 @every
+def test_a_copy_of_a_session_goes_on_from_one_place_under_a_new_id(tmp_path, harness, monkeypatch):
+    if adapters.get(harness).forks == "none":
+        assert turn(tmp_path, harness, copy_of={"session": SID, "mark": "x", "started": 1, "ended": 2})[0].status == "session_lost"
+        return
+    first, _ = turn(tmp_path, harness)
+    place = {"session": first.session_id, "mark": first.mark, "started": time.time() - 60, "ended": time.time() + 1}
+    assert first.mark or not adapters.get(harness).marks
+    copy, seen = turn(tmp_path, harness, copy_of=place, usage_before=first.usage["cumulative"])
+    assert copy.status == "done" and copy.session_id == seen["session"] != first.session_id
+    assert copy.usage["input"] == first.usage["input"]                       # it counts on from the old session
+    assert turn(tmp_path, harness, session_id=first.session_id)[0].session_id == first.session_id      # which is still there
+    assert turn(tmp_path, harness, copy_of={**place, "mark": "elsewhere"})[0].status == "session_lost"
+    monkeypatch.setenv("FAKE_CLI", "[[fake same]]")                          # a CLI that works on in the old session
+    lost, seen = turn(tmp_path, harness, copy_of=place)
+    assert lost.status == "session_lost" and "session" not in seen
+
+
+@every
 def test_accounts(tmp_path, harness):
     (tmp_path / "home").mkdir()
     (tmp_path / "home" / "config.toml").write_text(f'[accounts.{harness}]\nwork = "{tmp_path}/login"\n')

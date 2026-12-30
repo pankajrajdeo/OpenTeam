@@ -42,7 +42,7 @@ class Steps:
         """Add a step, or bring the one with the same key up to date. `picture` is (kind, bytes) or a path."""
         picture = step.pop("picture", None)
         file = None
-        turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
+        turn = self.db.one("SELECT * FROM main.turns WHERE id=?", turn_id)
         if not turn or turn["state"] != "running":
             return
         if picture:

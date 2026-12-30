@@ -39,14 +39,14 @@ class Turns:
                 return None
             # A cancelled turn keeps its seat until its process is gone: two processes must not share a session.
             busy = {(t["room"], t["seat"]) for i in list(self.core.signals)
-                    for t in self.db.all("SELECT room, seat FROM turns WHERE id=?", i)}
+                    for t in self.db.all("SELECT room, seat FROM main.turns WHERE id=?", i)}
             free = [t for t in rows if (t["room"], t["seat"]) not in busy]
             turn = next((t for t in free if not self.behind(t) or self._leads(t)), None)
             if not turn:
                 return None
             folder, taken = self._changes_in(turn), self.behind(turn)
         with self.db.tx():
-            if self.db.value("SELECT state FROM turns WHERE id=?", turn["id"]) != "queued":
+            if self.db.value("SELECT state FROM main.turns WHERE id=?", turn["id"]) != "queued":
                 return None
             run = self.core._run(turn["run"])
             if run["state"] == "queued":
@@ -72,7 +72,7 @@ class Turns:
         there = next((i for i, f in list(self.core.holding.items()) if f == folder and i != turn["id"]), None) if folder else None
         if there is None:
             return None
-        return self.db.one("SELECT t.seat, t.room, r.name FROM turns t JOIN rooms r ON r.id=t.room WHERE t.id=?", there) or {
+        return self.db.one("SELECT t.seat, t.room, r.name FROM main.turns t JOIN main.rooms r ON r.id=t.room WHERE t.id=?", there) or {
             "seat": "crewroom", "room": turn["room"], "name": "finished work is being joined"}
 
     def _leads(self, turn: dict) -> bool:
@@ -81,8 +81,8 @@ class Turns:
 
     def prepare(self, turn_id: int) -> dict:
         """Everything the runner needs. Saves the input range and the session before launch."""
-        turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
-        room = self.db.one("SELECT * FROM rooms WHERE id=?", turn["room"])
+        turn = self.db.one("SELECT * FROM main.turns WHERE id=?", turn_id)
+        room = self.db.one("SELECT * FROM main.rooms WHERE id=?", turn["room"])
         run = self.core._run(turn["run"])
         seats = self.core._seats(room["id"])
         seat = next(s for s in seats if s["name"] == turn["seat"])
@@ -109,10 +109,13 @@ class Turns:
             if seat["session_id"] and seat["session_key"] != key:
                 self._lose_session(turn, "its model, account, folder or sub-agents changed")
                 seat = {**seat, "session_id": None}
-            session = seat["session_id"]
+            copy = self.core.backs.copy_of(turn, seat, key)
+            session = seat["session_id"] or (copy and copy["session"])
             seqs = json.loads(turn["seqs"])
             start = seat["last_seq_seen"] if session else 0
             entries, note = [], [turn["note"]] if turn["note"] else []
+            if copy:
+                note.append(copy["note"])
             gone = interrupt.withdrawn(self.core, room["id"])
             if turn["told"]:
                 note.append(interrupt.note(self.core, turn, before))
@@ -146,11 +149,11 @@ class Turns:
                     attached[m["seq"]] = [a for _, a in self.core._final(child).values() if a]
             first = self.db.one("SELECT ask, id FROM runs WHERE room=? ORDER BY id LIMIT 1", room["id"])
             before_usage = self.db.value("SELECT usage FROM turns WHERE session_id=? AND usage IS NOT NULL AND id!=? "
-                                         "ORDER BY ended DESC LIMIT 1", session, turn_id) if session else None
+                                         "ORDER BY ended DESC LIMIT 1", session, turn_id) if session and not copy else None
             self.db.run("DELETE FROM tokens WHERE turn=? AND scope!='desk'", turn_id)
             self.db.insert("tokens", hash=_hash(token), scope="lead" if room["lead"] else "seat", room=room["id"],
                            seat=seat["name"], turn=turn_id)
-            self.db.update("turns", turn_id, input_from_seq=start, session_id=session, session_key=key if session else None, model=seat["model"],
+            self.db.update("turns", turn_id, input_from_seq=start, session_id=seat["session_id"], session_key=key if session else None, model=seat["model"],
                            tree=json.dumps(before) if before is not None else None)
         timeout_s = max(5.0, min(config.load()["limits"]["turn_minutes"] * 60, run["deadline"] - time.time()))
         asker = self.core._run(run["parent_run"])["room"] if run["parent_run"] else room["id"]
@@ -167,10 +170,10 @@ class Turns:
             order=orders.told(self.core, {**turn, "seqs": json.dumps(seqs)}))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
                 "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
-                "session_id": session, "token": token, "ask": asks or edits, "edits": edits, "sub": sub,
+                "session_id": seat["session_id"], "copy_of": copy and {k: copy[k] for k in ("session", "mark", "started", "ended")}, "token": token, "ask": asks or edits, "edits": edits, "sub": sub,
                 "reads": [*self.core.files.reads(room["id"]), *(s["folder"] for s in skills)],
                 "timeout_s": timeout_s,
-                "usage_before": (json.loads(before_usage).get("cumulative") if before_usage else None)}
+                "usage_before": (copy["usage"] if copy else json.loads(before_usage).get("cumulative") if before_usage else None)}
 
     def _session_key(self, room: dict, seat: dict, login: str | None) -> str:
         """A session belongs to the folder of the login it was made under."""
@@ -221,8 +224,11 @@ class Turns:
                 *([f"The task list of this conversation now:\n{now}"] if now else [])]
 
     def _lose_session(self, turn: dict, why: str) -> None:
-        self.db.run("UPDATE seats SET session_id=NULL, session_key=NULL WHERE room=? AND name=?", turn["room"], turn["seat"])
-        self.core._message(turn["room"], turn["run"], "crewroom", "notice", f"{turn['seat']} lost its CLI session ({why}). It "
+        copying = self.db.value("SELECT copy_of FROM seats WHERE room=? AND name=?", turn["room"], turn["seat"])
+        self.db.run("UPDATE seats SET session_id=NULL, session_key=NULL, copy_of=NULL WHERE room=? AND name=?", turn["room"], turn["seat"])
+        name = "The lead" if turn["seat"] == "lead" else turn["seat"]
+        self.core._message(turn["room"], turn["run"], "crewroom", "notice", f"{name} could not go back in its own memory: {why.rstrip('.')}. It starts "
+                           "fresh and reads the conversation up to here." if copying else f"{turn['seat']} lost its CLI session ({why}). It "
                            "goes on in a new one, briefed from the transcript.", [turn["seat"]], turn=turn["id"])
 
     def started(self, turn_id: int, pid: int, pid_started: float) -> None:
@@ -230,9 +236,9 @@ class Turns:
 
     def session_named(self, turn_id: int, session_id: str) -> None:
         with self.db.tx():
-            turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
+            turn = self.db.one("SELECT * FROM main.turns WHERE id=?", turn_id)
             seat = self.db.one("SELECT * FROM seats WHERE room=? AND name=?", turn["room"], turn["seat"])
-            room = self.db.one("SELECT * FROM rooms WHERE id=?", turn["room"])
+            room = self.db.one("SELECT * FROM main.rooms WHERE id=?", turn["room"])
             version = (self.core._agents().get(seat["harness"]) or {}).get("version")
             key = self._session_key(room, seat, self.core.accounts.of_turn(turn_id, seat))
             self.db.update("turns", turn_id, session_id=session_id, session_key=key)
@@ -247,15 +253,15 @@ class Turns:
 
     def limits_seen(self, turn_id: int, raw: dict) -> None:
         """What a CLI told about the limits of its account during a turn."""
-        seat = self.db.one("SELECT s.* FROM seats s JOIN turns t ON t.room=s.room AND t.seat=s.name WHERE t.id=?", turn_id)
+        seat = self.db.one("SELECT s.* FROM seats s JOIN main.turns t ON t.room=s.room AND t.seat=s.name WHERE t.id=?", turn_id)
         if seat:
             self.core.accounts.seen(seat["harness"], self.core.accounts.of_turn(turn_id, seat), raw)
 
     def turn_tree(self, turn_id: int) -> dict:
-        return tree(self.db.value("SELECT r.cwd FROM turns t JOIN rooms r ON r.id=t.room WHERE t.id=?", turn_id))
+        return tree(self.db.value("SELECT r.cwd FROM main.turns t JOIN main.rooms r ON r.id=t.room WHERE t.id=?", turn_id))
 
     def changes_of(self, turn: dict, now: dict) -> str:
-        cwd = self.db.value("SELECT cwd FROM rooms WHERE id=?", turn["room"])
+        cwd = self.db.value("SELECT cwd FROM main.rooms WHERE id=?", turn["room"])
         before = json.loads(turn["tree"] or "{}")
         if not before or not now:
             return "Whether files changed is unknown (not a git repository)."
@@ -266,7 +272,7 @@ class Turns:
         """Commit what a turn produced, retry it, or record why it failed; then move the run on."""
         self.core.holding.pop(turn_id, None)             # its process is gone
         with self.db.tx():
-            turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
+            turn = self.db.one("SELECT * FROM main.turns WHERE id=?", turn_id)
             self.core.accounts.turned(turn, result)   # before the usage is saved: it notes the login, and a limit that was hit
             usage = json.dumps(result.usage) if result.usage else None
             self.db.update("turns", turn_id, pid=None)  # the process is gone; see recover
@@ -279,11 +285,12 @@ class Turns:
             submitted = json.loads(turn["submitted"] or "null")
             status, error = result.status, redact(str(result.error or result.status))[:1000]
             if status == "session_lost":
-                if turn["session_id"]:
+                if turn["session_id"] or self.db.value("SELECT copy_of FROM seats WHERE room=? AND name=?", turn["room"], turn["seat"]):
                     self._lose_session(turn, error)
                     self.core._turn_state(turn_id, "queued", session_id=None, tree=None)
                     return
                 status = "failed"
+            self.db.run("UPDATE seats SET copy_of=NULL WHERE room=? AND name=? AND session_id IS NOT NULL", turn["room"], turn["seat"])     # it has its copy now
             if status == "done" and not submitted and not result.text.strip():
                 status, error = "failed", "it returned an empty answer"
             if submitted or status == "done":
@@ -300,7 +307,7 @@ class Turns:
             self.core.advance(turn["run"], now_tree)
 
     def _commit(self, turn: dict, answer: dict, denied=()) -> None:
-        room = self.db.one("SELECT * FROM rooms WHERE id=?", turn["room"])
+        room = self.db.one("SELECT * FROM main.rooms WHERE id=?", turn["room"])
         seqs = json.loads(turn["seqs"])
         to, reply_to = [], None
         if turn["kind"] == "handoff":
@@ -344,7 +351,7 @@ class Turns:
         self.core.holding.pop(turn_id, None)             # its process is gone
         with self.db.tx():
             self.db.update("turns", turn_id, pid=None)
-            turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
+            turn = self.db.one("SELECT * FROM main.turns WHERE id=?", turn_id)
             if turn["state"] != "running":
                 return
             self.db.run("DELETE FROM tokens WHERE turn=?", turn_id)
@@ -362,9 +369,10 @@ class Turns:
 
     def recover(self, kill_orphan) -> None:
         """After a crash: stop what is left of the old processes, then settle every running turn."""
+        self.core.backs.recover()
         self.core.states.recover()
         # A cancelled turn keeps its pid until its process is gone.
-        turns = self.db.all("SELECT * FROM turns WHERE state='running' OR pid IS NOT NULL")
+        turns = self.db.all("SELECT * FROM main.turns WHERE state='running' OR pid IS NOT NULL")
         with ThreadPoolExecutor(8) as pool:  # each may take seconds to end, and the clients wait
             stopped = list(pool.map(lambda t: bool(t["pid"]) and kill_orphan(t["pid"], t["pid_started"]), turns))
         self.core.checks.recover(kill_orphan)
