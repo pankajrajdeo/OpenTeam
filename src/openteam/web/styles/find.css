@@ -12,6 +12,7 @@
 .go > svg { color: var(--quiet); } .go .what { display: grid; min-width: 0; } .go .what > span { color: inherit; font-size: var(--t14); } .go small { color: var(--quiet); font-size: var(--t13); }
 .go[aria-selected="true"] { background: var(--chosen); }
 
+dialog:has(> .keys) { width: min(640px, calc(100vw - 32px)); }
 .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s24); margin: var(--s16) 0; }
 .keys h3 { margin-bottom: var(--s4); } .keys dl > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: baseline; gap: var(--s8); padding: var(--s4) 0; }
 .keys dt { display: flex; gap: var(--s4); } .keys kbd { display: inline-block; min-width: 24px; padding: 5px 6px; border-radius: 4px; background: var(--hover); color: var(--text); text-align: center; white-space: nowrap; }

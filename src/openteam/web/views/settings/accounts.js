@@ -127,7 +127,7 @@ export function accountLines() {
     const login = agent.logins.find((l) => l.default) ?? agent.logins[0];
     const hit = reached(login, agent.label);
     return h('li', { class: 'acc' }, h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', {}, agent.label), agent.logins.length > 1 ? h('small', {}, `${login.name}, and ${count(agent.logins.length - 1, 'other account')}`) : '')),
-      hit ? h('p', {}, state('failed', hit)) : login.kind === 'subscription' ? meters(login) : h('p', { class: 'quiet small' }, `Paid by use. Last 30 days: ${amount(login.spent.month)}`));
+      hit ? h('p', {}, state('failed', hit)) : login.kind === 'subscription' ? meters(login) || h('p', { class: 'quiet small' }, 'What is left was not read yet.') : h('p', { class: 'quiet small' }, `Paid by use. Last 30 days: ${amount(login.spent.month)}`));
   }));
 }
 export const allAccounts = () => h('a', { class: 'b low', href: address('usage') }, 'Manage accounts');
