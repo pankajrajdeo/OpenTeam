@@ -53,7 +53,7 @@ def script() -> Path:
 
 
 def command(*args: str) -> list[str]:
-    """How launchd and the clients start openteam. A script path, not `-m`, so that a `openteam`
+    """How launchd and the clients start openteam. A script path, not `-m`, so that an `openteam`
     folder in the working directory is never imported instead."""
     return [str(venv_python()), str(script()), *args]
 

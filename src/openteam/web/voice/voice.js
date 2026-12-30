@@ -140,7 +140,7 @@ export class Dictation {
   }
 }
 
-// The model writes names as it hears them: "anti-gravity", "crew room". Put the known ones right.
+// The model writes names as it hears them: "anti-gravity", "open team". Put the known ones right.
 export function correct(text, names) {
   const known = new Map(names.filter((n) => n.replace(/[^\p{L}\p{N}]/gu, '').length >= 5).map((n) => [n.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(), n]));
   if (!known.size) return text;
