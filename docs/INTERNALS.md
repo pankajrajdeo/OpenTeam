@@ -37,6 +37,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `channels/door.py` | What the chat apps share: the client of `/api/*`, saved state and link codes, commands and names, progress, cards, files and deliveries |
 | `channels/settings.py` | The routes behind Settings > Chat apps (page only, on this computer) |
 | `channels/slack.py`, `channels/teams.py`, `channels/telegram.py` | The process of each chat app. HTTP clients of `/api/*` only |
+| `channels/teams_places.py` | Teams in channels and group chats: where the bot is, what is said there, reading again what was missed |
+| `channels/project_channel.py` | The crew in a channel that belongs to a project. Slack and Teams |
 | `system/install.py`, `__main__.py` | launchd, client registration, doctor, command line |
 | `system/config.py` | `config.toml`, defaults, paths |
 | `system/callers.py` | `Principal` (who calls), `Refused` (the answer no), and the checks of a text and a number. It uses no other module |
@@ -239,6 +241,9 @@ An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `id
 - `_sdk()` restores the environment after the import, because the SDK loads the `.env` file of the current folder.
 - `origin_ref` is `CHAT;messageid=ROOT`, and `request_id` is `teams:CHAT:ACTIVITY_ID`.
 - `teams.json` (0600) holds the bot's values, the link and: `flat` (None, `absent` or `refused`: whether the chat has threads), `current` (the conversation of a chat without threads), `project`, `posts` (the bot's last 300 messages and their conversation, for quotes), `posting` (the delivery being posted: the ids of its parts so far and whether the next one is `unsure`) and `seen` (the last 500 message ids).
+- **Channels and group chats** are `Places` in `teams_places.py`, mixed into the bot. It hands messages and presses to the channel agents (`deskdoor.Link`) and, from the linked person in a connected channel, to the crew with `access="read"`. A thread is its root message id. A user is the Entra object id, or `OID@TENANT` for somebody of another organisation.
+- For them `teams.json` also has `places` (id: `name`, `kind` standard, shared, private or chat, `service_url`, `team`, `threads`, `all`), `in_teams`, `people` (for mentions, the last 500), `desk_at` (how far each watched channel was read), `cards_here` and `channels` (channel: project, as in Slack). `all` becomes true with the first message that does not mention the bot, because Teams never says whether it has the consent, and false when Microsoft Graph answers 403.
+- `Connection.missed` is set when no socket was open. `catch_up` then reads the watched channels that have `all` again from Microsoft Graph, with the app's own sign-in, before anything new is handled. `graph()` is the only call to it.
 - `tests/fake_teams.py` stands in for the SDK. `tests/test_teams_sdk.py` runs the real one against a local socket and is skipped where the SDK is not installed.
 
 ## Telegram process

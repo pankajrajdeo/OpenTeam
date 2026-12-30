@@ -1,11 +1,9 @@
 """The Slack door against a stand-in for Slack (through the real slack_sdk) and a stand-in for /api."""
-import contextlib
 import functools
 import json
 import os
 import re
 import stat
-import threading
 import time
 
 import pytest
@@ -15,7 +13,7 @@ from fake_api import FakeApi
 from fake_slack import CHANNEL, TEAM, USER, FakeSlack
 from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.web import WebClient
-from stage import until
+from stage import running, until
 
 from crewroom.channels import slack
 
@@ -483,23 +481,7 @@ def test_run_connects_acknowledges_and_reconnects(world, monkeypatch):
     monkeypatch.setattr(slack, "TICK", 0.05)
     fake.fail["apps.connections.open"] = ["internal_error"]          # the first attempt fails
     monkeypatch.setattr(slack._serve, "__defaults__", (0.5,))
-    stop = threading.Event()
-    real_sleep = time.sleep
-
-    def sleep(seconds):
-        if stop.is_set() and threading.current_thread() is worker:
-            raise SystemExit
-        real_sleep(seconds)
-
-    monkeypatch.setattr(slack.time, "sleep", sleep)
-
-    def until_stopped():
-        with contextlib.suppress(SystemExit):
-            slack.run()
-
-    worker = threading.Thread(target=until_stopped, daemon=True)
-    worker.start()
-    try:
+    with running(slack):
         until(lambda: fake.sockets)
         assert slack.link_status()["running"]
         with pytest.raises(SystemExit, match="already running"):
@@ -516,11 +498,6 @@ def test_run_connects_acknowledges_and_reconnects(world, monkeypatch):
         until(lambda: not fake.sockets)                              # off closes the connection
         slack.on()
         until(lambda: fake.sockets)
-    finally:
-        slack.off()
-        stop.set()
-        worker.join(10)
-    assert not worker.is_alive()
 
 
 def test_missing_package(monkeypatch):
