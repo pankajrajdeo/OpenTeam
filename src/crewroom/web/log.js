@@ -3,7 +3,8 @@ import { h, markdown, plain } from './text.js';
 import { $, api, app, clock, date, face, hooks, icon, label, lasted, list, when } from './ui.js';
 import { ACTIVE, WORDS, TAKEN_BACK, questions, rooms, seatOf, stepsOf, timeline, waits, working } from './talk.js';
 import { bring, fail, write } from './compose.js';
-import { changesPanel, doneSteps, liveTurn, memberPanel, reveal } from './work.js';
+import { doneSteps, liveTurn, memberPanel, reveal } from './work.js';
+import { changesPanel } from './changes.js';
 import { fileCards, fileContext } from './viewer.js';
 
 const said = (m) => (m.sender === 'human' ? m.text.split(/\n\n## Earlier in this conversation\n/)[0] : m.text);

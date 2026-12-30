@@ -5,7 +5,8 @@ import { approvals, leadRoom, mentioned, people, projectRoom, questions, rooms, 
 import { addProject, allowChanges, branches, branchesNow, endChanges } from './projects.js';
 import { engine } from './fields.js';
 import { drawTell, interrupting, told } from './interrupt.js';
-import { approvalCard, changesPanel } from './work.js';
+import { approvalCard } from './work.js';
+import { changesPanel } from './changes.js';
 import { fileContext, thumb, upload } from './viewer.js';
 
 const MOST = 10;      // files of one message
