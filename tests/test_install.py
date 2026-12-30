@@ -96,7 +96,7 @@ def test_command_line():
     for line in ("serve", "stdio", "install --dry-run --claude-profile a --claude-profile b", "uninstall",
                  "status", "doctor", "open", "tail", "tail abc", "export abc --json",
                  "grant --project p --write --door slack --expires 8h", "prune --days 3", "delete a b",
-                 "slack on", "slack off", "slack setup", "slack run", "slack status"):
+                 "share abc --off", "slack on", "slack off", "slack setup", "slack run", "slack status"):
         assert parser().parse_args(line.split()).run
 
 

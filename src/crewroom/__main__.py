@@ -209,6 +209,13 @@ def grant(args):
         print(f"{args.door} may write in {args.project} until {clock(g.get('expires'))}")
 
 
+def share(args):
+    from . import core
+
+    core.open_core().share_room(core.OWNER, args.room, not args.off)
+    print(f"{args.room} is {'no longer ' if args.off else ''}shared with Slack")
+
+
 def prune(args):
     from . import core
 
@@ -277,6 +284,9 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument("--door", choices=["slack", "web"], default="slack")
     sub.add_argument("--expires", type=hours, default=8.0, metavar="TIME", help="30m, 8h (default) or 2d")
     sub.add_argument("--revoke", action="store_true")
+    sub = add("share", share, "give a room its own Slack thread")
+    sub.add_argument("room")
+    sub.add_argument("--off", action="store_true")
     add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
     add("delete", delete, "delete rooms").add_argument("room", nargs="+")
     sub = add("slack", slack_, "talk to your rooms from Slack")
