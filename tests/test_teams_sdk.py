@@ -50,7 +50,7 @@ class Service:
                 if frame["type"] == 3:
                     self.answers.put(frame)
 
-    def push(self, text, thread=None, entities=(), attachments=()):
+    def push(self, text, thread=None, entities=(), attachments=(), raw=None):
         self.number += 1
         seq = str(self.number)
         activity = {"type": "message", "id": seq, "text": text, "channelId": "msteams", "serviceUrl": SERVICE,
@@ -58,7 +58,7 @@ class Service:
                     "from": {"id": "29:u", "aadObjectId": USER, "name": "A"}, "recipient": {"id": f"28:{APP}", "name": "Crewroom"},
                     "conversation": {"id": "a:opaque", "conversationType": "personal", "tenantId": TENANT},
                     "channelData": {"tenant": {"id": TENANT}, "chat": {"id": CHAT}, "replyChain": {"id": thread or seq}},
-                    "attachments": [{"contentType": "text/html", "content": f"<p>{text}</p>"}, *attachments]}
+                    "attachments": [{"contentType": "text/html", "content": f"<p>{text}</p>"}, *attachments], **(raw or {})}
         self.sockets[-1].send(json.dumps({"type": 1, "invocationId": seq, "target": "Activity", "arguments": [
             {"protocolVersion": 1, "type": "activity", "envelopeId": seq, "botKey": APP, "deadlineMs": 25000,
              "payload": activity}]}) + END)
@@ -114,7 +114,7 @@ def connect(heard=print, secret="s"):
 
 
 def test_the_stand_in_has_the_same_signatures():
-    for name in ("send", "reply", "start", "stop", "on_message"):
+    for name in ("send", "reply", "start", "stop", "on_message", "on_conversation_update"):
         mine, real = inspect.signature(getattr(fake_teams._App, name)).parameters, inspect.signature(getattr(App, name)).parameters
         if name == "reply":                # overloaded; the form with three values is used, and tested below
             assert {"service_url"} <= set(real)
@@ -166,6 +166,40 @@ def test_a_conversation(service, monkeypatch):
         bot.connection.stop()
         api.close()
     assert bot.connection.over.is_set() and not bot.connection.thread.is_alive()
+
+
+def test_a_channel_as_the_sdk_reads_it(service, monkeypatch):
+    """What arrives from a channel and a group chat, and a mention and a quote as they are sent."""
+    link_up()
+    heard = []
+    bot = teams.Bot()
+    bot.connection = connect(bot.inbox.put)
+    monkeypatch.setattr(bot, "tell_agent", lambda channel, **message: heard.append((channel, message)) or True)
+    try:
+        assert bot.connection.up.wait(20), bot.connection.problem
+        team = {"tenant": {"id": TENANT}, "team": {"id": "19:t@thread.tacv2", "aadGroupId": "group-1", "name": "Product"}}
+        service.push("", raw={"type": "conversationUpdate", "membersAdded": [{"id": f"28:{APP}"}], "channelData": team,
+                              "conversation": {"id": "19:t@thread.tacv2", "conversationType": "channel", "tenantId": TENANT}})
+        seq = service.push("How long?", raw={"channelData": {**team, "channel": {"id": "19:q@thread.tacv2", "name": "Questions"}},
+                                             "conversation": {"id": "19:q@thread.tacv2;messageid=17", "conversationType": "channel", "tenantId": TENANT}})
+        service.push("ok", entities=[{"type": "quotedReply", "quotedReply": {"messageId": "18"}}],
+                     raw={"channelData": {"tenant": {"id": TENANT}}, "conversation": {"id": "19:g@thread.v2", "conversationType": "groupChat", "tenantId": TENANT}})
+        for _ in range(3):
+            bot.step(5)
+        (channel, first), (chat, second) = heard
+        assert channel == "19:q@thread.tacv2" and (first["msg"], first["thread"], first["user"]) == (seq, "17", USER) and not first["mentioned"]
+        assert chat == "19:g@thread.v2" and second["thread"] == "18"
+        assert teams._load()["in_teams"]["19:t@thread.tacv2"]["group"] == "group-1"
+        teams._save(people={USER: ["29:u", "Ann"]})
+        bot.post(channel, "17", bot.mention(USER) + "it is right now")
+        bot.post(chat, "18", "sent")
+        named, quoted = service.posts[-2:]
+        assert named[1].endswith("/19:q@thread.tacv2/replyChains/17") and named[2]["entities"] == [
+            {"type": "mention", "mentioned": {"id": "29:u", "name": "Ann"}, "text": "<at>Ann</at>"}]
+        assert quoted[1].endswith("/19:g@thread.v2/activities") and quoted[2]["text"] == '<quoted messageId="18"/> sent'
+        assert quoted[2]["entities"] == [{"type": "quotedReply", "quotedReply": {"messageId": "18"}}]
+    finally:
+        bot.connection.stop()
 
 
 def test_what_a_refused_connection_says(service):

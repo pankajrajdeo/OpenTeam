@@ -6,7 +6,7 @@ import json
 import time
 
 from ...system import config
-from .agents import APPS
+from .agents import APPS, CONNECTED
 
 
 class Page:
@@ -35,9 +35,14 @@ class Page:
     def channels(self, app) -> dict:
         """The channels and people to choose from."""
         saved, seen = self.chat(app), self.core._setting("desk_seen", {}).get(app, {})
-        configured = bool(saved.get("token" if app == "telegram" else "bot_token"))
+        configured = bool(saved.get(CONNECTED[app]))
         found = {ident: {"id": ident, "name": v["title"] or ident, "people": v["people"]} for ident, v in seen.items()
                  if ident.startswith(("-", "C", "G"))}
+        if app == "teams":                 # where the bot is now; `every`: whether it gets messages that do not mention it
+            people = {ident: seen.get(ident, {}).get("people", {}) for ident in saved.get("places") or {}}
+            found = {ident: {"id": ident, "name": place["name"] or f"Group chat with {', '.join(list(people[ident].values())[:3]) or 'nobody seen yet'}",
+                             "people": people[ident], "kind": place["kind"], "every": bool(place.get("all"))}
+                     for ident, place in (saved.get("places") or {}).items()}
         problem = ""
         if app == "slack" and configured:
             listed, problem = self.slack_channels(saved)

@@ -9,7 +9,8 @@ import shutil
 from ...system import config
 from .text import refuse
 
-APPS = ("slack", "telegram")          # Teams hands our app only one-to-one chats
+APPS = {"slack": "Slack", "teams": "Teams", "telegram": "Telegram"}
+CONNECTED = {"slack": "bot_token", "teams": "client_secret", "telegram": "token"}      # what an app saves when it is connected
 DEFAULTS = {"app": "slack", "channel": "", "trigger": "every", "task": "answer", "member": "", "harness": "", "model": None,
             "effort": None, "account": None, "sources": [], "core": "", "deciders": [], "review": "always", "per_person": 5,
             "per_day": 40, "remind_hours": 4, "give_up_hours": 24, "keep_days": 180, "tell_waiting": True, "confirmed": None}
@@ -82,7 +83,7 @@ class Agents:
         if any(a["name"].lower() == name.lower() for a in others):
             raise refuse(f"There is a channel agent called {name} already.")
         if new["app"] not in APPS:
-            raise refuse("A channel agent works in Slack or in a Telegram group. Teams is not offered yet.")
+            raise refuse("A channel agent works in Slack, in Teams or in a Telegram group.")
         channel, core = str(new["channel"] or "").strip(), str(new["core"] or "").strip()
         if channel:
             if any(a["app"] == new["app"] and channel in (a["channel"], a["core"]) for a in others):
@@ -165,10 +166,14 @@ class Agents:
         except Exception as error:
             out.append(getattr(error, "message", str(error)))
         saved = self.chat(agent["app"])
-        if not saved.get("token" if agent["app"] == "telegram" else "bot_token"):
-            out.append(f"Connect {agent['app'].capitalize()} under Chat apps first.")
+        if not saved.get(CONNECTED[agent["app"]]):
+            out.append(f"Connect {APPS[agent['app']]} under Chat apps first.")
         elif not saved.get("on"):
-            out.append(f"{agent['app'].capitalize()} is switched off under Chat apps.")
+            out.append(f"{APPS[agent['app']]} is switched off under Chat apps.")
+        elif agent["app"] == "teams":      # it can only post where it was added
+            out += [f"The bot is not in {where} any more, or was never added. Add the app to that team or chat again."
+                    for where, ident in (("the channel it answers in", agent["channel"]), ("the core team's channel", agent["core"]))
+                    if ident and ident not in (saved.get("places") or {})]
         missing = self.missing_scopes(agent)
         if missing:
             out.append(f"The Slack app lacks {', '.join(missing)}. Add them at api.slack.com/apps, under OAuth and Permissions and "
