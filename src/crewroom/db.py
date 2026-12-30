@@ -137,6 +137,11 @@ CREATE TABLE saved_teams (
   name TEXT PRIMARY KEY COLLATE NOCASE, about TEXT, spec TEXT NOT NULL, version TEXT NOT NULL, created REAL NOT NULL);
 ALTER TABLE rooms ADD COLUMN team TEXT;
 ALTER TABLE runs ADD COLUMN flow TEXT;
+""", """
+CREATE TABLE check_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, kind TEXT NOT NULL, name TEXT NOT NULL, command TEXT NOT NULL,
+  tree TEXT, after TEXT, state TEXT NOT NULL, exit INTEGER, output TEXT, pid INTEGER, pid_started REAL, started REAL NOT NULL, ended REAL);
+CREATE INDEX check_runs_room ON check_runs(room);
 """]
 
 class DB:

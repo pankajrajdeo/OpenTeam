@@ -96,8 +96,8 @@ def _bring(top: Path, target: Path) -> None:
 LARGE = 200_000_000      # bytes of files that git does not know: with more, no picture of the folder is taken
 
 
-def snapshot(folder: str, run: int) -> str | None:
-    """Keep the state of a working folder, uncommitted and new files included, as a commit that no branch shows."""
+def files_tree(folder: str) -> str | None:
+    """The state of all files, uncommitted and new ones included, as the id of a git tree. None: no git, or too much to read."""
     top = git(folder, "rev-parse", "--show-toplevel").stdout.strip()
     if not top:
         return None
@@ -111,22 +111,30 @@ def snapshot(folder: str, run: int) -> str | None:
             return None
     index = config.home() / "run" / f"index-{secrets.token_hex(6)}"
     index.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    env = {**os.environ, "GIT_INDEX_FILE": str(index), "GIT_AUTHOR_NAME": "Crewroom", "GIT_AUTHOR_EMAIL": "crewroom@localhost",
-           "GIT_COMMITTER_NAME": "Crewroom", "GIT_COMMITTER_EMAIL": "crewroom@localhost"}
+    env = {**os.environ, "GIT_INDEX_FILE": str(index)}
     try:
         own = Path(git(top, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip())
         if own.is_file():
             shutil.copy2(own, index)         # unchanged files are not read again
-        head = git(top, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
         if git(top, "add", "-A", env=env, timeout=120).returncode:
             return None
-        made = git(top, "write-tree", env=env).stdout.strip()
-        commit = made and git(top, "commit-tree", made, *(["-p", head] if head else []), "-m", f"Before run {run} of Crewroom", env=env).stdout.strip()
-        if not commit or git(top, "update-ref", f"refs/crewroom/{run}", commit).returncode:
-            return None
-        return commit
+        return git(top, "write-tree", env=env).stdout.strip() or None
     finally:
         index.unlink(missing_ok=True)
+
+
+def snapshot(folder: str, run: int) -> str | None:
+    """Keep the state of a working folder, uncommitted and new files included, as a commit that no branch shows."""
+    made = files_tree(folder)
+    if not made:
+        return None
+    env = {**os.environ, "GIT_AUTHOR_NAME": "Crewroom", "GIT_AUTHOR_EMAIL": "crewroom@localhost",
+           "GIT_COMMITTER_NAME": "Crewroom", "GIT_COMMITTER_EMAIL": "crewroom@localhost"}
+    head = git(folder, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
+    commit = git(folder, "commit-tree", made, *(["-p", head] if head else []), "-m", f"Before run {run} of Crewroom", env=env).stdout.strip()
+    if not commit or git(folder, "update-ref", f"refs/crewroom/{run}", commit).returncode:
+        return None
+    return commit
 
 
 def undo(folder: str, run: int, names: list[str]) -> dict:
@@ -177,12 +185,10 @@ def save(name, folder, was=None) -> dict:
     path = Path(str(folder or "")).expanduser()
     if not path.is_absolute() or not path.is_dir():
         raise refuse("bad_folder", f"{folder} is not an existing folder.")
-    known = config.saved_projects()
+    known = config.projects_file()
     if name in config.load()["projects"] and name != was:
         raise refuse("bad_name", f"There is a project {name!r} already.")
-    if was and was != name:
-        known.pop(was, None)
-    known[name] = str(path)
+    known[name] = {**(known.pop(was, None) or known.get(name) or {}), "folder": str(path)}
     config.write_private(config.home() / "projects.json", json.dumps(known, indent=1))
     return {"name": name, "folder": str(path)}
 
@@ -202,8 +208,8 @@ def _owner():
 
 @route("POST", "/api/projects/([^/]+)/delete", "owner", "web", here=True)
 def _delete(call, name):
-    known = config.saved_projects()
-    if name not in known:
+    known = config.projects_file()
+    if not known.get(name, {}).get("folder"):
         raise refuse("not_found", f"{name!r} is not in the page's list. Projects in config.toml are removed there.", 404)
     del known[name]
     config.write_private(config.home() / "projects.json", json.dumps(known, indent=1))

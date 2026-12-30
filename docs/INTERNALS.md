@@ -12,6 +12,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `adapters.py` | One class per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
 | `runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `preview.py` | What the page shows of a file (see Files on the page) |
+| `projectchecks.py` | The setup and checks of a project, and running them (see Checks of a project) |
 | `redact.py` | Secret patterns, used before storage and before anything is posted out |
 | `accounts.py` | Logins, limits and what was used ([ACCOUNTS.md](ACCOUNTS.md)) |
 | `server.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
@@ -269,6 +270,22 @@ On the page:
 `search.py` keeps the FTS5 table `search` (rowid is `messages.seq`) with two triggers, and indexes older messages in the background (setting `search`). Without FTS5 it compares with `LIKE`.
 
 `say` and `say_in_thread` take `now`. Then the running turn of each addressed member ends as `interrupted` (only the turn, not the run) and a new turn of the same kind is queued, with the message in `turns.told`; the session goes on and the note says that the last step may be half done. An interrupted turn does not count for the rounds or the result of its run. A queued turn gets the message with it, and a turn whose answer is handed in already is left alone.
+
+## Checks of a project (`projectchecks.py`)
+
+`core.checks` is a `ProjectChecks`. A project has a `setup` command and up to six `checks` `[{name, command}]`. `projects.json` holds `{NAME: FOLDER}` or `{NAME: {folder, setup, checks}}`, and `[projects.NAME]` in `config.toml` may do the same and wins. `config.load()["projects"]` is still `{name: folder}`; `config.project(name)` gives the rest.
+
+They run with the person's rights and outside every sandbox, so only a click on this computer starts one: `POST /api/rooms/ID/checks/run` `{names?, setup?}` takes names, never a command. Members that may change files are told the commands and run them in their own sandbox. The tool `propose_check` only adds to the setting `check_proposals`.
+
+A row of `check_runs` keeps `tree`, the id of the state of all files before it (`projects.files_tree`), and `after`, the one behind the last command of the same click unless a member wrote meanwhile. A result is `current` while the files are in one of the two states.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/projects/NAME/checks`, `POST` the same `{setup, checks}` or `{forget: ID}` | What is saved and proposed; changed by the page on this computer only |
+| `GET /api/rooms/ID/checks` | `{project, copy, running, files, setup, checks: [{name, command, last}]}` |
+| `POST /api/rooms/ID/checks/run`, `/stop` | The page on this computer only |
+
+On the page, `hooks.changesParts` is a list of functions `(box, room, changes) => void` that are called each time the panel of changed files is drawn. `checks.js` adds its part there.
 
 ## Phone access (`remote.py`, `qr.py`)
 

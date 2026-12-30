@@ -2,6 +2,7 @@
 import { h } from './text.js';
 import { api, app, cancel, close, dialog, form, hooks, label } from './ui.js';
 import { addSection, redraw } from './settings.js';
+import { editChecks } from './checks.js';
 
 const known = new Map();     // branches of a project
 
@@ -61,6 +62,8 @@ function removeProject(p) {
   h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Remove from the list'))));
 }
 
+const proposed = (name) => { const n = (app.me.check_proposals ?? []).filter((p) => p === name).length; return n ? h('p', { class: 'needs-you' }, n === 1 ? 'A member proposed a check.' : `Members proposed ${n} checks.`) : ''; };
+
 addSection({ id: 'projects', title: 'Projects', order: 12, live: true, draw(box) {
   const here = !app.me.device;
   box.append(...[
@@ -68,8 +71,9 @@ addSection({ id: 'projects', title: 'Projects', order: 12, live: true, draw(box)
     h('p', {}, 'The folders the crew may work in. In each conversation you choose one, and every member works only there.'),
     app.me.projects.map((p) => h('div', { class: 'member plain' },
       h('div', {}, h('strong', {}, p.name), h('p', { class: 'path' }, p.folder ?? ''), p.blocked ? h('p', { class: 'error' }, 'macOS does not let Crewroom read this folder. Run crewroom doctor on this computer.') : '',
+        p.checks?.length ? h('p', {}, `Checks: ${p.checks.join(', ')}`) : '', proposed(p.name),
         p.write && p.until ? h('p', {}, `Changes without asking are allowed until ${until(p.until)}.`) : ''),
-      here ? h('div', { class: 'acts' },
+      here ? h('div', { class: 'acts' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Setup and checks of ${p.name}`, onclick: () => editChecks(p.name) }, 'Checks…'),
         p.write && p.until ? h('button', { type: 'button', class: 'quiet', 'aria-label': `End changes in ${p.name}`, onclick: () => endChanges(p.name) }, 'End that now') : h('button', { type: 'button', class: 'quiet', 'aria-label': `Allow changes in ${p.name}`, onclick: () => allowChanges(p.name) }, 'Allow changes…'),
         p.own ? h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove ${p.name}`, onclick: () => removeProject(p) }, 'Remove') : '') : '')),
     here ? h('button', { type: 'button', class: 'add', onclick: () => addProject() }, 'Add a project') : h('p', { class: 'note' }, 'Projects are added on the computer that Crewroom runs on.'),

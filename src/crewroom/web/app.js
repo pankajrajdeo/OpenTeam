@@ -9,6 +9,7 @@ import { dictate, dropDictation, endDictation } from './dictate.js';
 import { changesPanel, memberPanel } from './work.js';
 import './crew.js';
 import './projects.js';
+import './checks.js';
 import './usage.js';
 import './tools.js';
 import './phone.js';
@@ -83,6 +84,8 @@ function drawList() {
   const others = shown.filter((t) => !needsYou(t));
   const ideas = !find && app.me?.proposals ? [h('li', {}, h('a', { href: '#settings=memory' }, h('span', { class: 'name' }, app.me.proposals === 1 ? 'Something to remember' : `${app.me.proposals} things to remember`), h('span', { class: 'sub' }, h('span', {}, 'Proposed by the crew'))))] : [];
   if (!find && app.me?.questions) ideas.push(h('li', {}, h('a', { href: '#settings=agents' }, h('span', { class: 'name' }, app.me.questions === 1 ? 'A question to decide' : `${app.me.questions} questions to decide`), h('span', { class: 'sub' }, h('span', {}, 'From a channel agent')))));
+  const checks = app.me?.check_proposals?.length;
+  if (!find && checks) ideas.push(h('li', {}, h('a', { href: '#settings=projects' }, h('span', { class: 'name' }, checks === 1 ? 'A check to keep' : `${checks} checks to keep`), h('span', { class: 'sub' }, h('span', {}, 'Proposed by the crew')))));
   const focus = document.activeElement?.closest('#list a')?.getAttribute('href');
   const stuck = app.me?.routines_stuck;
   if (!find && stuck) ideas.push(h('li', {}, h('a', { href: '#settings=routines' }, h('span', { class: 'name' }, stuck === 1 ? 'A routine paused itself' : `${stuck} routines paused themselves`), h('span', { class: 'sub' }, h('span', {}, 'It failed 3 times in a row')))));

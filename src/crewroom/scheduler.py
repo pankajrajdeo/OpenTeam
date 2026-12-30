@@ -59,6 +59,7 @@ class Scheduler:
     def stop(self, seconds: float = 15) -> None:
         self.stopping.set()
         self.core.closing = True
+        self.core.checks.stop_all()
         with self.core.db.changed:
             for signal in list(self.core.signals.values()):
                 signal.set()

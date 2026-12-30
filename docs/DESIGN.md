@@ -116,7 +116,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 ## 8. MCP tools
 
 Coordinator (owner, and the lead within its limits): `list_models`, `start_team` (with `team`, `dry_run`, `like`, `wait_seconds`), `continue_team`, `team_status`, `team_result`, `read_transcript`, `team_cancel`, `list_teams`.
-Seat: `message_teammate`, `read_room`, `ask_user`, `submit_result` (`answer`, a short `summary` that fits a phone, and `findings` from a member that checks in a saved team). `message_teammate` is offered only when it may be used (section 4).
+Seat: `message_teammate`, `read_room`, `ask_user`, `propose_check`, `submit_result` (`answer`, a short `summary` that fits a phone, and `findings` from a member that checks in a saved team). `message_teammate` is offered only when it may be used (section 4).
 
 Tools carry MCP annotations. `start_team` and `continue_team` are marked destructive, because a team may hold a seat with write access, so some clients ask before calling them. After a checking round, `team_result` adds `before_checking`, a summary of the first answer, for each seat that answered again.
 

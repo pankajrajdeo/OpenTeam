@@ -409,6 +409,7 @@ export function changesPanel(roomId, run) {
         return one;
       }),
       found.cut ? h('p', { class: 'note' }, 'There is more than can be shown here.') : '');
+    for (const part of hooks.changesParts) part(box, roomId, found);
     box.scrollTop = at;
   };
   hooks.showPanel({ id: `changes:${roomId}:${run ?? ''}`, title: 'Changes', wide: true, draw });

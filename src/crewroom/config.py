@@ -43,13 +43,29 @@ def chat_is_on(name: str) -> bool:
         return False
 
 
-def saved_projects() -> dict:
-    """The projects that were added on the page."""
+def projects_file() -> dict:
+    """projects.json: {name: {folder?, setup?, checks?}}. An entry was only the folder once."""
     try:
         found = json.loads((home() / "projects.json").read_text())
-        return {str(k): str(v) for k, v in found.items()}
+        return {str(k): dict(v) if isinstance(v, dict) else {"folder": str(v)} for k, v in found.items()}
     except (OSError, ValueError, AttributeError):
         return {}
+
+
+def saved_projects() -> dict:
+    """The projects that were added on the page, and their folders."""
+    return {name: str(entry["folder"]) for name, entry in projects_file().items() if entry.get("folder")}
+
+
+def project(name: str) -> dict:
+    """{folder, setup, checks: [{name, command}]} of a project. What config.toml says wins."""
+    found = _toml().get("projects") or {}
+    own = found.get(name)
+    entry = {**projects_file().get(name, {}), **(own if isinstance(own, dict) else {"folder": own} if own else {})}
+    checks = entry.get("checks") if isinstance(entry.get("checks"), list) else []
+    return {"folder": entry.get("folder"), "setup": str(entry.get("setup") or "").strip(),
+            "checks": [{"name": str(c["name"]), "command": str(c["command"])} for c in checks
+                       if isinstance(c, dict) and c.get("name") and c.get("command")]}
 
 
 def saved_accounts() -> dict:
@@ -74,24 +90,30 @@ def path() -> Path:
     return home() / "config.toml"
 
 
+def _toml() -> dict:
+    try:
+        return tomllib.loads(path().read_text())
+    except FileNotFoundError:
+        return {}
+    except ValueError as error:
+        raise ConfigError(f"config.toml is not valid: {error}") from None
+
+
 def load() -> dict:
     """Read on every call, so a change in the file applies without a restart."""
     result = copy.deepcopy(DEFAULTS)
-    try:
-        text = path().read_text()
-    except FileNotFoundError:
-        text = ""
-    try:
-        found = tomllib.loads(text)
-    except ValueError as error:
-        raise ConfigError(f"config.toml is not valid: {error}") from None
-    for key, value in found.items():
+    for key, value in _toml().items():
         if isinstance(DEFAULTS.get(key), dict):
             if not isinstance(value, dict):
                 raise ConfigError(f"config.toml: {key} must be a table")
             result[key].update(value)
         else:
             result[key] = value
+    for name, entry in result["projects"].items():      # `project` gives the rest of an entry
+        folder = entry.get("folder") if isinstance(entry, dict) else entry
+        if not isinstance(folder, str):
+            raise ConfigError(f"config.toml: projects.{name} needs a folder")
+        result["projects"][name] = folder
     result["projects"] = {**saved_projects(), **result["projects"]}
     result["mcp"] = {**saved_tools(), **result["mcp"]}
     saved = saved_accounts()

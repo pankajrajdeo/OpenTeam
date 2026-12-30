@@ -7,6 +7,11 @@ port = 8790
 # The only folders that the web page, Slack, Teams and Telegram can use, by name.
 [projects]
 # my-app = "~/code/my-app"
+# Or with how it is set up and checked. "Run checks" on the page runs these with your rights.
+# [projects.my-app]
+# folder = "~/code/my-app"
+# setup = "npm install"
+# checks = [{name = "Tests", command = "npm test"}]
 
 # More logins of one CLI: a name, and the folder that holds the login. A seat picks one with `account`.
 [accounts.claude]

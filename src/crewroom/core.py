@@ -25,6 +25,7 @@ from .approvals import Approvals
 from .db import DB
 from .files import Files
 from .memory import Memory
+from .projectchecks import ProjectChecks
 from .redact import redact
 from .routines import Routines
 from .search import Search
@@ -226,6 +227,7 @@ class Core:
         self.accounts = Accounts(self)
         self.routines, self.search = Routines(self), Search(self)
         self.teams = SavedTeams(self)
+        self.checks = ProjectChecks(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
 
     @property
@@ -335,7 +337,7 @@ class Core:
                 raise Refused("busy", "A run is active in this room.", 409, next="Cancel it first.")
             for one in ids:
                 self.files.drop(one)
-                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks"):
+                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM rooms WHERE id=?", one)
                 self.db.run("DELETE FROM rooms WHERE id=?", one)
@@ -1629,7 +1631,7 @@ class Core:
         own = config.saved_projects()
         until = {g["project"]: g["expires"] for g in self.grants() if g["write"] and g["door"] == p.scope}
         return {"version": __version__, "me": {"scope": p.scope},
-                "projects": [{"name": n, "write": self._may_write(p.scope, n), "until": until.get(n), "own": n in own, "folder": str(f) if p.scope not in CHATS else None,
+                "projects": [{"name": n, "write": self._may_write(p.scope, n), "until": until.get(n), "own": n in own, "checks": [c["name"] for c in config.project(n)["checks"]], "folder": str(f) if p.scope not in CHATS else None,
                               "blocked": blocked(str(Path(str(f)).expanduser().resolve()), 0.5)}
                              for n, f in loaded["projects"].items()],
                 "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.adapters.subs(name), "tools": self.adapters.tools(name)}
@@ -1637,7 +1639,7 @@ class Core:
                 "members": self.members(), "teams": self.teams.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
                 "lead": self._setting("lead"), "decide_from": self._setting("decide_from", []),
                 "limits": loaded["limits"], "asks": [n for n in self._agents() if self._can_ask(n)], "device": p.device,
-                "approvals": len(self.approvals.pending()), "proposals": len(self._setting("proposals", [])), "routines_stuck": self.routines.stuck(),
+                "approvals": len(self.approvals.pending()), "proposals": len(self._setting("proposals", [])), "check_proposals": [w["project"] for w in self._setting("check_proposals", [])], "routines_stuck": self.routines.stuck(),
                 "questions": 0 if p.device else self.db.value("SELECT count(*) FROM desk_questions WHERE state='waiting' AND channel!=''"),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM turns WHERE started>?", day))}}
@@ -1905,7 +1907,7 @@ class Core:
         skills, sub = self.skills.of_seat(seat, room), json.loads(seat["sub"] or "null")
         prompt = prompts.build(
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
-            attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.memory.told(self._project(room)), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
+            attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.memory.told(self._project(room)), checks=self.checks.told(self._project(room), write), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60),
             messaging=not room["lead"] and self.may_message(turn), stage=stage)
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
@@ -2076,6 +2078,7 @@ class Core:
         turns = self.db.all("SELECT * FROM turns WHERE state='running' OR pid IS NOT NULL")
         with ThreadPoolExecutor(8) as pool:  # each may take seconds to end, and the clients wait
             stopped = list(pool.map(lambda t: bool(t["pid"]) and kill_orphan(t["pid"], t["pid_started"]), turns))
+        self.checks.recover(kill_orphan)
         with self.db.tx():
             self.db.run("DELETE FROM tokens WHERE turn IS NOT NULL")
             self.db.run(f"UPDATE runs SET deadline=max(deadline,?) WHERE state IN {ACTIVE}",

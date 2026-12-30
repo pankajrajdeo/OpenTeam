@@ -214,7 +214,7 @@ def test_token_scopes_over_http(site):
     site.act = act
     result = site.owner.tool("start_team", task="x", seats=SEATS, cwd=site.repo, wait_seconds=10)
     assert result["answers"][0]["answer"] == "handed in"
-    assert seen["tools"] == ["read_room", "ask_user", "share_file", "remember", "check_back", "submit_result"]  # message_teammate only when there is one to ask
+    assert seen["tools"] == ["read_room", "ask_user", "share_file", "remember", "propose_check", "check_back", "submit_result"]  # message_teammate only when there is one to ask
     assert (seen["start"], seen["read"], seen["room"]) == ("not_allowed", "not_allowed", "invalid")
     assert seen["api"] == [403] * 5
     assert Client(site.port, seen["token"]).call("POST", "/mcp", {})[0] == 401  # over with the turn
@@ -459,7 +459,7 @@ def test_bridge_uses_a_seat_token(daemon):
     db.close()
     bridge = Bridge(daemon, CREWROOM_TOKEN="seat-token")
     try:
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 6
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 7
         reply = tool_body(bridge.ask("tools/call", name="start_team", arguments={"task": "x"}))
         assert reply["error"]["code"] == "not_allowed"
         assert tool_body(bridge.ask("tools/call", name="submit_result", arguments={"answer": "x"}))["accepted"]

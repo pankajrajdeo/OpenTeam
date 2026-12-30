@@ -9,6 +9,7 @@ The first public version.
 - Teams of Claude Code, Codex and Antigravity in a saved room, in parallel or with one checking round. Rooms can be continued days later.
 - Channel agents answer questions in a Slack channel or Telegram group from sources you name, and ask your core team when they are not sure. Slack apps made before this need more permissions.
 - Tool servers (MCP) of your own, such as Linear or Notion: connect them under Settings, Tools, sign in in the browser once, and give them to members of any coding agent.
+- A project can have a setup command and up to six checks. Members run the checks before they hand in changes, and you can run them beside the changed files.
 - Saved teams: members, a way of working (build and review, one after another, check each other, each alone), where it asks you, and limits. Started with `@name`, by the lead, or with `crewroom team run`.
 - Slack, Teams and Telegram are connected on the page. In them: live progress with the plan and the last steps, choices and (if you switch it on) approvals as buttons, files both ways.
 - Reached from any MCP client, from a local web page, and from Slack or Telegram (Microsoft Teams as a preview).
