@@ -33,7 +33,7 @@ The front end is `src/openteam/web/`:
 | Folder | What it holds |
 |---|---|
 | `app/` | The start, the state, the address, and what is asked of the server |
-| `views/` | What fills a place on the page: `conversation/`, `panel/`, `project/`, `settings/` |
+| `views/` | What fills a place on the page: `conversation/`, `panel/`, `project/`, `settings/`, `find/` (Cmd-K and the list of keys) |
 | `parts/` | What several views use. A part gets its data and calls back; it knows neither the server nor a view |
 | `styles/` | One file for each view or part, and the tokens |
 | `voice/`, `assets/` | Dictation; icons, fonts and vendored libraries |

@@ -6,7 +6,7 @@ The same page, on your phone, over your own [Tailscale](https://tailscale.com) n
 
 1. Install Tailscale on the computer and on the phone, and sign in on both with the same account.
 2. In the Tailscale admin console, under DNS, switch on **MagicDNS** and **HTTPS certificates**.
-3. On the computer, open Settings > Phone and switch **Phone access** on (or run `openteam remote on`). If something is missing, it says what, and what to do.
+3. On the computer, open Settings > Phone and chat apps > Your phone and switch **Open for your phone** on (or run `openteam remote on`). If something is missing, it says what, and what to do.
 4. Choose **Show a code** and scan it with the phone, or open the address there and type the code. A code works once, for ten minutes, and ends after five wrong tries.
 5. To have it on the home screen: on an iPhone press Share, then Add to Home Screen; on Android use Install app in the browser menu. An iPhone does not share the sign-in between Safari and the home screen, so add it first and pair from inside.
 
@@ -25,7 +25,7 @@ It cannot allow something for a whole task or change a command before allowing i
 
 ## Notices
 
-Settings > Notices, on each phone and on the computer. They say when something waits for you, and when a task that took more than a minute has ended.
+Settings > This phone, and on the computer Settings > This browser and computer. They say when something waits for you, and when a task that took more than a minute has ended.
 
 On a phone they use Web Push **without content**: the push service of Apple, Google or Mozilla gets an empty message and the address of your subscription, signed with a key that is made on your computer (`~/.openteam/vapid.pem`). The phone then asks your computer what happened, over Tailscale. OpenTeam sends to no other host. This needs the `openssl` command. On an iPhone, notices work only for the page on the home screen.
 

@@ -5,7 +5,7 @@ OpenTeam uses the logins of the coding agents on your computer. It never reads a
 ## Which login a member uses
 
 1. The login named for the member ("Account" in the member form).
-2. Else the crew's login: Settings > Usage and accounts > "Use for the crew".
+2. Else the crew's login: Settings > Crew > Accounts > Manage accounts > "Use for the crew".
 3. Else the usual login of the program, the one you have in the Terminal.
 
 A session belongs to the folder of its login. When the login changes in a conversation that goes on, the member starts a new session and is told what was said so far, and the conversation says so.
@@ -24,7 +24,7 @@ None of these calls a model. A login for which a program gives no numbers says s
 
 ## More logins
 
-"Add a login" makes a folder under `~/.openteam/logins` and runs the program's own login in it. The page shows the link and, if asked for, a field for the code. Folders such as `~/.claude-work` or `~/.codex-work` that hold a login are listed under "Logins found on this computer" and can be used as they are. A login folder of its own shares no settings or sessions with your usual one; OpenTeam sends its own settings with each turn.
+"New account" makes a folder under `~/.openteam/logins` and runs the program's own login in it. The page shows the link and, if asked for, a field for the code. Folders such as `~/.claude-work` or `~/.codex-work` that hold a login are listed under "Logins found on this computer" and can be used as they are. A login folder of its own shares no settings or sessions with your usual one; OpenTeam sends its own settings with each turn.
 
 - **Another organization** of the same Claude account is a second login: choose the other organization on Claude's sign-in page.
 - **Antigravity** holds one Google account at a time, for the app and the terminal together. Change it with `agy logout` and `agy login` when nothing is running.
@@ -38,7 +38,7 @@ This is tested with stand-ins only, never against AWS. Claude Code's own guide: 
 
 1. Ask your administrator for: the region, the inference profile ids or ARNs of the models you may use, and how to sign in (usually single sign-on).
 2. For single sign-on, install the AWS command line (`brew install awscli`) and set up a profile with `aws configure sso`.
-3. In OpenTeam: Settings > Usage and accounts > Add a login > "Company account on AWS Bedrock". If Claude Code already works with Bedrock in your terminal, "Take over from ..." reads the `env` block of that folder's `settings.json` and fills the form. Else fill in region, profile, models and, as the sign-in command, `aws sso login --profile NAME`.
+3. In OpenTeam: Settings > Crew > Accounts > Manage accounts > New account > "Company account on AWS Bedrock". If Claude Code already works with Bedrock in your terminal, "From" and the name of the folder reads the `env` block of that folder's `settings.json` and fills the form. Else fill in region, profile, models and, as the sign-in command, `aws sso login --profile NAME`.
 4. Press "Check". It runs one very small turn and costs a fraction of a cent.
 5. Give a member this account in the member form, or use it for the whole crew.
 
