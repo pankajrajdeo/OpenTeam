@@ -11,7 +11,7 @@ from .channel import Channel
 from .page import Page
 from .run import Run
 from .sources import Sources
-from .team import Team
+from .team import NOBODY, Team
 from .text import line
 
 log = logging.getLogger("crewroom.desk")
@@ -62,6 +62,8 @@ class Desk(Agents, Sources, Answers, Channel, Team, Run, Page):
                     self.close(agent, q, "gave_up", "Nobody decided in time. Nothing was posted.", "Nobody decided in time. Nothing was posted.")
                     self.post(agent, q["id"], "core", f"*{agent['name']}*: nobody decided about this question, so nothing was posted:\n"
                                                       f"> {line(q['text'], 300)}")
+                    if q["told"]:         # they were told that someone looks
+                        self.post(agent, q["id"], "open", NOBODY)
                 elif agent["remind_hours"] and not q["reminded"] and waited >= agent["remind_hours"] * 3600:
                     self.set(q, reminded=1)
                     self.post(agent, q["id"], "core", "Reminder: this question still waits for you.")

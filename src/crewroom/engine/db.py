@@ -197,6 +197,9 @@ CREATE TABLE pull_events (
 ALTER TABLE checks ADD COLUMN about TEXT;
 """, """
 UPDATE approvals SET key=NULL;
+""", """
+ALTER TABLE desk_questions ADD COLUMN answer_ref TEXT;
+ALTER TABLE desk_questions ADD COLUMN taken_back REAL;
 """]
 
 

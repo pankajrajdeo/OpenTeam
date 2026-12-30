@@ -12,7 +12,7 @@ from .text import refuse
 APPS = ("slack", "telegram")          # Teams hands our app only one-to-one chats
 DEFAULTS = {"app": "slack", "channel": "", "trigger": "every", "task": "answer", "member": "", "harness": "", "model": None,
             "effort": None, "account": None, "sources": [], "core": "", "deciders": [], "review": "always", "per_person": 5,
-            "per_day": 40, "remind_hours": 4, "give_up_hours": 24, "keep_days": 180, "tell_waiting": False, "confirmed": None}
+            "per_day": 40, "remind_hours": 4, "give_up_hours": 24, "keep_days": 180, "tell_waiting": True, "confirmed": None}
 NUMBERS = {"per_person": (1, 1000), "per_day": (1, 10000), "remind_hours": (0, 720), "give_up_hours": (1, 720), "keep_days": (1, 3650)}
 
 

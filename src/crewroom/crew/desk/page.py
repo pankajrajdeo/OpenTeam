@@ -15,6 +15,7 @@ class Page:
         return {"id": q["id"], "agent": q["agent"], "who": q["who"], "text": q["text"], "state": q["state"], "why": q["why"],
                 "would": q["would"], "answer": q["answer"], "draft": draft.get("answer", ""), "sources": draft.get("sources", []),
                 "note": draft.get("note", ""), "internal": draft.get("internal", False), "at": q["updated"],
+                "correctable": bool(q["answer_ref"]), "taken_back": q["taken_back"],
                 "saved": bool(self.db.value("SELECT 1 FROM desk_answers WHERE question_id=?", q["id"]))}
 
     def slack_channels(self, saved) -> tuple[list, str]:

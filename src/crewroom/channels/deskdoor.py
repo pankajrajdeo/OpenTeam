@@ -2,7 +2,7 @@
 pressed button, and post what is queued. It decides nothing.
 
 A Bot gives it `api`, `post`, `post_card`, `edit_card`, `later`, `reason`, `store`, and `desk_thread(id)`: how it names
-the message that a post answers.
+the message that a post answers. `mention(user)` names a person so that they are notified, or is empty.
 """
 import logging
 import time
@@ -71,7 +71,8 @@ class Link:
                     remote = self.bot.post_card(item["channel"], thread, card)
                 else:
                     for part in self.bot.parts(card["text"]):
-                        sent = self.bot.post(item["channel"], thread, part)
+                        named = self.bot.mention(card["to"]) if card.get("to") and not remote else ""
+                        sent = self.bot.post(item["channel"], thread, named + part)
                         remote = remote or sent
             except Exception as e:
                 if self.bot.later(e) is not None:

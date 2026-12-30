@@ -72,8 +72,8 @@ def _try(call, ident):
 def _decide(call, ident):
     desk = _desk(call)
     word = call.args.get("do")
-    if word not in ("send", "say", "fix", "drop", "forget"):
-        raise refuse("Choose send, say, fix, drop or forget.")
+    if word not in ("send", "say", "fix", "drop", "forget", "wrong"):
+        raise refuse("Choose send, say, fix, drop, forget or wrong.")
     with desk.lock, desk.db.tx():
         q = desk.question(int(ident))
         if not q["channel"]:

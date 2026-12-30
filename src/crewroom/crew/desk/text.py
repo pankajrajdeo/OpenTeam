@@ -4,7 +4,9 @@ from __future__ import annotations
 import re
 
 TEXT = 4_000                          # of a question, a correction or an answer
+ANSWER = 2_000                        # of a draft, so that the team reads all of it in one message before "ok"
 PAGE = "Crewroom page"
+OPEN = ("queued", "running", "waiting")
 STOP = set("the a an and or of to in on for is are was be do does did how what why when where which who it this that with my our your "
            "i we you can could should would not no yes from at as by if there here has have had will just get use".split())
 

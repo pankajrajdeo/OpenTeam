@@ -11,11 +11,11 @@ import threading
 from ...agents.adapters import TurnSpec
 from ...engine import prompts
 from ...system.redact import redact
-from .text import TEXT, addresses, line, refuse
+from .team import ASKED, CHECKING, UNSURE
+from .text import ANSWER, TEXT, addresses, line, refuse
 
 log = logging.getLogger("crewroom.desk")
 
-ANSWER = 2_000                        # of a draft, so that the team reads all of it in one message before "ok"
 RUN_S = 600
 AI = "_An AI answered this. For a person, reply `human` to this message._"
 
@@ -127,7 +127,7 @@ class Run:
         if not q["channel"]:
             return self.set(q, state="tried", why=why, would="Nothing. It did not run.")
         self.set(q, draft=None)
-        self.ask_team(agent, q, why, tell=True)
+        self.ask_team(agent, q, why, tell=ASKED)
 
     def finish(self, agent, q, scope, handed, said, saved):
         trial = not q["channel"]
@@ -174,9 +174,9 @@ class Run:
                             would="Post this in the channel." if direct else "Ask the core team first, with this as the draft.")
         if direct:
             names = self.shown_sources(draft)
-            self.post(agent, q["id"], "open", "\n\n".join(filter(None, [draft["answer"], f"Sources: {names}" if names else "", AI])))
+            self.post(agent, q["id"], "open", "\n\n".join(filter(None, [draft["answer"], f"Sources: {names}" if names else "", AI])), kind="answer")
             return self.set(q, state="posted", why="Answered alone.", answer=draft["answer"])
-        self.ask_team(agent, q, " ".join(reasons) or "You asked to see every answer first.", tell=True)
+        self.ask_team(agent, q, " ".join(reasons) or "You asked to see every answer first.", tell=UNSURE if reasons else CHECKING)
 
     def submit(self, p, args: dict) -> str:
         with self.db.tx():

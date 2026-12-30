@@ -464,6 +464,10 @@ class Bot:
             return text
         return f"{what} was held back because it seems to contain a secret. Read it on the Crewroom page on your computer."
 
+    def mention(self, user):
+        """How a message names a person, where a reply alone does not notify them."""
+        return ""
+
     def say(self, channel, text, thread):
         for part in self.parts(text):
             self.post(channel, thread, part)

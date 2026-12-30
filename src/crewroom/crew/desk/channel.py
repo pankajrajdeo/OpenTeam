@@ -6,9 +6,9 @@ import re
 import time
 
 from ...system.redact import redact
-from .text import PAGE, TEXT, line, refuse
+from .team import ASKED, WRONG
+from .text import OPEN, PAGE, TEXT, line, refuse
 
-OPEN = ("queued", "running", "waiting")
 CHATTER = re.compile(r"(?:(?:thanks?(?: you)?(?: (?:a lot|so much|very much))?|thx|ty|ok(?:ay)?|great|nice|cool|perfect|got it|np|no problem|sure|yes|no|hi|hello|hey"
                      r"|good (?:morning|night)|lol|\+1)[\s,.!]*)+|[\W_]*|(?::[\w+-]+:\s*)+", re.I)
 
@@ -52,7 +52,7 @@ class Channel:
                 return True
             question = self.find(listener["id"], channel, thread) if thread != msg else None
             if question:
-                self.follow_up(listener, question, user, text)
+                self.follow_up(listener, question, user, who, text)
             elif not (listener["trigger"] == "mention" and not mentioned) and (thread == msg or mentioned):
                 self.new(listener, channel, msg, thread, user, who, text)
         return True
@@ -81,15 +81,20 @@ class Channel:
             self.core._set(f"desk_limit:{agent['id']}", time.strftime("%Y-%m-%d", time.localtime(self.now())))
             self.post(agent, ident, "core", f"*{agent['name']}*: {why} Questions over the limit are listed on the {PAGE} and are not answered.")
 
-    def follow_up(self, agent, q, user, text):
+    def follow_up(self, agent, q, user, who, text):
+        wrong = WRONG.match(text) if user in agent["deciders"] and q["answer_ref"] else None
+        if wrong:           # an answer it gave alone has no thread in the core channel
+            self.decide(agent, q, "wrong", wrong[1] or "", self.name_of(agent["app"], agent["core"], user, who))
+            return
         if user != q["user"]:
-            # someone of the core team who answers in the thread has taken it over
-            if user in agent["deciders"] and q["state"] in OPEN:
+            # someone of the core team who answers in the thread has taken it over, whether or not they may decide
+            team = {*agent["deciders"], *self.core._setting("desk_seen", {}).get(agent["app"], {}).get(agent["core"], {}).get("people", {})}
+            if user in team and q["state"] in OPEN and not CHATTER.fullmatch(text):
                 self.close(agent, q, "handled", "Someone of the team answered in the channel.", "Closed: the team answered in the channel.")
             return
         if text.lower().strip(" .!") in ("human", "a human", "person"):
             if q["state"] != "waiting":
-                self.ask_team(agent, q, "The person asked for a person.", tell=True)
+                self.ask_team(agent, q, "The person asked for a person.", tell=ASKED)
             return
         if CHATTER.fullmatch(text):
             return
@@ -114,13 +119,16 @@ class Channel:
 
     # ---- the queue of posts --------------------------------------------------------------------------------------
 
-    def post(self, agent, question, role, text, *, card=None, kind="say", target=None):
-        """Queue a message. `role` is "open" (the thread of the question) or "core" (the team's channel)."""
+    def post(self, agent, question, role, text, *, card=None, kind="say", target=None, to=""):
+        """Queue a message. `role` is "open" (the thread of the question) or "core" (the team's channel). `kind`: say, card,
+        edit (of the message `target`), or answer, which can be taken back once its place is known. `to`: whom it must reach."""
         q = self.db.one("SELECT * FROM desk_questions WHERE id=?", question)
         channel = q["channel"] if role == "open" else agent["core"]
         if not channel or not q["channel"]:
             return
-        card = card or {"text": text, "code": None, "foot": None, "buttons": []}
+        card = card or {"text": text, "code": None, "foot": None, "buttons": [], "to": to}
+        if kind == "answer":
+            self.set(q, answer_ref=None)
         self.db.insert("desk_posts", agent=agent["id"], question=question, app=agent["app"], channel=channel, role=role, kind=kind,
                        card=json.dumps(card), target=target, state="pending", at=self.now())
 
@@ -134,8 +142,8 @@ class Channel:
             if not q:
                 continue
             thread = q["root"] if row["role"] == "open" else q["core_ref"]
-            out.append({"id": row["id"], "channel": row["channel"], "kind": row["kind"], "target": row["target"], "thread": thread,
-                        "sender": live[row["agent"]]["name"], "card": json.loads(row["card"])})
+            out.append({"id": row["id"], "channel": row["channel"], "kind": "say" if row["kind"] == "answer" else row["kind"],
+                        "target": row["target"], "thread": thread, "sender": live[row["agent"]]["name"], "card": json.loads(row["card"])})
         return out
 
     def settle(self, app, ident, state, remote=None):
@@ -147,8 +155,10 @@ class Channel:
             q = self.db.one("SELECT * FROM desk_questions WHERE id=?", row["question"])
             if not q:
                 return
+            if row["kind"] == "edit" and row["role"] == "open":
+                return self.corrected(q, state == "sent")
             if state != "sent":
-                if row["role"] == "open" and q["state"] == "posted":
+                if row["kind"] == "answer" and q["state"] == "posted":
                     self.set(q, state="failed", why="The answer could not be posted. Is the bot still in the channel?")
                 return
             if not remote or row["kind"] == "edit":
@@ -159,7 +169,17 @@ class Channel:
                 values["core_ref"] = str(remote)
             if row["kind"] == "card":
                 values["card_ref"] = str(remote)
+            if row["kind"] == "answer":
+                values["answer_ref"] = str(remote)
             self.set(q, **values)
+
+    def corrected(self, q, done):
+        """The door changed a posted answer, or could not. The team hears which."""
+        agent = self.agent(q["agent"])
+        said = ("The answer is corrected in the channel, and the person who asked is told there." if done else
+                "The wrong answer could not be changed in the channel. The person who asked is told below it.")
+        if not done or q["state"] == "posted":
+            self.post(agent, q["id"], "core", said if q["core_ref"] else f"*{agent['name']}*: {said}\n> {line(q['text'], 300)}")
 
     def retire_card(self, agent, q, outcome):
         """Take the buttons off the draft, wherever it got to."""

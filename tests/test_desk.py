@@ -84,7 +84,7 @@ class World:
 
     def agent(self, name="Helper", channel=OPEN, on=True, **more):
         made = self.desk.save({"name": name, "channel": channel, "core": CORE, "account": "paid",
-                               "sources": [{"project": "shop", "public": True}], **more})
+                               "sources": [{"project": "shop", "public": True}], "tell_waiting": False, **more})
         return self.desk.switch(made["id"], True) if on else made
 
     # what people do
@@ -187,7 +187,7 @@ def test_the_number_of_a_question_is_not_taken_for_a_turn(world):
 def test_draft_waits_for_a_decider_and_silence_posts_nothing(world):
     world.agent()
     thread = world.say("How long can I ask for a refund?")
-    assert world.posted() == []                       # not even a neutral line unless switched on
+    assert world.posted() == []
     [card] = world.cards()
     assert "Draft:\nYou can get a refund" in card["text"] and "shop/faq.md" in card["text"]
     world.press("Send", user=OTHER)
@@ -248,10 +248,33 @@ def test_say_posts_the_teams_words_and_forget_and_drop(world):
     assert len(world.posted()) == 1 and world.rows()[-1]["state"] == "dropped"
 
 
-def test_neutral_line_only_when_switched_on(world):
-    world.agent(tell_waiting=True)
-    world.say("How long can I ask for a refund?")
-    assert world.posted() == [team.NEUTRAL]
+def test_the_asker_hears_that_the_team_looks_and_that_nobody_did_and_any_teammate_may_answer(world):
+    world.agent(tell_waiting=True, remind_hours=0)
+    world.say("Good morning, team.", user=OTHER, channel=CORE)      # one of the team, who may not decide
+    first = world.say("How long can I ask for a refund?")
+    world.say("How long can I ask for a refund?", user="U7")
+    assert world.posted() == [team.CHECKING] * 2
+    world.say("I will call you.", thread=first, user=OTHER)
+    assert [r["state"] for r in world.rows()] == ["handled", "waiting"]
+    world.desk.now = lambda: time.time() + 24 * 3600 + 5
+    world.step()
+    assert world.rows()[1]["state"] == "gave_up" and world.posted()[2:] == [team.NOBODY]
+
+
+def test_a_wrong_answer_is_corrected_where_it_stands_and_the_asker_is_told(world):
+    world.agent(review="sure")
+    thread = world.say("How long can I ask for a refund?")
+    world.say("wrong: Never.", thread=thread, user=OTHER)
+    assert len(world.posted()) == 1 and not world.rows()[0]["taken_back"]
+    world.say("wrong: It is 14 days.", thread=thread, user=USER)
+    edited, told = world.posted()
+    assert "The team corrected this answer" in edited and "It is 14 days." in edited and "30 days" not in edited
+    assert told.startswith(f"<@{ASKER}> ") and "It is 14 days." in told and "is corrected" in world.posted(CORE)[-1]
+    [saved] = world.core.db.all("SELECT * FROM desk_answers")
+    assert saved["text"] == "It is 14 days." and world.rows()[0]["taken_back"] and world.rows()[0]["state"] == "posted"
+    world.say("wrong", thread=world.core_thread(), user=USER, channel=CORE)
+    assert "took it back" in world.posted()[0] and len(world.posted()) == 3 and not world.core.db.all("SELECT * FROM desk_answers")
+    assert world.rows()[0]["state"] == "waiting" and "Send" not in world.fake.buttons(world.cards()[-1])
 
 
 # ---- hostile questions and wrong sources
@@ -527,7 +550,7 @@ def test_telegram_groups(world):
         world.desk.run_due()
         bot.step(0)
 
-    agent = world.desk.save({"name": "Tg", "app": "telegram", "channel": "-100", "account": "paid", "review": "always",
+    agent = world.desk.save({"name": "Tg", "app": "telegram", "channel": "-100", "account": "paid", "tell_waiting": False,
                              "core": "-200", "sources": [{"project": "shop", "public": True}]})
     world.desk.switch(agent["id"], True)
     send = lambda text, chat, user=ASKER, **more: fake.write(text, user=user, chat_type="supergroup", chat={"id": chat, "type": "supergroup"}, **more)
@@ -546,4 +569,8 @@ def test_telegram_groups(world):
     send("human", -100, user=55, reply=answer.id)
     step()
     assert world.rows()[0]["state"] == "waiting"
+    send("wrong: It is 14 days.", -100, user=TG_USER, reply=answer.id)
+    step()
+    assert "14 days" in answer.text and "30 days" not in answer.text
+    assert any("14 days" in m.text for m in fake.messages if str(m.chat) == "-100" and m is not answer)
     fake.close()
