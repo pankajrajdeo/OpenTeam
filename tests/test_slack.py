@@ -72,7 +72,7 @@ class FakeApi:
         if parts == ["state"]:
             return 200, {"projects": [{"name": "my-app"}, {"name": "docs"}]}
         if parts == ["deliveries"]:
-            return 200, [d for d in self.deliveries if d["state"] == "pending"]
+            return 200, [{**d, "origin_ref": self.rooms[d["room"]]["origin_ref"]} for d in self.deliveries if d["state"] == "pending"]
         if parts == ["rooms"]:
             return 200, [self.short(r) for r in self.rooms.values() if query.get("origin_ref") in (None, r["origin_ref"])]
         room = self.rooms.get(parts[1])
@@ -88,7 +88,7 @@ class FakeApi:
         if parts[0] == "deliveries":
             d = next(d for d in self.deliveries if str(d["id"]) == parts[1])
             d.update(state=body["state"], remote_id=body.get("remote_id"), error=body.get("error"))
-            if body.get("remote_id") and d["origin_ref"] == "slack":
+            if body.get("remote_id") and not self.rooms[d["room"]]["origin_ref"]:
                 self.rooms[d["room"]]["origin_ref"] = body["remote_id"]
             return {}
         room = self.rooms[parts[1]]
@@ -124,7 +124,7 @@ class FakeApi:
 
     def deliver(self, rid, kind, text):
         self.deliveries.append({"id": len(self.deliveries) + 1, "room": rid, "run": 1, "kind": kind, "text": text,
-                                "origin_ref": self.rooms[rid]["origin_ref"], "state": "pending"})
+                                "state": "pending"})
         return self.deliveries[-1]
 
     def short(self, r):
@@ -234,7 +234,7 @@ def test_commands(world):
 def test_rooms_put_the_waiting_ones_first(world):
     fake, api, bot = world
     for name, state in (("old", "done"), ("open", "needs_input")):
-        api.start(api.room("slack", name=name))
+        api.start(api.room(None, name=name))
         api.set(f"r{len(api.rooms)}", state)
     assert fake.from_bot(send(fake, bot, "rooms")) == ["• open: waiting for you\n• old: finished"]
 
@@ -356,7 +356,7 @@ def test_setup_refuses_bad_tokens(world, monkeypatch, capsys):
 def test_off_is_a_kill_switch(world):
     fake, api, bot = world
     bot.step(0)
-    room = api.room("slack")
+    room = api.room(None)
     api.start(room)
     slack.off()
     api.deliver(room, "result", "later")
@@ -366,7 +366,7 @@ def test_off_is_a_kill_switch(world):
     slack.on()
     bot.gap = True
     bot.step(0)
-    assert not api.bodies("/tasks") and fake.from_bot() == ["later"]
+    assert not api.bodies("/tasks") and fake.from_bot() == ["*room*\nlater"]
 
 
 # ---- once, and nothing lost
@@ -475,14 +475,17 @@ def test_rate_limit_waits_and_a_final_error_is_reported(world):
 
 def test_report_from_another_door(world):
     fake, api, bot = world
-    room = api.room("slack")
+    room = api.room(None)
     api.start(room)
     api.set(room, "done")
     api.deliver(room, "ack", "started")
     api.deliver(room, "result", "The review is ready.")
+    api.deliver(room, "question", "Merge it?")
     bot.step(0)
-    report = fake.messages[-1]
-    assert report["text"] == "The review is ready." and "thread_ts" not in report and len(fake.messages) == 1
+    bot.step(0)
+    report, question = fake.messages
+    assert report["text"] == "*room*\nThe review is ready." and "thread_ts" not in report
+    assert question["thread_ts"] == report["ts"]                   # one room, one thread
     send(fake, bot, "Go on", report["ts"])
     assert api.bodies(f"/{room}/say")[0]["text"] == "Go on" and not api.bodies("/tasks")
 

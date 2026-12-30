@@ -31,7 +31,7 @@ PART, PARTS = 3500, 3  # characters per message, messages per reply
 ACTIVE = ("queued", "running", "needs_input")
 # Slack answers after which the same call may work later. Any other error is final for that message.
 LATER = ("ratelimited", "internal_error", "fatal_error", "service_unavailable", "request_timeout", "team_added_to_org",
-         "invalid_auth", "not_authed", "account_inactive", "token_revoked", "token_expired", "missing_scope")
+         "invalid_auth", "not_authed", "account_inactive", "token_revoked", "token_expired")
 
 MANIFEST = {
     "display_information": {"name": "Crewroom", "description": "Talk to the coding agents on your own computer."},
@@ -261,7 +261,7 @@ class Bot:
     def handle(self, event):
         s, ts = _load(), event.get("ts") or "0"
         link, who = s.get("link") or {}, {"user": event.get("user"), "channel": event.get("channel")}
-        if (event.get("bot_id") or not all(who.values()) or float(ts) <= s.get("since", 0) or ts in s.get("seen", [])
+        if (not s.get("on") or event.get("bot_id") or not all(who.values()) or float(ts) <= s.get("since", 0) or ts in s.get("seen", [])
                 or event.get("subtype") not in (None, "thread_broadcast", "file_share")):
             return
         text = _plain(event.get("text"))
@@ -421,9 +421,9 @@ class Bot:
         if not s.get("link"):
             return
         for d in api("GET", "/api/deliveries"):
-            own, _, thread = (d.get("origin_ref") or "slack").partition(":")
             channel = s["link"]["channel"]
-            if own not in ("slack", channel):
+            own, _, thread = (d.get("origin_ref") or channel).partition(":")      # none yet: a room shared from elsewhere
+            if own != channel:
                 self.settle(d, "failed", error="That conversation is no longer linked.")
             elif d["kind"] == "ack":       # the progress message already says it
                 p = _load().get("progress", {}).get(str(d["room"]))
@@ -437,6 +437,8 @@ class Bot:
                     self.settle(d, "failed", error=_reason(e))
                 else:
                     self.settle(d, "sent", remote_id=f"{channel}:{first}")
+                    if not thread:
+                        return             # the room has its thread now; the next look puts the rest there
 
     def post_delivery(self, d, channel, thread):
         text = d["text"]
@@ -446,6 +448,9 @@ class Bot:
             text += "\n\n_Reply in this thread to answer._"
         elif d["kind"] == "failure":
             text = "**This did not finish.**\n" + text
+        if not thread:
+            name = api("GET", f"/api/rooms/{d['room']}")["room"]["name"]
+            text = text if name in text else f"**{name}**\n{text}"
         # If an earlier attempt broke off, its outcome is unknown: look at what arrived before posting again.
         before = _load().get("posting") or {}
         sent = self.arrived(d, channel, thread, before["at"]) if before.get("id") == d["id"] else []

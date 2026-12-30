@@ -25,6 +25,8 @@ The bot answers "Linked". From now on it listens only to you, and only in that d
 | `stop` in the thread | Stops the work. |
 | `status`, `rooms`, `projects`, `help` | What is running, recent rooms, the projects you can name, and this list. |
 
+To carry on with a room that you started on the computer, run `crewroom share ROOM` there. It gets its own thread in Slack, and your replies continue it. Other rooms stay invisible to Slack.
+
 Eyes on your message mean that it was received. One message shows who is working and is updated in place. The answer comes as a new message, so your phone notifies you.
 
 Projects are folders that you name in `~/.crewroom/config.toml`:

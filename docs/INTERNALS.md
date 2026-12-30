@@ -97,7 +97,7 @@ The web page is three files in `web/`, served without sign-in: `/` (index.html),
 
 - Its token (scope `slack`) is in `CREWROOM_HOME/slack-token`, mode 0600, written by the daemon when it starts. `CREWROOM_URL` and `CREWROOM_TOKEN` override the address and the token.
 - `redact.redact(text) -> str` returns the text unchanged when it holds no secret. A changed text blocks the post.
-- `origin_ref` of a Slack room is `CHANNEL:THREAD_TS`. A room from another door that should report to Slack has `origin_ref` `slack`: its deliveries go to the linked person as a new message, and replies in that thread continue the room.
+- `origin_ref` of a Slack room is `CHANNEL:THREAD_TS`. A delivery without one is the first of a shared room: it goes to the linked person as a new message with the room's name, and is settled with that message as `remote_id`, which gives the room its thread.
 - `GET /api/deliveries` returns `[delivery]`, the unsettled ones, oldest first. The Slack process settles each as `sent` (with `remote_id` `CHANNEL:TS`) or `failed` (with `error`); one it could not reach Slack for stays unsettled and is tried again.
 - The daily budget, grants and allowed projects are decided by the core. A refusal reaches the person as the error's `message` and `next`.
 - Slack and the history read after a gap identify a message by its `ts`, not by the event id, which the history does not carry. `request_id` is `slack:CHANNEL:TS`, so a message runs once whichever way it arrives, also after a restart.
