@@ -135,6 +135,7 @@ def _plain(text):
     """What the person typed, from Slack's encoded form."""
     text = re.sub(r"<((?:https?|mailto):[^>|]+)(?:\|[^>]*)?>", r"\1", text or "")
     text = re.sub(r"<#\w+\|([^>]*)>", r"#\1", text)
+    text = re.sub(r"<@\w+(?:\|[^>]*)?>", "(a person)", text)   # its id must not be taken for a member's name
     return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").strip()
 
 

@@ -93,8 +93,9 @@ def stdio(args):
 def install_(args):
     from . import install
 
-    action = install.uninstall if args.command == "uninstall" else install.install
-    return action(args.claude_profile, args.codex_home, args.dry_run)
+    if args.command == "uninstall":
+        return install.uninstall(args.claude_profile, args.codex_home, args.dry_run)
+    return install.install(args.claude_profile, args.codex_home, args.dry_run, args.now)
 
 
 def doctor(args):
@@ -270,6 +271,8 @@ def parser() -> argparse.ArgumentParser:
         sub.add_argument("--codex-home", action="append", default=[], metavar="DIR",
                          help="another CODEX_HOME to register with (repeatable)")
         sub.add_argument("--dry-run", action="store_true", help="only say what would be done")
+        if name == "install":
+            sub.add_argument("--now", action="store_true", help="restart even while agents are working")
     add("status", status, "the daemon and recent rooms").add_argument("--limit", type=int, default=15)
     add("doctor", doctor, "check the installation and say how to fix it")
     add("open", open_page, "open the web page, signed in").add_argument("--no-browser", action="store_true")
@@ -295,6 +298,8 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> None:
+    if sys.platform == "win32":
+        sys.exit("Crewroom does not run on Windows yet. It needs macOS or Linux.")
     args = parser().parse_args(argv)
     try:
         code = args.run(args)

@@ -36,7 +36,7 @@ Members answer under their own names, and you see what they ask each other.
 
 Now write `@crew ...` or `@codex ...` there. Everything else in the channel is talk between people, and the crew stays out of it. Everyone in the channel can read what is posted; only you can give work.
 
-To carry on with a room that you started on the computer, run `crewroom share ROOM` there. It gets its own thread in Slack, and your replies continue it. Other rooms stay invisible to Slack.
+To carry on with a room that you started on the computer, run `crewroom share ROOM` there. It gets its own thread in Slack, and your replies continue it if its folder is one of the projects below. Other rooms stay invisible to Slack.
 
 Eyes on your message mean that it was received. One message shows who is working and is updated in place. The answer comes as a new message, so your phone notifies you.
 
@@ -49,7 +49,7 @@ my-app = "/path/to/my-app"
 
 ## What it may do
 
-- Agents only read. To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door slack --expires 8h`. Nothing sent in Slack can do that.
+- Agents only read. To let them change files in one project for a while, run this on the computer: `crewroom grant --project my-app --write --door slack --expires 8h`. Nothing sent in Slack can do that. Only `@codex` can then make changes, because it works in a sandbox.
 - `[slack] runs_per_day` in the config limits the runs per day.
 - Passwords and keys are removed from replies, and a post that still seems to contain one is held back. This finds common kinds of secret, not all of them.
 - Replies are stored in Slack, where workspace administrators may be able to read them. They can quote your project files.

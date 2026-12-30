@@ -68,6 +68,8 @@ def test_antigravity_rules(tmp_path):
     rules = json.loads(argv[argv.index("--settings") + 1])["permissions"]
     assert {"write_file(*)", "command(*)"} <= set(rules["deny"])
     assert argv[argv.index("--agent") + 1] == "crewroom-reader"
+    assert argv[argv.index("--mode") + 1] == "accept-edits"  # the default mode reads files anywhere
+    assert f"read_file({tmp_path.resolve()})" in rules["allow"] and "read_file(*)" not in rules["allow"]
     config = tmp_path / "run" / ".agents" / "mcp_config.json"
     assert config.stat().st_mode & 0o777 == 0o600
 
@@ -75,6 +77,14 @@ def test_antigravity_rules(tmp_path):
 def test_antigravity_write_is_explicit(tmp_path):
     argv, _, _ = build(tmp_path, "antigravity", write=True)
     assert argv[argv.index("--mode") + 1] == "accept-edits" and "--agent" not in argv
+
+
+def test_env_from_the_config(tmp_path, monkeypatch):
+    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path))
+    monkeypatch.setenv("SSL_CERT_FILE", "/from/the/shell")
+    assert "SSL_CERT_FILE" not in adapters.clean_env()
+    (tmp_path / "config.toml").write_text('[env]\nSSL_CERT_FILE = "/named/by/the/owner"\n')
+    assert adapters.clean_env()["SSL_CERT_FILE"] == "/named/by/the/owner"
 
 
 def test_models_and_validate():

@@ -10,6 +10,7 @@ import os
 import plistlib
 import pwd
 import shutil
+import sqlite3
 import subprocess
 import sys
 import sysconfig
@@ -276,10 +277,28 @@ def register(found, dry: bool = False) -> list[str]:
     return problems
 
 
-def install(claude_profiles=(), codex_homes=(), dry: bool = False) -> int:
+def busy() -> int:
+    """How many agents are at work now."""
+    file = config.home() / "crewroom.db"
+    if not file.exists():
+        return 0
+    db = sqlite3.connect(f"{file.as_uri()}?mode=ro", uri=True, timeout=10)
+    try:
+        return db.execute("SELECT count(*) FROM turns WHERE state='running'").fetchone()[0]
+    except sqlite3.Error:
+        return 0  # nothing that an install could interrupt
+    finally:
+        db.close()
+
+
+def install(claude_profiles=(), codex_homes=(), dry: bool = False, now: bool = False) -> int:
     for folder in (*claude_profiles, *codex_homes):
         if not Path(folder).expanduser().is_dir():
             raise InstallError(f"not a folder: {folder}")
+    working = 0 if now or dry else busy()
+    if working:
+        raise InstallError(f"{working} agent(s) at work. A restart would stop them, and one that changes files is not "
+                           "started again. Wait until they are done, or use --now.")
     found = targets(claude_profiles, codex_homes)
     install_package(dry)
     load_job(DAEMON, dry)
@@ -295,6 +314,8 @@ def install(claude_profiles=(), codex_homes=(), dry: bool = False) -> int:
             "codex_homes": folders("codex") or saved.get("codex_homes", [])}))
         for reason in blocked_projects(wait=10) if plist_path(DAEMON).exists() and _launchctl("version") is not None else ():
             print(f"\n{reason}\n  To let your teams work there: {ALLOW}")
+        if sys.platform != "darwin":
+            print(f"\nNothing starts the daemon on this system yet: keep `{script()} serve` running, for example as a user service.")
         print(f"\nInstalled. The command is {script()}\nCheck it with: {script()} doctor")
     if not found:
         print("No coding CLI was found (claude, codex, agy). Install one and run this again.")

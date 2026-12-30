@@ -16,7 +16,7 @@ port = 8790
 
 # The coordinator for tasks from the web page and Slack.
 [lead]
-harness = "claude"      # claude, codex or antigravity
+# harness = "claude"    # claude, codex or antigravity; default: the first of these that is installed
 # model = "opus"        # default: the CLI's own
 # effort = "medium"
 # account = "work"
@@ -34,3 +34,8 @@ parallel_turns = 8      # CLI processes at the same time
 
 [slack]
 runs_per_day = 40
+
+# Extra environment variables for every CLI that Crewroom starts. The daemon does not see what your shell sets, and
+# it removes SSL_CERT_FILE and NODE_EXTRA_CA_CERTS unless they are named here.
+[env]
+# HTTPS_PROXY = "http://proxy.example:8080"

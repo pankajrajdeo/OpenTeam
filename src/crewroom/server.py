@@ -11,7 +11,6 @@ import signal
 import sys
 import threading
 import time
-from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -113,11 +112,9 @@ class Handler(BaseHTTPRequestHandler):
         if kind.lower() == "bearer":
             found = self.server.core.principal(token.strip(), via)
         else:
-            try:
-                jar = SimpleCookie(self.headers.get("Cookie") or "")
-            except CookieError:
-                jar = {}
-            found = self.server.core.principal(jar["crewroom"].value) if "crewroom" in jar and via == "api" else None
+            # By hand: SimpleCookie drops every cookie when another local site has set one that it does not understand.
+            jar = dict(part.strip().partition("=")[::2] for part in (self.headers.get("Cookie") or "").split(";"))
+            found = self.server.core.principal(jar["crewroom"]) if "crewroom" in jar and via == "api" else None
             found = found if found and found.scope == "web" else None
         if not found:
             raise Refused("unauthorized", "Not signed in, or the token is no longer valid.", 401,

@@ -80,6 +80,7 @@ def clean_env() -> dict:
         if key.startswith("CREWROOM_"):
             continue
         env[key] = value
+    env.update({key: str(value) for key, value in config.load()["env"].items()})
     return env
 
 
@@ -183,6 +184,7 @@ class Adapter:
     fallbacks: tuple = ()
     efforts: tuple = ()
     read_only = ""
+    writes_confined = False  # does the operating system keep a writing seat in its folder?
     parser = Parser
 
     def binary(self) -> str | None:
@@ -390,6 +392,7 @@ class Codex(Adapter):
     efforts = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")
     read_only = ("OS sandbox read-only: no writes and no network from the shell. The shell can read any "
                  "file the user can.")
+    writes_confined = True
     parser = CodexParser
 
     def env(self, spec):
@@ -492,7 +495,8 @@ description: read-only seat
 tools:
   - read_file
 ---
-You are one member of a team working on a task.
+You are one member of a team working on a task. Read files in the working folder only: trying to read one elsewhere is
+refused and ends your turn without an answer.
 """
 
 
@@ -513,8 +517,9 @@ class Antigravity(Adapter):
     env_var = "CREWROOM_AGY_BIN"
     fallbacks = ("~/.gemini/bin",)
     efforts = ("none", "low", "medium", "high", "xhigh", "max")
-    read_only = ("Permission rules deny writing, shell and URLs; the only tools are read_file and the seat "
-                 "tools, so it cannot list or search folders. Not an OS sandbox. No web access. Refused in a "
+    read_only = ("Permission rules deny writing, shell, URLs and files outside the working folder; the only tools "
+                 "are read_file and the seat tools, so it cannot list or search folders. A turn that tries to read "
+                 "outside ends there. Not an OS sandbox. No web access. Refused in a "
                  "project that brings its own Antigravity hooks, MCP servers, plugins or agents.")
     parser = AntigravityParser
 
@@ -563,7 +568,10 @@ class Antigravity(Adapter):
             # There is no read-only mode (plan mode only writes a plan), so rules and an agent with
             # one tool do it. Without deny rules headless mode writes files and runs commands.
             deny += ["write_file(*)", "command(*)", "execute_url(*)"]
-            argv += ["--agent", "crewroom-reader"]
+            # The default mode, auto, reads outside the folder without asking. accept-edits asks, which headless
+            # means no; the deny rules still win over it. The CLI reads a tool's description before calling it.
+            allow += [f"read_file({Path(spec.cwd).resolve()})", f"read_file({gemini / 'antigravity-cli' / 'mcp'})"]
+            argv += ["--mode", "accept-edits", "--agent", "crewroom-reader"]
         argv += ["--settings", json.dumps({"permissions": {"allow": allow, "deny": deny}})]
         if spec.session_id:
             argv += ["-r", spec.session_id]
@@ -683,3 +691,8 @@ def validate(harness: str, model: str | None, effort: str | None) -> None:
 def read_only(harness: str) -> str:
     """What read-only access means for this CLI, in one sentence for people."""
     return get(harness).read_only
+
+
+def writes_confined(harness: str) -> bool:
+    """True when a seat with write access is kept in its folder by the operating system."""
+    return get(harness).writes_confined

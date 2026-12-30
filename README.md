@@ -103,7 +103,7 @@ The [setup guide](docs/SLACK.md) takes about five minutes. A room that you start
 ## Safety
 
 - **Read-only is the default.** At most one seat of a team may write, in a folder that is always named. The home folder itself and hidden folders in it are refused.
-- **The web page and Slack are read-only** until you allow more, on the computer itself and for a limited time: `crewroom grant --project my-app --write --door slack --expires 8h`. No message can do that. When the grant ends, the next turn is read-only again, also in a run that began earlier.
+- **The web page and Slack are read-only** until you allow more, on the computer itself and for a limited time: `crewroom grant --project my-app --write --door slack --expires 8h`. No message can do that. Even then only a Codex seat may write for them, because its sandbox keeps it in the project folder; a Claude Code or Antigravity seat could run any command, `crewroom grant` included. When the grant ends, the next turn is read-only again, also in a run that began earlier.
 - **Seats cannot start teams** and do not see your other MCP servers. Each has a token that works only during its turn.
 - **Every run is bounded**: 6 seats, 24 turns and 30 minutes by default. Reaching a limit is reported, never hidden.
 - **The daemon listens on 127.0.0.1 only**, and nothing about your rooms is served without a token.
@@ -111,9 +111,10 @@ The [setup guide](docs/SLACK.md) takes about five minutes. A room that you start
 
 What it does not protect against:
 
-- Read-only is not equally strict everywhere. Codex runs in an operating system sandbox, but its shell can read any file you can read. Claude Code and Antigravity are limited by tool and permission rules, not by a sandbox. Antigravity cannot list or search folders when read-only.
+- Read-only is not equally strict everywhere. Codex runs in an operating system sandbox, but its shell can read any file you can read. Claude Code and Antigravity are kept in the folder by tool and permission rules, not by a sandbox. Antigravity cannot list or search folders when read-only, and a turn in which it tries to read elsewhere ends without an answer.
 - Antigravity runs the hooks and MCP servers that a project brings along (`.agents/hooks.json`, `mcp_config.json`, plugins and agents), even for a read-only seat, and has no switch against it. So Crewroom does not start Antigravity in such a project and says which files are the reason.
 - A seat that may write has a shell. With Claude Code and Antigravity it runs with all your rights; Codex keeps its workspace sandbox.
+- A seat with `web` can send out what it has read, inside the address of a page. It is off by default, and never on for work from the web page or Slack.
 - Two rooms that write in the same folder are not kept apart.
 - Text in your files can mislead an agent. Answers from seats are marked as untrusted, but judge them yourself.
 - Known forms of secrets are removed before anything is stored or posted. Other secrets are not recognised.

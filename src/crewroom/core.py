@@ -372,6 +372,17 @@ class Core:
                        next=f"On the machine itself: crewroom grant --project {project or 'NAME'} --write "
                             f"--door {door} --expires 8h")
 
+    def _loose(self, door: str, seats) -> str | None:
+        """The writing seat that `door` may not have. With all rights of the user it could run `crewroom grant` itself."""
+        return next((s["name"] for s in seats if s["write"] and door != "owner"
+                     and not self.adapters.writes_confined(s["harness"])), None)
+
+    @staticmethod
+    def _confined_only(name: str, door: str) -> Refused:
+        return Refused("writer_not_confined", f"{name} may not change files for {door}: nothing would keep it in the project "
+                       "folder.", 403, next="Give `write` to a codex seat, which works in a sandbox, or start the team on the "
+                       "computer.")
+
     def _folder(self, p: Principal, cwd, project) -> tuple[str, str | None]:
         projects = config.load()["projects"]
         if project:
@@ -412,7 +423,7 @@ class Core:
                           next='For example seats: [{"harness": "claude"}, {"harness": "codex"}]')
         if len(seats) > limits["seats"]:
             raise Refused("limit_seats", f"{len(seats)} seats; the limit is {limits['seats']}.", 429)
-        out, lead = [], config.load()["lead"]
+        out, lead, door = [], config.load()["lead"], self._door(p)
         for raw in seats:
             extra = set(raw) - set(SEAT_FIELDS)
             if extra:
@@ -450,6 +461,9 @@ class Core:
             if seat["role"] is not None:
                 seat["role"] = redact(_text(seat["role"], "role"))[:2000]
             seat["write"], seat["web"] = bool(seat["write"]), bool(seat["web"])
+            if seat["web"] and door != "owner":
+                raise Refused("web_not_allowed", f"A seat for work from {door} cannot read the web: a page address can carry "
+                              "text from your files out.", 403, next="Leave out `web`, or start the team on the computer.")
             out.append(seat)
         if sum(s["write"] for s in out) > 1:
             raise Refused("one_writer", "At most one seat may have write access.",
@@ -578,6 +592,8 @@ class Core:
         write = any(s["write"] for s in roster)
         if write and not self._may_write(door, project):
             raise self._no_grant(door, project)
+        if self._loose(door, roster):
+            raise self._confined_only(self._loose(door, roster), door)
         if dry_run:
             return {"dry_run": True, "seats": roster, "mode": mode, "cwd": folder, "project": project,
                     "turns_planned": len(roster) * ROUNDS[mode], "limits": limits,
@@ -669,7 +685,8 @@ class Core:
         before = tree(folder) if project else {}
         door = p.scope
         policy = {"door": door, "write": self._may_write(door, project)}
-        seat = {"name": "lead", "harness": lead["harness"], "model": lead["model"], "effort": lead["effort"],
+        first = next((name for name, state in self.adapters.available().items() if state["ok"]), "claude")
+        seat = {"name": "lead", "harness": lead["harness"] or first, "model": lead["model"], "effort": lead["effort"],
                 "account": lead["account"]}
 
         def action():
@@ -711,6 +728,9 @@ class Core:
             if active:
                 if parent and active["parent_run"] != parent["id"]:
                     raise Refused("busy", "Someone else's run is active in this room.", 409, next="Try again later.")
+                if parent and self._open_questions(active["id"]):
+                    raise Refused("waiting_for_person", "This team asked the person something, and only the person may answer.",
+                                  409, next="End your turn. You are woken when the team is done.")
                 answered = self._answer(active, p.sender, text, door, to)
                 if not answered:
                     self._restrict(active, door)
@@ -728,9 +748,15 @@ class Core:
                 self._team_budget(parent)
             notices = self._change_notice(room, now_tree)
             policy = {"door": door, "write": self._may_write(door, project)}
-            writer = next((s["name"] for s in self._seats(room_id) if s["write"] and s["name"] in seats), None)
+            asked = [s for s in self._seats(room_id) if s["name"] in seats]
+            writer = next((s["name"] for s in asked if s["write"]), None)
             if writer and not policy["write"]:
                 notices.append(f"{writer} is read-only in this run: {self._no_grant(door, project).message}")
+            elif self._loose(door, asked):
+                policy["write"] = False
+                notices.append(f"{writer} is read-only in this run: {self._confined_only(writer, door).message}")
+            if door != "owner" and any(s["web"] for s in asked):
+                notices.append(f"No seat can read the web in this run, because it was asked for from {door}.")
             run = self._begin(room_id, p.sender, text, seats, mode, policy, now_tree,
                               parent["id"] if parent else None, notices)
             return {"room": room_id, "run": run, "state": "queued", "seats": seats, "notices": notices}
@@ -781,6 +807,9 @@ class Core:
     def _start_direct(self, p: Principal, names: list[str], text: str, earlier: str, project, origin_ref: str, request_id) -> dict:
         folder, project = self._folder(p, None, project) if project else (self._own_folder(), None)
         write = len(names) == 1 and self._may_write(p.scope, project)  # one member alone may have what the grant allows
+        loose = write and self._loose(p.scope, [{"name": names[0], "harness": names[0], "write": True}])
+        write = write and not loose
+        notices = [f"{loose} is read-only in this run: {self._confined_only(loose, p.scope).message}"] if loose else []
         roster = self._roster(p, [{"harness": name, "write": write} for name in names], config.load()["limits"])
         policy = {"door": p.scope, "write": write}
         before = tree(folder) if project else {}
@@ -789,7 +818,7 @@ class Core:
             room = self._new_room(text, folder, project, "slack", origin_ref, policy, roster)
             seats = [s["name"] for s in roster]
             return {"room": room, "seats": seats,
-                    "run": self._begin(room, p.sender, text + earlier, seats, "parallel", policy, before)}
+                    "run": self._begin(room, p.sender, text + earlier, seats, "parallel", policy, before, notices=notices)}
         return self._once(p, request_id, action)
 
     def _earlier(self, rooms: list[dict]) -> str:
@@ -818,12 +847,18 @@ class Core:
         room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
         project = self._project(room)
         without = next((d for d in (door, old["door"]) if not self._may_write(d, project)), None)
-        new = {"door": max(door, old["door"], key=("owner", "web", "slack").index), "write": old["write"] and not without}
+        highest = max(door, old["door"], key=("owner", "web", "slack").index)
+        seats = self._seats(room["id"])
+        loose = self._loose(highest, seats)
+        new = {"door": highest, "write": old["write"] and not without and not loose}
         if new == old:
             return
-        if old["write"] and without and any(s["write"] for s in self._seats(room["id"])):
+        if old["write"] and not new["write"] and any(s["write"] for s in seats):
+            why = f"There is no write grant for {without} here (any more)" if without else self._confined_only(loose, highest).message[:-1]
+            self._message(room["id"], run["id"], "crewroom", "notice", f"{why}: the rest of this run is read-only.")
+        if old["door"] == "owner" and highest != "owner" and any(s["web"] for s in seats):
             self._message(room["id"], run["id"], "crewroom", "notice",
-                          f"There is no write grant for {without} here (any more): the rest of this run is read-only.")
+                          f"The rest of this run cannot read the web, because {highest} took part in it.")
         run["policy"] = new
         self.db.update("runs", run["id"], policy=json.dumps(run["policy"]))
 
@@ -1310,7 +1345,7 @@ class Core:
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60),
             messaging=not room["lead"] and self.may_message(turn))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
-                "effort": seat["effort"], "write": write, "web": bool(seat["web"]), "account": seat["account"],
+                "effort": seat["effort"], "write": write, "web": bool(seat["web"]) and run["policy"]["door"] == "owner", "account": seat["account"],
                 "session_id": session, "token": token,
                 "timeout_s": timeout_s,
                 "usage_before": (json.loads(before_usage).get("cumulative") if before_usage else None)}

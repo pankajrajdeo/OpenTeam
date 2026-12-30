@@ -93,6 +93,8 @@ def test_web_session(site):
     assert status == 200 and "HttpOnly" in cookie and "SameSite=Strict" in cookie
     crumb = {"Cookie": cookie.split(";")[0]}
     assert guest.call("GET", "/api/state", **crumb)[1]["me"] == {"scope": "web"}
+    odd = {"Cookie": 'other={"x":1}; ' + crumb["Cookie"]}  # set by another site on this computer
+    assert guest.call("GET", "/api/state", **odd)[0] == 200
     assert guest.call("POST", "/mcp", {}, **crumb)[0] == 401  # the page has no agent tools
     assert guest.call("GET", "/api/state", Cookie=f"crewroom={site.owner.token}")[0] == 401
     status, body, _ = guest.call("POST", "/api/tasks", {"text": "hello", "project": site.repo, "request_id": "1"}, **crumb)

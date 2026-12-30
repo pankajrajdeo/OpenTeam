@@ -54,7 +54,7 @@ SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False
     "write": _b("May change files and run commands. One seat at most, only if the user wants changes. Default false. Read-only "
                 "seats differ: codex can run commands that change nothing, claude can read and search files but not run "
                 "commands, antigravity can only read files. So whoever must run tests that write files needs write access."),
-    "web": _b("May read the web. Not for a read-only antigravity seat. Default false.")}}
+    "web": _b("May read the web. Not for a read-only antigravity seat, nor for work from the web page or Slack. Default false.")}}
 
 LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts. Read it before you name a model.",
                     harness=_s("Only this one."), refresh=_b("Ask the CLIs again. Default false."))

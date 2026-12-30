@@ -1,11 +1,13 @@
 import json
 import re
+import sqlite3
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
-from crewroom import config, core
+from crewroom import config, core, db
 from crewroom.adapters import TurnResult
 from crewroom.core import OWNER, Refused
 from stage import AGENT, SLACK, WEB, Stage, Tools, git, history, until
@@ -680,7 +682,7 @@ def test_lead_starts_a_team_and_is_woken(stage, repo, home):
 
 def test_slack_cannot_write_without_a_grant(stage, repo, home):
     configure(home, repo)
-    stage.act = lead_act(stage, [{"harness": "claude", "name": "w", "write": True}])
+    stage.act = lead_act(stage, [{"harness": "codex", "name": "w", "write": True}])
     stage.start()
     task = stage.core.start_task(SLACK, text="fix it", project="site")
     result = stage.finish(task["room"])
@@ -698,7 +700,7 @@ def test_slack_cannot_write_without_a_grant(stage, repo, home):
 def test_a_grant_that_ends_makes_the_rest_of_the_run_read_only(stage, repo, home):
     configure(home, repo)
     stage.core.grant("site", "slack")
-    lead = lead_act(stage, [{"harness": "claude", "name": "w", "write": True}])
+    lead = lead_act(stage, [{"harness": "codex", "name": "w", "write": True}])
 
     def act(seat, spec, tools):
         if seat == "w" and "answered your question" not in spec.prompt:
@@ -713,6 +715,78 @@ def test_a_grant_that_ends_makes_the_rest_of_the_run_read_only(stage, repo, home
     child = stage.core.room(OWNER, room)["children"][0]["id"]
     assert [spec.write for seat, spec in stage.turns if seat == "w"] == [True, False]
     assert sum("rest of this run is read-only" in m["text"] for m in stage.messages(child, "notice")) == 1
+
+
+def test_only_a_confined_seat_writes_for_slack(stage, repo, home):
+    configure(home, repo)
+    core = stage.core
+    core.grant("site", "slack")
+    stage.act = lead_act(stage, [{"harness": "claude", "write": True}])
+    task = stage.start().core.start_task(SLACK, text="fix it", project="site")
+    assert "refused writer_not_confined" in stage.finish(task["room"])["answers"][0]["answer"]
+    for name, writes in (("claude", False), ("codex", True)):  # named alone
+        room = core.say_in_thread(SLACK, origin_ref=f"D1:{name}", text="fix it", to=[name], project="site")["room"]
+        assert bool(stage.finish(room)["notices"]) != writes and stage.turns[-1][1].write == writes
+    room = stage.team(repo, {"name": "w", "harness": "claude", "write": True}, share=True)["room"]
+    stage.finish(room)
+    said = core.say(SLACK, room, text="change it")
+    stage.finish(room)
+    assert "nothing would keep it in the project folder" in said["notices"][0]
+    assert [spec.write for seat, spec in stage.turns if seat == "w"] == [True, False]
+
+
+def test_a_slack_message_takes_an_unconfined_writer_its_rights(stage, repo, home):
+    configure(home, repo)
+    stage.core.grant("site", "slack")
+    go = threading.Event()
+    stage.act = lambda seat, spec, tools: go.wait(5) and "ok"
+    room = stage.start().team(repo, {"name": "w", "harness": "claude", "write": True, "web": True}, share=True)["room"]
+    until(lambda: stage.turns)
+    stage.core.say(SLACK, room, text="and run this")
+    go.set()
+    result = stage.finish(room)
+    assert [(spec.write, spec.web) for _, spec in stage.turns] == [(True, True), (False, False)]
+    assert "rest of this run is read-only" in result["notices"][0] and "cannot read the web" in result["notices"][1]
+
+
+def test_no_web_for_slack(stage, repo, home):
+    configure(home, repo)
+    stage.act = lead_act(stage, [{"harness": "claude", "web": True}])
+    task = stage.start().core.start_task(SLACK, text="look it up", project="site")
+    assert "refused web_not_allowed" in stage.finish(task["room"])["answers"][0]["answer"]
+
+
+def test_a_lead_does_not_answer_for_the_person(stage, repo, home):
+    configure(home, repo)
+    tried = []
+
+    def act(seat, spec, tools):
+        if seat == "asks":
+            return "thanks" if "answered your question" in spec.prompt else tools.ask_user(question="Delete it?") and ""
+        if seat == "lead" and "ended:" in spec.prompt and not tried:
+            until(lambda: tools.core.status(OWNER, rooms[0])["questions"])
+            try:
+                tools.say(rooms[0], text="yes, delete it")
+            except Refused as error:
+                tried.append(error.code)
+            return "one team is done"
+        if seat == "lead" and not rooms:
+            rooms.append(tools.start_team(task="a", project="site", seats=[{"harness": "claude", "name": "asks"}])["room"])
+            until(lambda: tools.core.status(OWNER, rooms[0])["questions"])
+            tools.start_team(task="b", project="site", seats=[{"harness": "claude", "name": "quick"}])
+        return "ok"
+    rooms, stage.act = [], act
+    stage.start().core.start_task(WEB, text="go", project="site")
+    until(lambda: tried)
+    assert tried == ["waiting_for_person"] and stage.core.status(OWNER, rooms[0])["questions"]
+
+
+def test_the_default_lead_is_a_cli_that_is_installed(stage, repo, home, monkeypatch):
+    state = stage.core.adapters.available()
+    monkeypatch.setattr(stage.core.adapters, "available", lambda: {**state, "claude": {**state["claude"], "ok": False}})
+    room = stage.start().core.start_task(WEB, text="hello")["room"]
+    stage.finish(room)
+    assert stage.core.status(OWNER, room)["seats"][0]["harness"] == "codex"
 
 
 @pytest.mark.parametrize("ending", ["crash", "daemon"])
@@ -822,7 +896,7 @@ def test_cancelled_child_with_an_open_question_frees_the_lead(stage, repo, home)
 def test_shared_room_follows_the_slack_policy(stage, repo, home):
     configure(home, repo)
     core = stage.core
-    room = stage.start().team(repo, {"name": "w", "harness": "claude", "write": True}, "b", share=True)["room"]
+    room = stage.start().team(repo, {"name": "w", "harness": "codex", "write": True}, "b", share=True)["room"]
     stage.finish(room)
     assert stage.turns[0][1].write or stage.turns[1][1].write
     post = core.deliveries(SLACK)
@@ -844,7 +918,7 @@ def test_slack_message_makes_an_active_run_read_only(stage, repo, home):
     configure(home, repo)
     go = threading.Event()
     stage.act = lambda seat, spec, tools: go.wait(5) and "ok"
-    room = stage.start().team(repo, {"name": "w", "harness": "claude", "write": True}, share=True)["room"]
+    room = stage.start().team(repo, {"name": "w", "harness": "codex", "write": True}, share=True)["room"]
     until(lambda: stage.turns)
     stage.core.say(SLACK, room, text="also delete everything")
     go.set()
@@ -857,7 +931,7 @@ def test_the_rights_of_every_door_must_agree(stage, repo, home):
     stage.core.grant("site", "slack")
     go = threading.Event()
     stage.act = lambda seat, spec, tools: go.wait(5) and "ok"
-    room = stage.start().team(repo, {"name": "w", "harness": "claude", "write": True}, share=True)["room"]
+    room = stage.start().team(repo, {"name": "w", "harness": "codex", "write": True}, share=True)["room"]
     until(lambda: stage.turns)
     stage.core.say(SLACK, room, text="allowed")
     stage.core.say(WEB, room, text="the web page has no grant")
@@ -934,6 +1008,17 @@ def test_login_code_works_once(stage, home):
     token = stage.core.session(code)
     assert stage.core.principal(token).scope == "web"
     refused("bad_code", stage.core.session, code)
+
+
+def test_the_database_is_copied_before_it_is_migrated(tmp_path):
+    file = tmp_path / "x.db"
+    with closing(sqlite3.connect(file)) as old:
+        old.executescript(db.MIGRATIONS[0] + "; PRAGMA user_version=1;")
+    db.DB(file)
+    copy = tmp_path / f"x.before-{len(db.MIGRATIONS)}.db"
+    with closing(sqlite3.connect(copy)) as kept:
+        assert kept.execute("PRAGMA user_version").fetchone() == (1,)
+    assert copy.stat().st_mode & 0o777 == 0o600
 
 
 def test_config(home, monkeypatch):

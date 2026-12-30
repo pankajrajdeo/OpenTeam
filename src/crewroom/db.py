@@ -73,6 +73,12 @@ class DB:
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=NORMAL")
+        version = self.value("PRAGMA user_version")
+        if 0 < version < len(MIGRATIONS):
+            copy = path.with_name(f"{path.stem}.before-{len(MIGRATIONS)}{path.suffix}")
+            copy.unlink(missing_ok=True)
+            self._db.execute("VACUUM INTO ?", (str(copy),))
+            copy.chmod(0o600)
         with self.tx():
             version = self.value("PRAGMA user_version")
             if version > len(MIGRATIONS):

@@ -347,6 +347,7 @@ def test_members_are_named_and_speak_for_themselves(world):
 
 def test_names_in():
     assert slack.names_in("@Codex, ask @agy (or @claude). Not me@site.org, @types/node or @x.y") == ["codex", "antigravity", "claude"]
+    assert slack.names_in(slack._plain("<@U0ABC123> and <@U1|codex> say yes")) == []
 
 
 def test_files_are_not_used(world):

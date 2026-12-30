@@ -92,7 +92,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 |---|---|---|
 | Claude Code | tools limited to Read, Glob, Grep; no shell; reads confined to the folder | edit and shell tools |
 | Codex | OS sandbox `read-only`; apps, plugins, web search and user config off | OS sandbox `workspace-write` |
-| Antigravity | see the adapter; the mode is always set explicitly. Not started, for reading or writing, in a project whose `.agents` folder holds hooks, MCP servers, plugins or agents, because the CLI would run them unasked | explicit edit mode |
+| Antigravity | one tool, `read_file`, allowed in the folder only; mode `accept-edits` with deny rules for writing, shell and URLs, because the default mode reads anywhere. Not started, for reading or writing, in a project whose `.agents` folder holds hooks, MCP servers, plugins or agents, because the CLI would run them unasked | explicit edit mode |
 
 - Read-only is the default. At most one write seat per room, always in an explicit folder.
 - A working folder is always explicit. The bridge supplies the client's own folder as the default. A coding agent passes `cwd` or nothing; only the lead, the web page and Slack name projects. A folder the system does not let the daemon read is refused at once (`folder_blocked`). The home folder itself, hidden folders in it and the file system root are refused. The web and Slack doors accept only configured project names, never paths.
@@ -100,6 +100,8 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 - Per run: 6 seats, 24 turns, 30 minutes, hand-off depth 1. Exceeding a limit is refused and recorded, never silently truncated. The daemon also limits active rooms and runs per hour.
 - Text from seats is marked as untrusted when it is returned to a coordinator.
 - Recognisable secrets are redacted before storage.
+- For the web page and Slack, a grant lets only a harness write whose operating system sandbox keeps it in the folder (`writes_confined`, now Codex). Any other writer could run `crewroom grant` itself. `web` is refused for these doors, since an address can carry file contents out.
+- A lead may not answer a question that a seat put to the person.
 - **Stated limits:** the sandboxes restrict writing more than reading, and a write seat with a shell runs with the user's own rights.
 
 ## 8. MCP tools

@@ -33,6 +33,10 @@ class FakeAdapters:
     def read_only(harness):
         return "reads"
 
+    @staticmethod
+    def writes_confined(harness):
+        return harness == "codex"
+
 
 class Tools:
     """What a CLI can do during its turn: the core operations its token allows."""

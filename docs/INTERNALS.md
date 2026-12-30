@@ -126,7 +126,7 @@ Everything that starts or stops work goes to the daemon over HTTP, not through `
 
 An event, in `/api/events` and in the database: `{id, room, run, type, data, at}`; the stream sets `event:` to the type and `data:` to the whole object. Times are Unix seconds. A message of kind `notice` or `refused` is sent with type `notice`, every other one with type `message`. `after=0` replays everything kept; without `after` the stream starts at now.
 
-A write from the web page or Slack needs a grant for that project and door. `say` while a run is active adds the message to that run instead of refusing. Errors use 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit.
+A write from the web page or Slack needs a grant for that project and door, and a harness with `writes_confined`. `say` while a run is active adds the message to that run instead of refusing. Errors use 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit.
 
 **Sharing.** A room has a `shared` flag, set with `share: true` in `start_team` and `continue_team` (owner only) or `core.share_room(principal, room, on)`. Shared rooms are visible to the `slack` scope and create deliveries for results, questions and failures. When a delivery of a room without `origin_ref` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room; the origin stays. Sharing an existing room queues one delivery that opens its thread.
 

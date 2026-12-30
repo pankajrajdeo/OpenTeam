@@ -78,6 +78,15 @@ def test_install_twice_then_uninstall(home, tmp_path):
     assert (home / ".crewroom").is_dir()
 
 
+def test_install_does_not_interrupt_working_agents(home, tmp_path):
+    from crewroom import db
+    store = db.DB(home / ".crewroom" / "crewroom.db")
+    store.insert("turns", run=1, room="r", seat="a", kind="round", round=1, state="running", input_to_seq=1)
+    with pytest.raises(install.InstallError, match="at work"):
+        install.install()
+    assert not (tmp_path / "launchctl.log").exists()
+
+
 def test_real_launchd_is_never_touched_from_another_home(home, monkeypatch):
     monkeypatch.delenv("CREWROOM_LAUNCHCTL")
     assert install._launchctl("print", "gui/0/x") is None
