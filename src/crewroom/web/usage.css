@@ -87,3 +87,18 @@ dialog .taken:empty { display: none; }
   .chart li { min-width: 0; }
 }
 @media (forced-colors: active) { .bar, .bar i, .chart li i { border: 1px solid; } }
+dialog .stack { display: grid; gap: 10px; }
+dialog .stack[hidden] { display: none; }
+dialog .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+dialog fieldset small { color: var(--muted); font-size: .8125rem; }
+dialog .skills > summary { min-height: 32px; line-height: 32px; cursor: pointer; font-size: .875rem; font-weight: 500; }
+dialog .picks { display: grid; gap: 2px; max-height: 260px; overflow-y: auto; }
+dialog .picks .check { align-items: flex-start; padding: 6px 4px; border-radius: 8px; }
+dialog .picks .check:hover { background: var(--hover); }
+dialog .picks .check input { margin-top: 3px; flex: none; }
+dialog .picks .check span { display: grid; min-width: 0; }
+dialog .picks small { color: var(--muted); font-size: .8125rem; font-weight: 400; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+dialog form > div:empty { display: none; }
+dialog .skills { display: block; }
+dialog .skills > input { width: 100%; }
+dialog .skills > .picks { margin-top: 6px; }

@@ -53,3 +53,79 @@ export function engine(now = {}, { onAgent = () => {} } = {}) {
   const modelField = h('label', { class: 'field' }, 'Model', model, about);
   return { harness, model, effort, modelField, effortField, all: [h('label', { class: 'field' }, 'Works with', harness), modelField, effortField] };
 }
+
+const pick = (name, options, value) => { const el = h('select', { name }, options.map(([v, words]) => h('option', { value: v }, words))); el.value = options.some(([v]) => String(v) === String(value)) ? value : options[0][0]; return el; };
+
+// The sub-agents a member may start. `draw(harness)` fits the fields to another agent; `value()` is what the server wants.
+export function helpers(now) {
+  const on = h('input', { type: 'checkbox' });
+  on.checked = Boolean(now);
+  const depth = pick('', [[1, 'No'], [2, 'Yes, one level more'], [3, 'Yes, two levels more']], now?.depth ?? 2);
+  const many = pick('', [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, `${n} at once`]), now?.at_once ?? 3);
+  const model = h('select', {});
+  const effort = h('select', {});
+  const effortField = h('label', { class: 'field' }, 'Their effort', effort);
+  const more = h('div', { class: 'stack' }, h('label', { class: 'field' }, 'Their model', model), effortField,
+    h('div', { class: 'pair' }, h('label', { class: 'field' }, 'How many', many), h('label', { class: 'field' }, 'May they start their own?', depth)));
+  const note = h('small', {});
+  const box = h('fieldset', {}, h('legend', {}, 'Sub-agents'), h('label', { class: 'check' }, on, 'May start sub-agents for separate parts of a task'), more, note);
+  let agent = '';
+  let offered = [];
+  const show = () => {
+    const about = app.me.harnesses[agent]?.subs ?? {};
+    on.disabled = !about.ok;
+    more.hidden = !about.ok || !on.checked;
+    note.textContent = about.ok ? [on.checked && 'They look and report, and use the same limits as the member. You see each of them at work.', on.checked && about.note].filter(Boolean).join(' ') : about.note ?? '';
+    const levels = offered.find((m) => m.id === model.value)?.efforts ?? [];
+    effortField.hidden = !levels.length;
+    const keep = effort.value || now?.effort || '';
+    effort.replaceChildren(h('option', { value: '' }, 'The usual'), ...levels.map((e) => h('option', { value: e }, e[0].toUpperCase() + e.slice(1))));
+    effort.value = levels.includes(keep) ? keep : '';
+  };
+  const draw = async (harness) => {
+    const first = !agent;
+    agent = harness;
+    const fill = (keep) => {
+      model.replaceChildren(h('option', { value: 'same' }, 'The same as the member'), h('option', { value: 'any' }, 'The member chooses for each'), ...offered.map((m) => h('option', { value: m.id }, m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id)),
+        !['same', 'any'].includes(keep) && !offered.some((m) => m.id === keep) ? h('option', { value: keep }, keep) : '');
+      model.value = keep;
+      show();
+    };
+    offered = known.get(harness) ?? [];
+    fill((first && now?.model) || 'same');
+    const found = await models(harness);
+    if (agent !== harness || found === offered) return;
+    offered = found;
+    fill(model.value);
+  };
+  on.addEventListener('change', show);
+  model.addEventListener('change', show);
+  return { box, draw, value: () => (on.checked && !on.disabled ? { depth: Number(depth.value), at_once: Number(many.value), model: model.value, ...(effort.value && !effortField.hidden ? { effort: effort.value } : {}) } : null) };
+}
+
+// The skills on this computer, to be given to a member. Chosen ones stand first.
+export function skills(now = []) {
+  const chosen = new Set(now);
+  const list = h('div', { class: 'picks' }, h('p', { class: 'note' }, 'Looking for skills…'));
+  const count = h('span', { class: 'note' });
+  const find = h('input', { type: 'search', placeholder: 'Find a skill', 'aria-label': 'Find a skill', autocomplete: 'off' });
+  const tell = () => { count.textContent = chosen.size ? ` · ${chosen.size} chosen` : ' · none chosen'; };
+  const box = h('details', { class: 'skills' }, h('summary', {}, 'Skills', count), find, list);
+  let all = null;
+  const draw = () => {
+    const words = find.value.trim().toLowerCase();
+    const rows = all.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(words)).sort((a, b) => chosen.has(b.name) - chosen.has(a.name));
+    list.replaceChildren(...rows.slice(0, 80).map((s) => {
+      const tick = h('input', { type: 'checkbox', onchange: () => { chosen[tick.checked ? 'add' : 'delete'](s.name); tell(); } });
+      tick.checked = chosen.has(s.name);
+      return h('label', { class: 'check' }, tick, h('span', {}, h('strong', {}, s.name), h('small', {}, s.description || 'No description'), h('small', {}, `From ${s.from}`)));
+    }), ...(rows.length ? [] : [h('p', { class: 'note' }, all.length ? 'No skill fits.' : 'No skills were found. A skill is a folder with a SKILL.md, such as ~/.claude/skills/review.')]), rows.length > 80 ? h('p', { class: 'note' }, `${rows.length - 80} more. Write a word to find them.`) : '');
+  };
+  box.addEventListener('toggle', async () => {
+    if (!box.open || all) return;
+    try { all = await api('/api/skills'); draw(); } catch (error) { list.replaceChildren(h('p', { class: 'error' }, error.message)); }
+  });
+  find.addEventListener('input', () => all && draw());
+  tell();
+  return { box, value: () => [...chosen] };
+}

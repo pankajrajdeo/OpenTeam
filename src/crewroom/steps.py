@@ -10,7 +10,7 @@ from .routes import route
 
 KINDS = ("command", "read", "edit", "search", "web", "tool", "plan", "think", "agent", "image", "say")
 STATES = ("running", "done", "failed", "denied", "stopped")
-SHOWN = ("added", "removed", "exit", "items", "model", "effort", "tokens")     # what one line about a step needs
+SHOWN = ("added", "removed", "exit", "items", "model", "effort", "tokens", "now")     # what one line about a step needs
 TEXT = 20_000            # characters kept of one part of a step: the beginning and the end
 PER_TURN = 1_000
 EVENT_S = 3600           # how long the news about a step is kept for a page that reconnects

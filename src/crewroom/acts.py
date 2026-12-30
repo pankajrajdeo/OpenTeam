@@ -103,7 +103,7 @@ def describe(cwd: str, name: str, given: dict) -> tuple[str, str, dict]:
                  for t in given.get("todos") or given.get("items") or [] if isinstance(t, dict)]
         return kind, "Plan", {"items": items}
     if kind == "agent":
-        return kind, str(given.get("description") or name), {"text": str(given.get("prompt") or "")}
+        return kind, str(given.get("description") or name), {"task": str(given.get("prompt") or "")}
     server = re.match(r"mcp__(.+?)__(.+)", name)
     title = f"{server[1]}: {server[2]}" if server else name
     return "tool", title.replace("_", " "), {"input": json.dumps(given, ensure_ascii=False, indent=1)} if given else {}

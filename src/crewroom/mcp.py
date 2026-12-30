@@ -58,7 +58,13 @@ SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False
                 ". So whoever must run tests that write files needs write access."),
     "web": _b("May read the web. Not for work from the web page or a chat app" + "".join(
         f", nor for a {'read-only ' if a.web == 'writing' else ''}{a.name} seat" for a in adapters.ADAPTERS.values()
-        if a.web != "always") + ". Default false.")}}
+        if a.web != "always") + ". Default false."),
+    "sub": {"type": "object", "additionalProperties": False, "description": "Lets the seat start sub-agents, which look into separate "
+            "questions at the same time and report to it. For work with several independent parts; it costs more. Only for " +
+            ", ".join(a.name for a in adapters.ADAPTERS.values() if a.subs) + ". Leave out for none.", "properties": {
+        "depth": _n("1: they start none themselves. 2 (default) or 3: they may."), "at_once": _n("How many at the same time. Default 3."),
+        "model": _s("\"same\" (default) as the seat, \"any\" that the seat picks for each, or one id from list_models."),
+        "effort": _s("Leave out for the default.")}}}}
 
 LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts, and the members the user has named. Read it before you name a model.",
                     harness=_s("Only this one."), refresh=_b("Ask the CLIs again. Default false."))
@@ -166,12 +172,20 @@ def _check(schema: dict, value, name: str) -> None:
         _check(schema["items"], item, f"{name}[{number}]")
 
 
+def _from_helper(meta: dict) -> bool:
+    """Codex gives its sub-agents the member's own tool servers. It says in each call from which thread it comes."""
+    about = meta.get("x-codex-turn-metadata")
+    return isinstance(about, dict) and bool(about.get("subagent_kind") or about.get("parent_thread_id"))
+
+
 def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
     tool = next((t for t in TOOLS[p.scope] if t["name"] == name), None)
     if not tool:
         raise Refused("not_allowed", f"No tool {name!r} for a {p.scope} token.", 403, [t["name"] for t in TOOLS[p.scope]])
     schema = tool["inputSchema"]
     unknown, missing = set(args) - set(schema["properties"]), set(schema["required"]) - set(args)
+    if p.turn and _from_helper(meta):
+        raise Refused("not_the_member", "Only the member itself uses the tools of the room. Report to the agent that started you instead.", 403)
     if unknown or missing:
         raise Refused("invalid", f"{name}: " + "; ".join(filter(None, [
             f"unknown argument {', '.join(sorted(unknown))}" if unknown else "",

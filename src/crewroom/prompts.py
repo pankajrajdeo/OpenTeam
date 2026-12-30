@@ -78,6 +78,18 @@ def _identity(room: dict, seat: dict, seats: list[dict], write: bool, asks: bool
     return "\n".join(lines)
 
 
+def _helpers(seat: dict, sub: dict) -> str:
+    own = "" if seat["harness"] != "claude" else " Their type is `helper`."
+    model = {"same": "They work with your model.", "any": "Choose the model of each by the difficulty of its part: a small one for looking things "
+             "up, a strong one for judgement."}.get(sub["model"], f"They work with {sub['model']}; name no other.")
+    return ("## Sub-agents\nYou may start sub-agents for parts of the work that do not depend on each other, such as several places to search or "
+            f"several claims to check: at most {sub['at_once']} at once.{own} {model} Do a small or connected task yourself. Each sees only what you "
+            "write to it, so give it the question, the files to start from and what its report must contain. They look and report; changes to "
+            "files are yours alone, and so are the tools of this room. "
+            f"{'They may start their own in the same way, to a depth of ' + str(sub['depth']) + '.' if sub['depth'] > 1 else 'They start none themselves; tell them so.'} "
+            "Wait for every one before you answer, and check what your answer rests on: a report is a lead, not evidence.")
+
+
 def _inbox(messages: list[dict], attached: dict) -> str:
     parts = []
     for message in messages:
@@ -133,12 +145,14 @@ def _task(run: dict, turn: dict, inbox: list[dict], attached: dict, lead: bool) 
 
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
-          files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, skills=(), memory: str = "") -> str:
+          files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, skills=(), memory: str = "", sub: dict | None = None) -> str:
     lead = bool(room["lead"])
     parts = [_identity(room, seat, seats, write, asks), instructions("lead" if lead else "seat")]
     if skills:
         parts.append("## Your skills\nEach is a folder with instructions. When one fits the task, read its file first and follow it as far as your "
                      "access allows.\n" + "\n".join(f"- {s['name']}: {s['description']} ({s['folder']}/SKILL.md)" for s in skills))
+    if sub:
+        parts.append(_helpers(seat, sub))
     if memory:
         parts.append(memory)
     if messaging:

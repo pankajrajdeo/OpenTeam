@@ -271,7 +271,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Refused("not_allowed", "Only the page can ask for this.", 403)
             return self._send(200, self.server.voice.fetch(body.get("language") or "en"))
         if path == "/api/members":
-            return self._send(200, core.save_member(p, **{k: body.get(k) for k in ("name", "harness", "model", "effort", "role", "account", "skills", "tools", "was")}))
+            return self._send(200, core.save_member(p, **{k: body.get(k) for k in ("name", "harness", "model", "effort", "role", "account", "skills", "tools", "sub", "was")}))
         if path == "/api/crew":
             return self._send(200, core.set_crew(p, **{k: body[k] for k in ("lead", "off") if k in body}))
         found = re.fullmatch(r"/api/members/([^/]+)/delete", path)

@@ -15,6 +15,7 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake nomcp]]                the seat tool server does not connect
     [[fake child]]                leave a subprocess running that holds stdout open
     [[fake steps]]                show a command, a changed file, a plan, a picture and some live text on the way
+    [[fake subs]]                 start a sub-agent that starts one itself, if the turn may (claude and codex)
     [[fake do=COMMAND]]           run a command, after asking when the turn asks (may repeat; claude and codex)
     [[fake edit=PATH]]            the same for writing "new" into a file
     [[fake tool=NAME {json}]]     call a tool on the seat MCP server over HTTP (may repeat)
@@ -174,12 +175,68 @@ def claude_steps(session, number, name, given, asks, picture=None):
          message={"content": [{"type": "tool_result", "tool_use_id": ident, "is_error": decision == "reject", "content": content}]})
 
 
+def claude_subs(session):
+    """As claude 2.1.311 tells about them with --forward-subagent-text."""
+    def told(parent, model, *content):
+        emit(type="assistant", session_id=session, parent_tool_use_id=parent, message={"model": model, "content": list(content)})
+
+    def start(parent, ident, title, depth):
+        told(parent, "fake-claude", {"type": "tool_use", "id": ident, "name": "Agent",
+                                     "input": {"description": title, "subagent_type": "helper", "prompt": f"Do: {title}"}})
+        emit(type="system", subtype="task_started", task_id=f"t-{ident}", tool_use_id=ident, description=title, spawn_depth=depth)
+
+    def end(parent, ident, report, tokens):
+        told(ident, "fake-small", {"type": "text", "text": report})
+        emit(type="system", subtype="task_notification", task_id=f"t-{ident}", tool_use_id=ident, status="completed", summary=report,
+             usage={"total_tokens": tokens})
+        emit(type="user", session_id=session, parent_tool_use_id=parent, message={"content": [
+            {"type": "tool_result", "tool_use_id": ident, "content": [{"type": "text", "text": f"[hand-back] {report}"}]}]})
+
+    start(None, "a1", "Look at both files", 1)
+    told("a1", "fake-small", {"type": "text", "text": "I ask another one."})
+    start("a1", "a2", "Read b.py", 2)
+    told("a2", "fake-small", {"type": "tool_use", "id": "a2r", "name": "Read", "input": {"file_path": os.path.join(os.getcwd(), "b.py")}})
+    emit(type="user", session_id=session, parent_tool_use_id="a2", message={"content": [{"type": "tool_result", "tool_use_id": "a2r", "content": "print(2)"}]})
+    emit(type="system", subtype="task_progress", task_id="t-a2", tool_use_id="a2", description="Reading b.py", usage={"total_tokens": 50})
+    end("a1", "a2", "b.py prints 2", 60)
+    end(None, "a1", "a prints 1, b prints 2", 100)
+
+
+def codex_subs(main, deepest):
+    """As `codex app-server` 0.180.0 tells about them. The deepest ones are only seen to start and to be interrupted."""
+    above, threads = main, []
+    for depth in range(1, 4):
+        thread, call = f"thread-{depth}", f"call-{depth}"
+        for method in ("item/started", "item/completed"):
+            emit(method=method, params={"threadId": above, "item": {"type": "subAgentActivity", "id": call, "kind": "started", "agentThreadId": thread,
+                                                                    "agentPath": "/root" + "".join(f"/reader_{n}" for n in range(1, depth + 1)),
+                                                                    "model": "fake-small", "reasoningEffort": "low"}})
+        emit(method="turn/started", params={"threadId": thread, "turn": {"id": f"turn-of-{depth}"}})
+        if depth > deepest:
+            stop = read_event()
+            assert stop["method"] == "turn/interrupt" and stop["params"] == {"threadId": thread, "turnId": f"turn-of-{depth}"}, stop
+            emit(method="turn/completed", params={"threadId": thread, "turn": {"status": "interrupted", "error": None}})
+            break
+        threads.append(thread)
+        emit(method="item/completed", params={"threadId": thread, "item": {"type": "commandExecution", "id": f"look-{depth}", "command": "cat a.py",
+                                                                          "status": "completed", "aggregatedOutput": "print(1)", "exitCode": 0}})
+        emit(id=f"may-{depth}", method="item/commandExecution/requestApproval", params={"threadId": thread, "itemId": f"look-{depth}", "command": "rm a.py"})
+        said = read_event()
+        assert said["id"] == f"may-{depth}" and said["result"]["decision"] == "decline", said
+        emit(method="item/agentMessage/delta", params={"threadId": thread, "itemId": "x", "delta": "not the answer of the member"})
+        above = thread
+    for thread in reversed(threads):
+        emit(method="item/completed", params={"threadId": thread, "item": {"type": "agentMessage", "id": "x", "phase": "final_answer", "text": f"report of {thread}"}})
+        emit(method="thread/tokenUsage/updated", params={"threadId": thread, "tokenUsage": {"total": {"totalTokens": 70, "inputTokens": 1, "outputTokens": 1}}})
+        emit(method="turn/completed", params={"threadId": thread, "turn": {"status": "completed", "error": None}})
+
+
 def codex_app(argv):
     """`codex app-server`: JSON-RPC over stdin and stdout, for one turn."""
     def reply(message, **result):
         emit(id=message["id"], result=result)
-    off = {f: True for f in argv if argv[max(0, argv.index(f) - 1)] == "--disable"}
-    assert "plugins" in off, argv
+    switched_off = {argv[i + 1] for i, f in enumerate(argv) if f == "--disable"}
+    assert "plugins" in switched_off, argv
     reply(read_event())
     assert read_event()["method"] == "initialized"
     foreign = os.environ.get("FAKE_FOREIGN", "node_repl,crewroom").split(",")
@@ -193,7 +250,10 @@ def codex_app(argv):
     if resumed and "[[fake lost]]" in prompt_later:
         emit(id=start["id"], error={"code": -32600, "message": f"no rollout found for thread id {resumed}"})
         read_event()
-    assert (params["approvalPolicy"], params["sandbox"], params["approvalsReviewer"]) == ("on-request", "read-only", "user")
+    subs = params["config"].get("features.multi_agent") is True
+    assert subs == ("--enable" in argv and "multi_agent" not in switched_off)
+    assert params["approvalsReviewer"] == "user"
+    assert (params["approvalPolicy"], params["sandbox"]) in ([("on-request", "read-only")] + subs * [("never", "read-only"), ("never", "workspace-write")])
     reply(start, thread={"id": thread}, model=params.get("model") or "fake-codex")
     for name in off:
         emit(method="mcpServer/startupStatus/updated", params={"name": name, "status": "starting"})
@@ -221,6 +281,8 @@ def codex_app(argv):
         output = perform(what, value) if said == "accept" else None
         emit(method="item/completed", params={"item": {**item, "status": "completed" if said == "accept" else "declined",
                                                        **({"aggregatedOutput": output, "exitCode": 0} if output is not None and what == "do" else {})}})
+    if "subs" in found and subs:
+        codex_subs(session, int(found["subs"] or 2))
     if "steps" in found:
         emit(method="turn/plan/updated", params={"plan": [{"step": "Look", "status": "completed"}, {"step": "Tell", "status": "inProgress"}]})
         for part in ("Half ", "of it"):
@@ -316,6 +378,8 @@ def claude(argv):
     for number, (what, value) in enumerate(found.get("asks", [])):
         claude_steps(session, number, *(("Bash", {"command": value, "description": "Do it"}) if what == "do" else
                                         ("Write", {"file_path": os.path.join(here, value), "content": "new\n"})), asks)
+    if "subs" in found and "--forward-subagent-text" in argv:
+        claude_subs(session)
     if "steps" in found:
         emit(type="assistant", message={"content": [{"type": "thinking", "thinking": "I look first."}]})
         emit(type="assistant", message={"content": [{"type": "text", "text": "I will look at the files."}]})
