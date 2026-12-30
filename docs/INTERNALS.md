@@ -269,6 +269,8 @@ On the page:
 
 **What starts by itself.** A run that a routine or a check-back starts has `policy.auto`; `core._begin` asks `routines.marked` and refuses with `limit_day` when `limits.auto_per_day` (60) of them began within 24 hours. Both callers try again in 5 minutes, and a check-back that waits like this is not counted as missed. A conversation may look again 6 times in a row without a word of the person (`limit_chain`); `person_spoke` leaves out what a routine posts in the person's name, and the pull-request watcher counts the same way. A routine run that ends at a used-up limit is `limit` in the history and no failure.
 
+**Looking first** (`crew/looks.py`). A routine with `look` asks no model at its time. `look` is `{"kind": "files", "paths"}`, `{"kind": "git", "ref"}` or `{"kind": "command", "run"}`; `looks.look(folder, spec, seen)` gives `{same, seen, told}` or refuses with `look_failed`. The history entry is `looking`, then `nothing` (entries in a row are one row with `looks`), `failed`, or a run whose prompt holds `told` inside a frame. `seen` moves only when that run has started, and the first look only remembers. Only a routine that looks first may run every 5 to 59 `minutes`. `look` is taken from the page on this computer alone, and a command runs outside every sandbox with the person's rights. A fetch is refused when the repository's own settings could start a program.
+
 | Route | Purpose |
 |---|---|
 | `GET /api/routines` | `{routines, checks, targets}`; `targets()` says who besides the crew a routine can be for |

@@ -9,7 +9,7 @@ from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtu
 
 from crewroom.agents.adapters import TurnResult
 from crewroom.engine import interrupt
-from crewroom.engine.core import OWNER, Refused
+from crewroom.engine.core import OWNER, Principal, Refused
 from crewroom.system import routes
 
 
@@ -175,6 +175,35 @@ def test_a_used_up_limit_is_no_failure_of_the_routine(stage):
     for day in (2, 3, 4):
         found = run_due(stage, clock, at(2026, 3, day, 9, 0))
     assert found["paused"] is None and [r["state"] for r in found["history"]] == ["limit"] * 3
+
+
+def test_a_routine_that_looks_first_wakes_only_for_a_change(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.start()
+    (repo / "docs").mkdir()
+    (repo / "docs" / "one.md").write_text("one")
+    add(stage, project="site", when={"every": "minutes", "minutes": 5}, look={"kind": "files", "paths": ["docs"]})
+    for minute in (5, 10):
+        found = run_due(stage, clock, at(2026, 3, 2, 8, minute))
+    assert [(r["state"], r["looks"]) for r in found["history"]] == [("nothing", 2)] and not stage.turns
+    assert not stage.core.db.value("SELECT count(*) FROM rooms")
+    (repo / "docs" / "new.md").write_text("two")
+    assert run_due(stage, clock, at(2026, 3, 2, 8, 15))["history"][0]["state"] == "done"
+    [prompt] = stage.prompts("lead")
+    mark = prompt.split("<<<")[-1].split()[0]
+    assert "new: docs/new.md" in prompt.split(f"<<<{mark}")[1].split(f"{mark}>>>")[0]
+
+
+def test_a_look_that_cannot_be_made_fails_and_is_set_only_on_the_computer(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    look = {"kind": "command", "run": "no-such-command-here"}
+    phone = Principal("web", device=1)
+    refused("only_here", stage.core.routines.save, phone, name="x", text="y", project="site", look=look, when={"every": "hours", "hours": 1})
+    add(stage, project="site", look=look)
+    found = run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    assert found["history"][0]["state"] == "failed" and not stage.turns
 
 
 def test_once_runs_one_time(stage):

@@ -197,6 +197,11 @@ CREATE TABLE pull_events (
 ALTER TABLE checks ADD COLUMN about TEXT;
 """, """
 UPDATE approvals SET key=NULL;
+""", """
+ALTER TABLE routines ADD COLUMN look TEXT;
+ALTER TABLE routines ADD COLUMN seen TEXT;
+ALTER TABLE routines ADD COLUMN until TEXT;
+ALTER TABLE routine_runs ADD COLUMN looks INTEGER NOT NULL DEFAULT 1;
 """]
 
 
