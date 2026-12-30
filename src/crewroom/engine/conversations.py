@@ -230,7 +230,7 @@ class Conversations:
     def prune(self, days: float) -> int:
         old = time.time() - days * 86400
         gone = 0
-        for row in self.db.all("SELECT id FROM rooms WHERE updated<? AND parent_room IS NULL", old):
+        for row in self.db.all("SELECT id FROM rooms WHERE updated<? AND parent_room IS NULL AND pinned IS NULL", old):
             family = "SELECT id FROM rooms WHERE id=? OR parent_room=?"
             if self.db.value(f"SELECT max(updated) FROM rooms WHERE id IN ({family})", row["id"], row["id"]) < old:
                 try:

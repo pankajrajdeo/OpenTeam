@@ -231,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             return self._send(200, core.state(p))
         if path == "/api/rooms":
-            return self._send(200, core.rooms(p, number("limit", 50)))
+            return self._send(200, core.rooms(p, number("limit", 50), query.get("archived") == "1"))
         if path == "/api/models":
             return self._send(200, core.models(p, query.get("harness")))
         if path == "/api/thread":

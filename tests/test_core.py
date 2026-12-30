@@ -1268,6 +1268,23 @@ def test_delete_and_prune(stage, repo):
     assert core.db.value("SELECT count(*) FROM messages") == 0
 
 
+def test_an_archived_conversation_is_out_of_the_list_until_something_is_said_in_it(stage, repo):
+    core = stage.core
+    room = stage.team(repo, "a")["room"]
+    refused("busy", core.shelf.put, WEB, room, archived=True)
+    core.cancel(OWNER, room)
+    core.shelf.put(WEB, room, pinned=True)
+    core.db.update("rooms", room, updated=time.time() - 3 * 86400)
+    assert core.prune(1) == 0                                    # pinned ones stay
+    kept = core.shelf.put(WEB, room, archived=True)
+    assert kept["archived"] and not kept["pinned"]
+    assert core.rooms(WEB) == [] and [r["id"] for r in core.rooms(WEB, archived=True)] == [room]
+    saved = core.shelf.export(WEB, room)
+    assert saved["name"].endswith(".md") and all(m["text"] in saved["text"] for m in core.room(WEB, room)["messages"])
+    core.say(WEB, room, text="One more thing")
+    assert [r["id"] for r in core.rooms(WEB)] == [room] and core.rooms(WEB, archived=True) == []
+
+
 def test_login_code_works_once(stage, home):
     code = stage.core.login_code()
     assert stage.core.principal(code) is None

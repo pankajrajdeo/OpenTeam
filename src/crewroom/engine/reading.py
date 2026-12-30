@@ -25,9 +25,9 @@ class Reading:
     def __init__(self, core):
         self.core, self.db = core, core.db
 
-    def rooms(self, p: Principal, limit: int = 50) -> list[dict]:
+    def rooms(self, p: Principal, limit: int = 50, archived: bool = False) -> list[dict]:
         self.core._allow(p, "owner", "lead", "web", *CHATS)
-        rows = self.db.all("SELECT * FROM rooms ORDER BY updated DESC")
+        rows = self.core.shelf.listed(self.db.all("SELECT * FROM rooms ORDER BY updated DESC"), archived)
         seen = [r for r in rows if self.core._visible(p, r) and r["id"] != p.room]
         return [self.summary(r) for r in seen[:_int(limit, "limit", 1, 500)]]
 
@@ -68,6 +68,7 @@ class Reading:
                 "seats": [s["name"] for s in self.core._seats(room["id"])], "parent_room": room["parent_room"], "ref": self.core.conversations.ref(room),
                 "harnesses": {s["name"]: s["harness"] for s in self.core._seats(room["id"])},
                 "in_chat": self.core._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
+                "archived": room["archived"], "pinned": room["pinned"],
                 "access": room["access"], "web": bool(room["web"]), "tasks": self.core.tasks.count(room["id"]), "pull": self.core.pull_watch.brief(room["id"]),
                 "approvals": self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])}
 

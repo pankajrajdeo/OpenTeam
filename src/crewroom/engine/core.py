@@ -45,6 +45,7 @@ from .reading import Reading
 from .runs import Runs
 from .seat_tools import SeatTools
 from .sessions import Sessions
+from .shelf import Shelf
 from .steps import Steps
 from .turns import Turns
 from .work import Work
@@ -83,7 +84,7 @@ class Core:
         self.routines, self.search = Routines(self), Search(self)
         self.teams, self.tasks = SavedTeams(self), Tasks(self)
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
-        self.links = Links(self)
+        self.links, self.shelf = Links(self), Shelf(self)
         self.sessions, self.crew, self.conversations = Sessions(self), Crew(self), Conversations(self)
         self.work, self.questions, self.runs = Work(self), Questions(self), Runs(self)
         self.turns, self.seat_tools = Turns(self), SeatTools(self)
