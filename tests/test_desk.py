@@ -186,6 +186,30 @@ def test_a_second_look_must_find_every_sentence_before_it_answers_alone(world, b
         assert not world.posted() and ("in cash" in card["text"] or backed is None) and "Send" in world.fake.buttons(card)
 
 
+def test_the_counts_say_what_was_done_and_go_to_the_team_once_a_week(world):
+    agent = world.agent(review="sure", remind_hours=0)
+    thread = world.say("How long can I ask for a refund?")
+    world.say("wrong: It is 14 days.", thread=thread, user=USER)
+    world.monkeypatch.setenv("FAKE_CLI", reply(sure=False))
+    for n, decision in enumerate(("Send", "say: Yes.", "Drop", None)):
+        world.say("Can I get a refund for an open box?", user=f"U7{n}")
+        if decision in ("Send", "Drop"):
+            world.press(decision)
+        elif decision:
+            world.say(decision, thread=world.cards()[-1]["ts"], user=USER, channel=CORE)
+    counted = ("5 questions. 1 answered alone (1 taken back), 1 sent as drafted, 1 answered by the team in its own words, 1 dropped, "
+               "{}. The team usually decided within 1 minute.")
+    assert world.desk.counted(agent) == "Last 7 days: " + counted.format("1 still open")
+    before = len(world.posted(CORE))
+    now = time.localtime()
+    monday = [time.mktime((now.tm_year, now.tm_mon, now.tm_mday - now.tm_wday + days, 9, 0, 5, 0, 0, -1)) for days in (0, 7)]
+    monday = monday[monday[0] < time.time()]
+    world.desk.now = lambda: max(monday, time.time() + 25 * 3600)
+    world.step()
+    world.step()
+    assert [t for t in world.posted(CORE)[before:] if "Last 7 days" in t] == [f"*Helper*: Last 7 days: {counted.format('1 nobody decided')}"]
+
+
 def test_a_seat_of_a_channel_has_only_the_one_tool(world):
     from crewroom.server import mcp
     listed = mcp.tools(world.core, Principal("desk", turn=1))

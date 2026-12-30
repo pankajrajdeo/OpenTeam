@@ -57,7 +57,7 @@ class Page:
             if not one["why"]:
                 names = [None, *(config.load()["accounts"].get(one["name"]) or {})]
                 logins[one["name"]] = [{"account": n or "", "name": n or "Usual login", **self.login(one["name"], n)} for n in names]
-        return {"agents": [{**a, "problems": self.problems(a)} for a in agents],
+        return {"agents": [{**a, "problems": self.problems(a), "counted": self.counted(a), "advice": self.advice(a)} for a in agents],
                 "waiting": [self.shown(q) for q in rows if q["state"] == "waiting" and q["channel"]],
                 "recent": [self.shown(q) for q in rows if q["state"] != "waiting" and q["channel"]][:40],
                 "trials": [self.shown(q) for q in rows if not q["channel"]],

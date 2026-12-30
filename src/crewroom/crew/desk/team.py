@@ -89,12 +89,14 @@ class Team:
             self.post(agent, q["id"], "open", text, kind="answer")
             self.learn(agent, q, text, by)
             self.set(q, state="posted", why=f"{line(by, 40)} answered.", answer=text, turn=q["turn"] + 1)
+            self.ended(q, "own_words")
             self.post(agent, q["id"], "core", "Posted, and saved for next time. Reply `forget` to not keep it.")
             return ""
         if word == "drop":
             if q["state"] not in OPEN:
                 return "This one is closed already."
             self.close(agent, q, "dropped", f"{line(by, 40)} dropped it.", f"Dropped by {line(by, 40)}. Nothing was posted.")
+            self.ended(q, "dropped")
             return ""
         if q["state"] != "waiting":
             return "This one is closed already."
@@ -112,6 +114,7 @@ class Team:
         if q["fix"]:
             self.learn(agent, q, draft["answer"], by)
         self.set(q, state="posted", why=f"{line(by, 40)} sent it.", answer=draft["answer"])
+        self.ended(q, "changed" if q["fix"] else "sent")
         return ""
 
     def take_back(self, agent, q, draft, text, by) -> str:

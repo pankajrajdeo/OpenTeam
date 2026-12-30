@@ -74,7 +74,7 @@ class Channel:
             return
         why, text = self.over_limit(agent, user), redact(text)
         ident = self.db.insert("desk_questions", agent=agent["id"], channel=channel, root=root, user=user, who=line(who, 60), text=text,
-                               state="skipped" if why else "queued", why=why, refs="[]", core_refs="[]", created=self.now(), updated=self.now())
+                               state="skipped" if why else "queued", outcome="over_limit" if why else None, why=why, refs="[]", core_refs="[]", created=self.now(), updated=self.now())
         if not why:
             self.db.insert("desk_runs", agent=agent["id"], user=user, at=self.now())
         elif agent["core"] and self.core._setting(f"desk_limit:{agent['id']}", "") != time.strftime("%Y-%m-%d", time.localtime(self.now())):
@@ -91,6 +91,7 @@ class Channel:
             team = {*agent["deciders"], *self.core._setting("desk_seen", {}).get(agent["app"], {}).get(agent["core"], {}).get("people", {})}
             if user in team and q["state"] in OPEN and not CHATTER.fullmatch(text):
                 self.close(agent, q, "handled", "Someone of the team answered in the channel.", "Closed: the team answered in the channel.")
+                self.ended(q, "team")
             return
         if text.lower().strip(" .!") in ("human", "a human", "person"):
             if q["state"] != "waiting":
@@ -121,15 +122,16 @@ class Channel:
 
     def post(self, agent, question, role, text, *, card=None, kind="say", target=None, to=""):
         """Queue a message. `role` is "open" (the thread of the question) or "core" (the team's channel). `kind`: say, card,
-        edit (of the message `target`), or answer, which can be taken back once its place is known. `to`: whom it must reach."""
-        q = self.db.one("SELECT * FROM desk_questions WHERE id=?", question)
+        edit (of the message `target`), or answer, which can be taken back once its place is known. `to`: whom it must reach.
+        Without a question it is a message of its own in the core channel."""
+        q = self.db.one("SELECT * FROM desk_questions WHERE id=?", question) if question else None
         channel = q["channel"] if role == "open" else agent["core"]
-        if not channel or not q["channel"]:
+        if not channel or (q and not q["channel"]):
             return
         card = card or {"text": text, "code": None, "foot": None, "buttons": [], "to": to}
         if kind == "answer":
             self.set(q, answer_ref=None)
-        self.db.insert("desk_posts", agent=agent["id"], question=question, app=agent["app"], channel=channel, role=role, kind=kind,
+        self.db.insert("desk_posts", agent=agent["id"], question=question or 0, app=agent["app"], channel=channel, role=role, kind=kind,
                        card=json.dumps(card), target=target, state="pending", at=self.now())
 
     def outbox(self, app) -> list[dict]:
@@ -139,9 +141,9 @@ class Channel:
             if row["agent"] not in live:
                 continue
             q = self.db.one("SELECT * FROM desk_questions WHERE id=?", row["question"])
-            if not q:
+            if not q and row["question"]:
                 continue
-            thread = q["root"] if row["role"] == "open" else q["core_ref"]
+            thread = q and (q["root"] if row["role"] == "open" else q["core_ref"])
             out.append({"id": row["id"], "channel": row["channel"], "kind": "say" if row["kind"] == "answer" else row["kind"],
                         "target": row["target"], "thread": thread, "sender": live[row["agent"]]["name"], "card": json.loads(row["card"])})
         return out
@@ -160,6 +162,7 @@ class Channel:
             if state != "sent":
                 if row["kind"] == "answer" and q["state"] == "posted":
                     self.set(q, state="failed", why="The answer could not be posted. Is the bot still in the channel?")
+                    self.ended(q, "failed")
                 return
             if not remote or row["kind"] == "edit":
                 return

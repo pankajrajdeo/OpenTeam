@@ -173,13 +173,16 @@ class Run:
         names = self.shown_sources(draft)
         self.post(agent, q["id"], "open", "\n\n".join(filter(None, [draft["answer"], f"Sources: {names}" if names else "", AI])), kind="answer")
         self.set(q, state="posted", why="Answered alone.", answer=draft["answer"])
+        self.ended(q, "alone")
 
     def finish(self, agent, q, scope, handed, said, saved):
         trial = not q["channel"]
         if handed is None:
             handed = {"is_question": True, "answer": said, "sure": False, "unsure_why": "It did not hand in its answer the usual way."}
         if handed.get("is_question") is False:
-            return self.set(q, state="tried" if trial else "posted" if json.loads(q["refs"]) else "chatter",
+            if not q["answer"]:
+                self.ended(q, "nothing")
+            return self.set(q, state="tried" if trial else "posted" if q["answer"] else "chatter",
                             why="This asks for nothing, so nothing is said.", would="Nothing: this asks for nothing.", draft=None)
         answer = str(handed.get("answer") or "").strip()
         long, answer = len(answer) > ANSWER, answer[:ANSWER]
@@ -208,6 +211,7 @@ class Run:
             if trial:
                 return self.set(q, state="tried", why="", would="Tell the core team only. Nothing is posted in the channel.")
             self.set(q, state="sorted", why=f"Sorted: {line(draft['answer'], 200)}")
+            self.ended(q, "sorted")
             return self.post(agent, q["id"], "core", f"*{agent['name']}* sorted a question from {q['who'] or 'someone'}:\n"
                                                      f"> {line(q['text'], 300)}\n{draft['answer']}")
         widen = scope == "public" and not sure and any(not s["public"] for s in agent["sources"])
