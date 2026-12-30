@@ -1,5 +1,10 @@
 // Signing in to a tool server. The person does it on the page of the service, in another tab, and this dialog waits for it.
-import { api, button, cancel, close, copyButton, dialog, field, form, h, state, submit } from '../kit.js';
+import { h } from '../../../parts/element.js';
+import { button, copyButton, submit } from '../../../parts/button.js';
+import { field, form } from '../../../parts/field.js';
+import { state } from '../../../parts/state.js';
+import { cancel, close, dialog } from '../../../parts/dialog.js';
+import { api } from '../../../app/server.js';
 import { attempt, changed, known, show } from './data.js';
 
 const safe = (url) => /^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url);
@@ -42,7 +47,7 @@ export async function signIn(tool) {
   if (!here()) return;
   if (!safe(way.open)) { stop('The service gave an address for the sign-in that is not safe to open. Crewroom did not open it.'); return; }
   const wait = h('p', { class: 'quiet small', role: 'status' });
-  const go = h('a', { class: 'button primary b main', href: way.open, target: '_blank', rel: 'noopener noreferrer', onclick: () => { wait.replaceChildren(state('doing', 'Waiting for you to finish there')); } }, 'Go to the sign-in');
+  const go = h('a', { class: 'b main', href: way.open, target: '_blank', rel: 'noopener noreferrer', onclick: () => { wait.replaceChildren(state('doing', 'Waiting for you to finish there')); } }, 'Go to the sign-in');
   box.replaceChildren(h('p', {}, 'You sign in on the page of the service, at ', h('strong', {}, way.at), '. Go on only if that is the service you expect. Crewroom does not see your password.'), wait, h('div', { class: 'acts' }, cancel(), go));
   go.focus();
   while (here()) {

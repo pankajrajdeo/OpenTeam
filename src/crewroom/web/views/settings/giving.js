@@ -1,5 +1,9 @@
 // Which members have a tool server or a skill. It is the same list as in the settings of a member, seen from the other side.
-import { api, app, h, hooks, label, named } from './kit.js';
+import { h } from '../../parts/element.js';
+import { label } from '../../parts/words.js';
+import { app, named } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 
 // what: 'tools' or 'skills'
 export const having = (what, name) => named().filter((m) => m[what]?.includes(name)).map((m) => label(m.name));

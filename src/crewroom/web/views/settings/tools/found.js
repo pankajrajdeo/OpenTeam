@@ -1,5 +1,12 @@
 // Tool servers that were found in other programs or in a pasted text: the person ticks which to take, and each is tried.
-import { api, app, badNote, button, count, empty, h, hooks, linkButton, list, mainButton, state } from '../kit.js';
+import { h } from '../../../parts/element.js';
+import { count, list } from '../../../parts/words.js';
+import { button, linkButton, mainButton } from '../../../parts/button.js';
+import { badNote, empty } from '../../../parts/notice.js';
+import { state } from '../../../parts/state.js';
+import { app } from '../../../app/state.js';
+import { hooks } from '../../../app/hooks.js';
+import { api } from '../../../app/server.js';
 import { address, backTo, titled } from '../inside.js';
 import { load } from './data.js';
 import { edit } from './form.js';

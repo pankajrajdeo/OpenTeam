@@ -1,5 +1,10 @@
 // The ways to a new skill. Each only reads; the skill is added on the page that shows it.
-import { api, button, cancel, close, dialog, field, form, h, state, submit } from '../kit.js';
+import { h } from '../../../parts/element.js';
+import { button, submit } from '../../../parts/button.js';
+import { field, form } from '../../../parts/field.js';
+import { state } from '../../../parts/state.js';
+import { cancel, close, dialog } from '../../../parts/dialog.js';
+import { api } from '../../../app/server.js';
 import { upload } from '../../panel/viewer.js';
 import { read } from './data.js';
 

@@ -1,5 +1,5 @@
 // A section of the settings with pages of its own, such as #settings=tools&of=linear. The browser's "back" leads out of them.
-import { $, h, icon } from './kit.js';
+import { $, h, icon } from '../../parts/element.js';
 
 const words = () => new URLSearchParams(location.hash.slice(1));
 export const address = (section, more = {}) => `#${new URLSearchParams({ settings: section, ...more })}`;

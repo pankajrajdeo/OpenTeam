@@ -1,8 +1,14 @@
 // Settings > Channel agents: helpers that answer in a channel, what waits for the core team, and what they were told.
-import { h } from '../../parts/text.js';
+import { $, h } from '../../parts/element.js';
+import { label, when } from '../../parts/words.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { app, ready } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 import { addSection } from './settings.js';
-import { $, api, app, cancel, close, dialog, form, hooks, label, pick, ready, when } from '../../parts/ui.js';
-import { engine } from '../../parts/fields.js';
+import { engine } from './fields.js';
+import { pick } from '../../parts/menu.js';
 import { upload } from '../panel/viewer.js';
 import { write } from '../conversation/compose.js';
 
@@ -71,14 +77,14 @@ function waitingCard(q) {
     h('p', { class: 'meta' }, `${agent?.name ?? ''} · from ${q.who || 'someone'} · `, when(q.at)),
     h('p', { class: 'desk-asked' }, q.text),
     h('p', { class: 'desk-why' }, q.why),
-    h('label', { class: 'field' }, q.draft ? 'Draft. Change it here to send your own words.' : 'Your answer', own),
-    q.internal ? h('p', { class: 'note' }, 'Internal files were in reach while this was written. Check that nothing internal is in it.') : '',
-    q.note ? h('p', { class: 'note' }, `Note: ${q.note}`) : '',
+    h('label', { class: 'f' }, q.draft ? 'Draft. Change it here to send your own words.' : 'Your answer', own),
+    q.internal ? h('p', { class: 'quiet small' }, 'Internal files were in reach while this was written. Check that nothing internal is in it.') : '',
+    q.note ? h('p', { class: 'quiet small' }, `Note: ${q.note}`) : '',
     q.sources.length ? h('details', { 'data-key': `rests ${q.id}` }, h('summary', {}, 'What it rests on'), sources(q.sources)) : '',
     h('div', { class: 'desk-row' },
-      h('button', { type: 'button', class: 'primary', onclick: () => (own.value.trim() === q.draft.trim() && q.draft ? decide('send') : decide('say', own.value)) }, 'Post it'),
-      h('button', { type: 'button', onclick: () => decide('drop') }, 'Drop')),
-    h('div', { class: 'desk-row' }, fix, h('button', { type: 'button', onclick: () => decide('fix', fix.value) }, 'Write it again')));
+      h('button', { type: 'button', class: 'b main', onclick: () => (own.value.trim() === q.draft.trim() && q.draft ? decide('send') : decide('say', own.value)) }, 'Post it'),
+      h('button', { type: 'button', class: 'b', onclick: () => decide('drop') }, 'Drop')),
+    h('div', { class: 'desk-row' }, fix, h('button', { type: 'button', class: 'b', onclick: () => decide('fix', fix.value) }, 'Write it again')));
 }
 
 function agentCard(a) {
@@ -89,7 +95,7 @@ function agentCard(a) {
   question.addEventListener('input', () => typed.set(`try ${a.id}`, question.value));
   return h('li', { class: 'desk-card' },
     h('header', {}, h('h3', {}, a.name), h('span', { class: `desk-state ${state[1]}` }, state[0]),
-      h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-checked': String(a.on), 'aria-label': `${a.name} on`, onclick: () => act(`/api/desk/agents/${a.id}/on`, { on: !a.on }) })),
+      h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(a.on), 'aria-label': `${a.name} on`, onclick: () => act(`/api/desk/agents/${a.id}/on`, { on: !a.on }) })),
     h('p', {}, `${APPS[a.app].name}${a.channel ? ' ' : ', '}${channelName(a.app, a.channel)}. `,
       a.task === 'sort' ? 'Sorts questions for the core team.' : a.review === 'sure' ? 'Answers alone when it is sure.' : 'Always asks first.',
       ` Core team: ${a.core ? channelName(a.app, a.core) : 'this page'}.`),
@@ -97,20 +103,20 @@ function agentCard(a) {
     a.counted ? h('p', { class: 'desk-counted' }, a.counted) : '',
     a.advice ? h('p', {}, a.advice) : '',
     h('form', { class: 'desk-row', onsubmit: (e) => { e.preventDefault(); act(`/api/desk/agents/${a.id}/try`, { question: question.value }); } },
-      question, h('button', { type: 'submit' }, 'Try it')),
+      question, h('button', { type: 'submit', class: 'b' }, 'Try it')),
     tried ? h('div', { class: 'desk-tried', role: 'status' }, ['queued', 'running'].includes(tried.state) ? h('p', {}, 'Looking it up…') : [
       h('p', {}, h('strong', {}, 'It would: '), tried.would ?? ''), tried.draft ? h('p', { class: 'desk-asked' }, tried.draft) : '',
       tried.why ? h('p', { class: 'desk-why' }, tried.why) : '', sources(tried.sources)]) : '',
     h('div', { class: 'desk-row' },
-      h('button', { type: 'button', 'aria-label': `Change ${a.name}`, onclick: () => edit(a) }, 'Change'),
-      a.learned > 0 && h('button', { type: 'button', 'aria-label': `What ${a.name} learned from the team: ${a.learned}`, onclick: () => showLearned(a) }, `What it learned from the team (${a.learned})`),
-      h('button', { type: 'button', class: 'quiet bad', 'aria-label': `Delete ${a.name}`, onclick: () => remove(a) }, 'Delete')));
+      h('button', { type: 'button', class: 'b', 'aria-label': `Change ${a.name}`, onclick: () => edit(a) }, 'Change'),
+      a.learned > 0 && h('button', { type: 'button', class: 'b', 'aria-label': `What ${a.name} learned from the team: ${a.learned}`, onclick: () => showLearned(a) }, `What it learned from the team (${a.learned})`),
+      h('button', { type: 'button', class: 'b plain bad', 'aria-label': `Delete ${a.name}`, onclick: () => remove(a) }, 'Delete')));
 }
 
 function remove(a) {
   dialog(`Delete ${a.name}?`, form(async () => { await api(`/api/desk/agents/${a.id}/delete`, {}); close(); drawn = ''; await load(); },
     h('p', {}, 'Its questions and everything it remembers are deleted. What it posted stays in the channel.'),
-    h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Delete'))));
+    h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Delete'))));
 }
 
 /* ---------- what it answered, and what the team makes of it ---------- */
@@ -118,8 +124,8 @@ function remove(a) {
 function recentRow(q) {
   const state = q.state === 'posted' && q.why ? q.why.replace(/\.$/, '').replace(/^you\b/, 'You') : `${STATES[q.state] ?? q.state}${q.why && ['failed', 'skipped', 'sorted'].includes(q.state) ? `. ${q.why}` : ''}`;
   return h('li', {}, h('div', {}, h('p', { class: 'desk-asked', dir: 'auto' }, q.text), q.answer ? h('p', { class: 'desk-said', dir: 'auto' }, q.answer) : '', h('p', { class: 'meta' }, `${state} · `, when(q.at))),
-    q.state === 'posted' && q.correctable ? h('button', { type: 'button', class: 'small', 'aria-label': `Correct the answer to question ${q.id}`, onclick: () => correct(q) }, 'Correct')
-      : q.state === 'gave_up' ? h('button', { type: 'button', class: 'small', 'aria-label': `Answer question ${q.id}`, onclick: () => answer(q) }, 'Answer') : '');
+    q.state === 'posted' && q.correctable ? h('button', { type: 'button', class: 'b low', 'aria-label': `Correct the answer to question ${q.id}`, onclick: () => correct(q) }, 'Correct')
+      : q.state === 'gave_up' ? h('button', { type: 'button', class: 'b low', 'aria-label': `Answer question ${q.id}`, onclick: () => answer(q) }, 'Answer') : '');
 }
 
 const decided = (q, word, text) => async () => {
@@ -132,20 +138,20 @@ const decided = (q, word, text) => async () => {
 
 function correct(q) {
   const text = h('textarea', { rows: '6', name: 'text', dir: 'auto' });
-  const button = h('button', { type: 'submit', class: 'primary' }, 'Take the answer back');
+  const button = h('button', { type: 'submit', class: 'b main' }, 'Take the answer back');
   text.addEventListener('input', () => { button.textContent = text.value.trim() ? 'Correct the answer' : 'Take the answer back'; });
   dialog('Correct the answer', form(decided(q, () => 'wrong', text),
     h('div', { class: 'desk-quoted' }, h('p', { class: 'desk-asked', dir: 'auto' }, q.text), h('p', { dir: 'auto' }, q.answer)),
     h('p', {}, 'The answer is changed where it stands in the channel, and the person who asked is told.'),
-    h('label', { class: 'field' }, 'The right answer', text, h('small', {}, 'Leave this empty to only take the answer back. The question then waits for the core team.')),
-    h('div', { class: 'row' }, cancel(), button)));
+    h('label', { class: 'f' }, 'The right answer', text, h('small', {}, 'Leave this empty to only take the answer back. The question then waits for the core team.')),
+    h('div', { class: 'acts' }, cancel(), button)));
 }
 
 function answer(q) {
   const text = h('textarea', { rows: '6', name: 'text', required: true, dir: 'auto' });
   dialog('Answer the question', form(decided(q, () => 'say', text), h('p', { class: 'desk-quoted desk-asked', dir: 'auto' }, q.text),
-    h('label', { class: 'field' }, 'Your answer', text, h('small', {}, 'It is posted in the channel and kept for next time.')),
-    h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Post answer'))));
+    h('label', { class: 'f' }, 'Your answer', text, h('small', {}, 'It is posted in the channel and kept for next time.')),
+    h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Post answer'))));
 }
 
 /* ---------- what the sources do not say ---------- */
@@ -176,18 +182,18 @@ function writeDown(gap) {
 function gapCard(gap) {
   const agent = data.agents.find((a) => a.id === gap.agent);
   const others = data.gaps.filter((g) => g.agent === gap.agent && g.id !== gap.id);
-  const join = h('button', { type: 'button', 'aria-label': `Join “${gap.topic}” with another`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => pick(join, 'Join with', [{ heading: 'It is the same as' }, ...others.map((g) => ({ title: g.topic, act: () => settle(gap, 'join', { with: g.id }) }))]) }, 'Join with…');
+  const join = h('button', { type: 'button', class: 'b', 'aria-label': `Join “${gap.topic}” with another`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => pick(join, 'Join with', [{ heading: 'It is the same as' }, ...others.map((g) => ({ title: g.topic, act: () => settle(gap, 'join', { with: g.id }) }))]) }, 'Join with…');
   return h('li', { class: 'desk-card' },
     h('p', { class: 'desk-asked', dir: 'auto' }, gap.topic),
     h('p', { class: 'meta' }, `${agent?.name ?? ''} · asked ${gap.asked} times, last: `, when(gap.last)),
     h('details', { 'data-key': `gap ${gap.id}` }, h('summary', {}, 'What people wrote'),
       h('ul', { class: 'desk-sources' }, gap.questions.map((q) => h('li', {}, h('p', { dir: 'auto' }, q.text), q.answer ? h('blockquote', { dir: 'auto' }, q.answer) : '')))),
-    gap.begun ? h('p', { class: 'note' }, 'You began to write this down: ', when(gap.begun)) : '',
+    gap.begun ? h('p', { class: 'quiet small' }, 'You began to write this down: ', when(gap.begun)) : '',
     h('div', { class: 'desk-row' },
-      gap.begun ? h('button', { type: 'button', 'aria-label': `“${gap.topic}” is written down`, onclick: () => settle(gap, 'written') }, 'It is written down') : '',
-      h('button', { type: 'button', 'aria-label': `Write “${gap.topic}” down`, onclick: () => writeDown(gap) }, gap.begun ? 'Write it down again' : 'Write it down'),
+      gap.begun ? h('button', { type: 'button', class: 'b', 'aria-label': `“${gap.topic}” is written down`, onclick: () => settle(gap, 'written') }, 'It is written down') : '',
+      h('button', { type: 'button', class: 'b', 'aria-label': `Write “${gap.topic}” down`, onclick: () => writeDown(gap) }, gap.begun ? 'Write it down again' : 'Write it down'),
       others.length ? join : '',
-      h('button', { type: 'button', class: 'quiet', 'aria-label': `“${gap.topic}” is not a gap`, onclick: () => settle(gap, 'not_a_gap') }, 'Not a gap')));
+      h('button', { type: 'button', class: 'b plain', 'aria-label': `“${gap.topic}” is not a gap`, onclick: () => settle(gap, 'not_a_gap') }, 'Not a gap')));
 }
 
 /* ---------- what one learned from the team ---------- */
@@ -205,31 +211,31 @@ function learnedView() {
   const row = (one) => h('li', { class: 'desk-card' },
     h('p', { class: 'desk-asked', dir: 'auto' }, one.question), h('p', { class: 'desk-text', dir: 'auto' }, one.text),
     h('p', { class: 'meta' }, `From ${one.by_who.toLowerCase() === 'you' ? 'you' : one.by_who}, `, when(one.at), ` · ${one.used ? `used ${one.used === 1 ? 'once' : `${one.used} times`}` : 'not used yet'} · kept until ${until.format(one.until * 1000)}`),
-    one.old ? h('p', { class: 'note' }, 'The core team is asked whether this is still true before it is used alone again.') : '',
-    h('div', { class: 'desk-row' }, h('button', { type: 'button', 'aria-label': `Change the answer ${one.id}`, onclick: () => change(one) }, 'Change'),
-      h('button', { type: 'button', class: 'quiet bad', 'aria-label': `Forget the answer ${one.id}`, onclick: () => forget(one) }, 'Forget')));
-  return [h('button', { type: 'button', class: 'add', onclick: back }, 'Back to the channel agents'), h('h3', { tabindex: '-1' }, `What ${agent.name} learned from the team`),
+    one.old ? h('p', { class: 'quiet small' }, 'The core team is asked whether this is still true before it is used alone again.') : '',
+    h('div', { class: 'desk-row' }, h('button', { type: 'button', class: 'b', 'aria-label': `Change the answer ${one.id}`, onclick: () => change(one) }, 'Change'),
+      h('button', { type: 'button', class: 'b plain bad', 'aria-label': `Forget the answer ${one.id}`, onclick: () => forget(one) }, 'Forget')));
+  return [h('button', { type: 'button', class: 'b add', onclick: back }, 'Back to the channel agents'), h('h3', { tabindex: '-1' }, `What ${agent.name} learned from the team`),
     problem ? h('p', { class: 'error', role: 'alert' }, problem) : '',
-    answers.length ? h('ul', { class: 'desk-list' }, answers.map(row)) : h('p', { class: 'note' }, 'Nothing yet. When the core team answers in its own words or corrects a draft, the answer is kept here and used for the next question like it.')].filter(Boolean);
+    answers.length ? h('ul', { class: 'desk-list' }, answers.map(row)) : h('p', { class: 'quiet small' }, 'Nothing yet. When the core team answers in its own words or corrects a draft, the answer is kept here and used for the next question like it.')].filter(Boolean);
 }
 
 function change(one) {
   const text = h('textarea', { rows: '6', name: 'text', required: true, dir: 'auto' });
   text.value = one.text;
   dialog('Change the answer', form(async () => { await api(`/api/desk/answers/${one.id}`, { text: text.value }); close(); await showLearned(learned.agent); },
-    h('p', { class: 'desk-quoted desk-asked', dir: 'auto' }, one.question), h('label', { class: 'field' }, 'The answer', text, h('small', {}, 'This changes what it uses from now on. What was posted stays as it is.')),
-    h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Save'))));
+    h('p', { class: 'desk-quoted desk-asked', dir: 'auto' }, one.question), h('label', { class: 'f' }, 'The answer', text, h('small', {}, 'This changes what it uses from now on. What was posted stays as it is.')),
+    h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Save'))));
 }
 
 function forget(one) {
   dialog('Forget this answer?', form(async () => { await api(`/api/desk/answers/${one.id}`, { delete: true }); close(); await showLearned(learned.agent); },
     h('p', { class: 'desk-quoted', dir: 'auto' }, one.text), h('p', {}, 'It is deleted and not used again. What was posted stays in the channel.'),
-    h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Forget answer'))));
+    h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Forget answer'))));
 }
 
 /* ---------- the form of one channel agent ---------- */
 
-const field = (text, control, hint) => h('label', { class: 'field' }, text, control, hint ? h('small', {}, hint) : '');
+const field = (text, control, hint) => h('label', { class: 'f' }, text, control, hint ? h('small', {}, hint) : '');
 const select = (name, options, value) => {
   const box = h('select', { name }, options.map(([v, t, off]) => h('option', { value: v, disabled: !!off }, t)));
   box.value = value;
@@ -261,7 +267,7 @@ function editor() {
 
   // channels and people depend on the app
   const places = h('div', { class: 'desk-group' }), people = h('div', { class: 'desk-group' }), corePlace = h('div', { class: 'desk-group' });
-  const heard = h('p', { class: 'note desk-heard', id: 'desk-heard', role: 'status' }), coreHeard = h('p', { class: 'note desk-heard', id: 'desk-core-heard', role: 'status' });
+  const heard = h('p', { class: 'quiet small desk-heard', id: 'desk-heard', role: 'status' }), coreHeard = h('p', { class: 'quiet small desk-heard', id: 'desk-core-heard', role: 'status' });
   trigger.setAttribute('aria-describedby', 'desk-heard');
   let channel, core, ids = [], extra;
   const about = () => {
@@ -275,7 +281,7 @@ function editor() {
     channel.addEventListener('change', hear);
     core.setAttribute('aria-describedby', 'desk-core-heard');
     places.replaceChildren(
-      found.configured ? '' : h('p', { class: 'note' }, 'First connect this app under Chat apps.'),
+      found.configured ? '' : h('p', { class: 'quiet small' }, 'First connect this app under Chat apps.'),
       field('Channel it answers in', channel, APPS[kind.value].where),
       found.problem ? h('p', { class: 'error' }, found.problem) : '');
     corePlace.replaceChildren(field('Their channel', core, APPS[kind.value].core), coreHeard);
@@ -316,7 +322,7 @@ function editor() {
   const picked = engine({ harness: a.harness || fine.find((n) => ready().includes(n)) || fine[0], model: a.model, effort: a.effort }, { onAgent: () => logins() });
   for (const option of picked.harness.options) if (!fine.includes(option.value)) option.disabled = true;
   const account = h('select', { name: 'account' });
-  const why = h('p', { class: 'note' });
+  const why = h('p', { class: 'quiet small' });
   const [confirmRow, confirm] = check('confirm', '', false);
   const own = h('div', { class: 'desk-group' }, picked.all);
   const agentName = () => (member.value ? data.members.find((m) => m.name === member.value)?.harness : picked.harness.value);
@@ -367,7 +373,7 @@ function editor() {
         control = path;
       }
       return h('li', { class: 'desk-source' }, h('div', { class: 'desk-row' }, control,
-        h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove source ${i + 1}`, onclick: () => { chosen.splice(i, 1); drawSources(); } }, 'Remove')), row);
+        h('button', { type: 'button', class: 'b plain', 'aria-label': `Remove source ${i + 1}`, onclick: () => { chosen.splice(i, 1); drawSources(); } }, 'Remove')), row);
     }));
   };
   drawSources();
@@ -418,21 +424,21 @@ function editor() {
     h('h3', {}, a.id ? `Change ${a.name}` : 'New channel agent'),
     field('Name it signs with', name), field('App', kind), places, field('What starts it', trigger), heard, field('Its task', task),
     h('h4', {}, 'Who answers'), data.members.length ? field('A member of your crew', member) : '', own, field('Login', account), why, confirmRow,
-    blocked.length ? h('p', { class: 'note' }, `Not offered: ${blocked.map((c) => `${label(c.name)}. ${c.why}`).join(' ')}`) : '',
+    blocked.length ? h('p', { class: 'quiet small' }, `Not offered: ${blocked.map((c) => `${label(c.name)}. ${c.why}`).join(' ')}`) : '',
     h('h4', {}, 'What it may read'),
-    h('p', { class: 'note' }, 'It reads a copy of these and nothing else. Internal sources are used for drafts that the core team checks, and are never quoted.'),
+    h('p', { class: 'quiet small' }, 'It reads a copy of these and nothing else. Internal sources are used for drafts that the core team checks, and are never quoted.'),
     list,
     h('div', { class: 'desk-row' },
-      h('button', { type: 'button', disabled: !data.projects.length, onclick: () => add({ project: data.projects[0], sub: '', public: false }) }, 'Add a project folder'),
-      h('button', { type: 'button', onclick: () => add({ path: '', public: false }) }, 'Add a file by its path'),
-      h('button', { type: 'button', onclick: () => file.click() }, 'Upload a file'), file),
+      h('button', { type: 'button', class: 'b', disabled: !data.projects.length, onclick: () => add({ project: data.projects[0], sub: '', public: false }) }, 'Add a project folder'),
+      h('button', { type: 'button', class: 'b', onclick: () => add({ path: '', public: false }) }, 'Add a file by its path'),
+      h('button', { type: 'button', class: 'b', onclick: () => file.click() }, 'Upload a file'), file),
     h('h4', {}, 'The core team'), corePlace, people,
     field('Before an answer is posted', review), lookRow, tellRow,
     h('details', { 'data-key': 'limits' }, h('summary', {}, 'Limits and times'), h('div', { class: 'desk-numbers' }, numbers.map((n) => n[2]))),
     error,
     h('div', { class: 'desk-row desk-foot' },
-      h('button', { type: 'button', onclick: () => { editing = null; drawn = ''; paint(); } }, 'Cancel'),
-      h('button', { type: 'submit', class: 'primary' }, 'Save')));
+      h('button', { type: 'button', class: 'b', onclick: () => { editing = null; drawn = ''; paint(); } }, 'Cancel'),
+      h('button', { type: 'submit', class: 'b main' }, 'Save')));
   logins();
   return form_;
 }
@@ -455,14 +461,14 @@ function paint() {
   const spot = held?.getAttribute('aria-label'), caret = held?.selectionStart;
   const open = new Set([...root.querySelectorAll('details[open]')].map((d) => d.dataset.key));
   const parts = [problem ? h('p', { class: 'error', role: 'alert' }, problem) : ''];
-  if (!data) parts.push(problem ? '' : h('p', { class: 'note' }, 'Loading…'));
+  if (!data) parts.push(problem ? '' : h('p', { class: 'quiet small' }, 'Loading…'));
   else {
     if (data.waiting.length) parts.push(h('h3', {}, 'Needs you'), h('ul', { class: 'desk-list' }, data.waiting.map(waitingCard)));
-    parts.push(data.agents.length ? h('ul', { class: 'desk-list' }, data.agents.map(agentCard)) : h('p', { class: 'note' }, 'No channel agent yet.'),
-      h('button', { type: 'button', class: 'add', onclick: () => edit(null) }, 'New channel agent'));
+    parts.push(data.agents.length ? h('ul', { class: 'desk-list' }, data.agents.map(agentCard)) : h('p', { class: 'quiet small' }, 'No channel agent yet.'),
+      h('button', { type: 'button', class: 'b add', onclick: () => edit(null) }, 'New channel agent'));
     if (data.gaps.length || dealt) {
       parts.push(h('h3', {}, 'Asked more than once, and not in the sources'),
-        dealt ? h('p', { class: 'desk-row', role: 'status' }, h('span', { id: 'desk-dealt' }, dealt.words), h('button', { type: 'button', class: 'small', 'aria-label': 'Undo', 'aria-describedby': 'desk-dealt', onclick: () => settle(dealt, 'open') }, 'Undo')) : '',
+        dealt ? h('p', { class: 'desk-row', role: 'status' }, h('span', { id: 'desk-dealt' }, dealt.words), h('button', { type: 'button', class: 'b low', 'aria-label': 'Undo', 'aria-describedby': 'desk-dealt', onclick: () => settle(dealt, 'open') }, 'Undo')) : '',
         h('ul', { class: 'desk-list' }, data.gaps.map(gapCard)));
     }
     if (data.recent.length) parts.push(h('h3', {}, 'Recent questions'), h('ul', { class: 'desk-recent' }, data.recent.map(recentRow)));
@@ -476,7 +482,7 @@ function paint() {
 
 addSection({ id: 'agents', title: 'Channel agents', order: 26, live: false, draw(box) {
   box.append(h('h2', {}, 'Channel agents'), h('p', {}, 'A channel agent answers questions in a channel from the sources you name. When it is not sure, it asks your core team, and it remembers what they say. It answers while this computer is on.'));
-  if (app.me.device) { box.append(h('p', { class: 'note' }, 'Channel agents can only be set up on the computer that Crewroom runs on.')); return; }
+  if (app.me.device) { box.append(h('p', { class: 'quiet small' }, 'Channel agents can only be set up on the computer that Crewroom runs on.')); return; }
   root = h('div', { class: 'desk' });
   drawn = '';
   editing = learned = dealt = null;

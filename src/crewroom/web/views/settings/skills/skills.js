@@ -1,5 +1,12 @@
 // Settings > Skills: instructions that members can be given, and where new ones come from.
-import { app, bones, button, count, empty, failed, h, linkButton, mainButton, pick, row, rows, search } from '../kit.js';
+import { h } from '../../../parts/element.js';
+import { count } from '../../../parts/words.js';
+import { button, linkButton, mainButton } from '../../../parts/button.js';
+import { search } from '../../../parts/field.js';
+import { row, rows } from '../../../parts/row.js';
+import { bones, empty, failed } from '../../../parts/notice.js';
+import { pick } from '../../../parts/menu.js';
+import { app } from '../../../app/state.js';
 import { address, inside, titled } from '../inside.js';
 import { having } from '../giving.js';
 import { addSection } from '../settings.js';
@@ -36,9 +43,10 @@ function list() {
     })), fit.length > shown.length ? button(`Show all ${fit.length}`, () => { whole = true; draw(); box.querySelectorAll('a.open')[FIRST]?.focus(); }, { class: 'add' }) : '',
     fit.length ? '' : h('p', { class: 'nothing' }, `No skill fits “${words.trim()}”. `, linkButton('Show all skills', () => { words = find.value = ''; draw(); find.focus(); }))].filter(Boolean));
   };
-  const find = search('Find a skill', 'Find a skill', { value: words, oninput: () => { words = find.value; draw(); } });
+  const finder = search('Find a skill', 'Find a skill', { value: words, oninput: () => { words = find.value; draw(); } });
+  const find = finder.querySelector('input');
   draw();
-  return [skills.all.length > 8 ? h('div', { class: 'findbar' }, find) : '', found, box];
+  return [skills.all.length > 8 ? h('div', { class: 'findbar' }, finder) : '', found, box];
 }
 
 function paint(box, at) {

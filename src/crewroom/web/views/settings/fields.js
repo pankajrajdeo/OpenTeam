@@ -1,6 +1,8 @@
 // The choice of a coding agent with its model and effort, as fields of a form.
-import { h } from './text.js';
-import { api, app, label, ready } from './ui.js';
+import { h } from '../../parts/element.js';
+import { label } from '../../parts/words.js';
+import { app, ready } from '../../app/state.js';
+import { api } from '../../app/server.js';
 
 const known = new Map();     // what an agent offers, kept while the page is open
 
@@ -21,7 +23,7 @@ export function engine(now = {}, { onAgent = () => {} } = {}) {
   const model = h('select', { name: 'model' });
   const effort = h('select', { name: 'effort' });
   const about = h('small', {});
-  const effortField = h('label', { class: 'field' }, 'Effort: how long it thinks', effort);
+  const effortField = h('label', { class: 'f' }, 'Effort: how long it thinks', effort);
   let offered = [];
   const efforts = () => {
     const chosen = offered.find((m) => m.id === model.value);
@@ -50,23 +52,23 @@ export function engine(now = {}, { onAgent = () => {} } = {}) {
   harness.addEventListener('change', () => { onAgent(harness.value); fill(); });
   model.addEventListener('change', efforts);
   fill();
-  const modelField = h('label', { class: 'field' }, 'Model', model, about);
-  return { harness, model, effort, modelField, effortField, all: [h('label', { class: 'field' }, 'Works with', harness), modelField, effortField] };
+  const modelField = h('label', { class: 'f' }, 'Model', model, about);
+  return { harness, model, effort, modelField, effortField, all: [h('label', { class: 'f' }, 'Works with', harness), modelField, effortField] };
 }
 
-const pick = (name, options, value) => { const el = h('select', { name }, options.map(([v, words]) => h('option', { value: v }, words))); el.value = options.some(([v]) => String(v) === String(value)) ? value : options[0][0]; return el; };
+const chosenFrom = (name, options, value) => { const el = h('select', { name }, options.map(([v, words]) => h('option', { value: v }, words))); el.value = options.some(([v]) => String(v) === String(value)) ? value : options[0][0]; return el; };
 
 // The sub-agents a member may start. `draw(harness)` fits the fields to another agent; `value()` is what the server wants.
 export function helpers(now) {
   const on = h('input', { type: 'checkbox' });
   on.checked = Boolean(now);
-  const depth = pick('', [[1, 'No'], [2, 'Yes, one level more'], [3, 'Yes, two levels more']], now?.depth ?? 2);
-  const many = pick('', [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, `${n} at once`]), now?.at_once ?? 3);
+  const depth = chosenFrom('', [[1, 'No'], [2, 'Yes, one level more'], [3, 'Yes, two levels more']], now?.depth ?? 2);
+  const many = chosenFrom('', [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, `${n} at once`]), now?.at_once ?? 3);
   const model = h('select', {});
   const effort = h('select', {});
-  const effortField = h('label', { class: 'field' }, 'Their effort', effort);
-  const more = h('div', { class: 'stack' }, h('label', { class: 'field' }, 'Their model', model), effortField,
-    h('div', { class: 'pair' }, h('label', { class: 'field' }, 'How many', many), h('label', { class: 'field' }, 'May they start their own?', depth)));
+  const effortField = h('label', { class: 'f' }, 'Their effort', effort);
+  const more = h('div', { class: 'stack' }, h('label', { class: 'f' }, 'Their model', model), effortField,
+    h('div', { class: 'pair' }, h('label', { class: 'f' }, 'How many', many), h('label', { class: 'f' }, 'May they start their own?', depth)));
   const note = h('small', {});
   const box = h('fieldset', {}, h('legend', {}, 'Sub-agents'), h('label', { class: 'check' }, on, 'May start sub-agents for separate parts of a task'), more, note);
   let agent = '';
@@ -106,8 +108,8 @@ export function helpers(now) {
 // The skills on this computer, to be given to a member. Chosen ones stand first.
 export function skills(now = []) {
   const chosen = new Set(now);
-  const list = h('div', { class: 'picks' }, h('p', { class: 'note' }, 'Looking for skills…'));
-  const count = h('span', { class: 'note' });
+  const list = h('div', { class: 'picks' }, h('p', { class: 'quiet small' }, 'Looking for skills…'));
+  const count = h('span', { class: 'quiet small' });
   const find = h('input', { type: 'search', placeholder: 'Find a skill', 'aria-label': 'Find a skill', autocomplete: 'off' });
   const tell = () => { count.textContent = chosen.size ? ` · ${chosen.size} chosen` : ' · none chosen'; };
   const box = h('details', { class: 'skills' }, h('summary', {}, 'Skills', count), find, list);
@@ -119,7 +121,7 @@ export function skills(now = []) {
       const tick = h('input', { type: 'checkbox', onchange: () => { chosen[tick.checked ? 'add' : 'delete'](s.name); tell(); } });
       tick.checked = chosen.has(s.name);
       return h('label', { class: 'check' }, tick, h('span', {}, h('strong', {}, s.name), h('small', {}, s.description || 'No description'), h('small', {}, `From ${s.from}`)));
-    }), ...(rows.length ? [] : [h('p', { class: 'note' }, all.length ? 'No skill fits.' : 'There is no skill yet. Add one under Settings, Skills.')]), rows.length > 80 ? h('p', { class: 'note' }, `${rows.length - 80} more. Write a word to find them.`) : '');
+    }), ...(rows.length ? [] : [h('p', { class: 'quiet small' }, all.length ? 'No skill fits.' : 'There is no skill yet. Add one under Settings, Skills.')]), rows.length > 80 ? h('p', { class: 'quiet small' }, `${rows.length - 80} more. Write a word to find them.`) : '');
   };
   box.addEventListener('toggle', async () => {
     if (!box.open || all) return;

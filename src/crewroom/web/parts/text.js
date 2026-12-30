@@ -4,44 +4,35 @@
 //
 // A caller may pass a context so that names of files open them:
 //   { open(path, line), picture(target, words) -> element or null, stamp: changes when the pictures do }
-import temml from '../assets/vendor/temml-0.14.1.js';
+import { h } from './element.js';
+import { copyButton } from './button.js';
+import { straight } from './words.js';
 import { highlight } from './highlight.js';
 import { diagram } from './diagram.js';
 
-export function h(tag, props = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value == null || value === false) continue;
-    if (key === 'class') el.className = value;
-    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
-    else el.setAttribute(key, value === true ? '' : value);
-  }
-  el.append(...kids.flat(3).filter((kid) => kid != null && kid !== false && kid !== ''));
-  return el;
-}
-
 /* ---------- formulas ---------- */
 
+let temml = null;      // half a megabyte: read when the first formula comes
+const drawing = import.meta.resolve('../assets/vendor/temml-0.14.1.js');
+
 export function math(tex, display = false) {
-  const el = h(display ? 'div' : 'span', { class: display ? 'math display' : 'math' });
-  try {
-    if (tex.length > 5000) throw new Error('too long');
-    temml.render(tex, el, { displayMode: display, trust: false, throwOnError: true, maxSize: [25, 250], maxExpand: 500, macros: {} });
-  } catch {
-    return display ? h('pre', { class: 'math-source' }, h('code', {}, tex)) : h('code', { class: 'math-source' }, `$${tex}$`);
+  const el = h(display ? 'div' : 'span', { class: 'math' });
+  const draw = () => {
+    try {
+      if (tex.length > 5000) throw new Error('too long');
+      temml.render(tex, el, { displayMode: display, trust: false, throwOnError: true, maxSize: [25, 250], maxExpand: 500, macros: {} });
+    } catch { el.replaceChildren(h('code', { class: 'math-source' }, display ? tex : `$${tex}$`)); }
+  };
+  if (temml) draw(); else {
+    el.append(h('code', { class: 'math-source' }, display ? tex : `$${tex}$`));
+    import(drawing).then((m) => { temml = m.default; draw(); }).catch(() => {});
   }
   el.dataset.tex = tex;
   if (!display) return el;
-  const copy = async () => {
-    if (String(getSelection())) return;
-    try { await navigator.clipboard.writeText(tex); el.dataset.said = 'Copied'; } catch { el.dataset.said = 'Could not copy'; }
-    setTimeout(() => delete el.dataset.said, 1600);
-  };
   el.tabIndex = 0;
-  el.title = 'Click to copy the LaTeX';
-  el.addEventListener('click', copy);
-  el.addEventListener('keydown', (e) => { if (e.key === 'Enter') copy(); });
-  return el;
+  el.setAttribute('role', 'region');
+  el.setAttribute('aria-label', 'Formula');
+  return h('div', { class: 'math-box' }, el, copyButton(tex));
 }
 
 /* ---------- names of files ---------- */
@@ -166,12 +157,7 @@ const rows = (lines, env) => lines.flatMap((l, i) => [i ? h('br') : '', ...inlin
 /* ---------- code and tables ---------- */
 
 function codeBlock(name, code, pending = false) {
-  const copy = h('button', { type: 'button', class: 'copy' }, 'Copy code');
-  copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(code); copy.textContent = 'Copied'; } catch { copy.textContent = 'Select it to copy'; }
-    setTimeout(() => { copy.textContent = 'Copy code'; }, 1600);
-  });
-  return h('figure', { class: `code${pending ? ' pending' : ''}` }, h('figcaption', {}, h('span', {}, name || 'text'), copy),
+  return h('figure', { class: `code${pending ? ' pending' : ''}` }, h('figcaption', {}, h('span', {}, name || 'text'), copyButton(code)),
     h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, highlight(code, name))));
 }
 
@@ -198,13 +184,16 @@ function words(cell) {
 
 function tableTools(table) {
   const read = () => toCsv([...table.rows].map((tr) => [...tr.cells].map(words)));
-  const copy = h('button', { type: 'button' }, 'Copy as CSV');
+  const copy = h('button', { type: 'button', class: 'b plain low' }, 'Copy as CSV');
   copy.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(read()); copy.textContent = 'Copied'; } catch { copy.textContent = 'Could not copy. Download it instead.'; }
     setTimeout(() => { copy.textContent = 'Copy as CSV'; }, 2000);
   });
-  return h('div', { class: 'table-tools' }, copy, h('button', { type: 'button', onclick: () => download('table.csv', `\ufeff${read()}`, 'text/csv') }, 'Download CSV'));
+  return h('div', { class: 'table-tools' }, copy, h('button', { type: 'button', class: 'b plain low', onclick: () => download('table.csv', `\ufeff${read()}`, 'text/csv') }, 'Download CSV'));
 }
+
+// A column that holds only numbers stands at the right, so that they can be compared.
+const numbers = (top, body) => top.map((_, n) => (body.length && body.every((r) => /^\s*[-+\u2212]?[$€£]?[\d.,]+\s?%?\s*$/.test(r[n] || '0')) && body.some((r) => r[n]) ? 'right' : ''));
 
 // sides: "", "right" or "center" for each column; cell(value) makes the content of one cell.
 function tableOf(top, body, sides, cell) {
@@ -245,9 +234,9 @@ function csvBlock(text, mark) {
   const all = separated(text, mark);
   if (!all.length) return codeBlock(mark === ',' ? 'csv' : 'tsv', text);
   const top = Array.from({ length: Math.min(50, Math.max(...all.map((r) => r.length))) }, (_, n) => all[0][n] ?? '');
-  const sides = top.map((_, n) => (all.length > 1 && all.slice(1, 50).every((r) => /^\s*-?[\d.,]+%?\s*$/.test(r[n] ?? '0')) ? 'right' : ''));
+  const sides = numbers(top, all.slice(1, 50));
   const table = tableOf(top, all.slice(1, 501), sides, (c) => c);
-  return all.length > 501 ? h('div', {}, table, h('p', { class: 'note' }, `The first 500 of ${all.length - 1} rows are shown.`)) : table;
+  return all.length > 501 ? h('div', {}, table, h('p', { class: 'quiet small' }, `The first 500 of ${all.length - 1} rows are shown.`)) : table;
 }
 
 /* ---------- blocks ---------- */
@@ -268,11 +257,11 @@ function fenceBlock(name, code, closed, env) {
     if (language === 'mermaid' || language === 'svg') return diagram(language, code);
     if (language === 'math' || language === 'latex' || language === 'tex') {
       const drawn = math(code.trim().replace(/^\$\$([\s\S]*)\$\$$|^\\\[([\s\S]*)\\\]$/, '$1$2'), true);
-      return drawn.matches('.math') ? drawn : codeBlock(name, code);
+      return drawn.matches('.math-box') ? drawn : codeBlock(name, code);
     }
   }
   if (language === 'csv' || language === 'tsv') return csvBlock(code, language === 'csv' ? ',' : '\t');
-  return codeBlock(name, code, !closed);
+  return codeBlock(name, code, !closed && env.live);
 }
 
 function listItems(lines, env, depth) {
@@ -357,7 +346,7 @@ function parse(lines, env, depth = 0) {
     if (head) {
       flush();
       const level = head[1].length;
-      add('h', line, () => h(`h${Math.min(6, level + 2)}`, { dir: 'auto', class: `h${level}` }, inline(head[2], env)));
+      add('h', line, () => h(`h${Math.min(6, level - env.top + 2)}`, { dir: 'auto', class: `h${level}` }, inline(head[2], env)));
       continue;
     }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); add('hr', line, () => h('hr')); continue; }
@@ -383,8 +372,9 @@ function parse(lines, env, depth = 0) {
       i--;
       add('table', source.join('\n'), () => {
         const top = cells(source[0]);
-        const sides = cells(source[1] && SEPARATOR.test(source[1]) ? source[1] : '').map((c) => (/^:-*:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : ''));
+        const told = cells(source[1] && SEPARATOR.test(source[1]) ? source[1] : '');
         const body = source.slice(source[1] && SEPARATOR.test(source[1]) ? 2 : 1).map(cells);
+        const sides = numbers(top, body).map((n, k) => (/^:-*:$/.test(told[k]) ? 'center' : /-:$/.test(told[k]) ? 'right' : /^:-/.test(told[k]) ? '' : n));
         return tableOf(top, body, sides, (c) => inline(c, env));
       });
       continue;
@@ -435,8 +425,9 @@ function footnotes(lines) {
 }
 
 function blocks(text, context, live) {
-  const { rest, found, notes } = footnotes(text.replaceAll('\r\n', '\n').split('\n'));
-  const env = { context, live, notes };
+  const { rest, found, notes } = footnotes(straight(text).replaceAll('\r\n', '\n').split('\n'));
+  // The largest headline of a text comes right below the title of the page.
+  const env = { context, live, notes, top: Math.min(6, ...rest.map((l) => l.match(/^(#{1,6})\s+\S/)?.[1].length ?? 6)) };
   const out = parse(rest, env);
   if (notes.size) {
     const list = [...notes].map(([id, n]) => [n, found.get(id)]);
@@ -451,7 +442,7 @@ function blocks(text, context, live) {
 }
 
 export function plain(text) {
-  return [h('p', { class: 'plain', dir: 'auto' }, String(text ?? '').trim())];
+  return [h('p', { class: 'plain', dir: 'auto' }, straight(text).trim())];
 }
 
 export function markdown(text, context) {

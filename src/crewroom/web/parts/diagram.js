@@ -52,8 +52,8 @@ export function diagram(kind, text, { large = false } = {}) {
   let svg = null;
   const source = make('pre', { className: 'diagram-source', hidden: true, tabIndex: 0 }, make('code', { textContent: text }));
   const problem = make('p', { className: 'error', hidden: true, role: 'alert' });
-  const save = make('button', { type: 'button', textContent: 'Download SVG', disabled: true });
-  const toggle = make('button', { type: 'button', textContent: 'Source' });
+  const save = make('button', { type: 'button', className: 'b plain low', textContent: 'Download SVG', disabled: true });
+  const toggle = make('button', { type: 'button', className: 'b plain low', textContent: 'Source' });
   const drawing = frame(kind, text, {
     title: name,
     heard: (data) => {
@@ -81,7 +81,7 @@ export function diagram(kind, text, { large = false } = {}) {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   });
   const tools = make('span', {}, toggle, save);
-  if (!large) tools.append(make('button', { type: 'button', textContent: 'Open large', onclick: () => openLarge?.(kind, text) }));
+  if (!large) tools.append(make('button', { type: 'button', className: 'b plain low', textContent: 'Open large', onclick: () => openLarge?.(kind, text) }));
   return make('figure', { className: `diagram${large ? ' large' : ''}` },
     make('figcaption', {}, make('span', { textContent: name }), tools), problem, drawing, source);
 }

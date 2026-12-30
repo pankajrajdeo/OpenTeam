@@ -1,47 +1,51 @@
-// What the field above the conversations finds inside them, and the way to the message that was found.
-import { h } from '../parts/text.js';
-import { $, ago, api, app, hooks, label } from '../parts/ui.js';
+// What the field over the list finds: conversations by their names and by all that was said in them, the best first.
+import { $, h } from '../parts/element.js';
+import { count, label } from '../parts/words.js';
+import { failed } from '../parts/notice.js';
+import { keyed } from '../parts/keyed.js';
+import { app } from '../app/state.js';
+import { hooks } from '../app/hooks.js';
+import { api } from '../app/server.js';
 
-let found = [];
+const WAIT = 120;
+let found = null;        // the last answer. It stays in sight until the next one is there
+let answered = '';       // what it is the answer to
 let asked = '';
+let problem = null;
 let due = 0;
-let failed = '';
 
-export const hits = () => found.length + (app.find && asked !== app.find ? 1 : 0);
-
-export function drawFound() {
-  const box = $('found');
-  if (!app.find) { found = []; asked = ''; failed = ''; clearTimeout(due); } else if (asked !== app.find && box.dataset.wants !== app.find) {
-    box.dataset.wants = app.find;
-    clearTimeout(due);
-    due = setTimeout(look, 200);
-  }
-  // A conversation that was deleted meanwhile leaves the hits at once.
-  if (app.rooms && app.rooms.length < app.limit) found = found.filter((f) => app.rooms.some((r) => r.id === f.room));
-  const sign = JSON.stringify([found, failed]);
-  box.hidden = !app.find || (!found.length && !failed);
-  if (box.dataset.sign === sign) return;
-  box.dataset.sign = sign;
-  box.querySelector('p').textContent = failed;
-  box.querySelector('p').hidden = !failed;
-  box.querySelector('ul').replaceChildren(...found.map((f) => h('li', {}, h('a', { href: `#room=${encodeURIComponent(f.room)}&at=${f.seq}`,
-    onclick: () => { app.jump = f.seq; hooks.redraw(); } },
-  h('span', { class: 'name', dir: 'auto' }, f.name), h('time', { datetime: new Date(f.at * 1000).toISOString() }, ago(f.at)),
-  h('span', { class: 'line-found', dir: 'auto' }, `${label(f.sender)}: `, f.line.map(([text, hit]) => (hit ? h('mark', {}, text) : text)))))));
-}
+const marked = (pieces) => pieces.map(([text, hit]) => (hit ? h('mark', {}, text) : text));
 
 async function look() {
-  const query = app.find;
-  if (!query) return;
-  let now = [];
-  let error = '';
-  try { now = await api(`/api/search?q=${encodeURIComponent(query)}`); } catch (e) { error = e.message; }
-  if (app.find !== query) return;
-  found = now;
-  failed = error;
-  asked = query;
-  $('found').dataset.wants = '';
+  const words = asked;
+  let now = null;
+  problem = null;
+  try { now = await api(`/api/search?q=${encodeURIComponent(words)}`); } catch (error) { problem = error; }
+  if (asked !== words) return;
+  answered = words;
+  if (now) found = now;
   hooks.redraw();
+}
+
+// `row(key, sign, {...})` is the row of the list, so that a hit has the same menu and the same box as elsewhere.
+export function drawFound(row) {
+  const box = $('found');
+  box.hidden = !app.find;
+  if (!app.find) { clearTimeout(due); found = null; answered = asked = ''; problem = null; return; }
+  if (asked !== app.find) {
+    clearTimeout(due);
+    due = setTimeout(look, asked ? WAIT : 0);
+    asked = app.find;
+  }
+  const words = problem ? '' : !found ? '' : found.length ? count(found.length, 'conversation') : answered === app.find ? `Nothing found for “${answered}”.` : '';
+  const said = box.querySelector('p');
+  if (said.textContent !== words) said.textContent = words;
+  const spot = $('found-note');
+  if (spot.dataset.sign !== (problem?.message ?? '')) { spot.dataset.sign = problem?.message ?? ''; spot.replaceChildren(problem ? failed(problem, look) : ''); }
+  keyed(box.querySelector('ul'), (problem ? [] : found ?? []).map((f) => row({
+    id: f.room, title: f.name, sign: JSON.stringify([f.title, f.line, f.archived]), at: f.at, jump: f.seq, words: marked(f.title),
+    under: h('span', { class: 'line-found', dir: 'auto' }, f.archived ? h('span', { class: 'tag' }, 'Archived') : '', f.line.length ? [`${label(f.sender)}: `, marked(f.line)] : ''),
+  })));
 }
 
 // Scroll to the message once it is drawn, and mark it for a moment.
@@ -51,7 +55,7 @@ export function jumpTo() {
   if (!el?.isConnected) return;
   app.jump = null;
   app.pinned = false;
-  el.querySelector('.unfold[aria-expanded="false"]')?.click();
+  el.querySelector('.linkish[aria-expanded="false"]')?.click();
   el.closest('li').querySelector('details')?.setAttribute('open', '');
   const to = () => el.scrollIntoView({ block: 'center' });
   to();

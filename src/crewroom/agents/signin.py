@@ -267,5 +267,5 @@ def forget(name: str) -> None:
 def page(title: str, text: str) -> bytes:
     """What the browser shows when it is back. It holds no script and nothing of the address."""
     return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark">'
-            f'<title>{html.escape(title)} · Crewroom</title><link rel="icon" href="/assets/icon.svg"><link rel="stylesheet" href="/styles/app.css"><link rel="stylesheet" href="/styles/phone.css">'
-            f'<body class="pair"><main class="pair-page"><img src="/assets/icon.svg" alt="" width="40" height="40"><h1>{html.escape(title)}</h1><p>{html.escape(text)}</p></main></body></html>').encode()
+            f'<title>{html.escape(title)} · Crewroom</title><link rel="icon" href="/assets/icon.svg"><link rel="stylesheet" href="/styles/tokens.css"><link rel="stylesheet" href="/styles/base.css"><link rel="stylesheet" href="/styles/pair.css">'
+            f'<body><main class="pair-page"><img src="/assets/icon.svg" alt="" width="40" height="40"><h1>{html.escape(title)}</h1><p>{html.escape(text)}</p></main></body></html>').encode()

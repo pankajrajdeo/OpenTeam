@@ -1,5 +1,6 @@
 // The skills as the page knows them, and the one that is being looked at before it is added.
-import { api, hooks } from '../kit.js';
+import { hooks } from '../../../app/hooks.js';
+import { api } from '../../../app/server.js';
 import { address } from '../inside.js';
 
 export const skills = { all: null, error: null, look: null };      // look: what /api/skills/look found; nothing of it is kept yet

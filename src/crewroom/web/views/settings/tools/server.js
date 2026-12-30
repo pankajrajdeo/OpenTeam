@@ -1,5 +1,11 @@
 // One tool server: how it is, who has it, and what each of its tools may do.
-import { api, button, cancel, close, dialog, form, h, linkButton, pick, plainButton, search, submitForGood, visible } from '../kit.js';
+import { h } from '../../../parts/element.js';
+import { visible } from '../../../parts/words.js';
+import { button, linkButton, plainButton, submitForGood } from '../../../parts/button.js';
+import { form, search } from '../../../parts/field.js';
+import { cancel, close, dialog } from '../../../parts/dialog.js';
+import { pick } from '../../../parts/menu.js';
+import { api } from '../../../app/server.js';
 import { backTo, titled } from '../inside.js';
 import { giving } from '../giving.js';
 import { attempt, changed, show, tools } from './data.js';
@@ -41,7 +47,8 @@ function choices(tool) {
       draw();
     });
   };
-  const find = tool.tools.length > 12 ? search('Find a tool', 'Find a tool', { oninput: () => draw() }) : null;
+  const finder = tool.tools.length > 12 ? search('Find a tool', 'Find a tool', { oninput: () => draw() }) : null;
+  const find = finder?.querySelector('input');
   const draw = () => {
     const words = (find?.value ?? '').trim().toLowerCase();
     const shown = tool.tools.filter((t) => `${t.name} ${t.about}`.toLowerCase().includes(words));
@@ -63,7 +70,7 @@ function choices(tool) {
     h('dl', { class: 'facts terms' }, h('dt', {}, 'Asks first'), h('dd', {}, 'You are asked each time, where the crew asks you. In conversations that only read, members do not have it.'),
       h('dt', {}, 'Only looks things up'), h('dd', {}, 'Used without asking, in every conversation.'), h('dt', {}, 'Off'), h('dd', {}, 'Members do not get it.')),
     h('p', { class: 'small quiet' }, 'What the server says about a tool is only a hint. A tool that it adds later asks first.'),
-    tool.own ? '' : h('p', { class: 'small quiet' }, 'This tool server stands in config.toml and is changed there.'), problem, find ?? '', list];
+    tool.own ? '' : h('p', { class: 'small quiet' }, 'This tool server stands in config.toml and is changed there.'), problem, finder ?? '', list];
 }
 
 export function paintServer(box, name) {

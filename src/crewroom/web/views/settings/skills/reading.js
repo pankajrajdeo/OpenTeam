@@ -1,5 +1,11 @@
 // What was found in a folder, a zip file, on GitHub or in a text, to be read before it is added.
-import { $, api, badNote, button, count, diffView, h, icon, linkButton, mainButton, note, plainButton, row, rows } from '../kit.js';
+import { $, h, icon } from '../../../parts/element.js';
+import { count } from '../../../parts/words.js';
+import { button, linkButton, mainButton, plainButton } from '../../../parts/button.js';
+import { row, rows } from '../../../parts/row.js';
+import { badNote, note } from '../../../parts/notice.js';
+import { diffView } from '../../../parts/diff.js';
+import { api } from '../../../app/server.js';
 import { backTo, titled } from '../inside.js';
 import { contents, programs } from './contents.js';
 import { changed, page, show, skills, where } from './data.js';

@@ -1,5 +1,11 @@
 // Settings > Tools: tool servers (MCP) of the person, which members can be given. Only on the computer that Crewroom runs on.
-import { app, bones, button, count, empty, failed, h, mainButton, pick, row, rows } from '../kit.js';
+import { h } from '../../../parts/element.js';
+import { count } from '../../../parts/words.js';
+import { button, mainButton } from '../../../parts/button.js';
+import { row, rows } from '../../../parts/row.js';
+import { bones, empty, failed } from '../../../parts/notice.js';
+import { pick } from '../../../parts/menu.js';
+import { app } from '../../../app/state.js';
 import { address, inside, titled } from '../inside.js';
 import { having } from '../giving.js';
 import { addSection } from '../settings.js';

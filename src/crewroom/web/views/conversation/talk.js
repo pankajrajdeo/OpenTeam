@@ -1,8 +1,13 @@
 // The open conversation: its rooms, runs, turns, steps and questions, and what the events change in it.
-import { app, label, list, named, ready } from '../../parts/ui.js';
+import { label, list } from '../../parts/words.js';
+import { app, named, ready } from '../../app/state.js';
 
 export const ACTIVE = ['queued', 'running', 'needs_input'];
-export const WORDS = { needs_input: 'Waiting for you', running: 'Working', queued: 'Starting', failed: 'Failed', timeout: 'Ran out of time', cancelled: 'Stopped', partial: 'Partly done', done: 'Done', idle: '' };
+export const WORDS = { needs_input: 'Waits for you', running: 'Working', queued: 'Waiting to start', failed: 'Failed', timeout: 'Ran out of time', cancelled: 'Stopped', partial: 'Partly done', done: 'Done', idle: '' };
+
+// The same in the list: the kind of the sign, and the word.
+export const STATES = { queued: ['next', WORDS.queued], failed: ['failed', WORDS.failed], timeout: ['failed', WORDS.timeout], partial: ['failed', WORDS.partial], cancelled: ['stopped', WORDS.cancelled] };
+export const CHAT = { slack: 'Slack', teams: 'Teams', telegram: 'Telegram' };
 
 export const rooms = () => app.talk?.rooms ?? [];
 export const latest = (room) => room.runs.at(-1);

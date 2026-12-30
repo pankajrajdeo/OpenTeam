@@ -1,5 +1,6 @@
 // The tool servers as the page knows them, and services with a tool server of their own.
-import { api, hooks } from '../kit.js';
+import { hooks } from '../../../app/hooks.js';
+import { api } from '../../../app/server.js';
 import { address } from '../inside.js';
 
 // Each address stood in the maker's own documents on 30 December 2026. All but GitHub let you sign in in the browser.

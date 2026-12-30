@@ -1,0 +1,21 @@
+// Who it is: people are round, members are square with the first letter of their name. The colour belongs to the name.
+import { h, icon } from './element.js';
+import { label } from './words.js';
+
+let order = [];
+// The members of the crew in their order, so that the first four never share a colour. Says whether colours change with it.
+export function lineUp(names) {
+  const was = order.join();
+  order = names.map((n) => n.toLowerCase());
+  return order.join() !== was;
+}
+
+const tone = (name) => {
+  const at = order.indexOf(name.toLowerCase());
+  return (at >= 0 ? at : [...name].reduce((sum, c) => sum + c.codePointAt(0), 0)) % 4 + 1;
+};
+
+export function face(name, size = '') {
+  const kind = name === 'human' ? 'me' : ['lead', 'crew'].includes(name) ? 'crew' : `m${tone(name)}`;
+  return h('span', { class: `face ${kind} ${size}`.trim(), 'aria-hidden': 'true' }, kind === 'me' ? icon('agent') : kind === 'crew' ? icon('crew') : [...label(name)][0]);
+}

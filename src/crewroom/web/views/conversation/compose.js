@@ -1,27 +1,35 @@
-// The message box: what is written, files that go with it, where and how the crew works on it, and what waits for the person.
-import { h, markdown } from '../../parts/text.js';
-import { $, api, app, cancel, clock, close, dialog, face, form, hooks, icon, label, list, pick, ready, store, unread } from '../../parts/ui.js';
-import { approvals, leadRoom, mentioned, people, projectRoom, questions, rooms, seatOf } from './talk.js';
+// The message box: what is written, files that go with it, where and how the crew works on it.
+import { $, h, icon } from '../../parts/element.js';
+import { clock, label, list } from '../../parts/words.js';
+import { face } from '../../parts/face.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { pick } from '../../parts/menu.js';
+import { drafts, store } from '../../app/store.js';
+import { app, ready } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
+import { leadRoom, mentioned, people, projectRoom, questions, rooms, seatOf } from './talk.js';
 import { addProject, allowChanges, branches, branchesNow, endChanges } from '../project/projects.js';
 import { remember, toRemember } from '../settings/memory.js';
-import { engine } from '../../parts/fields.js';
+import { engine } from '../settings/fields.js';
 import { drawTell, interrupting, told } from './interrupt.js';
-import { approvalCard } from './work.js';
 import { changesPanel } from '../panel/changes.js';
-import { fileContext, thumb, upload } from '../panel/viewer.js';
+import { thumb, upload } from '../panel/viewer.js';
 import { drawLink, linked, readAgain } from './links.js';
 
-const MOST = 10;      // files of one message
+const MOST = 10;          // files of one message
+const PATIENCE = 60000;   // so long a message may be on its way. Sent again it has the same number, so it cannot start twice.
 
 /* ---------- what is chosen for the next conversation ---------- */
 
-const saved = (() => { try { return JSON.parse(store.get('choices') || '{}'); } catch { return {}; } })();
+const saved = store.read('choices', (c) => c && typeof c === 'object', {});
 export const choice = { project: saved.project ?? store.get('project') ?? null, access: saved.access ?? 'ask', lead: saved.lead ?? null, web: saved.web === true, copy: false, branch: null };
 
 export function choose(change) {
   if ('project' in change && change.project !== choice.project) Object.assign(choice, { copy: false, branch: null });
   Object.assign(choice, change);
-  store.set('choices', JSON.stringify({ project: choice.project, access: choice.access, lead: choice.lead, web: choice.web }));
+  store.write('choices', { project: choice.project, access: choice.access, lead: choice.lead, web: choice.web });
   hooks.redraw();
 }
 hooks.choose = (project) => choose({ project });
@@ -69,7 +77,7 @@ function pickProject(button) {
 
 const changedWords = (n) => (n ? ` ${n} ${n === 1 ? 'file is' : 'files are'} changed and not committed.` : '');
 
-async function pickPlace(button) {
+function pickPlace(button) {
   if (app.id) {
     const { room } = setting();
     return pick(button, 'Work in', [
@@ -79,17 +87,19 @@ async function pickPlace(button) {
       room.copy && !room.copy_gone ? { title: 'Remove the copy', about: 'The branch and what is saved on it stay', icon: 'close', act: () => copyWork(room, 'remove') } : null,
     ]);
   }
-  const found = await branches(projectNow(), true);
-  if (!button.isConnected) return;
+  pick(button, 'Work in', branches(projectNow(), true).then(places, (error) => [{ heading: error.message }]));
+}
+
+function places(found) {
   const now = found.current ?? 'the current state';
-  pick(button, 'Work in', [
+  return [
     { title: 'This folder', about: found.git ? `On ${now}.${changedWords(found.changed)}` : 'It is not a git repository, so there are no separate copies.', checked: !choice.copy, act: () => choose({ copy: false, branch: null }) },
     ...(found.git ? [
       { title: 'A separate copy', about: `A new branch from ${now}. Your folder stays as it is.`, checked: choice.copy && !choice.branch, act: () => choose({ copy: true, branch: null }) },
       found.branches.length > 1 ? { heading: 'A separate copy of another branch' } : null,
       ...found.branches.filter((b) => b !== found.current).slice(0, 40).map((b) => ({ title: b, checked: choice.copy && choice.branch === b, act: () => choose({ copy: true, branch: b }) })),
     ] : []),
-  ]);
+  ];
 }
 
 function copyWork(room, what) {
@@ -99,8 +109,8 @@ function copyWork(room, what) {
     close();
     hooks.refresh();
   }, what === 'save' ? h('p', {}, `All changes in the copy are committed on ${room.branch}. Nothing is sent anywhere.`) : h('p', {}, `The copied folder is deleted. ${error} You cannot go on in this conversation afterwards.`),
-  what === 'save' ? h('label', { class: 'field' }, 'Message of the commit (optional)', h('input', { name: 'message', maxlength: 200, autocomplete: 'off' })) : '',
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: what === 'save' ? 'primary' : 'danger' }, what === 'save' ? 'Save on the branch' : 'Remove the copy'))));
+  what === 'save' ? h('label', { class: 'f' }, 'Message of the commit (optional)', h('input', { name: 'message', maxlength: 200, autocomplete: 'off' })) : '',
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: what === 'save' ? 'b main' : 'b main bad' }, what === 'save' ? 'Save on the branch' : 'Remove the copy'))));
 }
 
 function pickAccess(button) {
@@ -129,14 +139,14 @@ function pickLead(button) {
   pick(button, 'Who leads', [
     { heading: 'Who leads this conversation' },
     { title: 'Usual lead', about: usual ? `${label(usual)}, as chosen in the settings` : 'Crewroom chooses one that is ready', checked: !lead, act: () => choose({ lead: null }) },
-    ...ready().map((n) => ({ title: label(n), face: face(n, n), checked: lead?.harness === n && !lead.model && !lead.effort, act: () => choose({ lead: { harness: n } }) })),
+    ...ready().map((n) => ({ title: label(n), face: face(n), checked: lead?.harness === n && !lead.model && !lead.effort, act: () => choose({ lead: { harness: n } }) })),
     lead?.model || lead?.effort ? { title: leadWords(lead), about: lead.effort ? `${lead.effort} effort` : '', checked: true } : null,
     { title: 'Choose a model and effort…', icon: 'settings', act: () => {
       const fields = engine(lead ?? { harness: ready()[0] });
       dialog('Who leads this conversation', form(async (data) => {
         choose({ lead: Object.fromEntries([...data].filter(([, v]) => v)) });
         close();
-      }, h('p', {}, 'The lead reads your messages and answers, or forms a team.'), ...fields.all, h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, 'Use this'))));
+      }, h('p', {}, 'The lead reads your messages and answers, or forms a team.'), ...fields.all, h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Use this'))));
     } },
   ]);
 }
@@ -226,27 +236,6 @@ function target() {
   return { to: names.includes('crew') ? ['crew'] : names };
 }
 
-function drawAsked(question, count) {
-  const [ask] = approvals();
-  const spot = $('approval');
-  const many = approvals().length;
-  spot.hidden = !ask;
-  if (!ask) { spot.replaceChildren(); delete spot.dataset.id; } else if (spot.dataset.id !== String(ask.id) || !spot.childElementCount) {
-    spot.dataset.id = ask.id;
-    spot.replaceChildren(approvalCard(ask, many));
-    $('announce').textContent = `${label(ask.seat)} waits for your yes or no.`;
-  } else { const of = spot.querySelector('.of'); if (of) { of.hidden = many < 2; of.textContent = `1 of ${many}`; } }
-  const box = $('question');
-  box.hidden = !question;
-  if (question && box.dataset.seq !== String(question.seq)) {
-    const early = unread();
-    $('question-text').replaceChildren(h('div', { class: 'prose' }, markdown(question.text, fileContext(question.room.room.id, question.files, { root: question.room.room.cwd }))),
-      question.options?.length ? h('div', { class: 'options' }, question.options.map((o) => h('button', { type: 'button', onclick: (e) => { if (!early(e)) send(o); } }, o))) : '');
-  }
-  box.dataset.seq = question?.seq ?? '';
-  $('question-title').textContent = question ? `${label(question.sender)} needs your answer${count > 1 ? ` (1 of ${count})` : ''}` : '';
-}
-
 function hint(goes, team) {
   const { project, access } = setting();
   if (app.dictating) return 'Press Enter when you are done, or Escape to discard.';
@@ -262,7 +251,6 @@ export function drawBox() {
   const text = $('text').value;
   const { question, to } = target();
   const inTalk = !!app.id;
-  drawAsked(questions()[0], questions().length);
   drawChips();
   $('text-label').textContent = question ? `Your answer to ${label(question.sender)}` : 'Message';
   $('text').placeholder = question ? question.options?.length ? 'Choose above, or write your answer' : 'Your answer' : inTalk ? 'Write a message' : 'Write a task, or @ to ask someone';
@@ -270,18 +258,27 @@ export function drawBox() {
   const busy = files().some((f) => !f.row && !f.failed);
   const reading = linked()?.reading;
   drawLink();
-  $('chips').hidden = $('clip').hidden = !!app.dictating;
+  // Until the state is here one can write, and choose nothing yet.
+  $('chips').hidden = $('clip').hidden = !!app.dictating || !app.me;
+  $('mic').hidden = !app.me;
   $('send').textContent = busy ? 'Uploading…' : reading ? 'Reading…' : question ? 'Send answer' : 'Send';
-  $('send').disabled = !!app.sending || !!app.dictating || busy || reading || !(text.trim() || files().some((f) => f.row)) || !app.online || (inTalk && !app.talk);
+  $('send').disabled = !app.me || app.sending.has(app.id ?? '') || !!app.dictating || busy || reading || !(text.trim() || files().some((f) => f.row)) || !app.online || (inTalk && !app.talk);
   $('hint').textContent = drawTell(question, to ?? []) ?? hint(goes, to?.length === 1 ? people().find((p) => p.name.toLowerCase() === to[0])?.team : undefined);
 }
 
 export function typed() {
   const { value } = $('text');
-  value ? app.drafts.set(app.id ?? '', value) : app.drafts.delete(app.id ?? '');
-  store.set('drafts', app.drafts.size ? JSON.stringify([...app.drafts].slice(-30)) : null);
+  drafts.set(app.id, value);
   if (!CSS.supports('field-sizing', 'content')) { $('text').style.height = 'auto'; $('text').style.height = `${$('text').scrollHeight}px`; }
   drawBox();
+}
+
+// What is kept for the conversation that opens now.
+export function openDraft() {
+  $('text').value = drafts.get(app.id);
+  drawFiles();
+  fail('');
+  typed();
 }
 
 export function fail(message) {
@@ -303,7 +300,7 @@ export function suggest() {
   if (from === menu.closed) menu.found = [];
   $('mentions').hidden = !menu.found.length;
   if (!menu.found.length) { box.removeAttribute('aria-activedescendant'); box.removeAttribute('aria-controls'); return; }
-  $('mentions').replaceChildren(...menu.found.map((p, i) => h('li', { id: `mention-${i}`, role: 'option', 'aria-selected': String(i === menu.at), onpointerdown: (e) => { e.preventDefault(); take(i); } }, face(p.name, p.harness), h('span', {}, label(p.name)), h('span', {}, p.about))));
+  $('mentions').replaceChildren(...menu.found.map((p, i) => h('li', { id: `mention-${i}`, role: 'option', 'aria-selected': String(i === menu.at), onpointerdown: (e) => { e.preventDefault(); take(i); } }, face(p.name), h('span', {}, label(p.name)), h('span', {}, p.about))));
   box.setAttribute('aria-controls', 'mentions');
   box.setAttribute('aria-activedescendant', `mention-${menu.at}`);
   $(`mention-${menu.at}`).scrollIntoView({ block: 'nearest' });
@@ -336,7 +333,9 @@ export async function send(option, other) {
   const own = typeof option !== 'string';
   const sent = own ? files().filter((f) => f.row) : [];
   const text = own ? $('text').value.trim() || (sent.length ? `Look at the attached ${sent.length > 1 ? 'files' : 'file'}.` : '') : option;
-  if (!text || app.sending || (own && $('send').disabled)) return;
+  const { id } = app;
+  const key = id ?? '';
+  if (!text || app.sending.has(key) || (own && $('send').disabled)) return;
   const fact = own && !sent.length && toRemember(text);
   if (fact) {
     $('text').value = '';
@@ -344,7 +343,6 @@ export async function send(option, other) {
     try { await remember(fact, setting().project?.name); fail(''); } catch (error) { if (!$('text').value) $('text').value = text; typed(); fail(error.message); }
     return;
   }
-  const { id } = app;
   const { question, to } = own ? target() : { question: questions()[0] };
   if (!own && !question) return;
   const ids = sent.length ? sent.map((f) => f.row.id) : undefined;
@@ -358,29 +356,34 @@ export async function send(option, other) {
   const sign = JSON.stringify([id, fresh, text, ids, question?.seq, now, link?.id]);
   if (app.sent?.sign !== sign) app.sent = { sign, request_id: crypto.randomUUID(), ref: `web:${crypto.randomUUID()}` };
   const { request_id, ref } = app.sent;
-  app.sending = { id, text, files: sent.map((f) => f.row) };
+  app.sending.set(key, { text, files: sent.map((f) => f.row) });
   app.pinned = true;
+  const name = leadRoom()?.room.name ?? 'this conversation';
   let done;
   try {
     fail('');
-    if (own) { $('text').value = ''; waiting.delete(id ?? ''); drawFiles(); typed(); }
+    if (own) { $('text').value = ''; waiting.delete(key); drawFiles(); typed(); }
     hooks.redraw();
     done = question
-      ? await api(`/api/rooms/${encodeURIComponent(question.room.room.id)}/say`, { text, files: ids, to: seatOf(question.room, question.sender) ? [question.sender] : undefined, request_id })
-      : await api(link ? '/api/link/start' : '/api/thread', { link: link?.id, origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, request_id, now, ...fresh });
+      ? await api(`/api/rooms/${encodeURIComponent(question.room.room.id)}/say`, { text, files: ids, to: seatOf(question.room, question.sender) ? [question.sender] : undefined, request_id }, { patience: PATIENCE })
+      : await api(link ? '/api/link/start' : '/api/thread', { link: link?.id, origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, request_id, now, ...fresh }, { patience: PATIENCE });
     app.sent = null;
     told();
   } catch (error) {
-    app.sending = null;
+    app.sending.delete(key);
     const old = link && ['link_gone', 'changed'].includes(error.code);
-    if (sent.length) waiting.set(id ?? '', [...sent, ...waiting.get(id ?? '') ?? []]);
+    if (sent.length) waiting.set(key, [...sent, ...waiting.get(key) ?? []]);
     if (app.id === id) {
       if (own && !$('text').value) $('text').value = text;
       drawFiles();
       if (old) readAgain();
       typed();
       fail(error.message);
-    } else if (own) app.drafts.set(id ?? '', text);
+    } else {
+      // The person is somewhere else by now: the text is kept where it was written, and a note leads back to it.
+      if (own) drafts.set(id, [text, drafts.get(id)].filter(Boolean).join('\n\n'));
+      hooks.tell(`unsent-${key}`, `A message ${id ? `in “${name}”` : 'for a new conversation'} was not sent. ${error.message}`, h('a', { class: 'b', href: id ? `#room=${encodeURIComponent(id)}` : '#new', onclick: () => hooks.tell(`unsent-${key}`) }, 'Open it'));
+    }
     hooks.redraw();
     return;
   }

@@ -9,14 +9,14 @@
 .memo-add input { flex: 1; min-width: 0; }
 .section .memo-more { flex-wrap: wrap; margin-top: 12px; }
 .memo-history { margin-top: 24px; }
-.memo-history summary { cursor: pointer; font-weight: 550; }
+.memo-history summary { cursor: pointer; font-weight: 500; }
 .memo-history > div { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .memo-history > div > p { margin: 0 0 4px; }
-.memo-diff { margin: 4px 0; font-size: .875rem; }
+.memo-diff { margin: 4px 0; font-size: var(--t14); }
 .memo-diff p { margin: 0; padding: 2px 8px; border-left: 3px solid transparent; overflow-wrap: anywhere; }
 .memo-diff .add { border-color: var(--good); background: color-mix(in srgb, var(--good) 8%, transparent); }
 .memo-diff .del { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent); text-decoration: line-through; }
 .proposal textarea { width: 100%; resize: vertical; }
-.kept { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); font-size: .875rem; }
+.kept { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--raised); font-size: var(--t14); }
 .section .stack > .check { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; }
-.section .stack > .check small { color: var(--muted); }
+.section .stack > .check small { color: var(--quiet); }

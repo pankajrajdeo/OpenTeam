@@ -1,6 +1,11 @@
 // Tasks that run by themselves: Settings > Routines, and the check-backs that wait in the open conversation.
-import { h } from '../../parts/text.js';
-import { $, ago, api, app, cancel, clock, close, date, dialog, form, hooks, label, named, ready } from '../../parts/ui.js';
+import { $, h } from '../../parts/element.js';
+import { clock, date, label } from '../../parts/words.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { form } from '../../parts/field.js';
+import { app, named, ready } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 import { addSection, redraw } from './settings.js';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -63,7 +68,7 @@ function edit(routine) {
     el.value = String(value ?? '');
     return el;
   };
-  const field = (words, el, ...more) => h('label', { class: 'field' }, words, el, ...more);
+  const field = (words, el, ...more) => h('label', { class: 'f' }, words, el, ...more);
   const people = [...new Set([...named().map((m) => m.name), ...ready(), ...(r.to ? [r.to] : [])])];
   const to = select('to', r.to ?? '', [['', 'The crew'], ...people.map((n) => [n, label(n)])]);
   const project = select('project', r.project ?? '', [['', 'No project'], ...app.me.projects.map((p) => [p.name, p.name])]);
@@ -154,8 +159,8 @@ function edit(routine) {
   h('div', { class: 'routine-pair' }, field('How often', every), parts.minutes, parts.hours, parts.day, parts.date, parts.at),
   ends.box,
   conversation,
-  h('p', { class: 'note' }, 'It runs while this computer is on. A run that needs your yes or an answer waits for you.'),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, routine ? 'Save routine' : 'Add routine'))));
+  h('p', { class: 'quiet small' }, 'It runs while this computer is on. A run that needs your yes or an answer waits for you.'),
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, routine ? 'Save routine' : 'Add routine'))));
 }
 
 function remove(r) {
@@ -166,11 +171,11 @@ function remove(r) {
     await hooks.reload();
     redraw();
   }, h('p', {}, 'It does not run again. The conversations it made stay.'),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Delete routine'))));
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Delete routine'))));
 }
 
 function history(r) {
-  if (!r.history.length) return h('p', { class: 'note' }, 'It has not run yet.');
+  if (!r.history.length) return h('p', { class: 'quiet small' }, 'It has not run yet.');
   const [last] = r.history;
   const box = h('details', { class: 'history', open: open.has(r.id) },
     h('summary', {}, `Last ${['nothing', 'looking'].includes(last.state) || (r.look && last.state === 'failed' && !last.room) ? 'look' : 'run'} ${inWords(last.at)}: ${OUTCOME[last.state] ?? last.state}`),
@@ -194,8 +199,8 @@ function decide(r, what, heading, about, words, asks) {
     await load();
     await hooks.reload();
     redraw();
-  }, h('p', {}, about), asks ? h('label', { class: 'field' }, asks, text) : '',
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, words))));
+  }, h('p', {}, about), asks ? h('label', { class: 'f' }, asks, text) : '',
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, words))));
 }
 
 const CHECK = { passed: 'passed', failed: 'failed', timeout: 'ran out of time', stopped: 'stopped', running: 'running', lost: 'not known' };
@@ -204,7 +209,7 @@ function waiting(r, here) {
   const u = r.until;
   const who = r.to ? label(r.to) : 'The crew';
   const title = { reached: `${who} says the goal is reached`, blocked: `${who} needs something from you`, circles: 'Three runs in a row changed nothing', most: `It ran ${u.runs} times` }[r.paused];
-  const choice = (words, run) => h('button', { type: 'button', 'aria-label': `${words}: ${r.name}`, onclick: (e) => run(e.currentTarget) }, words);
+  const choice = (words, run) => h('button', { type: 'button', class: 'b', 'aria-label': `${words}: ${r.name}`, onclick: (e) => run(e.currentTarget) }, words);
   const at = `/api/routines/${r.id}/goal`;
   const stop = choice('Stop here', () => decide(r, 'stop', `Stop ${r.name}?`, 'It runs no more. Its conversation stays.', 'Stop the goal'));
   const acts = {
@@ -219,7 +224,7 @@ function waiting(r, here) {
     u.said ? said(r, u.said) : '',
     checks ? h('p', {}, `Checks of the project: ${checks}.`) : '',
     r.history.find((one) => one.room) ? h('a', { href: `#room=${encodeURIComponent(r.history.find((one) => one.room).room)}` }, 'Read the conversation') : '',
-    here ? h('div', { class: 'row wrap' }, acts) : h('p', { class: 'note' }, 'Decide this on the computer that Crewroom runs on.'));
+    here ? h('div', { class: 'acts' }, acts) : h('p', { class: 'quiet small' }, 'Decide this on the computer that Crewroom runs on.'));
 }
 
 // The proof can be long: its start is in sight, and the rest is said to be there.
@@ -247,7 +252,7 @@ function card(r, here) {
   const decides = WAITS.includes(r.paused);
   const state = decides ? waiting(r, here) : standing(r);
   const stays = decides || r.paused === 'done';      // only a decision or a change moves it on
-  const button = (words_, run, extra = '') => h('button', { type: 'button', class: `quiet ${extra}`, 'aria-label': `${words_} ${r.name}`, onclick: (e) => run(e.currentTarget) }, words_);
+  const button = (words_, run, extra = '') => h('button', { type: 'button', class: `b plain ${extra}`, 'aria-label': `${words_} ${r.name}`, onclick: (e) => run(e.currentTarget) }, words_);
   return h('article', { class: 'routine' },
     h('h3', { dir: 'auto' }, r.name), h('p', {}, words), state, r.note && !r.paused ? h('p', {}, r.note) : '',
     history(r),
@@ -257,7 +262,7 @@ function card(r, here) {
 }
 
 const checkWords = (c) => `${c.seat === 'lead' ? 'The crew' : label(c.seat)} looks at this again ${inWords(c.at)}`;
-const cancelCheck = (c, after) => h('button', { type: 'button', class: 'quiet', 'aria-label': `Cancel: ${checkWords(c)}`, onclick: async (e) => {
+const cancelCheck = (c, after) => h('button', { type: 'button', class: 'b plain', 'aria-label': `Cancel: ${checkWords(c)}`, onclick: async (e) => {
   e.currentTarget.disabled = true;
   await api(`/api/checks/${c.id}/cancel`, {}).catch(() => {});
   after();
@@ -268,11 +273,11 @@ addSection({ id: 'routines', title: 'Routines', order: 16, live: true, draw(box)
   const here = !app.me.device;
   box.append(h('h2', {}, 'Routines'), h('p', {}, 'A task that runs by itself at the times you choose. It only reads, or asks you before each change.'));
   if (problem) box.append(h('p', { class: 'error', role: 'alert' }, problem));
-  if (!data) return box.append(h('p', { class: 'note' }, 'Loading…'));
+  if (!data) return box.append(h('p', { class: 'quiet small' }, 'Loading…'));
   if (data.full) box.append(h('p', { class: 'needs-you', role: 'status' }, `${data.full} runs began by themselves in the last 24 hours. The rest wait. If that is too few, raise limits.auto_per_day in the config.`));
   box.append(...[...data.routines].sort((a, b) => needsYou(b) - needsYou(a)).map((r) => card(r, here)),
-    ...(data.routines.length ? [] : [h('p', { class: 'note' }, 'No routines yet.')]),
-    here ? h('button', { type: 'button', class: 'add', onclick: () => edit(null) }, 'New routine') : h('p', { class: 'note' }, 'Routines are changed on the computer that Crewroom runs on.'));
+    ...(data.routines.length ? [] : [h('p', { class: 'quiet small' }, 'No routines yet.')]),
+    here ? h('button', { type: 'button', class: 'b add', onclick: () => edit(null) }, 'New routine') : h('p', { class: 'quiet small' }, 'Routines are changed on the computer that Crewroom runs on.'));
   if (data.checks.length) {
     box.append(h('h2', {}, 'Waiting to check again'), h('p', {}, 'A member asked to look at something once more later.'),
       h('ul', { class: 'waiting-checks' }, data.checks.map((c) => h('li', {},

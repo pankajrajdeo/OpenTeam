@@ -1,5 +1,10 @@
 // Adding a tool server or changing one. It is tried before it is kept.
-import { api, cancel, close, dialog, field, form, h, linkButton, plainButton, state, submit, wrong } from '../kit.js';
+import { h } from '../../../parts/element.js';
+import { linkButton, plainButton, submit } from '../../../parts/button.js';
+import { field, form, wrong } from '../../../parts/field.js';
+import { state } from '../../../parts/state.js';
+import { cancel, close, dialog } from '../../../parts/dialog.js';
+import { api } from '../../../app/server.js';
 import { changed, known, show } from './data.js';
 import { clientFields, signIn } from './signin.js';
 

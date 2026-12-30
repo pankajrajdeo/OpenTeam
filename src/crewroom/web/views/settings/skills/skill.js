@@ -1,5 +1,11 @@
 // One skill that is here: what it says, who has it, and for those kept in Crewroom a newer version and removing it.
-import { api, bones, button, cancel, close, dialog, failed, form, h, plainButton, state, submitForGood } from '../kit.js';
+import { h } from '../../../parts/element.js';
+import { button, plainButton, submitForGood } from '../../../parts/button.js';
+import { form } from '../../../parts/field.js';
+import { bones, failed } from '../../../parts/notice.js';
+import { state } from '../../../parts/state.js';
+import { cancel, close, dialog } from '../../../parts/dialog.js';
+import { api } from '../../../app/server.js';
 import { backTo, titled } from '../inside.js';
 import { giving, having } from '../giving.js';
 import { contents, programs } from './contents.js';

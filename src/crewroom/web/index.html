@@ -4,131 +4,136 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16181a" media="(prefers-color-scheme: dark)">
+<meta name="description" content="People and coding agents working together on a project, on this computer.">
 <title>Crewroom</title>
+<script src="/app/theme.js"></script>
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/styles/app.css">
-<link rel="stylesheet" href="/assets/vendor/temml-0.14.1.css">
+<link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/base.css">
+<link rel="stylesheet" href="/styles/parts.css">
+<link rel="stylesheet" href="/styles/prose.css">
+<link rel="stylesheet" href="/styles/shell.css">
+<link rel="stylesheet" href="/styles/conversation.css">
+<link rel="stylesheet" href="/styles/compose.css">
+<link rel="stylesheet" href="/styles/panel.css">
 <link rel="stylesheet" href="/styles/viewer.css">
-<link rel="stylesheet" href="/styles/usage.css">
-<link rel="stylesheet" href="/styles/phone.css">
-<link rel="stylesheet" href="/styles/channels.css">
-<link rel="stylesheet" href="/styles/routines.css">
-<link rel="stylesheet" href="/styles/search.css">
-<link rel="stylesheet" href="/styles/desk.css">
-<link rel="stylesheet" href="/styles/teams.css">
-<link rel="stylesheet" href="/styles/memory.css">
-<link rel="stylesheet" href="/styles/project.css">
 <link rel="stylesheet" href="/styles/changes.css">
 <link rel="stylesheet" href="/styles/checks.css">
 <link rel="stylesheet" href="/styles/pulls.css">
-<link rel="stylesheet" href="/styles/kit.css">
+<link rel="stylesheet" href="/styles/project.css">
+<link rel="stylesheet" href="/styles/settings.css">
+<link rel="stylesheet" href="/styles/usage.css">
+<link rel="stylesheet" href="/styles/channels.css">
+<link rel="stylesheet" href="/styles/routines.css">
+<link rel="stylesheet" href="/styles/desk.css">
+<link rel="stylesheet" href="/styles/teams.css">
+<link rel="stylesheet" href="/styles/memory.css">
 <link rel="stylesheet" href="/styles/tools.css">
-<script src="/app/theme.js"></script>
-<script type="module" src="/app/app.js"></script>
+<link rel="stylesheet" href="/assets/vendor/temml-0.14.1.css">
+<script type="module" src="/app/start.js"></script>
 </head>
 <body data-view="list">
 <noscript><p class="gate">Crewroom needs JavaScript.</p></noscript>
-<a class="skip" href="#text">Skip to the message box</a>
+<a id="skip" class="skip b main" href="#text">Skip to the message box</a>
 <div id="gate" class="gate" hidden>
   <h1>Not signed in</h1>
   <p id="gate-text">Run <code>crewroom open</code> on the computer where Crewroom runs. It opens this page with a one-time link.</p>
-  <button type="button" id="gate-retry">Try again</button>
+  <button type="button" id="gate-retry" class="b">Try again</button>
 </div>
 <div id="app" class="app">
-  <nav id="sidebar" class="sidebar" aria-label="Conversations">
-    <div class="side-top">
-      <a class="brand" href="#new"><img src="/assets/icon.svg" alt="" width="22" height="22">Crewroom</a>
-      <a class="button" href="#new"><svg aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg>New</a>
+  <div id="side" role="navigation" class="side" aria-label="Conversations">
+    <div class="brand">
+      <a href="#new"><img class="logo" src="/assets/icon.svg" alt="" width="24" height="24">Crewroom</a>
+      <a class="b low" href="#new"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg>New</a>
+      <button type="button" id="list-more" class="b plain only low" aria-haspopup="menu" aria-expanded="false" aria-label="More for the list" title="More"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#more"/></svg></button>
     </div>
-    <input id="find" type="search" aria-label="Find a conversation" placeholder="Find a conversation" autocomplete="off" hidden>
+    <div class="find"><span class="with-i"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#search"/></svg><input id="find" type="search" aria-label="Search all conversations" placeholder="Search" autocomplete="off"><kbd id="find-key"></kbd></span></div>
     <div id="list" class="list">
-      <p id="list-note" class="note">Loading conversations…</p>
-      <section id="needs" class="needs" aria-labelledby="needs-title" hidden><h2 id="needs-title">Needs you</h2><ul></ul></section>
-      <section id="others" aria-labelledby="others-title"><h2 id="others-title" class="sr">Conversations</h2><ul></ul></section>
-      <section id="found" class="found" aria-labelledby="found-title" hidden><h2 id="found-title">In the conversations</h2><p class="error note" hidden></p><ul></ul></section>
-      <button type="button" id="older" class="quiet" hidden>Show older conversations</button>
+      <h1 id="list-title" class="sr" hidden>Conversations</h1>
+      <div id="shelf-head" class="shelf-head" hidden><a id="shelf-back" class="b plain only low" href="#" aria-label="All conversations" title="All conversations"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></a><h2>Archived</h2></div>
+      <div id="list-note"><div class="bones" role="status"><span class="sr">Loading conversations</span><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <section id="yours" aria-labelledby="yours-title" hidden><h2 id="yours-title">Waits for you <span id="yours-count" class="count"></span></h2><ul></ul></section>
+      <div id="projects"></div>
+      <section id="found" class="found" aria-label="Found" hidden><p class="quiet small" role="status"></p><div id="found-note"></div><ul></ul></section>
+      <button type="button" id="older" class="b plain low more" hidden>Show older conversations</button>
+      <a id="shelf" class="b plain low more" href="#archived" hidden><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#archive"/></svg>Archived <span id="shelf-count" class="count"></span></a>
     </div>
-    <div class="side-foot">
-      <a id="crew-link" class="crew-link" href="#settings=crew"><span id="crew-faces" class="faces"></span><span id="crew-word">Settings</span></a>
-      <p id="conn" class="conn" role="status">Connecting…</p>
-    </div>
-  </nav>
+    <div id="list-said" class="list-said" role="status"></div>
+    <div id="choosing" class="choosing" role="group" aria-label="The chosen conversations" hidden></div>
+    <div id="foot"><a id="settings-link" href="#settings=crew"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#settings"/></svg><span id="crew-word">Settings</span><span id="crew-faces" class="faces"></span></a></div>
+  </div>
 
-  <main id="main" class="main">
-    <header class="head">
-      <a class="button quiet icon back" href="#" aria-label="Back to conversations"><svg aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></a>
-      <div class="title"><h1 id="title" tabindex="-1">New conversation</h1><p id="meta" class="meta"></p></div>
-      <div id="usage" class="usage" hidden></div>
+  <main id="main" class="work">
+    <header class="top">
+      <a id="back" class="b plain only back" href="#" aria-label="All conversations"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></a>
+      <div class="name"><h1 id="title" class="cut" tabindex="-1" dir="auto">New conversation</h1><p id="about" class="cut"></p></div>
+      <div id="usage" hidden></div>
       <div id="usage-pop" class="usage-pop" popover role="dialog" aria-label="Usage limits"></div>
-      <button type="button" id="details" class="quiet details" aria-expanded="false" aria-controls="panel" hidden><span id="room-faces" class="faces"></span><span class="wide">Details</span></button>
-      <button type="button" id="more" class="quiet icon" popovertarget="menu" aria-label="More actions" hidden><svg aria-hidden="true"><use href="/assets/icons.svg#more"/></svg></button>
-      <div id="menu" class="menu" popover>
-        <button type="button" id="rename">Rename conversation</button>
-        <button type="button" id="in-chat" hidden></button>
-        <button type="button" id="copy-link">Copy link</button>
-        <button type="button" id="delete" class="bad">Delete conversation</button>
-      </div>
+      <button type="button" id="stop" class="b low" hidden><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#stop"/></svg><span id="stop-word">Stop</span></button>
+      <button type="button" id="panel-open" class="b plain only low" aria-label="Show what this conversation made" title="Show what this conversation made" aria-expanded="false" aria-controls="panel" hidden><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#panel"/></svg></button>
+      <button type="button" id="more" class="b plain only low" aria-haspopup="menu" aria-expanded="false" aria-label="More for this conversation" title="More" hidden><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#more"/></svg></button>
     </header>
+    <div id="notices" class="notices" role="status"></div>
     <section id="strip" class="strip" aria-label="Pull request" hidden></section>
 
     <div id="scroll" class="scroll" tabindex="0" role="region" aria-label="Conversation">
-      <div class="column">
+      <div class="col">
         <div id="status"></div>
-        <ol id="log" role="log" aria-live="off" aria-label="Messages"></ol>
+        <ol id="log" class="log" aria-label="Messages"></ol>
       </div>
     </div>
 
     <div id="dock" class="dock">
-      <div class="column">
-        <button type="button" id="jump" class="jump" hidden><svg aria-hidden="true"><use href="/assets/icons.svg#down"/></svg>Jump to latest</button>
+      <div class="col">
+        <button type="button" id="jump" class="b jump" hidden><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#down"/></svg>New below</button>
         <ul id="checks" class="checks" aria-label="Waiting to check again" hidden></ul>
         <ul id="working" class="working"></ul>
         <p id="kept" class="kept" role="status" hidden></p>
+        <div id="asks" class="asks" hidden></div>
         <form id="composer" class="composer">
-          <section id="approval" class="ask-you" aria-labelledby="approval-title" hidden></section>
-          <section id="question" class="question" aria-labelledby="question-title" hidden>
-            <h2 id="question-title"></h2><div id="question-text"></div>
-          </section>
           <section id="link" class="link-card" aria-label="From GitHub" hidden></section>
           <ul id="attached" class="attached" aria-label="Files that go with the message" hidden></ul>
           <label id="text-label" class="sr" for="text">Message</label>
-          <textarea id="text" rows="1" dir="auto" aria-autocomplete="list" aria-describedby="hint"></textarea>
+          <textarea id="text" rows="1" dir="auto" enterkeyhint="send" aria-autocomplete="list" aria-describedby="hint" placeholder="Write a message"></textarea>
           <ul id="mentions" class="mentions" role="listbox" aria-label="Members" hidden></ul>
           <p id="error" class="error" role="alert" hidden></p>
-          <div class="row">
-            <button type="button" id="clip" class="quiet icon" aria-label="Add files" title="Add files"><svg aria-hidden="true"><use href="/assets/icons.svg#clip"/></svg></button>
+          <div class="tools">
+            <button type="button" id="clip" hidden class="b plain only low" aria-label="Add files" title="Add files"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#clip"/></svg></button>
             <input type="file" id="file" multiple hidden>
             <div id="chips" class="chips"></div>
-            <div id="meter" class="meter" hidden><span id="meter-word">Listening</span><i></i><i></i><i></i><i></i><i></i></div>
-            <button type="button" id="voice-cancel" class="quiet" hidden>Cancel</button>
-            <button type="button" id="mic" class="quiet icon" aria-label="Dictate" title="Dictate"><svg aria-hidden="true"><use href="/assets/icons.svg#mic"/></svg></button>
-            <button type="submit" id="send" class="primary">Send</button>
+            <div id="meter" class="listening" hidden><span id="meter-word">Listening</span><i></i><i></i><i></i><i></i><i></i></div>
+            <button type="button" id="voice-cancel" class="b plain low" hidden>Cancel</button>
+            <button type="button" id="mic" hidden class="b plain only low" aria-label="Dictate" title="Dictate"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#mic"/></svg></button>
+            <button type="submit" id="send" class="b main low" disabled>Send</button>
           </div>
         </form>
         <p id="hint" class="hint"></p>
       </div>
     </div>
 
-    <div id="project" class="scroll settings" hidden><div id="project-body" class="project-frame"></div></div>
+    <div id="project" class="scroll sheet" hidden><div id="project-body" class="project-frame"></div></div>
 
-    <div id="settings" class="scroll settings" hidden>
-      <div class="settings-frame">
-        <nav aria-label="Settings"><ul id="settings-nav" class="settings-nav"></ul></nav>
+    <div id="settings" class="scroll sheet" hidden>
+      <div class="set">
+        <nav aria-label="Settings"><ul id="settings-nav"></ul></nav>
         <div id="settings-body"></div>
       </div>
     </div>
   </main>
 
-  <aside id="panel" class="panel" aria-label="Details">
-    <div class="panel-head"><h2 id="panel-title">Details</h2><button type="button" id="close-panel" class="quiet icon" aria-label="Close this panel"><svg aria-hidden="true"><use href="/assets/icons.svg#close"/></svg></button></div>
-    <div id="panel-body"></div>
+  <aside id="panel" class="panel" aria-label="Panel">
+    <header>
+      <button type="button" id="panel-close" class="b plain only low" aria-label="Close" title="Close"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#close"/></svg></button>
+      <div id="panel-tabs"></div>
+      <h2 id="panel-title" class="cut"></h2>
+      <button type="button" id="panel-wider" class="b plain only low" aria-label="Wider, without the list" title="Wider, without the list" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#wider"/></svg></button>
+    </header>
+    <div id="panel-body" class="fill"></div>
   </aside>
 </div>
 <p id="announce" class="sr" aria-live="polite"></p>
-<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 </body>
 </html>

@@ -1,5 +1,7 @@
 // What is in a skill: its text and its files. All of it is shown as text; nothing in it is opened or run.
-import { count, h, note, visible } from '../kit.js';
+import { h } from '../../../parts/element.js';
+import { count, visible } from '../../../parts/words.js';
+import { note } from '../../../parts/notice.js';
 import { size } from './data.js';
 
 export function programs(s) {

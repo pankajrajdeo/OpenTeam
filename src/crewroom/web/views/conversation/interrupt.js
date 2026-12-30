@@ -1,6 +1,9 @@
 // Next to Send while a member works: does the message wait for the step they are on, or stop it?
-import { h } from '../../parts/text.js';
-import { $, app, hooks, icon, label, list, pick } from '../../parts/ui.js';
+import { $, h, icon } from '../../parts/element.js';
+import { label, list } from '../../parts/words.js';
+import { pick } from '../../parts/menu.js';
+import { app } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
 import { leadRoom, working } from './talk.js';
 
 let now = false;
