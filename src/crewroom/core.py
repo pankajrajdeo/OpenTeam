@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import config, interrupt, projects, prompts
+from . import config, findings as notes, interrupt, orders, projects, prompts
 from .accounts import Accounts
 from .config import CHATS
 from .approvals import Approvals
@@ -342,7 +342,7 @@ class Core:
             for one in ids:
                 self.files.drop(one)
                 self.tasks.forget(one)
-                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks"):
+                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "seen", "findings", "orders"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM rooms WHERE id=?", one)
                 self.db.run("DELETE FROM rooms WHERE id=?", one)
@@ -1332,7 +1332,8 @@ class Core:
         """What was said in a thread before a new member joins it."""
         said = self._messages(f"room IN ({','.join('?' * len(rooms))}) AND kind IN ('ask','answer') AND sender!='coordinator'",
                               *[r["id"] for r in rooms])[-12:] if rooms else []
-        lines = "\n\n".join(f"{m['sender']}: {m['text'] if len(m['text']) <= SPOKEN_CHARS else gist(m)}" for m in said)
+        gone = {s for r in rooms for s in interrupt.withdrawn(self, r["id"])}
+        lines = "\n\n".join(f"{m['sender']}: {m['text'] if len(m['text']) <= SPOKEN_CHARS else gist(m)}" for m in said if m["seq"] not in gone)
         return "\n\n" + prompts.frame("Earlier in this conversation", lines) if said else ""
 
     def _own_folder(self) -> str:
@@ -1507,10 +1508,13 @@ class Core:
                            **({"resume": self.adapters.resume_command(s["harness"], s["session_id"], room["cwd"], json.loads(s["session_key"] or "[0,0,null]")[2])}
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
-                                               "started", "ended", "error")}, "team": self.teams.shown(json.loads(r["flow"] or "null"))} for r in runs],
+                                               "started", "ended", "error")}, "team": self.teams.shown(json.loads(r["flow"] or "null")),
+                          "quiet": self._quiet(r, turns),
+                          "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
                                                 "error", "started", "ended")}, **({"behind": self.behind(t)} if t["state"] == "queued" and p.scope not in CHATS else {}),
-                           "usage": json.loads(t["usage"] or "{}")} for t in turns],
+                           "usage": json.loads(t["usage"] or "{}"),
+                           **{k: json.loads(t[k] or "[]") for k in ("seqs", "told")}} for t in turns],
                 "steps": self.steps.of_room(room_id), "approvals": self.approvals.of_room(room_id),
                 "live": {str(t): v for t, v in self.live.items() if any(x["id"] == t for x in turns)},
                 "messages": messages, "children": [self._summary(c) for c in children if self._visible(p, c)],
@@ -1573,7 +1577,7 @@ class Core:
         out = {"room": room_id, "run": run["id"], "state": run["state"], "answers": answers, "not_done": missing,
                "error": run["error"],
                "questions": [{"from": q["sender"], "text": q["text"]} for q in self._open_questions(run["id"])],
-               "notices": [m["text"] for m in self._messages("run=? AND kind IN ('notice','refused')", run["id"])],
+               "notices": [m["text"] for m in self._messages("run=? AND kind IN ('notice','refused')", run["id"]) if m["text"] != interrupt.TAKEN_BACK],
                "usage": self._usage(self.db.all("SELECT usage FROM turns WHERE run=?", run["id"])), "warning": UNTRUSTED}
         if run["state"] == "needs_input":
             out["next"] = ("Ask the user, then pass the answer with continue_team. With several questions, send one answer each "
@@ -1600,6 +1604,9 @@ class Core:
             rows = self._messages("room=? AND seq=?", room_id, _int(seq, "seq", 1, 2**60))
         else:
             rows = self._messages("room=? AND seq>?", room_id, _int(after, "after", 0, 2**60))
+        if p.scope in ("seat", "lead"):
+            gone = interrupt.withdrawn(self, room_id)
+            rows = [m for m in rows if m["seq"] not in gone]
         if p.scope == "seat":
             turn = self._turn(p)
             rows = [m for m in rows if self._seat_sees(turn, m)]
@@ -1811,16 +1818,43 @@ class Core:
             seq = self._ask(self._run(turn["run"]), p.seat, question, turn=turn["id"], options=options or None)
         return {"asked": True, "seq": seq, "next": "End your turn now. The answer comes in a later turn of yours."}
 
-    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None) -> dict:
+    def unasked(self, run_id: int) -> bool:
+        """A run that Crewroom started by itself: from a check-back or a routine."""
+        return bool(self.db.value("SELECT m.sender='crewroom' FROM runs r JOIN messages m ON m.seq=r.base_seq WHERE r.id=?", run_id)
+                    or self.db.value("SELECT 1 FROM routine_runs WHERE run=?", run_id))
+
+    def _quiet(self, run: dict, turns: list[dict]) -> bool:
+        """Did every member say there was nothing new, and is there nothing to see? Then the page may fold the run away."""
+        mine = [t for t in turns if t["run"] == run["id"] and t["state"] != "interrupted"]
+        if run["state"] != "done" or run["error"] or not mine or not all(
+                t["state"] == "done" and json.loads(t["submitted"] or "{}").get("quiet") for t in mine):
+            return False
+        if any(t["tree"] for t in mine) and run["tree_after"] and json.loads(run["tree_after"]) != json.loads(run["tree_before"] or "{}"):
+            return False
+        return not (self.db.one("SELECT 1 FROM messages WHERE run=? AND (kind IN ('question','refused') OR files IS NOT NULL)", run["id"])
+                    or self.db.one("SELECT 1 FROM steps WHERE run=? AND kind='edit' AND state='done'", run["id"])
+                    or self.db.one("SELECT 1 FROM runs WHERE parent_run=?", run["id"]))
+
+    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None, points=None, settled=None) -> dict:
         self._allow(p, "seat", "lead")
         answer, summary = _unwrap(_text(answer, "answer"), summary)
+        handed = {}
+        turn = self._turn(p)
+        if self.teams.checking(turn):               # reads files, so before the transaction
+            if points:
+                if findings == "none":
+                    raise Refused("invalid", "`points` go with `findings` \"some\".")
+                handed["points"] = notes.points(self.db.value("SELECT cwd FROM rooms WHERE id=?", turn["room"]), points)
+            if settled:
+                handed["settled"] = notes.settled(self, turn, settled)
         with self.db.tx():
             turn = self._turn(p)
             if self.teams.checking(turn) and findings not in ("none", "some"):
                 raise Refused("findings_needed", "Say whether you found problems that must be repaired.", allowed=("none", "some"),
                               next="Call submit_result again with your whole answer and `findings`.")
             self.db.update("turns", turn["id"], submitted=json.dumps({
-                "answer": redact(answer), "summary": redact(str(summary))[:1000] if summary else None, "findings": findings}))
+                "answer": redact(answer), "summary": redact(str(summary))[:1000] if summary else None, "findings": findings,
+                **({"quiet": True} if quiet is True and self.unasked(turn["run"]) else {}), **handed}))
         return {"accepted": True, "next": "End your turn now with one short sentence."}
 
     # ---- the life of a turn, called by the scheduler ----------------------------------------------
@@ -1912,6 +1946,7 @@ class Core:
             seqs = json.loads(turn["seqs"])
             start = seat["last_seq_seen"] if session else 0
             entries, note = [], [turn["note"]] if turn["note"] else []
+            gone = interrupt.withdrawn(self, room["id"])
             if turn["told"]:
                 note.append(interrupt.note(self, turn, before))
             if held:
@@ -1924,6 +1959,8 @@ class Core:
                 handled = self._handled(room["id"], seat["name"]) | set(seqs)
                 for m in self._messages("room=? AND seq>? AND seq<=? AND seq!=?", room["id"], start, turn["input_to_seq"],
                                         run["base_seq"]):
+                    if m["seq"] in gone:
+                        continue
                     if m["sender"] == "crewroom" and m["run"] == run["id"]:
                         if not m["recipients"] or seat["name"] in m["recipients"]:
                             note.append(m["text"])
@@ -1957,7 +1994,8 @@ class Core:
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
             attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.memory.told(room), rules=given and rules_told(*given), lately="" if session else self.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60),
-            messaging=not room["lead"] and self.may_message(turn), stage=stage, shared=bool(room["lead"] and self.tasks.of(room["id"])))
+            messaging=not room["lead"] and self.may_message(turn), stage=stage, shared=bool(room["lead"] and self.tasks.of(room["id"])),
+            order=orders.told(self, {**turn, "seqs": json.dumps(seqs)}))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
                 "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
                 "session_id": session, "token": token, "ask": asks or edits, "edits": edits, "sub": sub,
@@ -2094,6 +2132,8 @@ class Core:
             whole = gist({"text": whole, "summary": answer["summary"]}) + "\n\n(shortened)"
         if not self._messages("turn=? AND kind='question'", turn["id"]):  # one that asked has nothing to report yet
             self._speak(room, run, turn["seat"], whole, to[0] if to else None)
+        if answer.get("findings"):
+            notes.record(self, turn, answer)
         if denied:
             self._notice(turn, f"{turn['seat']} was denied: {_names(sorted(set(denied)))}.")
         self._turn_state(turn["id"], "done", error=None)

@@ -4,7 +4,8 @@ import time
 from datetime import datetime
 
 import pytest
-from crewroom.core import OWNER
+from crewroom import interrupt, routes
+from crewroom.core import OWNER, Refused
 from stage import SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
@@ -339,3 +340,156 @@ def test_interrupt_only_the_member_that_is_named(stage, repo):
     assert stage.finish(room)["state"] == "done"
     assert {(t["seat"], t["state"]) for t in stage.core.room(OWNER, room)["turns"]} == {("ada", "interrupted"), ("ada", "done"), ("grace", "done")}
     assert {a["answer"] for a in stage.core.result(OWNER, room)["answers"]} == {"heard", "grace done"}
+
+
+# ---- a message that waits -------------------------------------------------------------------------
+
+def busy(stage, repo, *names):
+    """A team whose members work until `go` is set."""
+    go = threading.Event()
+    stage.act = lambda seat, spec, tools: (go.wait(10) or True) and f"answer of {seat}"
+    if not stage.scheduler:
+        stage.start()
+    before = len(stage.turns)
+    room = stage.team(repo, *(names or ("ada",)))["room"]
+    until(lambda: len(stage.turns) == before + len(names or ("ada",)))
+    return room, go
+
+
+def said(stage, room, text):
+    stage.core.say(WEB, room, text=text)
+    return stage.messages(room, "ask")[-1]["seq"]
+
+
+def test_a_message_taken_back_reaches_no_member(stage, repo):
+    room, go = busy(stage, repo)
+    seq = said(stage, room, "Use the red button.")
+    assert [t["seqs"] for t in stage.core.room(WEB, room)["turns"] if t["state"] == "queued"] == [[seq]]
+    assert interrupt.take_back(stage.core, WEB, seq) == {"text": "Use the red button.", "files": []}
+    go.set()
+    assert stage.finish(room)["state"] == "done"
+    assert [t["state"] for t in stage.core.room(WEB, room)["turns"]] == ["done"] and len(stage.turns) == 1
+    assert stage.messages(room, "notice")[-1]["text"] == interrupt.TAKEN_BACK
+    assert stage.messages(room, "ask")[-1]["text"] == "Use the red button."          # the transcript only grows
+    stage.core.say(WEB, room, text="And now?")
+    stage.finish(room)
+    assert "red button" not in stage.prompts("ada")[-1] and interrupt.TAKEN_BACK not in stage.prompts("ada")[-1]
+    with pytest.raises(Refused) as refused:
+        interrupt.take_back(stage.core, WEB, seq)
+    assert refused.value.code == "too_late"
+
+
+def test_taking_back_one_message_leaves_the_others(stage, repo):
+    room, go = busy(stage, repo)
+    first, second = said(stage, room, "First wish."), said(stage, room, "Second wish.")
+    interrupt.take_back(stage.core, WEB, first)
+    go.set()
+    stage.finish(room)
+    assert "Second wish." in stage.prompts("ada")[1] and "First wish." not in stage.prompts("ada")[1]
+    with pytest.raises(Refused) as refused:
+        interrupt.take_back(stage.core, WEB, second)
+    assert refused.value.message == "Ada has read this already."
+
+
+def test_taken_back_as_the_turn_starts_only_one_wins(stage, repo):
+    for round_ in range(4):
+        room, go = busy(stage, repo, f"a{round_}")
+        seq = said(stage, room, f"Wish {round_}.")
+        go.set()                                    # the turn that reads it may begin at any moment now
+        try:
+            interrupt.take_back(stage.core, WEB, seq)
+            taken = True
+        except Refused:
+            taken = False
+        stage.finish(room)
+        assert taken != any(f"Wish {round_}." in p for p in stage.prompts(f"a{round_}"))
+
+
+def test_no_take_back_once_one_of_two_members_has_read_it(stage, repo):
+    gates = {"ada": threading.Event(), "grace": threading.Event()}
+    stage.act = lambda seat, spec, tools: (gates[seat].wait(10) or True) and "ok"
+    stage.start()
+    room = stage.team(repo, "ada", "grace")["room"]
+    until(lambda: len(stage.turns) == 2)
+    seq = said(stage, room, "For both of you.")
+    gates["ada"].set()
+    until(lambda: len(stage.prompts("ada")) == 2)
+    with pytest.raises(Refused) as refused:
+        interrupt.take_back(stage.core, WEB, seq)
+    assert refused.value.message == "Ada has read this already."
+    gates["grace"].set()
+    stage.finish(room)
+
+
+def test_tell_now_stops_the_step_of_a_message_that_waits(stage, repo):
+    room, go = busy(stage, repo)
+    seq = said(stage, room, "Only the first file.")
+    assert interrupt.tell_now(stage.core, WEB, seq) == {"stopped": 1}
+    go.set()
+    assert stage.finish(room)["state"] == "done"
+    assert [t["state"] for t in stage.core.room(WEB, room)["turns"]] == ["interrupted", "done"]
+    assert "Only the first file." in stage.prompts("ada")[1] and len(stage.turns) == 2
+
+
+def test_only_the_person_tells_now_or_takes_back(stage, repo):
+    room, go = busy(stage, repo)
+    seq = said(stage, room, "Mine.")
+    for who in (OWNER, SLACK):
+        found = routes.find("POST", f"/api/messages/{seq}/take-back")
+        assert who.scope not in found[1]
+    with pytest.raises(Refused):
+        interrupt.take_back(stage.core, WEB, stage.messages(room, "ask")[0]["seq"])      # what began the work never waited
+    go.set()
+    stage.finish(room)
+
+
+# ---- quiet runs -----------------------------------------------------------------------------------
+
+def offers_quiet(stage, tools):
+    from crewroom import mcp
+    return "quiet" in next(t for t in mcp.tools(stage.core, tools.p) if t["name"] == "submit_result")["inputSchema"]["properties"]
+
+
+def test_quiet_is_offered_only_where_crewroom_started_the_work(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    offered = []
+
+    def act(seat, spec, tools):
+        offered.append(offers_quiet(stage, tools))
+        if len(stage.core.room(WEB, tools.p.room)["runs"]) == 1:
+            tools.core.routines.check_back(tools.p, in_minutes=30, note="the job")
+        elif "Ask" in spec.prompt:
+            tools.ask_user(question="Go on?")
+        tools.submit_result(answer="Nothing new.", quiet=True)
+        return "handed in"
+    stage.act = act
+    stage.start()
+    quiet = lambda room: [r["quiet"] for r in stage.core.room(WEB, room)["runs"]]
+    for note, expected in (("Start the job.", [False, True]), ("Ask the question job.", [False, False])):
+        room = stage.core.start_task(WEB, text=note, project="site")["room"]
+        stage.finish(room)
+        stage.core.db.run("UPDATE checks SET note=? WHERE room=?", note, room)
+        clock.now += 1801
+        stage.core.routines.tick()
+        stage.core.wait(OWNER, room, 10)
+        assert quiet(room) == expected, note
+    assert offered == [False, True, False, True]
+
+
+def test_a_quiet_routine_run_is_marked_and_one_with_a_file_is_not(stage, repo, home):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+
+    def act(seat, spec, tools):
+        if len(stage.turns) == 2:
+            (repo / "report.txt").write_text("found")
+            stage.core.files.share(tools.p, path="report.txt")
+        tools.submit_result(answer="Looked.", quiet=True)
+        return "handed in"
+    stage.act = act
+    stage.start()
+    add(stage, project="site", same=True)
+    run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    found = run_due(stage, clock, at(2026, 3, 3, 9, 0))
+    assert [r["quiet"] for r in stage.core.room(WEB, found["history"][0]["room"])["runs"]] == [True, False]

@@ -2,34 +2,12 @@
 import { h, markdown, update as refill } from './text.js';
 import { api, app, compact, copy, face, hooks, icon, label, lasted, visible, when } from './ui.js';
 import { active, homeOf, seatOf, stepsOf } from './talk.js';
-import { fileCards, fileContext, openFile } from './viewer.js';
+import { fileCards, fileContext } from './viewer.js';
+import { diffView, plusMinus } from './changes.js';
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const open = new Set();             // steps that are open, also after they were drawn again
 const details = new Map();          // `id/state` of a step: its details
-
-/* ---------- a change of a file ---------- */
-
-export function diffView(patch) {
-  let [old, now] = [0, 0];
-  const rows = [];
-  for (const line of String(patch).split('\n')) {
-    const at = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
-    if (at) { [old, now] = [+at[1], +at[2]]; if (rows.length) rows.push(h('tr', { class: 'gap' }, h('td', { colspan: 3 }, '⋯'))); continue; }
-    if (/^(diff --git|index |--- |\+\+\+ |new file|deleted file|similarity|old mode|new mode|\\ No newline)/.test(line)) continue;
-    if (line.startsWith('=== ')) { rows.push(h('tr', { class: 'gap' }, h('td', { colspan: 3 }, line.slice(4)))); continue; }
-    if (!line && rows.length === 0) continue;
-    const kind = line[0] === '+' ? 'add' : line[0] === '-' ? 'cut' : '';
-    rows.push(h('tr', { class: kind }, h('td', { class: 'n' }, kind === 'add' ? '' : old || ''), h('td', { class: 'n' }, kind === 'cut' ? '' : now || ''),
-      h('td', { class: 'c' }, h('span', { class: 'sr' }, { add: 'Added: ', cut: 'Removed: ' }[kind] ?? ''), visible(line.slice(1)) || ' ')));
-    if (kind !== 'add' && old) old++;
-    if (kind !== 'cut' && now) now++;
-  }
-  if (rows.at(-1)?.className === '' && !rows.at(-1).textContent.trim()) rows.pop();
-  return h('div', { class: 'diff', tabindex: '0', role: 'region', 'aria-label': 'Change' }, h('table', {}, h('tbody', {}, rows)));
-}
-
-export const plusMinus = (x) => (x.added || x.removed ? h('span', { class: 'counts' }, x.added ? h('span', { class: 'plus' }, `+${x.added}`) : '', x.removed ? h('span', { class: 'minus' }, `−${x.removed}`) : '') : '');
 
 /* ---------- steps ---------- */
 
@@ -158,20 +136,26 @@ const WORTH = (s) => s.kind !== 'think';
 export function summary(steps, turn) {
   const files = new Set(steps.filter((s) => s.kind === 'edit' && s.state === 'done').map((s) => s.title));
   const refused = steps.filter((s) => s.state === 'denied').length;
+  const failed = steps.filter((s) => s.state === 'failed').length;
   const spent = turn?.started && turn.ended - turn.started >= 1 ? lasted(turn.started, turn.ended) : '';
   const count = steps.filter(WORTH).length;
   const helpers = steps.filter((s) => s.kind === 'agent').length;
-  return [`${count || steps.length} ${(count || steps.length) === 1 ? 'step' : 'steps'}`, helpers && `${helpers} ${helpers === 1 ? 'sub-agent' : 'sub-agents'}`, files.size && `${files.size} ${files.size === 1 ? 'file' : 'files'} changed`, refused && `${refused} not allowed`, spent].filter(Boolean).join(' · ');
+  return [`${count || steps.length} ${(count || steps.length) === 1 ? 'step' : 'steps'}`, helpers && `${helpers} ${helpers === 1 ? 'sub-agent' : 'sub-agents'}`, files.size && `${files.size} ${files.size === 1 ? 'file' : 'files'} changed`, failed && `${failed} ${failed === 1 ? 'step' : 'steps'} failed`, refused && `${refused} not allowed`, spent].filter(Boolean).join(' · ');
 }
 
-// What a finished turn did, folded into one line. Pictures that the member opened stay in sight below it.
+const MOST_WRONG = 3;
+
+// What a finished turn did, folded into one line. What failed or was not allowed stays in sight below it.
 export function doneSteps(room, turn, who = '') {
   const steps = stepsOf(room, turn.id);
   if (!steps.length) return '';
   const list = h('ol', { class: 'steps' });
   const box = h('details', { class: 'did' }, h('summary', {}, who ? `${who}: ` : '', summary(steps, turn)), list);
   box.addEventListener('toggle', () => { if (box.open) stepList(list, own(steps), room); });
-  return box;
+  const wrong = steps.filter((s) => s.state === 'failed' || s.state === 'denied');
+  const below = wrong.length ? stepList(h('ol', { class: 'steps wrong' }), wrong.slice(0, MOST_WRONG), room) : '';
+  const more = wrong.length > MOST_WRONG ? h('p', { class: 'more' }, `and ${wrong.length - MOST_WRONG} more`) : '';
+  return h('div', { class: 'worked' }, box, below, more);
 }
 
 /* ---------- an answer while it is written ---------- */
@@ -375,42 +359,3 @@ export function memberPanel(roomId, name) {
   };
   hooks.showPanel({ id: `member:${roomId}:${name}`, title: label(name), wide: true, draw, update: draw });
 }
-
-/* ---------- what changed in the files ---------- */
-
-export function changesPanel(roomId, run) {
-  const draw = async (box) => {
-    if (!box.childElementCount) box.replaceChildren(h('p', { class: 'note' }, 'Loading…'));
-    const path = `/api/rooms/${encodeURIComponent(roomId)}/changes${run ? `?run=${run}` : ''}`;
-    let found;
-    try { found = await api(path); } catch (error) { return box.replaceChildren(h('p', { class: 'error' }, error.message)); }
-    const error = h('p', { class: 'error', role: 'alert', hidden: true });
-    const act = (name, body, done) => h('button', { type: 'button', onclick: async (e) => {
-      const button = e.currentTarget;
-      button.disabled = true;
-      error.hidden = true;
-      try { done(await api(name, body)); } catch (problem) { error.textContent = problem.message; error.hidden = false; }
-      button.disabled = false;
-    } });
-    const undo = found.undo ? act(`/api/rooms/${encodeURIComponent(roomId)}/undo`, { run }, () => { hooks.refresh(); draw(box); }) : '';
-    if (undo) undo.append('Undo these changes');
-    const save = found.copy && found.files.length ? act(`/api/rooms/${encodeURIComponent(roomId)}/copy`, { do: 'save' }, (r) => { error.className = 'note'; error.textContent = `Saved on the branch ${r.branch}${r.commit ? ` as ${r.commit}` : ''}.`; error.hidden = false; }) : '';
-    if (save) save.append('Save on the branch');
-    const at = box.scrollTop;
-    box.replaceChildren(
-      h('p', { class: 'note' }, !found.git ? 'This folder is not a git repository, so changes cannot be shown.' : found.files.length ? [found.copy ? `Separate copy on ${found.branch}, since it was made from ${found.base}` : run ? 'Changed by this work' : `Not committed yet, on ${found.branch ?? 'no branch'}`, `${found.files.length} ${found.files.length === 1 ? 'file' : 'files'}`].join(' · ') : 'No files are changed.'),
-      h('div', { class: 'row wrap' }, undo, save), error,
-      ...found.files.map((f, i) => {
-        const body = h('div', {});
-        const one = h('details', { class: 'file', ...(found.files.length < 6 || i < 2 ? { open: true } : {}) }, h('summary', {}, icon('chevron'), h('span', { class: 'mono' }, f.name), f.new ? h('span', { class: 'tag' }, 'new') : f.gone ? h('span', { class: 'tag' }, 'deleted') : '', plusMinus(f)), body);
-        const fill = () => { if (!body.childElementCount) body.append(f.patch ? diffView(f.patch) : h('p', { class: 'note' }, 'Not shown: it is not a text file, or too long.'), f.gone ? '' : h('button', { type: 'button', class: 'unfold', onclick: () => openFile({ room: roomId, path: f.name }) }, 'Open the file')); };
-        one.addEventListener('toggle', fill);
-        if (one.open) fill();
-        return one;
-      }),
-      found.cut ? h('p', { class: 'note' }, 'There is more than can be shown here.') : '');
-    box.scrollTop = at;
-  };
-  hooks.showPanel({ id: `changes:${roomId}:${run ?? ''}`, title: 'Changes', wide: true, draw });
-}
-

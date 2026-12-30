@@ -11,7 +11,7 @@ import re
 import time
 import uuid
 
-from . import projects, prompts
+from . import findings, projects, prompts
 from . import tools as toolbox
 from .config import load
 from .redact import redact
@@ -386,7 +386,7 @@ class SavedTeams:
         """Findings are what the checkers marked as such. One that marked nothing counts as having some."""
         flow = run["flow"]
         able = [s for s in seats if s not in bad]
-        found = [s for s in able if json.loads(last[s]["submitted"] or "{}").get("findings") != "none"]
+        found = [s for s in able if json.loads(last[s]["submitted"] or "{}").get("findings") != "none" and findings.stands(self.core, last[s])]
         flow["unchecked"] = not able if flow["way"] == "review" else flow["unchecked"] or bool(bad)
         if flow["way"] != "review":
             flow["open"] += found
@@ -441,8 +441,9 @@ class SavedTeams:
         if flow.get("kept"):
             now_tree = json.loads(run["tree_after"] or "{}")
         self._save(run)
-        if left:
-            self.core._message(run["room"], run["id"], "crewroom", "notice", left)
+        said = " ".join(filter(None, [findings.tally(self.core, run["id"]), left]))
+        if said:
+            self.core._message(run["room"], run["id"], "crewroom", "notice", said)
         return self.core._end(run, now_tree, left)
 
     def _stop(self, run: dict, now_tree: dict | None = None) -> None:
@@ -564,7 +565,7 @@ class SavedTeams:
         flow, phase, works = run["flow"], self.phase(run, seat), self._part(run["flow"], "works")
         proposes = bool(works) and not (run["policy"]["write"] and self.db.value("SELECT write FROM seats WHERE room=? AND name=?", run["room"], works[0]))
         return {"phase": phase, "way": flow["way"], "planned": flow["ask_me"]["plan"], "repairs": flow["repairs"], "alone": len(run["seats"]) < 2,
-                "works": works, "again": bool(flow["wishes"]),
+                "works": works, "again": bool(flow["wishes"]), "findings": findings.told(self.core, run, seat, phase),
                 "proposes": proposes, "changes": self._changes(run, cwd) if phase == "check" and works and not proposes else None}
 
     @staticmethod

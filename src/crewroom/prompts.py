@@ -133,6 +133,11 @@ CHECKED = ("Hand it in with `submit_result` and its field `findings`: \"some\" i
 
 def _phase(stage: dict, write: bool) -> str:
     """What a member of a saved team does in this turn."""
+    own, so_far = _does(stage, write), stage.get("findings")
+    return f"{own}\n\n{so_far}" if own and so_far else own
+
+
+def _does(stage: dict, write: bool) -> str:
     phase, builder = stage["phase"], " and ".join(stage["works"])
     if phase == "plan":
         return ("Write the plan, and nothing else: in this turn nobody changes a file. Look at the files first. Say what will be done and in which order, "
@@ -221,7 +226,7 @@ def _round(run: dict, alone: bool) -> str:
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
           files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, edits: bool = False, skills=(), memory: str = "", rules: str | None = None, lately: str = "", sub: dict | None = None,
-          web: bool = False, tools=None, withheld=(), stage: dict | None = None, shared: bool = False) -> str:
+          web: bool = False, tools=None, withheld=(), stage: dict | None = None, shared: bool = False, order: str = "") -> str:
     lead = bool(room["lead"])
     parts = [_identity(room, seat, seats, write, asks, edits), instructions("lead" if lead else "seat")]
     if skills:
@@ -251,5 +256,7 @@ def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, e
     parts.append(f"## Objective\n{run['ask']}")
     if turn["note"]:
         parts.append(f"## Note\n{turn['note']}")
+    if order:
+        parts.append(order)
     parts.append("## Now\n" + _task(run, turn, inbox, attached, lead, stage, write, shared))
     return "\n\n".join(parts)

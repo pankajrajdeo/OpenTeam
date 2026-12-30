@@ -6,7 +6,8 @@ import { drawSettings } from './settings.js';
 import { bottom, drawLive, drawLog } from './log.js';
 import { attach, drawBox, drawFiles, fail, mention, menu, send, setting, suggest, take, typed, write } from './compose.js';
 import { dictate, dropDictation, endDictation } from './dictate.js';
-import { changesPanel, memberPanel } from './work.js';
+import { memberPanel } from './work.js';
+import { changesPanel } from './changes.js';
 import './crew.js';
 import './projects.js';
 import './memory.js';
@@ -446,7 +447,7 @@ $('text').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); take(menu.at); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); menu.closed = menu.from; suggest(); return; }
   }
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && !touch.matches))) { e.preventDefault(); send(); }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && !touch.matches))) { e.preventDefault(); send(undefined, e.ctrlKey || e.metaKey); }
 });
 $('mic').addEventListener('click', dictate);
 $('voice-cancel').addEventListener('click', dropDictation);

@@ -4,7 +4,7 @@ import { h } from './text.js';
 export const $ = (id) => document.getElementById(id);
 // What a module may ask of the page around it. app.js fills these in.
 export const hooks = { signedOut() {}, async reload() {}, refresh() {}, redraw() {}, sent() {}, showPanel() {}, closePanel() {}, stream() {}, reconnect() {}, choose() {},
-  projectParts: [] };    // projectParts: (project, overview) => an element for the page of a project
+  projectParts: [], changesParts: [] };    // projectParts: (project, overview) => an element for the page of a project
 
 export const icon = (name) => { const NS = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(NS, 'svg'); const use = document.createElementNS(NS, 'use'); use.setAttribute('href', `icons.svg#${name}`); svg.setAttribute('aria-hidden', 'true'); svg.append(use); return svg; };
 

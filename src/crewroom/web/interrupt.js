@@ -6,7 +6,8 @@ import { leadRoom, working } from './talk.js';
 let now = false;
 let of = null;
 
-export const interrupting = () => now && !$('tell')?.hidden;
+// `other` is the way of sending that was not chosen, once: Cmd or Ctrl and Enter.
+export const interrupting = (other) => !!$('tell') && !$('tell').hidden && now !== !!other;
 export const told = () => { now = false; };
 
 // Returns the words for the line below the box, or null when the usual line fits.
@@ -27,7 +28,7 @@ export function drawTell(question, to) {
     button.replaceChildren(h('span', {}, words), icon('chevron'));
     button.classList.toggle('on', now);
     button.setAttribute('aria-label', `When they get it: ${words}`);
-    button.title = 'When the working member gets your message';
+    button.title = `When the working member gets your message. ${/Mac|iP/.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+Enter does the other once.`;
   }
   if (!now) return null;
   // Without a name it goes to the crew: the lead, or everyone of a team.

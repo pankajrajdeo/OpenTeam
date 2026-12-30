@@ -156,6 +156,18 @@ CREATE INDEX tasks_room ON tasks(room);
 CREATE INDEX tasks_child ON tasks(child_room);
 CREATE INDEX tasks_project ON tasks(project);
 ALTER TABLE rooms ADD COLUMN crew TEXT;
+""", """
+CREATE TABLE seen (room TEXT NOT NULL, path TEXT NOT NULL, hash TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (room, path, hash));
+""", """
+CREATE TABLE findings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, turn INTEGER NOT NULL, seat TEXT NOT NULL,
+  path TEXT, line INTEGER, end INTEGER, quote TEXT, title TEXT NOT NULL, why TEXT NOT NULL, fix TEXT NOT NULL, weight TEXT NOT NULL,
+  state TEXT NOT NULL, note TEXT, by TEXT, at REAL NOT NULL);
+CREATE INDEX findings_room ON findings(room);
+""", """
+CREATE TABLE orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, tree TEXT NOT NULL, parts TEXT NOT NULL,
+  seq INTEGER NOT NULL, seat TEXT NOT NULL, steps TEXT, at REAL NOT NULL);
 """]
 
 

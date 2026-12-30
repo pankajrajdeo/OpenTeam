@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 
-from . import __version__, adapters, desk, prompts
+from . import __version__, adapters, desk, findings as notes, orders, prompts
 from .core import MODES, WAIT_S, Core, Principal, Refused
 
 log = logging.getLogger("crewroom")
@@ -161,14 +161,31 @@ CHECK_BACK = _tool(
     "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them.",
     ["in_minutes", "note"], IN_ROOM, in_minutes=_n("From 5 to 1440."), note=_s("What to check, understandable on its own."))
 SUMMARY = _s("At most three sentences that can be read on a phone.")
+QUIET = _b("True when there is nothing new and nothing for the person to read or do. The page then folds this work away with others like it.")
+POINT = {"type": "object", "required": ["title"], "additionalProperties": False, "properties": {
+    "title": _s("The problem in one line, at most 120 characters."), "file": _s("Path in the working folder."), "line": _n("First line, as it is in the file now."),
+    "end": _n("Last line, if there are several."), "why": _s("What goes wrong and how you know."), "fix": _s("The smallest repair."),
+    "weight": _s("must be repaired, or should.", enum=["must", "should"])}}
+SETTLED = {"type": "object", "required": ["id", "state"], "additionalProperties": False, "properties": {
+    "id": _n("The number of your finding."), "state": _s("repaired, or still there.", enum=["repaired", "still"]), "note": _s("In a sentence, how you know.")}}
 SUBMIT = _tool(
     "submit_result", "Hand in your complete answer. Call it once, at the end of your turn; an answer that is not handed in is lost.",
     ["answer"], IN_ROOM, answer=_s("The complete answer: result first, then its evidence, then what is uncertain."), summary=SUMMARY,
-    findings=_s("What you found when you checked the work: some if anything must be repaired, else none.", enum=["none", "some"]))
+    findings=_s("What you found when you checked the work: some if anything must be repaired, else none.", enum=["none", "some"]), quiet=QUIET,
+    points={"type": "array", "items": POINT, "description": "Each problem that you found, so that the person can act on it at its line. At most 20."},
+    settled={"type": "array", "items": SETTLED, "description": "After a repair: each finding that you reported, by its number."})
 LEAD_SUBMIT = _tool(
     "submit_result", "Hand in your reply to the person when the request is settled. Not in a turn in which you started or "
     "continued a team: end that turn with one short sentence.",
-    ["answer"], IN_ROOM, answer=_s("What the person reads: the outcome first, in plain words, then what they must decide."), summary=SUMMARY)
+    ["answer"], IN_ROOM, answer=_s("What the person reads: the outcome first, in plain words, then what they must decide."), summary=SUMMARY,
+    quiet=QUIET)
+
+STEP = {"type": "object", "required": ["title", "parts"], "additionalProperties": False, "properties": {
+    "title": {"type": "string"}, "text": {"type": "string", "description": "Two to four sentences on what to look at."},
+    "parts": {"type": "array", "items": {"type": "string"}, "description": "The names of its parts, such as app.py#2."}}}
+ORDER = _tool(
+    "order_changes", "Hand in the order in which the person should read a change.", ["steps"], IN_ROOM,
+    steps={"type": "array", "items": STEP, "description": "At most ten, the one to read first at the top."})
 
 
 def _without(tool: dict, *names: str) -> dict:
@@ -181,17 +198,23 @@ TOOLS = {
     "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR] + [REMEMBER],
     # A lead never waits, and names projects instead of folders.
     "lead": [_without(t, "wait_seconds", "cwd", "share", *(["project"] if t in (OVERVIEW, RECALL) else [])) for t in COORDINATOR] + [
-        PLAN_TASKS, CHANGE_TASK, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, CHECK_BACK, LEAD_SUBMIT],
-    "seat": [MESSAGE, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), CHECK_BACK, SUBMIT],
+        PLAN_TASKS, CHANGE_TASK, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, CHECK_BACK, ORDER, LEAD_SUBMIT],
+    "seat": [MESSAGE, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), CHECK_BACK, ORDER, SUBMIT],
     "desk": [desk.SUBMIT],         # a channel agent has this one and nothing else
 }
 
 
 def tools(core: Core, p: Principal) -> list[dict]:
-    checks = p.scope == "seat" and core.teams.checking(core._turn(p))
-    check = {**SUBMIT, "inputSchema": {**SUBMIT["inputSchema"], "required": ["answer", "findings"]}} if checks else _without(SUBMIT, "findings")
-    return [check if t is SUBMIT else t for t in TOOLS[p.scope]
-            if (t is not MESSAGE or core.may_message_now(p)) and (t is not REWRITE or core.memory.tidying(p))]
+    turn = core._turn(p) if p.scope in ("seat", "lead") else None
+    checks = p.scope == "seat" and core.teams.checking(turn)
+    hidden = [] if turn and core.unasked(turn["run"]) else ["quiet"]      # only where Crewroom itself started the work
+    submit = _without(SUBMIT, *hidden, *([] if checks else ["findings", "points"]), *([] if checks and notes.to_settle(core, turn) else ["settled"]))
+    if checks:
+        submit = {**submit, "inputSchema": {**submit["inputSchema"], "required": ["answer", "findings"]}}
+    swap = {SUBMIT["name"]: submit} if p.scope == "seat" else {SUBMIT["name"]: _without(LEAD_SUBMIT, *hidden)} if p.scope == "lead" else {}
+    ordering = bool(turn and orders.asked(core, turn))
+    return [swap.get(t["name"], t) for t in TOOLS[p.scope] if (t is not MESSAGE or core.may_message_now(p)) and (t is not ORDER or ordering)
+            and (t is not REWRITE or core.memory.tidying(p))]
 
 
 def initialize(scope: str, params: dict) -> dict:
@@ -280,6 +303,8 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         return core.recall.overview(p, **args, folder=meta.get("crewroom/cwd"))
     elif name == "check_back":
         return core.routines.check_back(p, **args)
+    elif name == "order_changes":
+        return orders.hand_in(core, p, **args)
     else:
         return getattr(core, name)(p, **args)  # the seat tools carry the names of the core operations
     if wait and done.get("room"):
