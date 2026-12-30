@@ -1,6 +1,6 @@
 # Adding a coding agent
 
-A coding agent is one class in [`src/crewroom/agents/adapters.py`](../src/crewroom/agents/adapters.py). Nothing else in Crewroom knows its name: the tool schema, `install`, `doctor`, the command line, Slack and the rules in the core all ask the class. You also write a fake of the CLI, so that the tests cost nothing.
+A coding agent is one file in [`src/crewroom/agents/adapters/`](../src/crewroom/agents/adapters/) and one name in its `__init__.py`. The file holds one class; `base.py` is what every class is made of. Nothing else in Crewroom knows its name: the tool schema, `install`, `doctor`, the command line, Slack and the rules in the core all ask the class. You also write a fake of the CLI, so that the tests cost nothing.
 
 There are no adapters from config files or plugins. An adapter decides what a program may do on somebody's computer, so it is read in a pull request.
 
@@ -19,8 +19,8 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 ## Steps
 
 1. Run the CLI by hand with a cheap model. Save what it prints for: a normal answer, a resumed session, an unknown session id, a refused tool, no sign-in, and a used-up quota if you can get it. Remove personal data.
-2. Write a parser class. `event()` gets each line as an object. Fill in `session_id`, `text`, `model`, `usage`, `mcp`, `denied`, and set `finished` when the CLI says that the turn is over.
-3. Write the adapter class and add it to `ADAPTERS`.
+2. Make `agents/adapters/PROGRAM.py` and write a parser class in it. `event()` gets each line as an object. Fill in `session_id`, `text`, `model`, `usage`, `mcp`, `denied`, and set `finished` when the CLI says that the turn is over.
+3. Write the adapter class in the same file, and add it to the list in `__init__.py` (`ADAPTERS`).
 4. Write the fake: a function in `tests/fakes/fake.py` that prints what the real CLI printed, and a small file `tests/fakes/PROGRAM` like the others.
 5. Run `python -m pytest -q tests/test_conformance.py`. It tests your class without a change to the test.
 6. Put what is special about your CLI in `tests/test_adapters.py`, above all the exact read-only options.

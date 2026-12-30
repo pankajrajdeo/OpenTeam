@@ -15,7 +15,7 @@ Slack, Teams --(socket mode, outbound only)------------------+      |
                                                                  SQLite
 ```
 
-- **One core, several front doors.** Every front door is a thin adapter over `engine/core.py`, called as `core.start_team(principal, spec)`. A front door never writes to the database, never starts a process and never decides policy.
+- **One core, several front doors.** Every front door is a thin adapter over the core (`engine/core.py`), called as `core.start_team(principal, spec)`. A front door never writes to the database, never starts a process and never decides policy.
 - **Principals.** Every caller is a token with a scope: `owner`, `lead`, `seat`, `web`, or a chat app: `slack` or `teams`. The core resolves what that scope may do (write, projects, budget) and records the origin and the resolved policy on every room and run.
 - **One daemon**, kept alive by launchd, on 127.0.0.1:8790. It runs as its own copy of the Python interpreter (`crewroomd`), so that macOS asks for folder permission for Crewroom alone. State is in `~/.crewroom` (override with `CREWROOM_HOME`).
 - **A stdio bridge** (`crewroom stdio`) is what MCP clients install. It outlives daemon restarts: it retries with backoff, and attaches a request id to every call that changes something so a retry cannot run it twice.

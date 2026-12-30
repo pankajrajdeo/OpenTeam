@@ -16,17 +16,17 @@ Read before you change something:
 
 ## Layout
 
-The back end is `src/crewroom/`, one package for each concern. `engine/core.py` makes one object for each concern of `crew/`, `projects/` and `agents/` (`core.tasks`, `core.pulls`, …) and hands itself to it; they reach each other through the core. `channels/` never touches the core: it speaks HTTP.
+The back end is `src/crewroom/`, one package for each concern. `engine/core.py` makes one object for each subject of `engine/`, `crew/`, `projects/` and `agents/` (`core.work`, `core.tasks`, `core.pulls`, …) and hands itself to it. They reach each other through the core: `core.turns.behind(…)`, or `core.say(…)` for the operations that many call, which are listed in `DOORS` in `core.py`. What they share without the core lies at the bottom, in `system/`, and is imported at the top of a file. `channels/` never touches the core: it speaks HTTP.
 
 | Package | What it holds |
 |---|---|
 | `server/` | The ways in: `http.py` (page, `/api`, `/mcp`), `mcp.py` (the tools), `bridge.py` (`crewroom stdio`), `remote.py` (phones), `voice.py` |
 | `channels/` | `slack.py`, `teams.py`, `telegram.py`: a separate process each, clients of the local HTTP API. `door.py` is what they share, `settings.py` the page's part |
-| `engine/` | `core.py` (every operation and every policy decision, the only writer of the database), `scheduler.py` (threads for turns), `runner.py` (one CLI process from start to end), `prompts.py` with `instructions/`, `db.py`, `approvals.py`, `steps.py` |
-| `crew/` | How members and people work together: `tasks.py` (shared work), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `memory.py`, `recall.py`, `skills.py`, `desk.py` (channel agents) |
-| `projects/` | `folders.py` (git, separate copies, changes), `checks.py`, `pulls.py`, `pullwatch.py`, `links.py`, `github.py`, `files.py`, `preview.py`, `search.py` |
-| `agents/` | `adapters.py` (one class for each CLI: everything the rest knows about it), `accounts.py`, `tools.py` and `signin.py` (tool servers) |
-| `system/` | `config.py`, `routes.py`, `redact.py`, `install.py`, `watch.py` |
+| `engine/` | `core.py` (the one door: who may do what, the transaction rule, writing rows), and what it does by subject: `work.py` (start, continue, stop), `runs.py`, `turns.py`, `questions.py`, `seat_tools.py`, `conversations.py`, `reading.py`, `posts.py` (to a chat app), `sessions.py` (tokens). `scheduler.py` (threads for turns), `runner.py` (one CLI process from start to end), `prompts.py` with `instructions/`, `db.py`, `approvals.py`, `steps.py` |
+| `crew/` | How members and people work together: `members.py` (the named members, and the check of seats), `tasks.py` (shared work), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `memory.py`, `recall.py`, `skills.py`, `desk.py` (channel agents) |
+| `projects/` | `folders.py` (git, separate copies, the state of a folder, changes), `checks.py`, `pulls.py`, `pullwatch.py`, `links.py`, `github.py`, `files.py`, `preview.py`, `search.py` |
+| `agents/` | `adapters/` (one file for each CLI: everything the rest knows about it; `base.py` is the contract, `__init__.py` the list), `accounts.py`, `tools.py` and `signin.py` (tool servers) |
+| `system/` | `callers.py` (who calls, and `Refused`), `config.py`, `routes.py`, `redact.py`, `install.py`, `watch.py` |
 
 The front end is `src/crewroom/web/`:
 
@@ -72,9 +72,9 @@ In a second terminal with the same variables, `.venv/bin/crewroom open` shows th
 - Write access from the web page, Slack or Teams needs a grant made on the machine.
 - Text from agents is data: text nodes on the page (`parts/text.js`), escaped in Slack and Teams, control characters removed in the terminal.
 - Python 3.11, standard library only. `slack_sdk` is imported only in `channels/slack.py`, and `microsoft_teams` only in `channels/teams.py`.
-- No module but `agents/adapters.py` knows the name of a harness. It asks what the harness can do.
-- The flags in `agents/adapters.py` come from the live behaviour of the CLIs, except those marked experimental. Check a change against the real CLI, not only the fake, and then update `tested`.
-- What SECURITY.md says about the options is what `agents/adapters.py` does.
+- No module but `agents/adapters/` knows the name of a harness. It asks what the harness can do.
+- The flags in `agents/adapters/` come from the live behaviour of the CLIs, except those marked experimental. Check a change against the real CLI, not only the fake, and then update `tested`.
+- What SECURITY.md says about the options is what `agents/adapters/` does.
 
 ## Testing
 
