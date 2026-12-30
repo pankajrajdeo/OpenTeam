@@ -89,6 +89,8 @@ A delivery: `{id, room, run, origin_ref, kind: "ack"|"question"|"result"|"failur
 
 The `slack` scope sees only rooms with origin `slack` and rooms set to report there.
 
+The web page is three files in `web/`, served without sign-in: `/` (index.html), `/app.css` and `/app.js`. `tests/dev_server.py` stands in for the routes above with sample rooms.
+
 ## Slack process
 
 `__main__.py` calls `slack.setup()`, `slack.run()` (the launchd job; it idles while Slack is off), `slack.link_status() -> dict`, `slack.on()` and `slack.off()`. What it relies on:

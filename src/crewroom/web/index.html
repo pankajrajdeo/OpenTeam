@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>Crewroom</title>
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body data-view="rooms">
+<noscript><p class="gate">Crewroom needs JavaScript.</p></noscript>
+<a class="skip" href="#text">Skip to message box</a>
+<header class="top">
+  <a class="brand" href="#">Crewroom</a>
+  <span id="conn" class="conn" role="status">Connecting…</span>
+  <span id="today" class="today"></span>
+</header>
+<div id="gate" class="gate" hidden>
+  <h1 id="gate-title">Not signed in</h1>
+  <p id="gate-text">Run <code>crewroom open</code> on the machine where Crewroom runs. It opens this page with a one-time link.</p>
+  <button type="button" id="gate-retry">Try again</button>
+</div>
+<div id="app" class="app">
+  <nav id="rooms-pane" class="pane rooms-pane" aria-label="Rooms">
+    <a class="button new" href="#new">New task</a>
+    <p id="rooms-note" class="note">Loading rooms…</p>
+    <ul id="rooms"></ul>
+  </nav>
+  <main class="pane main">
+    <div class="head">
+      <a id="back" class="button quiet back" href="#">Rooms</a>
+      <div class="title">
+        <h1 id="title">New task</h1>
+        <p id="meta" class="meta"></p>
+      </div>
+      <button type="button" id="stop" class="danger" hidden>Stop run</button>
+      <a id="team" class="button quiet team" href="#" hidden>Team</a>
+    </div>
+    <div id="scroll" class="scroll" tabindex="0" role="region" aria-label="Conversation">
+      <div id="status" class="note"></div>
+      <ol id="log"></ol>
+      <ul id="working"></ul>
+    </div>
+    <button type="button" id="jump" class="jump" hidden>Jump to latest</button>
+    <p id="announce" class="sr" aria-live="polite"></p>
+    <form id="composer" class="composer">
+      <div id="question" class="question" hidden>
+        <strong id="question-title"></strong>
+        <div id="question-text"></div>
+      </div>
+      <label id="text-label" for="text">Task</label>
+      <textarea id="text" rows="2" required></textarea>
+      <p id="error" class="error" role="alert" hidden></p>
+      <div class="row">
+        <label id="project-label" class="project">Project <select id="project"></select></label>
+        <span class="hint">Enter sends. Shift+Enter adds a line.</span>
+        <button type="submit" id="send">Start task</button>
+      </div>
+    </form>
+  </main>
+  <aside class="pane side" aria-label="Team">
+    <div class="side-head">
+      <a id="close-team" class="button quiet" href="#">Back to conversation</a>
+    </div>
+    <div id="side"></div>
+  </aside>
+</div>
+</body>
+</html>
