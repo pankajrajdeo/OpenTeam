@@ -1,0 +1,106 @@
+import json
+import os
+import plistlib
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from crewroom import install
+from crewroom.__main__ import hours, main, parser
+
+FAKES = Path(__file__).parent / "fakes"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """A temporary HOME with fake clients and a fake launchctl: nothing real is touched."""
+    home = tmp_path / "user home"  # a space, as some real folders have
+    (home / "work-profile").mkdir(parents=True)
+    launchctl = tmp_path / "launchctl"
+    launchctl.write_text(f'#!/bin/sh\necho "$@" >> "{tmp_path}/launchctl.log"\n')
+    launchctl.chmod(0o755)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CREWROOM_HOME", str(home / ".crewroom"))
+    monkeypatch.setenv("CREWROOM_PORT", "18932")
+    monkeypatch.setenv("CREWROOM_LAUNCHCTL", str(launchctl))
+    monkeypatch.setenv("FAKE_LOG", str(tmp_path / "calls.log"))
+    for name, variable in (("claude", "CLAUDE"), ("codex", "CODEX"), ("agy", "AGY")):
+        monkeypatch.setenv(f"CREWROOM_{variable}_BIN", str(FAKES / name))
+    return home
+
+
+def calls(tmp_path):
+    log = tmp_path / "calls.log"
+    return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+
+
+def test_dry_run_changes_nothing(home, tmp_path, capsys):
+    assert install.install([str(home / "work-profile")], [], dry=True) == 0
+    assert install.uninstall(dry=True) == 0
+    assert sorted(p.name for p in home.iterdir()) == ["work-profile"]
+    assert not calls(tmp_path) and not (tmp_path / "launchctl.log").exists()
+    assert "would register" in capsys.readouterr().out
+
+
+def test_install_twice_then_uninstall(home, tmp_path):
+    profile = str((home / "work-profile").resolve())
+    assert install.install([profile], []) == 0
+    assert install.install() == 0  # idempotent, and it remembers the profile
+
+    data = plistlib.loads(install.plist_path(install.DAEMON).read_bytes())
+    assert data["Label"] == "com.crewroom.daemon" and data["KeepAlive"] and data["RunAtLoad"]
+    assert data["ProgramArguments"][-1] == "serve" and data["ThrottleInterval"]
+    assert data["EnvironmentVariables"]["CREWROOM_HOME"] == str(home / ".crewroom")
+    assert "/usr/bin" in data["EnvironmentVariables"]["PATH"]
+    assert "bootstrap" in (tmp_path / "launchctl.log").read_text()
+
+    # the copy runs by itself, also from a folder that holds another `crewroom`
+    trap = tmp_path / "trap" / "crewroom"
+    trap.mkdir(parents=True)
+    (trap / "__init__.py").write_text("raise SystemExit('imported the wrong crewroom')")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    done = subprocess.run(install.command("--version"), cwd=trap.parent, env=env, capture_output=True, text=True)
+    assert done.stdout.strip() == "0.1.0", done.stderr
+    assert not list(install.venv().rglob("__editable__*"))
+
+    added = [c for c in calls(tmp_path) if c["argv"][:2] == ["mcp", "add"]]
+    profiles = {c["env"].get("CLAUDE_CONFIG_DIR") for c in added if c["harness"] == "claude"}
+    assert profiles == {None, profile}
+    assert {c["harness"] for c in added} == {"claude", "codex", "agy"} and len(added) == 8
+    assert added[0]["argv"][-1] == "stdio"
+
+    (tmp_path / "calls.log").unlink()
+    assert install.uninstall() == 0
+    removed = [c for c in calls(tmp_path) if c["argv"][:2] == ["mcp", "remove"]]
+    assert len(removed) == 4
+    assert not install.plist_path(install.DAEMON).exists() and not install.venv().exists()
+    assert (home / ".crewroom").is_dir()
+
+
+def test_real_launchd_is_never_touched_from_another_home(home, monkeypatch):
+    monkeypatch.delenv("CREWROOM_LAUNCHCTL")
+    assert install._launchctl("print", "gui/0/x") is None
+
+
+def test_doctor_says_what_to_fix(home, capsys, monkeypatch):
+    monkeypatch.setenv("SSL_CERT_FILE", "/nowhere")
+    assert install.doctor() == 1
+    out = capsys.readouterr().out
+    assert "run `crewroom install`" in out and "unset SSL_CERT_FILE" in out
+    assert "claude is signed in" in out and "codex is signed in" in out
+
+
+def test_command_line():
+    assert hours("30m") == 0.5 and hours("2d") == 48
+    for line in ("serve", "stdio", "install --dry-run --claude-profile a --claude-profile b", "uninstall",
+                 "status", "doctor", "open", "tail", "tail abc", "export abc --json",
+                 "grant --project p --write --door slack --expires 8h", "prune --days 3", "delete a b",
+                 "slack on", "slack off", "slack setup", "slack run", "slack status"):
+        assert parser().parse_args(line.split()).run
+
+
+def test_status_without_a_daemon(home, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main(["status"])
+    assert stopped.value.code == 1 and "token" in capsys.readouterr().err

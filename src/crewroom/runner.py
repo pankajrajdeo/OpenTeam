@@ -77,7 +77,7 @@ def kill_orphan(pid: int, pid_started: float, marker: str) -> bool:
                                text=True, errors="replace", timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
         return False
-    if marker not in shown:
+    if marker.lower() not in shown.lower():
         return False
     _kill_group(pid)
     return True

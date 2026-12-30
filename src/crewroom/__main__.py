@@ -1,0 +1,309 @@
+"""The `crewroom` command. Modules are imported inside each command, so that one which fails to
+load (or an optional package that is missing) does not take the others with it."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from . import __version__, config
+
+LOG_LIMIT = 5_000_000
+
+
+class Failed(Exception):
+    pass
+
+
+# ---- the running daemon --------------------------------------------------------------------------------------
+
+def request(path: str, headers: dict | None = None, timeout: float = 30):
+    try:
+        token = os.environ.get("CREWROOM_TOKEN") or (config.home() / "token").read_text().strip()
+    except FileNotFoundError:
+        raise Failed("there is no token yet: start the daemon (`crewroom install` or `crewroom serve`)") from None
+    ask = urllib.request.Request(config.url() + path,
+                                 headers={"Authorization": f"Bearer {token}", **(headers or {})})
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
+        return opener.open(ask, timeout=timeout)
+    except urllib.error.HTTPError as error:
+        try:
+            raise Failed(json.loads(error.read())["error"]["message"]) from None
+        except (ValueError, KeyError, TypeError):
+            raise Failed(f"the daemon answered {error.code}") from None
+    except OSError:
+        raise Failed(f"the daemon does not answer at {config.url()}; `crewroom doctor` says why") from None
+
+
+def get(path: str):
+    with request(path) as reply:
+        return json.load(reply)
+
+
+def printable(text) -> str:
+    """Agent text must not be able to drive the terminal."""
+    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", str(text))
+
+
+def clock(at) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(at)) if at else ""
+
+
+# ---- commands ------------------------------------------------------------------------------------------------
+
+def rotate_logs() -> None:
+    """launchd appends to the same files for ever. Keep one older copy; truncating keeps its handle good."""
+    for log in (config.home() / "logs").glob("*.log"):
+        try:
+            if log.stat().st_size > LOG_LIMIT:
+                shutil.copyfile(log, log.with_suffix(".log.1"))
+                os.truncate(log, 0)
+        except OSError:
+            pass
+
+
+def serve(args):
+    from . import server
+
+    def keep_small():
+        while True:
+            rotate_logs()
+            time.sleep(3600)
+
+    threading.Thread(target=keep_small, daemon=True).start()
+    return server.main()
+
+
+def stdio(args):
+    from . import bridge
+
+    return bridge.main()
+
+
+def install_(args):
+    from . import install
+
+    action = install.uninstall if args.command == "uninstall" else install.install
+    return action(args.claude_profile, args.codex_home, args.dry_run)
+
+
+def doctor(args):
+    from . import install
+
+    return install.doctor()
+
+
+def status(args):
+    state = get("/api/state")
+    print(f"crewroom {state.get('version', __version__)} at {config.url()}")
+    rooms = get(f"/api/rooms?limit={args.limit}")
+    if not rooms:
+        print("No rooms yet.")
+    for room in rooms:
+        print(printable(f"{room['id']}  {room.get('state') or '-':<11} {clock(room.get('updated_at'))}  "
+                        f"{room.get('name', '')}  [{', '.join(room.get('seats') or [])}]"))
+
+
+def open_page(args):
+    from . import core
+
+    code = core.open_core().login_code()
+    link = code if code.startswith("http") else f"{config.url()}/#code={code}"
+    print(f"{link}\nThe link works once, for ten minutes.")
+    if not args.no_browser:
+        import webbrowser
+
+        webbrowser.open(link)
+
+
+def describe(event: dict) -> str | None:
+    data, kind = event.get("data") or {}, event.get("type")
+    if kind in ("message", "notice"):
+        if "sender" in data:
+            return f"{data['sender']} ({data.get('kind')}): {data.get('text', '')}"
+        return str(data.get("text") or data)
+    if kind == "turn":
+        error = f": {data['error']}" if data.get("error") else ""
+        return f"  {data.get('seat')} {data.get('state')}{error}"
+    if kind == "run":
+        extra = data.get("question") or data.get("summary") or ""
+        return f"run {data.get('run')} {data.get('state')}" + (f": {extra}" if extra else "")
+    return None
+
+
+def follow(path: str, last: int | None = None):
+    """Events from the stream, reconnecting where it broke off."""
+    while True:
+        headers = {"Last-Event-ID": str(last)} if last is not None else {}
+        try:
+            with request(path, headers, timeout=60) as stream:
+                for raw in stream:
+                    line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                    if line.startswith("id:"):
+                        last = int(line[3:])
+                    elif line.startswith("data:"):
+                        yield json.loads(line[5:])
+        except (OSError, Failed):
+            if last is None:
+                raise
+        time.sleep(2)
+
+
+def tail(args):
+    path = f"/api/events?after=0&room={args.room}" if args.room else "/api/events"
+    if args.room:
+        get(f"/api/rooms/{args.room}")  # a wrong id fails here instead of waiting for ever
+    try:
+        for event in follow(path):
+            line = describe(event)
+            if line:
+                print(printable(f"{'' if args.room else str(event.get('room')) + '  '}{line}"), flush=True)
+    except KeyboardInterrupt:
+        pass
+
+
+def export(args):
+    data = get(f"/api/rooms/{args.room}")
+    if args.json:
+        print(json.dumps(data, indent=1))
+        return
+    room = data.get("room") or {}
+    print(printable(f"# {room.get('name', args.room)}\n\nRoom {args.room}, {room.get('cwd', '')}\n"))
+    for seat in data.get("seats") or []:
+        print(printable(f"- {seat['name']}: {seat['harness']} {seat.get('model') or ''}".rstrip()))
+    for message in data.get("messages") or []:
+        print(printable(f"\n## {message['sender']} ({message['kind']}) {clock(message.get('at'))}\n\n"
+                        f"{message['text']}"))
+
+
+def hours(value: str) -> float:
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)([mhd])", value)
+    if not match:
+        raise argparse.ArgumentTypeError("use a time such as 30m, 8h or 2d")
+    return float(match.group(1)) * {"m": 1 / 60, "h": 1, "d": 24}[match.group(2)]
+
+
+def grant(args):
+    """Only here, on the machine: no front door can give itself write access."""
+    from . import core
+
+    c = core.open_core()
+    if not args.project:
+        for g in c.grants():
+            print(f"{g['project']}  {g['door']}  {'write' if g['write'] else 'read'}  until {clock(g['expires'])}")
+    elif args.revoke:
+        print(f"revoked {c.revoke(args.project, args.door)}")
+    elif not args.write:
+        raise Failed("reading needs no grant; add --write to allow writing")
+    else:
+        g = c.grant(args.project, args.door, write=True, hours=args.expires)
+        print(f"{args.door} may write in {args.project} until {clock(g.get('expires'))}")
+
+
+def prune(args):
+    from . import core
+
+    print(f"removed {core.open_core().prune(args.days)} rooms idle for {args.days} days or more")
+
+
+def delete(args):
+    from . import core
+
+    c = core.open_core()
+    for room in args.room:
+        c.delete_room(room)
+        print(f"deleted {room}")
+
+
+def slack_(args):
+    from . import install, slack
+
+    if args.action == "on":
+        install.slack_on(args.dry_run)
+    elif args.action == "off":
+        install.slack_off(args.dry_run)
+    elif args.action == "status":
+        for key, value in slack.link_status().items():
+            print(f"{key}: {'yes' if value else 'no'}")
+    elif args.action == "setup":
+        if Path(sys.prefix).resolve() == install.venv().resolve():
+            install.ensure_slack_sdk()
+        slack.setup()
+        print("Then start it with: crewroom slack on")
+    else:
+        slack.run()
+
+
+def parser() -> argparse.ArgumentParser:
+    top = argparse.ArgumentParser(prog="crewroom",
+                                  description="A shared room for the coding CLIs on this machine.")
+    top.add_argument("--version", action="version", version=__version__)
+    commands = top.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    def add(name, run, help_text):
+        sub = commands.add_parser(name, help=help_text, description=help_text)
+        sub.set_defaults(run=run)
+        return sub
+
+    add("serve", serve, "run the daemon in the foreground")
+    add("stdio", stdio, "the MCP bridge that clients start")
+    for name, text in (("install", "install and register with the clients found"),
+                       ("uninstall", "undo install; rooms are kept")):
+        sub = add(name, install_, text)
+        sub.add_argument("--claude-profile", action="append", default=[], metavar="DIR",
+                         help="another CLAUDE_CONFIG_DIR to register with (repeatable)")
+        sub.add_argument("--codex-home", action="append", default=[], metavar="DIR",
+                         help="another CODEX_HOME to register with (repeatable)")
+        sub.add_argument("--dry-run", action="store_true", help="only say what would be done")
+    add("status", status, "the daemon and recent rooms").add_argument("--limit", type=int, default=15)
+    add("doctor", doctor, "check the installation and say how to fix it")
+    add("open", open_page, "open the web page, signed in").add_argument("--no-browser", action="store_true")
+    add("tail", tail, "follow a room, or everything new").add_argument("room", nargs="?")
+    sub = add("export", export, "print a room as Markdown")
+    sub.add_argument("room")
+    sub.add_argument("--json", action="store_true")
+    sub = add("grant", grant, "allow the web page or Slack to write in a project for a while")
+    sub.add_argument("--project")
+    sub.add_argument("--write", action="store_true")
+    sub.add_argument("--door", choices=["slack", "web"], default="slack")
+    sub.add_argument("--expires", type=hours, default=8.0, metavar="TIME", help="30m, 8h (default) or 2d")
+    sub.add_argument("--revoke", action="store_true")
+    add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
+    add("delete", delete, "delete rooms").add_argument("room", nargs="+")
+    sub = add("slack", slack_, "talk to your rooms from Slack")
+    sub.add_argument("action", choices=["setup", "on", "off", "status", "run"])
+    sub.add_argument("--dry-run", action="store_true")
+    return top
+
+
+def main(argv=None) -> None:
+    args = parser().parse_args(argv)
+    try:
+        code = args.run(args)
+    except KeyboardInterrupt:
+        code = 130
+    except Exception as error:
+        # our own errors carry a message for the person; anything else is a bug and keeps its traceback
+        message = getattr(error, "message", None) or (
+            str(error) if type(error).__name__ in ("Failed", "InstallError", "ConfigError") else None)
+        if not message:
+            raise
+        print(f"crewroom: {message}", file=sys.stderr)
+        next_step = getattr(error, "next", None)
+        if next_step:
+            print(next_step, file=sys.stderr)
+        code = 1
+    sys.exit(code if isinstance(code, int) else 0)
+
+
+if __name__ == "__main__":
+    main()
