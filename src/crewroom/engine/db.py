@@ -197,6 +197,10 @@ CREATE TABLE pull_events (
 ALTER TABLE checks ADD COLUMN about TEXT;
 """, """
 UPDATE approvals SET key=NULL;
+""", """
+ALTER TABLE memory_history ADD COLUMN why TEXT;
+ALTER TABLE memory_history ADD COLUMN seq INTEGER;
+ALTER TABLE memory_proposals ADD COLUMN seq INTEGER;
 """]
 
 

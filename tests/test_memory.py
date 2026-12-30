@@ -262,3 +262,14 @@ def test_a_memory_that_grew_too_long_by_hand_loses_no_line(stage):
     refused("too_long", m.add, "paper", "One more.")
     prompt, _ = ask(stage, "paper")
     assert "and is cut here" in prompt and rows[-1] not in prompt and rows[1] in prompt
+
+
+def test_the_reason_of_an_accepted_line_is_kept_with_the_message_it_came_from(stage):
+    ask(stage, "paper")
+    stage.act = lambda seat, spec, tools: stage.core.memory.propose(tools.p, text="Figures are SVG.", why="The journal wants them.") and "done"
+    room = stage.core.start_task(WEB, text="Use SVG from now on.", project="paper")["room"]
+    stage.finish(room)
+    stage.core.memory.settle(waiting(stage)[0]["id"], True)
+    change = stage.core.memory.history("paper")[0]
+    said = stage.core.db.one("SELECT * FROM messages WHERE seq=?", change["seq"])
+    assert (change["why"], change["room"], said["room"], said["text"]) == ("The journal wants them.", room, room, "Use SVG from now on.")

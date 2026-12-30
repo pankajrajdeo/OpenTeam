@@ -47,6 +47,13 @@ function proposal(p, act) {
       h('button', { type: 'button', class: 'quiet', onclick: () => act(() => api(`/api/memory/${p.id}`, { keep: false })) }, 'No')));
 }
 
+// Why a line is there, and where it came from.
+function source(c) {
+  if (!c.why && !c.room) return '';
+  const link = c.room ? h('a', { href: `#room=${encodeURIComponent(c.room)}${c.seq ? `&at=${c.seq}` : ''}` }, h('bdi', {}, c.name)) : '';
+  return h('p', { class: 'note' }, c.why ? [h('bdi', {}, `Why: ${c.why}`), link ? ' · ' : ''] : '', link ? ['From: ', link] : '');
+}
+
 function forget(line, act) {
   dialog('Take this out?', form(async (data) => {
     const how = data.get('how');
@@ -133,7 +140,7 @@ addSection({ id: 'memory', title: 'Memory', order: 14, live: false, draw(box) {
         setting('Tidy it once a week', 'a member proposes a shorter text, and you decide', found.weekly, (on) => api('/api/memory/tidy', { project: about, weekly: on })),
         here ? setting('Keep a copy in the project’s folder', '.crewroom/memory.md, for teammates who use the same repository. Put nothing private in it', found.inside, (on) => api('/api/memory/inside', { project: about, on })) : '') : '',
       found.history.length ? h('details', { class: 'memo-history' }, h('summary', {}, 'Earlier changes'), found.history.map((c) => h('div', {}, h('p', {}, h('strong', {}, DID[c.action] ?? c.action), ' · ', when(c.at), c.by === 'you' ? '' : ` · ${label(c.by)}`),
-        changes(c.lines), h('button', { type: 'button', class: 'quiet', onclick: () => act(() => api(`/api/memory/history/${c.id}`, {})) }, 'Undo this')))) : '',
+        changes(c.lines), source(c), h('button', { type: 'button', class: 'quiet', onclick: () => act(() => api(`/api/memory/history/${c.id}`, {})) }, 'Undo this')))) : '',
     ].filter(Boolean));
   };
   box.append(h('h2', {}, 'Memory'), h('p', {}, 'What every member knows when it begins, whichever agent it is. Members can propose something; only you decide. In a conversation you can write “remember: …”.'),

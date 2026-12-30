@@ -96,7 +96,7 @@ class Memory:
             raise _refuse("too_long", "The memory file is too long to change here. Shorten the file on the computer, then try again.")
         return text
 
-    def _save(self, project, text: str, action: str, by: str = "you", room=None) -> None:
+    def _save(self, project, text: str, action: str, by: str = "you", room=None, why=None, seq=None) -> None:
         """The only place that changes a memory. Keeps the version before it."""
         most = MAX_TEXT if project else MAX_EVERYWHERE
         text = redact(text).strip()
@@ -105,7 +105,7 @@ class Memory:
             return
         if len(text) > most and len(text) >= len(before):     # a longer file can be shortened line by line
             raise _refuse("too_long", f"This memory may have {most:,} characters; with that it would have {len(text):,}. Take something out first.")
-        self.db.insert("memory_history", project=project, at=time.time(), by_who=by, room=room, action=action, before=before, after=text)
+        self.db.insert("memory_history", project=project, at=time.time(), by_who=by, room=room, action=action, before=before, after=text, why=why, seq=seq)
         self.db.run("DELETE FROM memory_history WHERE project IS ? AND id NOT IN (SELECT id FROM memory_history WHERE project IS ? ORDER BY id DESC LIMIT ?)",
                     project, project, KEPT_VERSIONS)
         if self.inside(project):
@@ -125,7 +125,7 @@ class Memory:
             self._save(project, "\n".join(stamped(line) if line.startswith("- ") and line not in old and line[2:].strip() else line for line in lines), "edited")
         return {"project": project, "text": self.read(project)}
 
-    def add(self, project: str | None, text, by: str = "you", replaces: str | None = None, room=None, action="added") -> dict:
+    def add(self, project: str | None, text, by: str = "you", replaces: str | None = None, room=None, action="added", why=None, seq=None) -> dict:
         """One line: what the person said themselves, or a proposal that they accepted."""
         from ..engine.core import _text
         line = " ".join(_text(text, "text").split())
@@ -139,7 +139,7 @@ class Memory:
                 lines[found] = line
             elif bare(line) not in map(bare, lines):
                 lines.append(line)
-            self._save(project, "\n".join(lines), "replaced" if found is not None else action, by, room)
+            self._save(project, "\n".join(lines), "replaced" if found is not None else action, by, room, why, seq)
         return {"project": project, "line": line, "kept": bare(line) in map(bare, self.read(project).splitlines())}
 
     def take_out(self, project: str | None, line) -> dict:
@@ -190,7 +190,8 @@ class Memory:
     def _wait(self, turn: dict | None, project, text: str, why, **more) -> None:
         """Keep a proposal, with what the person should know about where it comes from."""
         used = {r["kind"] for r in self.db.all("SELECT DISTINCT s.kind FROM steps s JOIN turns t ON t.id=s.turn WHERE t.run=?", turn["run"])} if turn else set()
-        self.db.insert("memory_proposals", project=project, text=text, why=why, by=turn["seat"] if turn else "your own agent", room=turn and turn["room"],
+        said = turn and self.db.value("SELECT max(seq) FROM messages WHERE room=? AND sender='human'", turn["room"])      # what the person had said last
+        self.db.insert("memory_proposals", project=project, text=text, why=why, by=turn["seat"] if turn else "your own agent", room=turn and turn["room"], seq=said,
                        door=self.core._run(turn["run"])["policy"]["door"] if turn else "owner", read_web="web" in used, used_tools="tool" in used, at=time.time(), **more)
         if turn:
             self.core._event("room", turn["room"], None, {"room": turn["room"], "state": "proposal"})
@@ -235,18 +236,20 @@ class Memory:
             if keep and one["rewrite"]:
                 if self.read(one["project"]) != one["base"]:
                     raise _refuse("changed", "The memory changed since this was proposed. Drop it and tidy again.", 409)
-                self._save(one["project"], str(text or one["text"]), "tidied", one["by"], one["room"])
+                self._save(one["project"], str(text or one["text"]), "tidied", one["by"], one["room"], one["why"], one["seq"])
             elif keep:
-                self.add(one["project"], text or one["text"], one["by"], one["replaces"], one["room"], "accepted")
+                self.add(one["project"], text or one["text"], one["by"], one["replaces"], one["room"], "accepted", one["why"], one["seq"])
             self.db.run("DELETE FROM memory_proposals WHERE id=?", ident)
         return {"kept": keep}
 
     # ---- earlier versions
 
     def history(self, project: str | None) -> list[dict]:
-        return [{"id": r["id"], "at": r["at"], "by": r["by_who"], "action": r["action"], "room": r["room"],
+        return [{"id": r["id"], "at": r["at"], "by": r["by_who"], "action": r["action"], "why": r["why"], "seq": r["seq"],
+                 "room": r["room"] if r["name"] is not None else None, "name": r["name"],      # not a link to a deleted conversation
                  "lines": [d for d in difference(r["before"], r["after"]) if d[0] != " " and d[1].strip()]}
-                for r in self.db.all("SELECT * FROM memory_history WHERE project IS ? ORDER BY id DESC LIMIT 50", project)]
+                for r in self.db.all("SELECT h.*, r.name AS name FROM memory_history h LEFT JOIN rooms r ON r.id=h.room "
+                                     "WHERE h.project IS ? ORDER BY h.id DESC LIMIT 50", project)]
 
     def restore(self, ident: int) -> dict:
         """Undo one change: what it took out comes back, what it brought goes."""
@@ -273,7 +276,8 @@ class Memory:
                 if before == after:
                     self.db.run("DELETE FROM memory_history WHERE id=?", row["id"])
                 else:
-                    self.db.update("memory_history", row["id"], before=before, after=after)
+                    brought = gone in {*map(bare, row["after"].splitlines())} - {*map(bare, row["before"].splitlines())}
+                    self.db.update("memory_history", row["id"], before=before, after=after, **({"why": None} if brought else {}))   # it may repeat the line
         return {"project": project, "text": self.read(project)}
 
     # ---- a copy in the project's own folder, for teammates who use the repository
