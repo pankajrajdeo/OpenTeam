@@ -274,7 +274,9 @@ export function approvalCard(a, count) {
   const why = h('input', { type: 'text', maxlength: 500, autocomplete: 'off', 'aria-label': `What to tell ${label(a.seat)}`, placeholder: `Tell ${label(a.seat)} why not (optional)` });
   const field = detail.command && a.scopes.includes('edit') ? h('textarea', { rows: Math.min(8, detail.command.split('\n').length + 1), spellcheck: 'false', 'aria-label': 'Command', hidden: true }) : null;
   if (field) field.value = detail.command;
-  const shown = detail.command ? h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(detail.command))) : '';
+  // A part was cut or removed as a secret: the yes is possible only here, once all of it is on the screen.
+  const all = detail.hidden ? h('div', { class: 'whole' }) : '';
+  const shown = detail.hidden ? '' : detail.command ? h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(detail.command))) : '';
   const buttons = [];
   const early = unread();
   const decide = (allow, scope) => async (e) => {
@@ -298,13 +300,28 @@ export function approvalCard(a, count) {
   if (a.scopes.includes('run') && !app.me?.device) buttons.push(h('button', { type: 'button', onclick: decide(true, 'run') }, a.kind === 'edit' ? 'Allow all changes in this task' : 'Allow it for this task'));
   const once = h('button', { type: 'button', class: 'primary', onclick: decide(true, 'once') }, 'Allow once');
   buttons.push(once);
+  if (detail.hidden) {
+    const yes = buttons.slice(2);
+    yes.forEach((b) => { b.hidden = true; });
+    const parts = (text) => h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, text.map(([piece, secret]) => (secret ? h('mark', { title: 'Looks like a secret' }, visible(piece)) : visible(piece)))));
+    const cut = () => all.replaceChildren(h('p', { class: 'careful' }, icon('warn'), 'A part of this is not shown here. To allow it, open Crewroom on the computer it runs on.'),
+      ...['command', 'path', 'diff', 'input'].filter((k) => detail[k]).map((k) => parts([[detail[k], false]])));
+    if (app.me?.device) cut();
+    else {
+      api(`/api/approvals/${a.id}/original`).then((whole) => {
+        all.replaceChildren(h('p', { class: 'careful' }, icon('warn'), 'This is all of it, as it would be done. What looks like a secret is marked. It is shown only on this computer and not saved.'),
+          ...Object.entries(whole).filter(([k]) => !['step', 'why', a.kind === 'command' ? 'title' : ''].includes(k)).map(([, text]) => parts(text)));
+        yes.forEach((b) => { b.hidden = false; });
+      }).catch((problem) => { cut(); if (problem.code !== 'only_here') { error.textContent = problem.message; error.hidden = false; } });
+    }
+  }
   const place = homeOf(a.room)?.room;
   return h('div', { class: 'approval' },
     h('h2', { id: 'approval-title' }, icon('hand'), h('span', {}, `${label(a.seat)} ${WANTS[a.kind] ?? WANTS.tool}${a.kind === 'command' ? '' : ' '}`, a.kind === 'command' ? '' : h('span', { class: 'mono' }, visible(a.title))), count > 1 ? h('span', { class: 'of' }, `1 of ${count}`) : ''),
     detail.why && detail.why !== a.title ? h('p', {}, detail.why) : '',
-    shown, field ?? '',
-    detail.diff ? diffView(detail.diff) : '',
-    detail.input ? h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(detail.input))) : '',
+    all, shown, field ?? '',
+    detail.diff && !detail.hidden ? diffView(detail.diff) : '',
+    detail.input && !detail.hidden ? h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(detail.input))) : '',
     detail.outside ? h('p', { class: 'careful' }, icon('warn'), 'This file is outside the project, hidden, or tells agents what to do. Look twice.') : '',
     detail.sends ? h('p', { class: 'careful' }, icon('warn'), 'This sends something out of this computer.') : '',
     detail.host ? h('p', { class: 'careful' }, icon('warn'), `It connects to ${visible(detail.host)}.`) : '',

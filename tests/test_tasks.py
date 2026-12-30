@@ -9,7 +9,7 @@ from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtu
 
 from crewroom.agents.adapters import TurnResult
 from crewroom.crew import tasks
-from crewroom.engine.core import Refused
+from crewroom.engine.core import Principal, Refused
 from crewroom.projects import folders as projects
 from crewroom.system import config
 
@@ -210,6 +210,22 @@ def test_without_git_one_member_changes_the_folder_after_the_other(stage, tmp_pa
     stage.finish(room, 20)
     assert at_once == [1, 1] and (folder / "section2.md").exists() and not stage.core.room(WEB, room)["room"]["copy"]
     refused("invalid", tasks.bring, stage.core, WEB, room)
+
+
+def test_after_a_message_from_a_phone_the_crew_asks_before_each_change(stage, repo, home):
+    begun, go = threading.Event(), threading.Event()
+
+    def work(number, spec, tools):
+        begun.set()
+        assert go.wait(8)
+    room = crew(stage, repo, home, [{"title": "Part one", "for": "Ada"}, {"title": "Part two", "for": "Ada", "after": [1]}], work)
+    assert begun.wait(8)
+    stage.core.say(Principal("web", device=1), room, text="Also the prices.")
+    go.set()
+    stage.finish(room, 20)
+    assert {mine(spec): (spec.write, spec.ask) for seat, spec in stage.turns if seat != "lead"} == {1: (True, False), 2: (True, True)}
+    assert [(spec.write, spec.ask) for seat, spec in stage.turns if seat == "lead"][-1] == (True, True)
+    assert any("every change needs your yes" in m["text"] for m in stage.messages(room, "notice"))
 
 
 def test_stopping_the_lead_stops_all_and_the_person_can_go_on(stage, repo, home):

@@ -854,6 +854,24 @@ def test_a_lead_turn_that_runs_again_starts_no_second_team(stage, repo, home, en
     assert len(stage.core.room(OWNER, room)["children"]) == 1 and stage.seats().count("a") == 1
 
 
+def test_a_lead_goes_on_with_a_team_only_with_the_rights_of_its_own_run(stage, repo, home):
+    configure(home, repo)
+    core = stage.start().core
+    core.grant("site", "web")
+    room = core.say_in_thread(WEB, origin_ref="web:1", text="fix it", to=["codex"], project="site", access="write", web=True)["room"]
+    stage.finish(room)
+
+    def act(seat, spec, tools):
+        if seat == "lead" and spec.session_id is None:
+            tools.say(room, text="now change this")
+        return "ok"
+    stage.act = act
+    for access, rights in (("read", (False, False, False)), ("ask", (True, True, False))):
+        stage.finish(core.start_task(WEB, text="look at it", project="site", access=access)["room"])
+        assert [(s.write, s.ask, s.web) for seat, s in stage.turns if seat == "codex"][-1] == rights
+    assert [(s.write, s.ask, s.web) for seat, s in stage.turns if seat == "codex"][0] == (True, False, True)
+
+
 def test_lead_limits(stage, repo, home):
     configure(home, repo, lead={"models": ["small"], "max_teams": 1})
 

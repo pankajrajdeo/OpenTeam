@@ -3,6 +3,7 @@ import io
 import os
 import struct
 import time
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -124,6 +125,16 @@ def test_the_text_copy_of_a_document_does_not_overwrite_another_upload(stage, re
     assert stored(stage.core, mine["id"]).read_bytes() == b"my own notes"
     copy = stored(stage.core, document["id"])
     assert copy.with_name(copy.name + ".txt").read_text() == "words of the document"
+
+
+def test_a_document_that_grows_without_end_is_left_and_nothing_is_read_while_others_wait(stage, repo, monkeypatch):
+    box, real, held = io.BytesIO(), files.office_text, []
+    with zipfile.ZipFile(box, "w", zipfile.ZIP_DEFLATED) as package:
+        for n in range(1, 4):
+            package.writestr(f"ppt/slides/slide{n}.xml", b"<a>" + b" " * 15_000_000 + b"</a>")
+    monkeypatch.setattr(files, "office_text", lambda path: held.append((stage.core.db._depth, real(path))))
+    stage.core.start_task(WEB, text="Read.", files=[upload(stage.core, "small.pptx", box.getvalue())["id"]])
+    assert held == [(0, None)]
 
 
 def test_a_message_takes_at_most_ten_files(stage, repo):

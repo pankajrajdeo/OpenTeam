@@ -9,6 +9,7 @@ from test_server import Client, site  # noqa: F401  the server inside the test
 
 from crewroom.crew import memory
 from crewroom.engine.core import OWNER, Refused
+from crewroom.system import config
 
 TODAY = time.strftime('%Y-%m-%d')
 
@@ -122,6 +123,8 @@ def test_an_agent_cannot_accept_its_own_proposal_or_write_the_memory(site):
         return "done"
     site.act = act
     site.finish(site.core.start_task(WEB, text="Work.")["room"])
+    owner = Client(site.port, (config.home() / "token").read_text().strip())      # what an agent that is connected as a client has
+    assert owner.call("POST", f"/api/memory/{site.core.memory.proposals()[0]['id']}", {"keep": True})[0] == 403
     assert answers == [403, 403] and site.core.memory.read(None) == ""
     shown = site.owner.call("GET", "/api/memory")[1]
     assert shown["text"] == "" and len(shown["proposals"]) == 1

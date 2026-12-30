@@ -115,6 +115,12 @@ The `slack`, `teams` and `telegram` scopes (`config.CHATS`) each see only the ro
 
 The web page is the files in `web/`, served without sign-in: `app/app.js` (state, drawing, actions), `parts/text.js` (Markdown to elements), `voice/voice.js` (dictation) with `voice/voice-mic.js` (sound to 16 kHz), `voice/voice-worker.js` and `voice/voice-helper.js` (the engine and its threads), and `app/theme.js`, which runs before the page is drawn. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the `CREWROOM_*_BIN` variables set to `tests/fakes/`.
 
+**Rights of a run.** `_begin`, `say` and `_restrict` cap a run by the policy of its `parent_run` (`_under`), again before each turn, so work of a lead never has more than the lead. `_restrict(run, door, phone)` is called for everybody whose words reach a run; with `phone` the run asks from then on.
+
+**Approvals.** `detail.hidden` says that something was cut or removed as a secret. The original is in `Approvals.originals` while it waits, never in the database; `GET /api/approvals/ID/original` (this computer only) gives each text as `[[piece, is it a secret], ...]`. Only the page on this computer may then allow it. `key` is a hash.
+
+**git.** Everything runs through `projects.git`, which starts no program that the repository names (`_without_programs`), and `projects.add`. Do not call git in another way. A tool server that is a command is started through `tools.start`, which passes only `PASSED` and its own keys.
+
 ## Saved teams
 
 `core.teams` is a `SavedTeams`. A team is a row of `saved_teams`: name, about, a `spec` and a `version` that changes with each save.

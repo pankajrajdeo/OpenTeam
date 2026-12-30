@@ -1,4 +1,5 @@
 """Projects: adding one from the page, separate copies, what changed there, and taking it back."""
+import os
 import subprocess
 from pathlib import Path
 
@@ -6,7 +7,10 @@ import pytest
 from stage import WEB, Stage, git
 from test_server import site  # noqa: F401  the server inside the test
 
+from crewroom.crew import tasks
+from crewroom.engine import core
 from crewroom.engine.core import OWNER, Refused
+from crewroom.projects import folders as projects
 from crewroom.system import config
 
 
@@ -171,6 +175,38 @@ def test_a_copy_has_the_ignored_files_that_the_project_names(stage, repo):
     stage.start()
     stage.finish(stage.core.start_task(WEB, text="look", project="site", place={})["room"])
     assert seen["there"] == ["settings.local"]
+
+
+def test_no_program_that_a_repository_names_is_run(repo, tmp_path, monkeypatch):
+    """Only the user's own filters run, such as the one of git LFS. What the repository's own would have changed is not saved without it."""
+    ran, tool = tmp_path / "ran", tmp_path / "tool"
+    tool.write_text(f"#!/bin/sh\necho $1 >> {ran}\ncat\n")
+    tool.chmod(0o755)
+    (tmp_path / "gitconfig").write_text(f'[filter "mine"]\n\tclean = "{tool} mine"\n\tsmudge = "{tool} mine"\n\trequired = true\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    (repo / ".gitattributes").write_text("*.txt filter=a=b diff=x\n*.md merge=x\n*.dat filter=mine\n")
+    for name in ("one.txt", "two.md", "three.dat"):
+        (repo / name).write_text("one\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "files")
+    ran.unlink()
+    for key in ("filter.a=b.clean", "filter.a=b.smudge", "filter.mine.clean", "filter.mine.smudge", "diff.x.textconv", "diff.external", "merge.x.driver", "gpg.program", "core.pager",
+                "core.fsmonitor"):
+        git(repo, "config", key, f"{tool} theirs")
+    git(repo, "config", "commit.gpgSign", "true")
+    folder, branch, base = projects.make_copy(str(repo), None, "Work")
+    for name in ("one.txt", "two.md", "three.dat"):         # not written in the same second as the index, so git need not read them again
+        os.utime(Path(folder) / name, (1, 1)), os.utime(repo / name, (1, 1))
+    (Path(folder) / "two.md").write_text("two\n")
+    (Path(folder) / "three.dat").write_text("two\n")
+    assert core.tree(folder)["files"].keys() == {"two.md", "three.dat"} and len(projects.diff(folder, base)["files"]) == 2
+    assert tasks.commit(folder, "Work") is None
+    (repo / "two.md").write_text("three\n")
+    assert tasks.commit(str(repo), "Meanwhile") is None
+    assert projects.git(str(repo), "merge", "--no-edit", branch).returncode and "<<<<<<<" in (repo / "two.md").read_text()
+    (Path(folder) / "one.txt").write_text("two\n")
+    assert projects.snapshot(folder, 1) is None and "a=b" in tasks.commit(folder, "More")
+    assert set(ran.read_text().split()) == {"mine"}
 
 
 def test_a_copy_needs_git_and_an_existing_branch(stage, repo, tmp_path, home):

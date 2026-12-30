@@ -20,6 +20,7 @@
     if (kind === 'html') {
       // The page's own scripts may run here: no origin, no network. Writing the document also ends our listening.
       delete window.RTCPeerConnection;
+      delete window.webkitRTCPeerConnection;
       document.open();
       document.write(text);
       document.close();

@@ -23,14 +23,72 @@ def refuse(code: str, message: str, status: int = 400, **more):
     return Refused(code, message, status, **more)
 
 
-def git(cwd: str, *args, timeout: float = 30, env=None) -> subprocess.CompletedProcess:
-    # A repository can name programs that git runs for these jobs, and an agent could have put one there. None of them runs here.
-    quiet = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+# Settings that name a program. In a repository's own configuration an agent, or whoever made the folder, could have put one.
+NAMES_A_PROGRAM = (r"^(filter\..+\.(clean|smudge|process|required)|merge\..+\.driver|hook\..+\.command|remote\..+\.(uploadpack|vcs)|core\.(sshcommand|askpass)|"
+                   r"credential\.(.+\.)?helper|lfs\.(extension|customtransfer|standalonetransferagent).*)$")
+LFS = re.compile(r"git-lfs (clean|smudge|filter-process)( --skip)?( -- %f)?")
+QUIET = [x for setting in ("core.hooksPath=/dev/null", "core.fsmonitor=false", "commit.gpgSign=false", "merge.verifySignatures=false", "log.showSignature=false",
+                           "gpg.program=false", "gc.auto=0", "maintenance.auto=false", "submodule.recurse=false", "diff.ignoreSubmodules=dirty") for x in ("-c", setting)]
+
+
+def _without_programs(cwd: str, writes: bool) -> dict | None:
+    """The environment in which git uses the programs of the user's own configuration and none of the repository's. A filter
+    that is left out makes a command that `writes` fail: without it, git would save or bring back the wrong content."""
     try:
-        return subprocess.run(["git", "--no-optional-locks", *quiet, "-C", cwd, *args], capture_output=True, text=True, errors="replace",
+        listed = subprocess.run(["git", "-C", cwd, "config", "--show-scope", "-z", "--get-regexp", NAMES_A_PROGRAM], capture_output=True, text=True,
+                                errors="surrogateescape", timeout=15, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if listed.returncode not in (0, 1):      # 1: there are none
+        return None
+    fields = listed.stdout.split("\0")
+    # The git of Apple calls the scope of its own settings "unknown".
+    found = [(scope not in ("local", "worktree"), *entry.partition("\n")[::2]) for scope, entry in zip(fields[::2], fields[1::2])]
+    users = {key: value for mine, key, value in found if mine}
+    theirs = [(key, value) for mine, key, value in found if not mine]
+    lfs = not any(not key.startswith(("filter.", "merge.", "hook.")) for key, _ in theirs)      # else git-lfs would start one of them
+    now: dict[str, str] = {}
+    for key, value in theirs:
+        kind, last = key.split(".")[0], key.rsplit(".", 1)
+        if kind == "filter" and last[1] != "required" and users.get(key) != value and not (lfs and key.startswith("filter.lfs.") and LFS.fullmatch(value)):
+            now |= {key: users.get(key, ""), **({} if key in users else {f"{last[0]}.required": "true" if writes else "false"})}
+        elif kind == "merge":
+            now[key] = users.get(key, "git merge-file %A %O %B")         # what git does itself
+        elif kind == "hook":
+            now[f"{last[0]}.enabled"] = "false"
+    if not lfs:
+        now |= {f"filter.lfs.{part}": "" for part in ("clean", "smudge", "process")} | {"filter.lfs.required": "true" if writes else "false"}
+    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+    pairs = {f"GIT_CONFIG_{word}_{n}": text for n, pair in enumerate(now.items(), count) for word, text in zip(("KEY", "VALUE"), pair)}
+    return {**pairs, "GIT_CONFIG_COUNT": str(count + len(now)), "GIT_ALLOW_PROTOCOL": "https:http:ssh" if lfs else "none"}
+
+
+def git(cwd: str, *args, timeout: float = 30, env=None) -> subprocess.CompletedProcess:
+    """Run git without any program that the repository itself names: hooks, filters, comparisons, signatures and pagers."""
+    at = 0
+    while args[at] == "-c":
+        at += 2
+    does = args[at]
+    if does == "diff":
+        args = (*args[:at + 1], "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", *args[at + 1:])
+    elif does == "status":
+        args = (*args[:at + 1], "--ignore-submodules=dirty", *args[at + 1:])
+    if does in ("status", "diff", "add", "commit", "merge", "restore", "reset", "worktree", "update-index"):       # the others read no file of the folder
+        safe = _without_programs(cwd, does in ("add", "restore"))
+        if safe is None:                 # rather nothing than a program we know nothing of
+            return subprocess.CompletedProcess(args, 1, "", "The configuration of this repository could not be read.")
+        env = {**(env or os.environ), **safe}
+    try:
+        return subprocess.run(["git", "--no-optional-locks", "--no-pager", *QUIET, "-C", cwd, *args], capture_output=True, text=True, errors="replace",
                               timeout=timeout, stdin=subprocess.DEVNULL, env=env)
     except (OSError, subprocess.SubprocessError) as error:
         return subprocess.CompletedProcess(args, 1, "", str(error))
+
+
+def add(folder: str, env=None) -> subprocess.CompletedProcess:
+    """Put every change into the index. First files that only look changed are settled, so that a filter that is left out stops only real changes."""
+    git(folder, "update-index", "-q", "--refresh", env=env, timeout=120)
+    return git(folder, "add", "-A", ":/", env=env, timeout=120)
 
 
 def copies() -> Path:
@@ -121,7 +179,7 @@ def files_tree(folder: str) -> str | None:
         own = Path(git(top, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip())
         if own.is_file():
             shutil.copy2(own, index)         # unchanged files are not read again
-        if git(top, "add", "-A", env=env, timeout=120).returncode:
+        if add(top, env).returncode:
             return None
         return git(top, "write-tree", env=env).stdout.strip() or None
     finally:
@@ -260,13 +318,13 @@ def diff(folder: str, base: str, names: list[str] | None = None) -> dict:
     top = git(folder, "rev-parse", "--show-toplevel").stdout.strip()
     within = str(Path(folder).resolve().relative_to(Path(top).resolve())) if top else "."
     limit = ["--", *(names or [within])]
-    counted = git(top or folder, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z", base, *limit)
+    counted = git(top or folder, "diff", "--no-renames", "--numstat", "-z", base, *limit)
     if counted.returncode:
         return {"files": [], "cut": False}
     files, used, cut = [], 0, False
     for line in filter(None, counted.stdout.split("\0")):
         added, removed, name = line.split("\t", 2)
-        patch = "" if used > MAX_DIFF else git(top, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", base, "--", name).stdout
+        patch = "" if used > MAX_DIFF else git(top, "diff", "--no-renames", base, "--", name).stdout
         used += len(patch)
         cut = cut or used > MAX_DIFF
         files.append({"name": name, "added": int(added) if added.isdigit() else None, "removed": int(removed) if removed.isdigit() else None,

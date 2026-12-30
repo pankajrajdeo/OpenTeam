@@ -365,6 +365,9 @@ def test_discard_puts_a_separate_copy_back(stage, repo, home):
     room, team = start(core, place={})
     folder = projects.Path(core.room(OWNER, team)["room"]["cwd"])
     assert question(core, team, "result")["options"] == ["Keep", "Send back", "Discard"]
+    core.share_room(OWNER, room, True, "slack")
+    refused("not_allowed", core.say, SLACK, room, text="Discard")       # no write grant, and nothing is decided from there
+    assert (folder / "new.py").exists()
     (folder / "a.py").write_text("the person was here\n")
     refused("changed_since", core.say, WEB, room, text="Discard")
     (folder / "a.py").write_text("one\nmore\n")

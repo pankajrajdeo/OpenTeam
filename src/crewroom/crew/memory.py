@@ -437,6 +437,6 @@ def _restore(call, ident):
     return call.core.memory.restore(int(ident))
 
 
-@route("POST", r"/api/memory/(\d+)", "owner", "web")
+@route("POST", r"/api/memory/(\d+)", "web")       # not the owner's token: a coding agent works with it, and could say yes to itself
 def _settle(call, ident):
     return call.core.memory.settle(int(ident), call.args.get("keep") is True, call.args.get("text"))

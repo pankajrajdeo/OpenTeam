@@ -11,7 +11,6 @@ import logging
 import os
 import re
 import secrets
-import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -193,6 +192,10 @@ SPOKEN_CHARS = 1500       # one member's post in a chat thread
 
 def gist(message: dict) -> str:
     return message.get("summary") or message["text"][:600]
+
+
+def _highest(*doors: str) -> str:
+    return max(doors, key=("owner", "web", *CHATS).index)
 
 
 def _same(a: Path, b: Path) -> bool:
@@ -449,6 +452,13 @@ class Core:
         write = access != "read" and self._may_write(door, project)
         return {"door": door, "write": write, **({"ask": True} if write and phone else {})}
 
+    @staticmethod
+    def _under(policy: dict, above: dict) -> dict:
+        """The rules of work that a lead gives, or goes on with: never more than the run of the lead has."""
+        write = bool(policy["write"] and above["write"])
+        return {**{k: v for k, v in policy.items() if k != "ask"}, "door": _highest(policy["door"], above["door"]), "write": write,
+                **({"ask": True} if write and (policy.get("ask") or above.get("ask")) else {})}
+
     def _access(self, p: Principal, access, project: str | None, now: str | None = None) -> str | None:
         """Check what the person chose on the page. `now` is what the conversation has already."""
         if access is None:
@@ -655,7 +665,7 @@ class Core:
     def _turn_state(self, turn_id: int, state: str, **values) -> None:
         if state not in ("queued", "running"):
             values["ended"] = time.time()
-            self.db.run("DELETE FROM tokens WHERE turn=?", turn_id)
+            self.db.run("DELETE FROM tokens WHERE turn=? AND scope!='desk'", turn_id)       # there it is the number of a question
         if state != "running":
             self.live.pop(turn_id, None)
             self.approvals.void(turn_id)
@@ -852,6 +862,8 @@ class Core:
                           next="Wait for one to finish or cancel one.")
         if self.db.value("SELECT count(*) FROM runs WHERE started>?", now - 3600) >= limits["runs_per_hour"]:
             raise Refused("limit_hour", f"{limits['runs_per_hour']} runs were started within the last hour.", 429)
+        if parent_run:
+            policy = self._under(policy, self._run(parent_run)["policy"])
         door = policy["door"]
         if door in CHATS and parent_run is None:
             most = config.load()[door]["runs_per_day"]
@@ -988,9 +1000,9 @@ class Core:
                 if parent and self._open_questions(active["id"]):
                     raise Refused("waiting_for_person", "This team asked the person something, and only the person may answer.",
                                   409, next="End your turn. You are woken when the team is done.")
-                answered = self._answer(active, p.sender, text, door, to, files)
+                answered = self._answer(active, p.sender, text, door, to, files, bool(p.device))
                 if not answered:
-                    self._restrict(active, door)
+                    self._restrict(active, door, bool(p.device))
                     seq = self._message(room_id, active["id"], p.sender, "ask", text, seats, files=self.files.attach(files, room_id) if files else None)
                     if active["flow"]:
                         self.teams.note(active, seq)
@@ -1010,6 +1022,8 @@ class Core:
             chosen = room["access"] if door not in CHATS or room["access"] == "read" or (
                 room["access"] == "ask" and door in self._setting("decide_from", [])) else None
             policy = self._policy(door, project, chosen or self._usual_access(door, project), bool(p.device))
+            if parent:
+                policy = self._under(policy, parent["policy"])
             asked = [s for s in self._seats(room_id) if s["name"] in seats]
             writer = next((s for s in asked if s["write"]), None)
             mute = writer and policy.get("ask") and not self._can_ask(writer["harness"])
@@ -1017,6 +1031,8 @@ class Core:
             if mute:
                 policy = {"door": door, "write": False}
                 notices.append(f"{writer} is read-only in this run: it cannot ask you before it changes something.")
+            elif writer and parent and not parent["policy"]["write"]:
+                notices.append(f"{writer} is read-only in this run: the conversation that asks may not change files.")
             elif writer and not policy["write"]:
                 if room["access"] != "read" or door in CHATS:
                     notices.append(f"{writer} is read-only in this run: {self._no_grant(door, project).message}")
@@ -1382,24 +1398,35 @@ class Core:
                 return name
         return None
 
-    def _restrict(self, run: dict, door: str) -> None:
-        """Bring the rest of a run under the rules of every door that had a say in it, as they are now."""
+    def _restrict(self, run: dict, door: str, phone: bool = False) -> None:
+        """Bring the rest of a run under the rules of everyone who had a say in it, as they are now: each door, a phone, and the
+        run of the lead that it works for."""
         old = run["policy"]
         room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
         project = self._project(room)
-        highest = max(door, old["door"], key=("owner", "web", *CHATS).index)
+        above = self._run(run["parent_run"])["policy"] if run["parent_run"] else old
+        doors = (door, old["door"], above["door"])
+        highest = _highest(*doors)
         seats = self._seats(room["id"])
-        asks = old.get("ask") and (highest not in CHATS or highest in self._setting("decide_from", []))   # then each change needs a yes
-        without = None if asks else next((d for d in (door, old["door"]) if not self._may_write(d, project)), None)
-        loose = None if asks else self._loose(highest, seats)
-        new = {**{k: v for k, v in old.items() if k != "ask"}, "door": highest, "write": bool(old["write"] and not without and not loose)}
-        if asks and new["write"]:
+        asked = bool(old.get("ask") or above.get("ask"))
+        silent = (asked or phone) and highest in CHATS and highest not in self._setting("decide_from", [])     # nobody could say yes there
+        without = None if asked else next((d for d in doors if not self._may_write(d, project)), None)
+        loose = None if asked else self._loose(highest, seats)
+        mute = next((s["name"] for s in seats if (asked or phone) and s["write"] and not self._can_ask(s["harness"])), None)
+        new = {**{k: v for k, v in old.items() if k != "ask"}, "door": highest,
+               "write": bool(old["write"] and above["write"] and not (silent or without or loose or mute))}
+        if new["write"] and (asked or phone):
             new["ask"] = True
         if new == old:
             return
-        if old["write"] and not new["write"] and any(s["write"] for s in seats):
-            why = f"There is no write grant for {without} here (any more)" if without else self._confined_only(loose, highest).message[:-1]
-            self._message(room["id"], run["id"], "crewroom", "notice", f"{why}: the rest of this run is read-only.")
+        if old["write"] and any(s["write"] for s in seats):
+            why = (f"There is no write grant for {without} here (any more)" if without else self._confined_only(loose, highest).message[:-1] if loose else
+                   f"Every change here needs a yes, and {highest} cannot give it" if silent else
+                   f"Every change here needs a yes, and {mute} cannot ask for it" if mute else "The conversation that asked for this may not change files any more")
+            if not new["write"]:
+                self._message(room["id"], run["id"], "crewroom", "notice", f"{why}: the rest of this run is read-only.")
+            elif phone and not asked:
+                self._message(room["id"], run["id"], "crewroom", "notice", "A phone took part in this run, so from now on every change needs your yes.")
         if old["door"] not in CHATS and highest in CHATS and any(s["web"] for s in seats):
             self._message(room["id"], run["id"], "crewroom", "notice",
                           f"The rest of this run cannot read the web, because {highest} took part in it.")
@@ -1474,7 +1501,7 @@ class Core:
             self._deliver(run["room"], run["id"], "question", f"{left[0]['sender']} asks: {left[0]['text']}")
         return bool(left)
 
-    def _answer(self, run: dict, sender: str, text: str, door: str, to=None, files=()) -> list[str]:
+    def _answer(self, run: dict, sender: str, text: str, door: str, to=None, files=(), phone=False) -> list[str]:
         """Answer the oldest open question, or the oldest of each seat in `to`. Returns who had asked."""
         questions = self._open_questions(run["id"])
         oldest = {q["sender"]: q for q in reversed(questions)}
@@ -1483,12 +1510,12 @@ class Core:
             # The same question may also be open in the lead's room (a copy, in reply to it) or in the child room.
             both = [question, *self._messages("kind='question' AND (seq=? OR reply_to=?)", question["reply_to"], question["seq"])]
             for one in sorted(both, key=lambda q: "ref_run" not in q):     # the copy first: the answer may end the run that asked
-                self._close(self._run(one["run"]), one, sender, text, door, self.files.attach(files, one["room"]) if files else None)
+                self._close(self._run(one["run"]), one, sender, text, door, self.files.attach(files, one["room"]) if files else None, phone)
                 files = [self.db.one("SELECT * FROM files WHERE id=?", f["id"]) for f in files or ()]
         return [q["sender"] for q in chosen]
 
-    def _close(self, run: dict, question: dict, sender: str, text: str, door: str, files=None) -> None:
-        self._restrict(run, door)
+    def _close(self, run: dict, question: dict, sender: str, text: str, door: str, files=None, phone=False) -> None:
+        self._restrict(run, door, phone)
         copy = "ref_run" in question
         seq = self._message(run["room"], run["id"], sender, "answer", text, [] if copy else [question["sender"]],
                             reply_to=question["seq"], files=files)
@@ -1783,7 +1810,7 @@ class Core:
 
     def record_refusal(self, p: Principal, refusal: Refused) -> None:
         """Limits and missing rights that an agent ran into stay visible in its room."""
-        if p.turn and refusal.status in (403, 429):
+        if p.turn and p.scope != "desk" and refusal.status in (403, 429):
             turn = self.db.one("SELECT * FROM turns WHERE id=?", p.turn)
             self._message(turn["room"], turn["run"], "crewroom", "refused", f"{turn['seat']}: {refusal.message}", turn=p.turn)
 
@@ -2011,13 +2038,15 @@ class Core:
             first = self.db.one("SELECT ask, id FROM runs WHERE room=? ORDER BY id LIMIT 1", room["id"])
             before_usage = self.db.value("SELECT usage FROM turns WHERE session_id=? AND usage IS NOT NULL AND id!=? "
                                          "ORDER BY ended DESC LIMIT 1", session, turn_id) if session else None
-            self.db.run("DELETE FROM tokens WHERE turn=?", turn_id)
+            self.db.run("DELETE FROM tokens WHERE turn=? AND scope!='desk'", turn_id)
             self.db.insert("tokens", hash=_hash(token), scope="lead" if room["lead"] else "seat", room=room["id"],
                            seat=seat["name"], turn=turn_id)
             self.db.update("turns", turn_id, input_from_seq=start, session_id=session, model=seat["model"],
                            tree=json.dumps(before) if before is not None else None)
         timeout_s = max(5.0, min(config.load()["limits"]["turn_minutes"] * 60, run["deadline"] - time.time()))
-        web = run["policy"]["door"] not in CHATS and self.adapters.reads_web(seat["harness"], write) and (bool(seat["web"]) or self._web(room["id"]))
+        asker = self._run(run["parent_run"])["room"] if run["parent_run"] else room["id"]
+        opened = bool(seat["web"]) or self._web(room["id"]) if room["id"] in self.family(asker) else self._web(asker)   # a lead may have gone on with the team of another conversation
+        web = run["policy"]["door"] not in CHATS and self.adapters.reads_web(seat["harness"], write) and opened
         tools, withheld = toolbox.of_seat(json.loads(seat["tools"] or "[]"), write=write, asks=asks, lasts=timeout_s) if self.adapters.tools(seat["harness"]) else ({}, {})
         skills, sub = self.skills.of_seat(seat, room), json.loads(seat["sub"] or "null")
         given = rules(room["cwd"], self.adapters.own_rules(seat["harness"])) if self._project(room) or run["policy"]["door"] == "owner" else None

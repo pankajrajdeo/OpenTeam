@@ -325,6 +325,8 @@ dialog[open] { animation: rise .18s var(--ease); }
 .approval h2 { display: flex; align-items: baseline; gap: 8px; font-size: .9375rem; }
 .approval h2 > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .approval h2 svg { align-self: flex-start; width: 18px; height: 18px; color: var(--wait); }
+.approval .whole { display: grid; gap: 10px; }
+.approval mark { border-radius: 4px; background: var(--wait-bg); color: var(--wait); }
 .approval .of { color: var(--muted); font-size: .8125rem; font-weight: 400; }
 .approval pre { max-height: 30dvh; margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .composer .approval textarea { min-height: 60px; padding: 10px 12px; border: 1px solid var(--control); border-radius: 10px; background: var(--raised); font: .8125rem/1.5 var(--mono); }

@@ -196,6 +196,8 @@ CREATE TABLE pull_events (
   at REAL NOT NULL, UNIQUE (pull, key));
 ALTER TABLE checks ADD COLUMN about TEXT;
 """, """
+UPDATE approvals SET key=NULL;
+""", """
 ALTER TABLE tasks ADD COLUMN done_when TEXT;
 ALTER TABLE tasks ADD COLUMN checked INTEGER;
 ALTER TABLE tasks ADD COLUMN onto TEXT;

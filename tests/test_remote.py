@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from stage import Stage, until
 
+from crewroom.engine import approvals
 from crewroom.engine.core import Principal, Refused
 from crewroom.server import qr, remote
 from crewroom.server.http import Server
@@ -246,6 +247,19 @@ def test_a_phone_talks_answers_stops_uploads_and_allows_once(site, tmp_path):
         assert code_of(phone.call("POST", f"/api/approvals/{approval['id']}", body)) == "only_here"
     assert phone.call("POST", f"/api/approvals/{approval['id']}", {"allow": True})[0] == 200
     assert until(lambda: seen.get("answer"))["allow"]
+    site.finish(out["room"])
+    # What was cut or looks like a secret is shown whole, and allowed, only on the computer.
+    seen.clear()
+    command = 'password="$(rm -rf /tmp/x)" ; ' + "true ; " * 4_000
+    site.act = lambda seat, spec, tools: seen.setdefault("answer", core.approvals.ask(tools.p.turn, "command", command, {"command": command}, edit=True)) and "done"
+    out = phone.call("POST", "/api/thread", {"origin_ref": "web:p1", "text": "again"})[1]
+    hidden = until(lambda: core.approvals.pending())[0]
+    assert hidden["detail"]["hidden"] and hidden["scopes"] == ["once"] and "rm -rf" not in core.db.value("SELECT group_concat(key || detail) FROM approvals")
+    assert code_of(phone.call("POST", f"/api/approvals/{hidden['id']}", {"allow": True})) == "only_here"
+    assert code_of(phone.call("GET", f"/api/approvals/{hidden['id']}/original")) == "only_here"
+    whole = approvals._original(routes.Call(None, core, WEB, {}), hidden["id"])["command"]
+    assert "".join(text for text, _ in whole) == command and [text for text, secret in whole if secret] == ['"$(rm -rf /tmp/x)"']
+    assert core.approvals.decide(WEB, hidden["id"], True)["state"] == "allowed" and until(lambda: seen.get("answer"))["edited"] is None
     site.finish(out["room"])
     assert phone.call("POST", f"/api/rooms/{out['room']}/say", {"text": "thanks"})[0] == 200
     assert phone.call("POST", f"/api/rooms/{out['room']}/cancel", {})[0] in (200, 409)

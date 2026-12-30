@@ -14,7 +14,7 @@ import uuid
 from ..agents import tools as toolbox
 from ..engine import prompts
 from ..projects import folders as projects
-from ..system.config import load
+from ..system.config import CHATS, load
 from ..system.redact import redact
 from ..system.routes import route
 from . import findings
@@ -315,6 +315,7 @@ class SavedTeams:
         core = self.core
         active = core._active(top["id"])
         if active:
+            core._restrict(active, p.scope, bool(p.device))
             core._message(top["id"], active["id"], p.sender, "ask", text, [team], files=core.files.attach(self._again(files), top["id"]) if files else None)
             return active["id"]
         policy = policy or core._policy(p.scope, core._project(top), top["access"] or core._usual_access(p.scope, core._project(top)), bool(p.device))
@@ -544,7 +545,10 @@ class SavedTeams:
         if question and question.get("ref_run"):       # the lead's room holds a copy of it
             run, question = self.core._run(question["ref_run"]), {"seq": question["reply_to"]}
         if question and self.asked(run, question["seq"]) and "discard" in run["flow"]["ask"]["options"]:
-            projects.take_back(self.db.value("SELECT cwd FROM rooms WHERE id=?", run["room"]), run)
+            room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
+            if p.scope in CHATS and p.scope not in self.core._setting("decide_from", []) and not self.core._may_write(p.scope, self.core._project(room)):
+                raise refuse("not_allowed", "Discarding changes files, which is not allowed from here.", 403, next="Decide it on the Crewroom page.")
+            projects.take_back(room["cwd"], run)
 
     def expire(self) -> None:
         """Silence is never a yes. A question about a result stays, because the files are there."""

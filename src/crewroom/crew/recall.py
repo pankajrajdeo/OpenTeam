@@ -5,7 +5,6 @@ see what is decided in `Recall._sees` and nowhere else.
 """
 from __future__ import annotations
 
-import re
 import time
 
 from ..engine import prompts

@@ -97,7 +97,7 @@ def _unqueue(core, turns: list[dict], seq: int) -> None:
 
 def take_back(core, p, seq: int) -> dict:
     """Remove a message from what the members will read. Only while none of them has."""
-    from .core import Refused, tree
+    from .core import tree
     seq_room = core.db.value("SELECT room FROM messages WHERE seq=?", seq)
     now_tree = tree(core._room(p, seq_room)["cwd"]) if seq_room else None      # git, so before the transaction
     with core.db.tx():

@@ -14,13 +14,12 @@ import re
 import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import unquote
 from xml.etree import ElementTree
 from xml.parsers import expat
 
 from ..system.redact import redact
 from ..system.routes import Download, route
-from .files import PICTURES, SECRET, dimensions, picture, refuse
+from .files import SECRET, dimensions, picture, refuse
 
 ROWS = 500                      # in one page of a table
 COLUMNS = 200
