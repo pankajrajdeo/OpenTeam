@@ -69,5 +69,5 @@ dialog .keyrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 
   .facts { grid-template-columns: minmax(0, 1fr); gap: 0; } .facts dd { margin-bottom: var(--s8); }
 }
 @media (max-width: 520px) { dialog .keyrow { grid-template-columns: minmax(0, 1fr) auto; } dialog .keyrow input:first-child { grid-column: 1 / -1; } .copyline:has(> .letter) { flex-wrap: wrap; } .copyline > .letter { flex: 1 1 100%; } }
-@media (pointer: coarse) { .way-back, .more > summary, dialog summary, .filechange > summary { min-height: 44px; line-height: 44px; } }
+@media (pointer: coarse) { #settings-body .pick, dialog .pick { min-height: 44px; align-content: center; } .way-back, .more > summary, dialog summary, .filechange > summary { min-height: 44px; line-height: 44px; } }
 @media (forced-colors: active) { #settings-nav a[aria-current] { outline: 2px solid Highlight; } .copied, .quoted, .tried { border: 1px solid; } }

@@ -48,7 +48,7 @@ function enter(now, lost, before) {
   const spot = document.getElementById(`set-${now.page}`);
   spot?.scrollIntoView({ block: 'start' });
   // Back from a page the focus is on the row that led to it, else on the heading.
-  const row = before && [...body.querySelectorAll('a[href]:not(.way-back)')].find((a) => a.getAttribute('href') === before);
+  const row = before ? [...body.querySelectorAll('a[href]:not(.way-back)')].find((a) => a.getAttribute('href') === before) : null;
   if (lost || spot) (row ?? (spot ?? body).querySelector('h2'))?.focus({ preventScroll: !row });
   // An address such as "&do=new" is used once: it opens a dialog, and then the page is where one is.
   const to = ready[now.page].enter?.(now);

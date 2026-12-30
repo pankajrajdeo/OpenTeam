@@ -138,8 +138,8 @@ function build(given, key) {
     h('optgroup', { label: 'Without a name' }, Object.entries(app.me.harnesses).map(([n, s]) => h('option', { value: `a:${n}` }, label(n), s.ok ? '' : ' (not ready)'))));
     person.value = row.member ? `m:${row.member}` : `a:${row.harness}`;
     drawSaid();
-    return h('li', { class: 'mate', role: 'group', 'aria-label': `Member ${i + 1}` }, field('Who', person), part,
-      iconButton('close', `Take out member ${i + 1}`, () => { rows.splice(i, 1); fitParts(); drawRows(); who.children[Math.min(i, rows.length - 1)]?.querySelector('select')?.focus(); }, { disabled: rows.length < 2 }), said, inside.box);
+    return h('li', {}, h('div', { class: 'mate', role: 'group', 'aria-label': `Member ${i + 1}` }, field('Who', person), part,
+      iconButton('close', `Take out member ${i + 1}`, () => { rows.splice(i, 1); fitParts(); drawRows(); who.children[Math.min(i, rows.length - 1)]?.querySelector('select')?.focus(); }, { disabled: rows.length < 2 }), said, inside.box));
   }
   function drawRows() { who.replaceChildren(...rows.map(mate)); drawAlike(); }
 
