@@ -1,4 +1,4 @@
-"""Order in the list of conversations: pinned to the top, archived out of sight until something new is said, or saved as a file.
+"""Order in the list of conversations: pinned to the top, archived out of sight until something new is said, or exported as Markdown.
 
 A trigger of the database brings an archived conversation back with the next message in it, whoever writes it.
 """
