@@ -3,6 +3,7 @@ import { h, markdown } from './text.js';
 import { $, api, app, cancel, clock, close, dialog, face, form, hooks, icon, label, list, pick, ready, store } from './ui.js';
 import { approvals, leadRoom, mentioned, people, projectRoom, questions, rooms, seatOf } from './talk.js';
 import { addProject, allowChanges, branches, branchesNow, endChanges } from './projects.js';
+import { remember, toRemember } from './memory.js';
 import { engine } from './fields.js';
 import { drawTell, interrupting, told } from './interrupt.js';
 import { approvalCard, changesPanel } from './work.js';
@@ -21,6 +22,7 @@ function choose(change) {
   store.set('choices', JSON.stringify({ project: choice.project, access: choice.access, lead: choice.lead, web: choice.web }));
   hooks.redraw();
 }
+hooks.choose = (project) => choose({ project });
 
 // Nothing chosen yet: the first project.
 const projectNow = () => choice.project ?? app.me?.projects[0]?.name ?? '';
@@ -314,6 +316,13 @@ export async function send(option) {
   const sent = own ? files().filter((f) => f.row) : [];
   const text = own ? $('text').value.trim() || (sent.length ? `Look at the attached ${sent.length > 1 ? 'files' : 'file'}.` : '') : option;
   if (!text || app.sending || (own && $('send').disabled)) return;
+  const fact = own && !sent.length && toRemember(text);
+  if (fact) {
+    $('text').value = '';
+    typed();
+    try { await remember(fact, setting().project?.name); fail(''); } catch (error) { if (!$('text').value) $('text').value = text; typed(); fail(error.message); }
+    return;
+  }
   const { id } = app;
   const { question, to } = own ? target() : { question: questions()[0] };
   if (!own && !question) return;

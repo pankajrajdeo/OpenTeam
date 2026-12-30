@@ -118,8 +118,6 @@ def test_a_folder_that_is_missing_hidden_or_too_wide_cannot_be_added(site, tmp_p
     assert not config.load()["projects"]
 
 
-@pytest.mark.xfail(strict=True, reason="Only the home folder and what contains it is refused; whether /etc, /usr or "
-                                       "/System should be refused too is a decision")
 def test_a_system_folder_cannot_be_added(site):
     assert ask(site, "POST", "/api/projects", {"folder": "/etc", "name": "etc"}) == "bad_folder"
 

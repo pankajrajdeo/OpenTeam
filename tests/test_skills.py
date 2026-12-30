@@ -65,11 +65,9 @@ def test_of_two_skills_with_one_name_the_one_of_crewroom_counts(places):
     assert skills.find()["review"]["description"] == "from crewroom"
 
 
-@pytest.mark.xfail(strict=True, reason="find() says the project's own skills come first, but those of Crewroom and of the person "
-                                       "win; letting a repository replace a member's skill is a decision")
-def test_a_skill_of_the_project_comes_before_one_of_the_same_name(places, tmp_path):
-    make(places["crewroom"], "review")
-    mine = make(places["project"], "review")
+def test_a_repository_cannot_replace_a_skill_that_a_member_was_given(places, tmp_path):
+    mine = make(places["crewroom"], "review")
+    make(places["project"], "review")
     assert skills.find(str(tmp_path / "repo"))["review"]["folder"] == str(mine)
 
 

@@ -137,7 +137,17 @@ CREATE TABLE saved_teams (
   name TEXT PRIMARY KEY COLLATE NOCASE, about TEXT, spec TEXT NOT NULL, version TEXT NOT NULL, created REAL NOT NULL);
 ALTER TABLE rooms ADD COLUMN team TEXT;
 ALTER TABLE runs ADD COLUMN flow TEXT;
+""", """
+CREATE TABLE memory_proposals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, text TEXT NOT NULL, why TEXT, replaces TEXT, rewrite INTEGER NOT NULL DEFAULT 0, base TEXT,
+  by TEXT NOT NULL, room TEXT, door TEXT NOT NULL, read_web INTEGER NOT NULL DEFAULT 0, used_tools INTEGER NOT NULL DEFAULT 0,
+  cleaned INTEGER NOT NULL DEFAULT 0, at REAL NOT NULL);
+CREATE TABLE memory_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, at REAL NOT NULL, by_who TEXT NOT NULL, room TEXT, action TEXT NOT NULL,
+  before TEXT NOT NULL, after TEXT NOT NULL);
+ALTER TABLE messages ADD COLUMN who TEXT;
 """]
+
 
 class DB:
     def __init__(self, path: Path | str):

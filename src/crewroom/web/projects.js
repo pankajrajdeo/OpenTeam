@@ -1,7 +1,7 @@
-// Projects: the folders the crew works in, and what it remembers about them.
+// Projects: the folders the crew works in.
 import { h } from './text.js';
-import { api, app, cancel, close, dialog, form, hooks, label } from './ui.js';
-import { addSection, redraw } from './settings.js';
+import { api, app, cancel, close, dialog, form, hooks } from './ui.js';
+import { addSection } from './settings.js';
 
 const known = new Map();     // branches of a project
 
@@ -74,46 +74,4 @@ addSection({ id: 'projects', title: 'Projects', order: 12, live: true, draw(box)
         p.own ? h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove ${p.name}`, onclick: () => removeProject(p) }, 'Remove') : '') : '')),
     here ? h('button', { type: 'button', class: 'add', onclick: () => addProject() }, 'Add a project') : h('p', { class: 'note' }, 'Projects are added on the computer that Crewroom runs on.'),
   ].flat());
-} });
-
-/* ---------- memory ---------- */
-
-let about = '';
-
-addSection({ id: 'memory', title: 'Memory', order: 14, live: false, draw(box) {
-  const pick = h('select', { onchange: (e) => { about = e.target.value; load(); } }, h('option', { value: '' }, 'Everywhere'), app.me.projects.map((p) => h('option', { value: p.name }, p.name)));
-  pick.value = app.me.projects.some((p) => p.name === about) ? about : '';
-  about = pick.value;
-  const text = h('textarea', { class: 'memo', rows: 10, 'aria-label': 'What the crew remembers', placeholder: '- Prices are kept in cents.\n- Tests run with make test.' });
-  const said = h('p', { class: 'note', role: 'status' });
-  const waiting = h('div', {});
-  const save = h('button', { type: 'button', class: 'primary', onclick: async () => {
-    save.disabled = true;
-    try { await api('/api/memory', { project: about || null, text: text.value }); said.className = 'note'; said.textContent = 'Saved.'; } catch (error) { said.className = 'error'; said.textContent = error.message; }
-    save.disabled = false;
-  } }, 'Save');
-  const load = async () => {
-    const want = about;
-    let found;
-    try { found = await api(`/api/memory${want ? `?project=${encodeURIComponent(want)}` : ''}`); } catch (error) { said.className = 'error'; said.textContent = error.message; return; }
-    if (want !== about) return;
-    text.value = found.text;
-    text.maxLength = found.most;
-    said.textContent = '';
-    waiting.replaceChildren(...(found.proposals.length ? [h('h3', {}, 'Proposed by the crew'), ...found.proposals.map((p) => {
-      const line = h('input', { value: p.text, maxlength: 400, 'aria-label': 'What to remember' });
-      const settle = (keep) => async (e) => {
-        e.currentTarget.disabled = true;
-        try { await api(`/api/memory/${p.id}`, { keep, text: line.value }); } catch (error) { said.className = 'error'; said.textContent = error.message; }
-        await hooks.reload();
-        hooks.refresh();
-        redraw();
-      };
-      return h('div', { class: 'proposal' }, line, h('p', { class: 'note' }, `${label(p.by)}, for ${p.project ?? 'everywhere'} · `, h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation')),
-        h('div', { class: 'row' }, h('button', { type: 'button', onclick: settle(true) }, 'Remember'), h('button', { type: 'button', class: 'quiet', onclick: settle(false) }, 'Forget it')));
-    })] : []));
-  };
-  box.append(h('h2', {}, 'Memory'), h('p', {}, 'What every member is told at the start of its work. Members can propose something to remember; only you can add it.'),
-    waiting, h('label', { class: 'field pick' }, 'About', pick), text, h('div', { class: 'row' }, save, said));
-  load();
 } });

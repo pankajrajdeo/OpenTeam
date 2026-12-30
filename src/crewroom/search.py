@@ -30,9 +30,14 @@ def words(query: str) -> list[str]:
     return (found or query.split())[:8]
 
 
+def plain(text: str) -> str:
+    """One line without the signs of Markdown."""
+    return " ".join(re.sub(r"\*\*|```\w*|`|^#{1,6} |^> |^\|[-| :]+\|$", "", text, flags=re.M).split())
+
+
 def excerpt(text: str, wanted: list[str]) -> list[list]:
     """The line that fits, as [text, is a hit] pieces."""
-    text = " ".join(re.sub(r"\*\*|```\w*|`|^#{1,6} |^> ", "", text, flags=re.M).split())  # without the signs of Markdown
+    text = plain(text)
     flat = fold(text)
     marks = sorted((m.start(), m.end()) for w in wanted for m in re.finditer(re.escape(fold(w)), flat))
     start = max(0, marks[0][0] - AROUND) if marks else 0
@@ -89,6 +94,19 @@ class Search:
                 self.db.run(f"INSERT INTO search(rowid, text) SELECT seq, text FROM messages WHERE seq>? AND seq<=? AND {KEPT}",
                             mark["at"], last)
                 self.core._set("search", {**mark, "at": last})
+
+    def ranked(self, wanted: list[str], most: int = 200) -> list[dict]:
+        """Entries with any of the words, the best first. For agents, who can try other words (recall.py)."""
+        columns = f"m.seq, m.room, m.run, m.sender, m.text, m.at FROM messages m"
+        rows = []
+        if self.fts:
+            rows = self.db.all(f"SELECT {columns} JOIN search ON search.rowid=m.seq WHERE search MATCH ? AND {NOT_A_COPY} ORDER BY bm25(search), m.seq DESC LIMIT ?",
+                               " OR ".join(f'"{w}"*' for w in wanted), most)
+        if not rows:
+            likes = " OR ".join("m.text LIKE ? ESCAPE '\\'" for _ in wanted)
+            rows = self.db.all(f"SELECT {columns} WHERE {KEPT} AND {NOT_A_COPY} AND ({likes}) ORDER BY m.seq DESC LIMIT ?",
+                               *["%" + re.sub(r"([\\%_])", r"\\\1", w) + "%" for w in wanted], most)
+        return rows
 
     def find(self, p, query: str) -> list[dict]:
         self.core._allow(p, "owner", "web")

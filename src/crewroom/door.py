@@ -388,6 +388,8 @@ class Bot:
             rooms = [r for r in here["rooms"] or self.rooms(only) if r.get("parent_room") not in mine]   # a lead's teams are shown with it
             busy = [r["id"] for r in rooms if r["state"] in ACTIVE]
             rooms = busy or [r["id"] for r in rooms if here["rooms"]][:1]
+            if command == "status" and only and not here["rooms"]:
+                return self.say(channel, self.standing(only), thread)
             if not rooms:
                 return self.say(channel, "Nothing is running.", thread)
             if command == "status":
@@ -398,6 +400,11 @@ class Bot:
                 self.api("POST", f"/api/rooms/{room}/cancel", request_id=f"{request_id}:{room}")
             return True                     # the daemon queues a post about the end of the run
 
+        fact = re.match(r"(?:@crew\s+)?remember(?:\s*:\s*|\s+that\s+)(\S.*)", text, re.I | re.S)
+        if fact and not files:            # the person's own words: kept without a model in between
+            project = only or usual or next((r["project"] for r in here["rooms"] if r.get("project")), None)
+            kept = self.api("POST", "/api/memory/add", project=project, text=fact[1])
+            return self.say(channel, f"Remembered for {'`' + project + '`' if project else 'every project'}: {kept['line'].removeprefix('- ')}", thread)
         names = [n for n in names_in(text) if n != "crew"]
         members = self.members(channel, thread) if names else []
         to = [n for n in names if n in members]
@@ -411,6 +418,14 @@ class Bot:
         room = self.api("POST", "/api/thread", text=task, origin_ref=self.ref(channel, thread), request_id=request_id, **body)["room"]
         self.began(channel, thread)
         return self.follow(channel, thread, room)
+
+    def standing(self, project):
+        """Where a project stands, for its channel."""
+        now = self.api("GET", "/api/overview?project=" + urllib.parse.quote(project))
+        work = [f"• {r['name'][:80]}: {', '.join(r['members'])}" + (f". {r['questions'][0]['by']} asks: {r['questions'][0]['question'][:200]}" if r.get("questions") else "")
+                for r in now["at_work"][:10]]
+        done = [f"• {time.strftime('%d %b', time.localtime(r['at']))}, {r['name'][:80]}: {r['result'][:160]}" for r in now["finished_lately"][:5]]
+        return "\n".join(["At work:", *(work or ["• nobody"]), "", "Finished lately:", *(done or ["• nothing yet"])])
 
     def follow(self, channel, thread, room):
         """The one message that shows how the work on this room goes."""

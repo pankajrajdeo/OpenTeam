@@ -49,6 +49,8 @@ class FakeAdapters:
     subs = staticmethod(adapters.subs)
     tools = staticmethod(adapters.tools)
     check_sub = staticmethod(adapters.check_sub)
+    own_rules = staticmethod(adapters.own_rules)
+    remembered = staticmethod(lambda folder: [])
 
 
 class Tools:

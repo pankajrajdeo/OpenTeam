@@ -41,6 +41,7 @@ class Scheduler:
             try:
                 self.core.search.index_old(self.stopping)
                 self.core.routines.tick()
+                self.core.memory.tick()
             except Exception:
                 log.exception("the routines failed; they go on")
             self.stopping.wait(TICK_S)

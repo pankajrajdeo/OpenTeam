@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 CHATS = ("slack", "teams", "telegram")      # the chat apps; each is also a scope, a door and the name of its files
+PRIVATE = {"slack": "D"}                     # how the place of a private talk begins, for an app where there are others too
 
 DEFAULTS = {
     "port": 8790,

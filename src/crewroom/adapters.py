@@ -8,6 +8,7 @@ add one, and tests/test_conformance.py checks every class in ADAPTERS.
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import re
@@ -291,6 +292,8 @@ class Adapter:
     subs_note = "It does not tell what its sub-agents do, so they stay off."   # for people: why not, or what to know
     confines_reads = False    # can a read-only turn be kept to named folders? Needed by a channel agent (desk.py)
     unconfined = "It was never tried whether it can be kept to named folders."
+    own_memory = "on"         # its own memory in our turns: "off", "apart" (in a folder of ours) or "on". Ours is memory.py
+    own_rules: tuple = ()     # files with rules of the repository that it reads by itself; a member gets them from us otherwise
 
     # ---- the person's login and settings ----
     account_var = ""          # the variable that names another login folder, if there is one
@@ -396,6 +399,10 @@ class Adapter:
             if folder:
                 env[self.account_var] = folder
         return env
+
+    def remembered(self, folder: str) -> list[dict]:
+        """What the CLI's own memory holds about a folder: {"text", "from"}. Read only when the person asks for it."""
+        return []
 
     def registration(self, name: str, bridge: list[str], env: list[str]) -> Registration:
         """How this client takes an MCP server that is a command. `env` holds KEY=VALUE texts."""
@@ -628,6 +635,7 @@ class Claude(Adapter):
     label = "Claude Code"
     icon = ":large_orange_circle:"
     tested = "2.1.311"
+    own_memory = "off"
     efforts = ("low", "medium", "high", "xhigh", "max")
     read_only_by = "tools removed"
     read_only = ("Only the Read, Glob and Grep tools, confined to the working folder; no shell. "
@@ -779,6 +787,22 @@ class Claude(Adapter):
         return Registration(["mcp", "add", "--scope", "user", name, *flags, "--", *bridge],
                             ["mcp", "remove", "--scope", "user", name], ["mcp", "get", name])
 
+    def remembered(self, folder):
+        # one file for each thing, with a head of `name` and `description`; MEMORY.md only lists them
+        place = Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", folder) / "memory"
+        found = []
+        for file in sorted(place.glob("*.md"))[:200]:
+            with contextlib.suppress(OSError):
+                text = file.read_text(errors="replace")
+                head = re.match(r"---\s*\n(.*?)\n---\s*\n?", text, re.S)
+                body = [line.strip().removeprefix("- ") for line in text[head.end() if head else 0:].splitlines() if line.strip() and not line.startswith("#")]
+                if file.name == "MEMORY.md":
+                    body = [line for line in body if not re.search(r"\]\([^)]*\.md\)", line)]
+                    found += [{"text": line[:400], "from": file.name} for line in body]
+                elif body:
+                    found.append({"text": " ".join(" ".join(body).split())[:400], "from": file.name})
+        return found
+
     def takes_unlisted(self, model):
         return model.startswith(("claude-", "arn:")) or "anthropic." in model   # also the ids of Bedrock and Vertex
 
@@ -786,6 +810,7 @@ class Claude(Adapter):
         env = super().env(spec)
         # makes an unknown session id produce a result line, not only stderr
         env["CLAUDE_CODE_STARTUP_FAILURE_RESULTS"] = "1"
+        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"      # it is the person's own, and is written unseen
         if spec.sub:
             env.update(CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION="40", CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=str(spec.sub["depth"]), CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=str(spec.sub["at_once"]),
                        CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1")   # one that runs on would be lost with the end of the turn
@@ -1198,6 +1223,7 @@ class Codex(Adapter):
     icon = ":large_green_circle:"
     needs = ("node",)
     tested = "0.180.0"
+    own_memory, own_rules = "off", ("AGENTS.md",)
     efforts = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")
     # session_ids stays a UUID: for an unknown id that is not one, codex silently starts a new session
     read_only_by = "sandbox"
@@ -1287,7 +1313,7 @@ class Codex(Adapter):
         flags = [x for pair in env for x in ("--env", pair)]
         return Registration(["mcp", "add", name, *flags, "--", *bridge], ["mcp", "remove", name], ["mcp", "get", name])
 
-    OFF = ("apps", "plugins", "multi_agent", "multi_agent_v2", "goals", "image_generation")
+    OFF = ("apps", "plugins", "multi_agent", "multi_agent_v2", "goals", "image_generation", "memories")
 
     def build(self, spec, rundir):
         if self.served(spec):
@@ -1431,6 +1457,7 @@ class Antigravity(Adapter):
     program = "agy"
     fallbacks = ("~/.gemini/bin",)
     tested = "1.6.6"
+    own_memory, own_rules = "apart", ("AGENTS.md",)
     efforts = ("none", "low", "medium", "high", "xhigh", "max")
     read_only_by = "rules"
     read_only = ("Permission rules deny writing, shell, URLs and files outside the working folder; the only tools "
@@ -1645,6 +1672,7 @@ class Copilot(Adapter):
     icon = ":large_purple_circle:"
     experimental = ("written from its documentation (version 1.0.129) and not yet tried with the real CLI. Check its "
                     "answers, and do not rely on its read-only mode for files that matter")
+    own_memory, own_rules = "off", ("AGENTS.md",)
     efforts = ("low", "medium", "high", "xhigh", "max")
     read_only_by = "tools removed"
     read_only = ("Experimental. Only the view, grep and glob tools, in the working folder; no shell. Enforced by removing "
@@ -1704,7 +1732,7 @@ class Copilot(Adapter):
             tools += dict.fromkeys(f"{SERVER}-{tool['name']}" for scope in ("seat", "lead") for tool in mcp.TOOLS[scope])
         argv.append("--available-tools=" + ",".join(tools))  # the model gets these and no others
         if spec.write:
-            argv.append(f"--allow-tool=shell,write,{SERVER}")
+            argv += [f"--allow-tool=shell,write,{SERVER}", "--deny-tool=memory"]
         else:
             argv += [f"--allow-tool={SERVER}", "--deny-tool=shell,write,memory" + ("" if spec.web else ",url")]
         if spec.web:
@@ -1921,6 +1949,15 @@ def read_only(harness: str) -> str | None:
 def lists_files(harness: str) -> bool:
     """Can a read-only seat find out by itself which files there are?"""
     return get(harness).lists_files
+
+
+def own_rules(harness: str) -> tuple:
+    return get(harness).own_rules
+
+
+def remembered(folder: str) -> list[dict]:
+    """What the CLIs' own memories hold about a folder of the person."""
+    return [{**found, "label": a.label} for a in ADAPTERS.values() for found in a.remembered(folder)]
 
 
 def reads_web(harness: str, write: bool) -> bool:

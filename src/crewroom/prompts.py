@@ -212,7 +212,7 @@ def _round(run: dict, alone: bool) -> str:
 
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
-          files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, edits: bool = False, skills=(), memory: str = "", sub: dict | None = None,
+          files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, edits: bool = False, skills=(), memory: str = "", rules: str | None = None, lately: str = "", sub: dict | None = None,
           web: bool = False, tools=None, withheld=(), stage: dict | None = None) -> str:
     lead = bool(room["lead"])
     parts = [_identity(room, seat, seats, write, asks, edits), instructions("lead" if lead else "seat")]
@@ -222,8 +222,7 @@ def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, e
     parts.append(_reach(run, web, tools or {}, withheld))
     if sub:
         parts.append(_helpers(seat, sub))
-    if memory:
-        parts.append(memory)
+    parts += [part for part in (rules, memory, lately) if part]
     if messaging:
         parts.append("You can ask a teammate something with `message_teammate`, by exact name, one message each. You do not wait: "
                      "the reply comes in a later turn. Use it only for what a teammate can settle and you cannot. An "

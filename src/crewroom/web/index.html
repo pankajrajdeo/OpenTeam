@@ -20,6 +20,8 @@
 <link rel="stylesheet" href="search.css">
 <link rel="stylesheet" href="desk.css">
 <link rel="stylesheet" href="teams.css">
+<link rel="stylesheet" href="memory.css">
+<link rel="stylesheet" href="project.css">
 <script src="theme.js"></script>
 <script type="module" src="app.js"></script>
 </head>
@@ -61,6 +63,7 @@
       <button type="button" id="more" class="quiet icon" popovertarget="menu" aria-label="More actions" hidden><svg aria-hidden="true"><use href="icons.svg#more"/></svg></button>
       <div id="menu" class="menu" popover>
         <button type="button" id="rename">Rename conversation</button>
+        <button type="button" id="in-chat" hidden></button>
         <button type="button" id="copy-link">Copy link</button>
         <button type="button" id="delete" class="bad">Delete conversation</button>
       </div>
@@ -78,6 +81,7 @@
         <button type="button" id="jump" class="jump" hidden><svg aria-hidden="true"><use href="icons.svg#down"/></svg>Jump to latest</button>
         <ul id="checks" class="checks" aria-label="Waiting to check again" hidden></ul>
         <ul id="working" class="working"></ul>
+        <p id="kept" class="kept" role="status" hidden></p>
         <form id="composer" class="composer">
           <section id="approval" class="ask-you" aria-labelledby="approval-title" hidden></section>
           <section id="question" class="question" aria-labelledby="question-title" hidden>
@@ -101,6 +105,8 @@
         <p id="hint" class="hint"></p>
       </div>
     </div>
+
+    <div id="project" class="scroll settings" hidden><div id="project-body" class="project-frame"></div></div>
 
     <div id="settings" class="scroll settings" hidden>
       <div class="settings-frame">

@@ -9,6 +9,8 @@ import { dictate, dropDictation, endDictation } from './dictate.js';
 import { changesPanel, memberPanel } from './work.js';
 import './crew.js';
 import './projects.js';
+import './memory.js';
+import { drawProject } from './project.js';
 import './usage.js';
 import './tools.js';
 import './phone.js';
@@ -21,6 +23,7 @@ import './teams.js';
 const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'step', 'approval', 'text'];
 const touch = matchMedia('(pointer: coarse)');
 const narrow = matchMedia('(max-width: 760px)');
+const CHAT = { slack: 'Slack', teams: 'Teams', telegram: 'Telegram' };
 
 
 /* ---------- requests ---------- */
@@ -66,7 +69,7 @@ function saw() {
 const needsYou = (t) => t.state === 'needs_input' || t.asks > 0;
 
 function row(talk) {
-  const from = { slack: 'Slack', teams: 'Teams', telegram: 'Telegram', cli: 'Terminal' }[talk.origin];
+  const from = { ...CHAT, cli: 'Terminal' }[talk.origin];
   const state = talk.asks ? h('span', { class: 'st-needs_input' }, talk.asks > 1 ? `${talk.asks} things to allow` : 'Asks for your yes') : WORDS[talk.state] && talk.state !== 'done' ? h('span', { class: `st-${talk.state}` }, WORDS[talk.state]) : '';
   const fresh = unread(talk);
   return h('li', {}, h('a', { class: fresh ? 'unread' : null, href: `#room=${encodeURIComponent(talk.id)}`, 'aria-current': talk.ids.includes(app.id) ? 'page' : null },
@@ -102,7 +105,7 @@ function drawList() {
 
 function title() {
   const waiting = talks().filter(needsYou).length;
-  const name = app.view === 'settings' ? 'Settings' : app.id ? $('title').textContent : '';
+  const name = app.view === 'settings' ? 'Settings' : app.view === 'project' ? app.project : app.id ? $('title').textContent : '';
   document.title = `${waiting ? `(${waiting}) ` : ''}${name ? `${name} · ` : ''}Crewroom`;
 }
 
@@ -150,13 +153,18 @@ function drawWorking() {
 function drawHead() {
   const lead = leadRoom();
   const talk = talks().find((t) => t.ids.includes(app.id));
-  $('title').textContent = app.view === 'settings' ? 'Settings' : !app.id ? 'New conversation' : lead?.room.name || talk?.name || 'Conversation';
+  $('title').textContent = app.view === 'settings' ? 'Settings' : app.view === 'project' ? app.project : !app.id ? 'New conversation' : lead?.room.name || talk?.name || 'Conversation';
   const project = projectRoom()?.room.project;
-  $('meta').textContent = app.id && app.view !== 'settings' && lead ? [project ?? 'No project', { slack: 'from Slack', teams: 'from Teams', telegram: 'from Telegram', cli: 'from a terminal' }[lead.room.origin]].filter(Boolean).join(' · ') : '';
+  const shows = app.id && app.view === 'talk' && lead;
+  const from = shows && { slack: 'from Slack', teams: 'from Teams', telegram: 'from Telegram', cli: 'from a terminal' }[lead.room.origin];
+  $('meta').replaceChildren(...(shows ? [project ? h('a', { href: `#project=${encodeURIComponent(project)}`, title: 'What goes on in this project' }, project) : 'No project', from ? ` · ${from}` : ''] : []));
+  const chat = shows && (lead.room.in_chat ?? app.me?.chats?.[0]);
+  $('in-chat').hidden = !chat || !!app.me.device || (lead.room.in_chat && !lead.room.shared);
+  $('in-chat').textContent = lead?.room.in_chat ? `Stop showing it in ${CHAT[chat]}` : `Continue in ${CHAT[chat]}`;
   const seats = new Map(rooms().flatMap((r) => r.seats.map((s) => [s.name, [s, r]])));
   const waits = questions();
   $('room-faces').replaceChildren(...[...seats.values()].slice(0, 5).map(([s, r]) => face(s.name, s.harness, waits.some((q) => q.room === r && q.sender === s.name) ? 'asks' : r.turns.some((t) => t.seat === s.name && t.state === 'running') ? 'busy' : '')));
-  $('details').hidden = $('more').hidden = !app.talk || app.view === 'settings';
+  $('details').hidden = $('more').hidden = !app.talk || app.view !== 'talk';
   $('details').setAttribute('aria-label', `Details. In this conversation: ${list([...seats.keys()].map(label))}`);
   title();
 }
@@ -165,7 +173,7 @@ function drawHead() {
 // wide, draw(box), update(box) }). draw fills it once; update, if given, runs again after each change.
 function drawPanel() {
   const { panel } = app;
-  const open = !!panel || (store.get('panel') === 'open' && !!app.talk && app.view !== 'settings');
+  const open = !!panel || (store.get('panel') === 'open' && !!app.talk && app.view === 'talk');
   $('app').classList.toggle('with-panel', open);
   $('app').classList.toggle('wide-panel', !!panel?.wide);
   $('details').setAttribute('aria-expanded', String(open && !panel));
@@ -226,6 +234,15 @@ function renameTalk() {
   input.select();
 }
 
+// The same conversation goes on in the chat app too: its last result is sent there, to the person's own chat.
+async function inChat() {
+  const lead = leadRoom();
+  const on = !lead.room.in_chat;
+  const where = CHAT[lead.room.in_chat ?? app.me.chats[0]];
+  try { await api(`/api/rooms/${encodeURIComponent(lead.room.id)}/share`, { on }); $('announce').textContent = on ? `It is in ${where} now.` : `It is no longer shown in ${where}.`; } catch (error) { fail(error.message); }
+  refresh();
+}
+
 function deleteTalk() {
   const { id } = app;
   const busy = rooms().some(active);
@@ -245,6 +262,7 @@ function draw() {
   drawHead();
   drawList();
   drawSettings();
+  drawProject();
   drawStatus();
   drawLog();
   jumpTo();
@@ -378,14 +396,16 @@ Object.assign(hooks, { signedOut, reload: loadState, refresh, redraw: draw, sent
 function route(first) {
   const hash = new URLSearchParams(location.hash.slice(1));
   const id = hash.get('room');
-  const view = id ? 'talk' : hash.has('settings') || hash.has('crew') ? 'settings' : hash.has('new') ? 'new' : 'list';
+  const view = id ? 'talk' : hash.has('settings') || hash.has('crew') ? 'settings' : hash.has('project') ? 'project' : hash.has('new') ? 'new' : 'list';
+  const other = view === 'project' && hash.get('project') !== app.project;
+  app.project = hash.get('project');
   app.jump = Number(hash.get('at')) || null;
   const moved = id !== app.id || view !== app.view;
   const page = hash.get('settings') || 'crew';
   const turned = view === 'settings' && page !== app.page;
   app.page = page;
   document.body.dataset.view = app.view = view;
-  if (turned && !moved) draw();
+  if ((turned || other) && !moved) draw();
   $('crew-link').toggleAttribute('aria-current', view === 'settings');
   if (!moved && first !== true) return app.jump && draw();
   dropDictation();
@@ -405,7 +425,7 @@ function route(first) {
   drawList();
   draw();
   if (first === true || touch.matches) return;
-  view === 'settings' ? $('title').focus() : $('text').focus();
+  ['settings', 'project'].includes(view) ? $('title').focus() : $('text').focus();
 }
 
 $('composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
@@ -455,7 +475,7 @@ watch.observe($('scroll'));
 const panel = (open) => { store.set('panel', open ? 'open' : null); drawPanel(); };
 $('details').addEventListener('click', () => { const open = !!app.panel || store.get('panel') !== 'open'; app.panel = null; panel(open); if (open && matchMedia('(max-width: 1180px)').matches) $('close-panel').focus(); });
 $('close-panel').addEventListener('click', closePanel);
-for (const [id, act] of [['rename', renameTalk], ['delete', deleteTalk], ['copy-link', async () => { try { await navigator.clipboard.writeText(location.href); $('announce').textContent = 'Link copied.'; } catch { fail('The link could not be copied. Copy it from the address bar.'); } }]]) {
+for (const [id, act] of [['rename', renameTalk], ['delete', deleteTalk], ['in-chat', inChat], ['copy-link', async () => { try { await navigator.clipboard.writeText(location.href); $('announce').textContent = 'Link copied.'; } catch { fail('The link could not be copied. Copy it from the address bar.'); } }]]) {
   $(id).addEventListener('click', () => { $('menu').hidePopover(); act(); });
 }
 $('find').addEventListener('input', (e) => { app.find = e.target.value.trim(); drawList(); });

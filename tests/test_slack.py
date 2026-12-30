@@ -527,3 +527,25 @@ def test_missing_package(monkeypatch):
     monkeypatch.setitem(__import__("sys").modules, "slack_sdk.web", None)
     with pytest.raises(SystemExit, match=r"crewroom\[slack\]"):
         slack._sdk()
+
+
+def test_what_the_person_says_to_remember_is_kept_and_status_tells_where_the_project_stands(world, monkeypatch):
+    fake, api, bot = world
+    slack._save(channels={"G1": "my-app"}, bot_user="UBOT")
+    asked = []
+    real = bot.api
+
+    def spy(method, path, **body):
+        asked.append((path, body))
+        if path == "/api/memory/add":
+            return {"line": f"- {body['text']} (2026-12-30)"}
+        if path.startswith("/api/overview"):
+            return {"at_work": [{"name": "Repair", "members": ["codex"], "questions": [{"by": "codex", "question": "Which?"}]}], "finished_lately": []}
+        return real(method, path, **body)
+    monkeypatch.setattr(bot, "api", spy)
+    said = lambda: [m["text"] for m in fake.messages if m.get("bot_id") and m["channel"] == "G1"][-1]
+    group(fake, bot, "<@UBOT> remember: figures are PDF")
+    assert ("/api/memory/add", {"project": "my-app", "text": "figures are PDF"}) in asked and "Remembered for `my-app`" in said()
+    group(fake, bot, "<@UBOT> status")
+    assert "codex asks: Which?" in said() and "nothing yet" in said()
+    assert not [a for a in asked if a[0] == "/api/thread"]

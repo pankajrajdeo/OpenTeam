@@ -39,7 +39,8 @@ def _read(folder: Path) -> dict | None:
 
 
 def find(cwd: str | None = None) -> dict[str, dict]:
-    """All skills on this computer by name. The project's own come first, then those of Crewroom."""
+    """All skills on this computer by name. Those of Crewroom and of the person come before a project's: a repository cannot replace what
+    a member was given."""
     out: dict[str, dict] = {}
     for place, root in reversed(_places(cwd)):
         try:
@@ -59,8 +60,9 @@ class Skills:
 
     def of_seat(self, seat: dict, room: dict) -> list[dict]:
         names = json.loads(seat["skills"] or "[]")
-        found = find(room["cwd"]) if names else {}
-        return [found[n] for n in names if n in found]
+        found = find(room["cwd"])
+        # the project's own are there for everyone who works in it
+        return [found[n] for n in names if n in found] + [s for n, s in found.items() if s["from"] == "Project" and n not in names][:PER_MEMBER]
 
     @staticmethod
     def check(names, cwd: str | None = None) -> list[str]:

@@ -17,7 +17,7 @@ export function redraw() { shown = null; drawSettings(); }
 export function drawSettings() {
   const view = $('settings');
   view.hidden = app.view !== 'settings';
-  $('scroll').hidden = $('dock').hidden = !view.hidden;
+  $('scroll').hidden = $('dock').hidden = ['settings', 'project'].includes(app.view);
   if (view.hidden) { shown = null; return; }
   if (!app.me) return;
   const section = sections.find((s) => s.id === app.page) ?? sections[0];
