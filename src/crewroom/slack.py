@@ -48,6 +48,7 @@ HELP = """Send me a task. Its thread is the conversation about it.
 • In a private channel, invite me and send `project NAME` to connect it. There, only messages with `@crew` or a member's name are for us.
 • Start with a project name to choose the folder, for example `my-app: why does the login test fail?`
 • `remember: ` and a sentence keeps it for every member and every later conversation.
+• `done 3: what came out` ticks off a task that the crew left for you.
 • `rooms` lists recent rooms, and `status` shows what is running. In a thread it shows that room.
 • `stop` stops the work of this thread.
 • `projects` lists the projects you can name.

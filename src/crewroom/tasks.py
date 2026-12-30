@@ -206,7 +206,8 @@ class Tasks:
                 raise refuse("limit_tasks", f"One conversation may have {TOTAL} tasks.", 429, next="Make fewer and larger tasks.")
             last = max((t["number"] for t in there), default=0)
             rows = [self._checked(raw, last + i, room, run["policy"]) for i, raw in enumerate(tasks, 1)]
-            first = self.crew(room["project"])["plan_first"] and any(r["kind"] == "member" for r in rows)
+            own = json.loads(room["crew"] or "null") or self.crew(room["project"])
+            first = own.get("plan_first") and any(r["kind"] == "member" for r in rows)
             for row in rows:
                 self.db.insert("tasks", **row, project=room["project"], room=room["id"], run=run["id"], state="planned" if first else "open", told=1,
                                by_who="lead", created=time.time())
@@ -238,7 +239,10 @@ class Tasks:
             raise refuse("invalid", f"`after` of task {number} may name only tasks that stand before it.", next=f"The first task of this call has the number {number}." if not after else None)
         kind, who, seat = self._for_whom(raw.get("for"), room)
         write = raw.get("write")
-        write = bool(kind == "member" and room["project"] and policy["write"] and write is not False)
+        reads = bool(seat and seat.get("reads"))            # a member of a saved team that only checks
+        if raw.get("write") and reads:
+            raise refuse("read_only_member", f"{who} only checks in this team.", 403, next="Give it `write: false`, or give the task to another member.")
+        write = bool(kind == "member" and room["project"] and policy["write"] and write is not False and not reads)
         if raw.get("write") and kind == "member" and not write:
             raise refuse("read_only", "In this conversation nobody may change files.", 403, next="Give tasks that look and report, or tell the person that changes must be allowed first.")
         if write:

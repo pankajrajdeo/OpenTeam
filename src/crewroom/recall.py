@@ -127,7 +127,10 @@ class Recall:
         rooms = [r for r in self.db.all("SELECT * FROM rooms WHERE project=? OR id IN (SELECT id FROM rooms WHERE project IS NULL) ORDER BY updated DESC LIMIT 400", project)
                  if self._sees(p, door, project, own, r) and self.core._project(r) == project]
         by_id, work, lately = {r["id"]: r for r in rooms}, [], []
+        of_a_list = {r["child_room"] for r in self.db.all("SELECT child_room FROM tasks WHERE child_room IS NOT NULL AND room IS NOT NULL")}
         for room in rooms:
+            if room["id"] in of_a_list and room["parent_room"] in by_id:
+                continue                                        # a task of a conversation that is in the list itself
             run = self.core._latest(room["id"])
             if not run or (room["parent_room"] in by_id and run["state"] not in ACTIVE):
                 continue
@@ -136,7 +139,8 @@ class Recall:
             if run["state"] in ACTIVE:
                 asks = [{"by": q["sender"], "question": q["text"]} for q in self.core._open_questions(run["id"])]
                 waits = self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])
-                work.append({**line, "since": run["started"], **({"questions": asks} if asks else {}), **({"approvals": waits} if waits else {})})
+                shared = self.core.tasks.count(room["id"])
+                work.append({**line, "since": run["started"], **({"tasks": shared} if shared else {}), **({"questions": asks} if asks else {}), **({"approvals": waits} if waits else {})})
             elif len(lately) < 10:
                 lately.append({**line, "at": run["ended"] or run["started"], "result": _short(search.plain(self.core._short(room, run)), 400)})
         private = p.scope in ("owner", "web")

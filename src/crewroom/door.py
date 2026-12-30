@@ -26,6 +26,7 @@ ACTIVE = ("queued", "running", "needs_input")
 ALIASES = {alias: a.name for a in adapters.ADAPTERS.values() for alias in a.aliases}
 CODE, CODE_LINES = 2500, 40     # of an action in a card; what is longer is allowed on the page only
 STEPS_SHOWN, PLAN_SHOWN = 3, 15
+TASK_WORDS = {"doing": "at work", "joining": "at work", "done": "done", "failed": "failed", "stopped": "stopped", "dropped": "left out", "planned": "planned"}
 VERBS = {"command": "Ran", "read": "Read", "edit": "Changed", "search": "Searched", "web": "Looked up", "agent": "Asked",
          "image": "Looked at"}
 SAID = {"Read", "Ran", "Edited", "Changed", "Searched", "Looked", "Used", "Wrote", "Created", "Fetched", "Asked", "Deleted"}
@@ -400,6 +401,10 @@ class Bot:
                 self.api("POST", f"/api/rooms/{room}/cancel", request_id=f"{request_id}:{room}")
             return True                     # the daemon queues a post about the end of the run
 
+        ticked = re.match(r"(?:@crew\s+)?done\s+#?(\d{1,3})\b[\s:.,-]*(.*)", text, re.I | re.S)
+        if ticked and here["rooms"]:
+            task = self.api("POST", "/api/todo/done", origin_ref=self.ref(channel, thread), number=int(ticked[1]), result=ticked[2].strip() or None)
+            return self.say(channel, f"Task {task['number']} is done: {task['title']}", thread)
         fact = re.match(r"(?:@crew\s+)?remember(?:\s*:\s*|\s+that\s+)(\S.*)", text, re.I | re.S)
         if fact and not files:            # the person's own words: kept without a model in between
             project = only or usual or next((r["project"] for r in here["rooms"] if r.get("project")), None)
@@ -482,6 +487,7 @@ class Bot:
                 if team in teams or (other["runs"] and other["runs"][-1].get("started", 0) >= (began or 0) - 1):
                     shown.append(other)
         steps, plan, waits = [], [], False
+        listed = self.api("GET", f"/api/todo?room={room}")["tasks"] if data["room"].get("tasks") else []
         for team in shown:
             last = team["runs"][-1]["id"] if team["runs"] else None
             for step in team.get("steps", []):
@@ -515,7 +521,13 @@ class Bot:
                     busy = helped.count("running")
                     more = f", {_count(len(helped), 'sub-agent')}{f' ({busy} at work)' if busy else ''}" if helped else ""
                     lines.append(f"• {seat['name']}{f' ({what})' if what else ''}: {turns[seat['name']]}{more}")
-        if not finished:
+        if listed and not finished:
+            for t in listed[:PLAN_SHOWN]:
+                word = "for you" if t["yours"] else f"waits for {', '.join(map(str, t['waits_for']))}" if t["waits_for"] else TASK_WORDS.get(t["state"], "not begun")
+                lines.append(f"{chr(0x2611) if t['state'] == 'done' else chr(0x2610)} {t['number']}. {_line(t['title'], 90)} ({t['who'] or 'a person'}, {word})")
+            if len(listed) > PLAN_SHOWN:
+                lines.append(f"+{len(listed) - PLAN_SHOWN} more tasks")
+        elif not finished:
             for item in plan[:PLAN_SHOWN]:
                 done = str(item.get("state", "")).lower() in ("done", "completed", "complete")
                 lines.append(f"{chr(0x2611) if done else chr(0x2610)} {_line(item.get('text', ''), 100)}")

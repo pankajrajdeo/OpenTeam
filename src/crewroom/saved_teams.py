@@ -19,7 +19,7 @@ from .routes import route
 from .skills import Skills
 
 PARTS = ("plans", "works", "checks")
-WAYS = ("parallel", "deliberation", "review", "relay")
+WAYS = ("parallel", "deliberation", "review", "relay", "share")    # share: a lead and one task list, see tasks.py
 ONE_AFTER_ANOTHER = ("review", "relay")
 NAMED = {"plans": "planner", "works": "builder", "checks": "reviewer"}   # what a member without a name is called
 MEMBER_FIELDS = ("name", "harness", "model", "effort", "role", "account", "skills", "tools", "web", "sub")
@@ -104,7 +104,8 @@ class SavedTeams:
         if limits.get("turns", most["turns"]) < least:
             raise refuse("limit_turns", f"This team needs at least {least} turns, and its limit is {limits.get('turns', int(most['turns']))}.")
         spec = {"way": way, "rounds": _int(rounds, "rounds", 1, 3) if way == "review" else None, "members": members,
-                "ask_me": {k: bool(ask_me.get(k)) for k in ("plan", "result")}, "limits": limits}
+                "ask_me": {"plan": bool(ask_me.get("plan")), "result": bool(ask_me.get("result")) and way != "share"},
+                "limits": {} if way == "share" else limits}
         with self.db.tx():
             self.core._name_free(name, team=old and old["name"])
             values = {"name": name, "about": about, "spec": json.dumps(spec), "version": uuid.uuid4().hex}
@@ -167,7 +168,7 @@ class SavedTeams:
             out.append({**seat, "part": part})
             seats.append(seat)
         self._fits(way, [m["part"] for m in out])
-        checked = self.core._roster(OWNER, [{**s, "write": m["part"] == "works"} for s, m in zip(seats, out)], load()["limits"], saved=True)
+        checked = self.core._roster(OWNER, [{**s, "write": m["part"] == "works" and way != "share"} for s, m in zip(seats, out)], load()["limits"], saved=True)
         return [m if m.get("member") else {**m, "role": s["role"], "sub": s["sub"], "web": s["web"]} for m, s in zip(out, checked)]
 
     @staticmethod
@@ -184,6 +185,10 @@ class SavedTeams:
     def _fits(way: str, parts: list[str]) -> None:
         def no(message):
             return refuse("bad_team", message)
+        if way == "share":
+            if parts.count("plans") > 1 or "works" not in parts:
+                raise no("Here one member may lead, and at least one other does the work.")
+            return
         if parts.count("works") > 1:
             raise no("Only one member can do the work, because only one may change files. Let the others check it.")
         if way == "review" and (parts.count("works") != 1 or "checks" not in parts or "plans" in parts):
@@ -197,7 +202,7 @@ class SavedTeams:
 
     @staticmethod
     def _least(way: str, parts: list[str], plan: bool) -> int:
-        return len(parts) * (2 if way == "deliberation" else 1) + (plan and "plans" not in parts)
+        return 1 if way == "share" else len(parts) * (2 if way == "deliberation" else 1) + (plan and "plans" not in parts)
 
     # ---- starting one ---------------------------------------------------------------------------
 
@@ -232,6 +237,9 @@ class SavedTeams:
         around = ([lead_room] if lead_room else []) + rooms
         project = project or next((r["project"] for r in around if r["project"]), None)
         team = self.find(name)
+        if team["way"] == "share":
+            return self.share(p, name, text=text, project=project, lead_room=lead_room, lead=lead, origin_ref=origin_ref, request_id=request_id,
+                              files=files, access=access, place=place, around=around)
         mine = next((r for r in rooms if r["team"] and json.loads(r["team"])["version"] == team["version"] and r["project"] == project), None)
         if core._seen(p, request_id):
             return core._once(p, request_id, dict)
@@ -281,6 +289,21 @@ class SavedTeams:
                               files=self._again(rows), flow=flow)
             return {"room": top["id"], "run": parent, "seats": [s["name"] for s in seats], "team_room": child, "team_run": run}
         return core._once(p, request_id, action)
+
+    def crew(self, name: str) -> tuple[dict | None, dict]:
+        """Who leads a team that shares one task list, and the seats that the list may name."""
+        seats, flow = self.ready(name, False)
+        lead = next((s for s in seats if flow["parts"][s["name"]] == "plans"), None)
+        return lead, {"team": flow["team"], "plan_first": flow["ask_me"]["plan"],
+                      "members": [{**s, "reads": flow["parts"][s["name"]] == "checks"} for s in seats if s is not lead]}
+
+    def share(self, p, name: str, *, text: str, project, lead_room=None, lead=None, **more) -> dict:
+        """A lead splits the work, and the members of this team do it from one list. A conversation that has a lead keeps it."""
+        head, crew = self.crew(name)
+        if lead_room:
+            self.db.update("rooms", lead_room["id"], crew=json.dumps(crew))
+            return self.core.say(p, lead_room["id"], text=text, request_id=more["request_id"], files=more["files"], access=more["access"])
+        return self.core.start_task(p, text=text, project=project, lead=head or lead, crew=crew, **more)
 
     def _again(self, rows):
         return [self.db.one("SELECT * FROM files WHERE id=?", f["id"]) for f in rows or ()]

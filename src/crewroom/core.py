@@ -732,6 +732,8 @@ class Core:
             raise Refused("invalid", "A saved team has its own seats and way of working: leave out `seats`, `like` and `mode`.")
         if write is not None and not team:
             raise Refused("invalid", "`write` belongs to `team`; otherwise give it to a seat.")
+        if team and (self.teams.find(team) or {}).get("way") == "share":
+            return self._start_sharing(p, team, task, cwd, project, request_id)
         if like:
             if seats:
                 raise Refused("invalid", "Give either `like` or `seats`, not both.")
@@ -880,6 +882,17 @@ class Core:
             cwd, branch, base = projects.make_copy(folder, place.get("branch"), title)
             return {"cwd": cwd, "branch": branch, "base": base}
         return {"cwd": folder, "branch": None, "base": None}
+
+    def _start_sharing(self, p: Principal, team: str, task: str, cwd, project, request_id) -> dict:
+        """A saved team with one task list. A lead takes its members into its own list; a coding agent starts it with a lead of its own."""
+        if p.scope == "lead":
+            _, crew = self.teams.crew(team)
+            self.db.update("rooms", p.room, crew=json.dumps(crew))
+            return {"team": team, "members": [s["name"] for s in crew["members"]], "next": "This team works from one task list. Split the work now with plan_tasks and name these members in `for`."}
+        project = self._folder(p, cwd, project)[1]
+        if not project:
+            raise Refused("project_required", "A team that shares a task list works in a project.", allowed=list(config.load()["projects"]))
+        return self.teams.share(p, team, text=task, project=project, request_id=request_id)
 
     def start_task(self, p: Principal, *, text=None, project=None, origin_ref=None, request_id=None, files=None, access=None, place=None,
                    lead=None, around=(), web=False, tidy=None, crew=None) -> dict:

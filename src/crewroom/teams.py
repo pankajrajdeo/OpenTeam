@@ -40,6 +40,7 @@ HELP = """Send me a task. The replies to it are a conversation with your crew.
 • `my-app: why does the login test fail?` starts a new conversation in the project my-app.
 • Where Teams has no threads in this chat, the whole chat is one conversation. Quote an older message of mine to go on with that one.
 • `remember: ` and a sentence keeps it for every member and every later conversation.
+• `done 3: what came out` ticks off a task that the crew left for you.
 • `rooms` lists recent rooms, and `status` shows what is running. In a conversation it shows that one.
 • `stop` stops the work of this conversation.
 • `projects` lists the projects you can name.

@@ -213,6 +213,7 @@ def _delete(call, name):
         raise refuse("not_found", f"{name!r} is not in the page's list. Projects in config.toml are removed there.", 404)
     del known[name]
     config.write_private(config.home() / "projects.json", json.dumps(known, indent=1))
+    call.core.tasks.moved(name, None)
     return {"removed": name}
 
 

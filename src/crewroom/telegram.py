@@ -41,6 +41,7 @@ HELP = """Send me a task.
 • `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@crew` to the lead. Several names ask each of them.
 • /status shows what is running, and /stop stops it. Sent as a reply, they mean that conversation.
 • `remember: ` and a sentence keeps it for every member and every later conversation.
+• `done 3: what came out` ticks off a task that the crew left for you.
 • /rooms lists recent rooms, and /projects the projects you can name.
 Send a photo or a document and the crew reads it; files they share come back here.
 This chat is not end-to-end encrypted: it passes through Telegram's servers."""

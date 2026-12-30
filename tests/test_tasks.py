@@ -291,3 +291,30 @@ def test_bringing_in_what_no_longer_fits(stage, repo, home):
     stage.finish(room, 20)
     stage.act = before
     assert tasks.bring(stage.core, WEB, room)["files"] == ["a.py"] and (repo / "a.py").read_text() == "both\n"
+
+
+def test_a_saved_team_with_one_task_list(stage, repo, home):
+    configure(home, repo)
+    stage.core.grant("site", "web", hours=1)
+    stage.core.teams.save(WEB, name="pair", way="share", ask_me={"plan": True}, members=[
+        {"name": "Kim", "harness": "claude", "part": "plans"}, {"name": "Ben", "harness": "codex", "part": "works"},
+        {"name": "Eva", "harness": "codex", "part": "works"}, {"name": "Tom", "harness": "claude", "part": "checks"}])
+    planned = []
+
+    def act(seat, spec, tools):
+        if seat == "lead" and not planned:
+            assert spec.harness == "claude" and "Ben (codex)" in spec.prompt
+            refused("not_found", tools.core.tasks.plan, tools.p, tasks=[{"title": "x", "for": "antigravity"}])
+            refused("read_only_member", tools.core.tasks.plan, tools.p, tasks=[{"title": "x", "for": "Tom", "write": True}])
+            planned.append(tools.call("plan_tasks", tasks=[{"title": "A", "for": "Ben"}, {"title": "B", "for": "Eva"}, {"title": "Check", "for": "Tom", "after": [1, 2]}]))
+        elif seat in ("Ben", "Eva"):
+            write(spec, f"{seat}.py", "x\n")
+        return f"{seat} is done"
+    stage.act = act
+    stage.start()
+    room = stage.core.say_in_thread(WEB, origin_ref="web:pair", text="Build it", to=["pair"], project="site", access="write")["room"]
+    until(lambda: stage.core.room(WEB, room)["room"]["state"] == "needs_input")
+    stage.core.say(WEB, room, text="Begin")
+    assert stage.finish(room, 20)["state"] == "done"
+    assert [(t["state"], t["write"]) for t in listed(stage, room).values()] == [("done", True), ("done", True), ("done", False)]
+    assert {"Ben.py", "Eva.py"} <= {f.name for f in Path(stage.core.room(WEB, room)["room"]["cwd"]).iterdir()}
