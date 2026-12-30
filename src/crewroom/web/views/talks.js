@@ -1,4 +1,5 @@
 // The conversations as the list and the head of the page see them: a room together with the teams that work for it.
+import { straight } from '../parts/words.js';
 import { store } from '../app/store.js';
 import { app } from '../app/state.js';
 
@@ -18,7 +19,7 @@ export function talks(rooms = app.rooms ?? []) {
     const now = ORDER.find((s) => group.some((r) => r.state === s)) ?? (main.lead ? main : latest).state;
     const running = group.filter((r) => r.state === 'running');
     const teams = running.filter((r) => !r.lead);
-    return { id: main.id, main, ids: group.map((r) => r.id), name: main.name || main.ask || 'Untitled', project: group.find((r) => r.project)?.project ?? '', origin: main.origin,
+    return { id: main.id, main, ids: group.map((r) => r.id), name: straight(main.name || main.ask || 'Untitled'), project: group.find((r) => r.project)?.project ?? '', origin: main.origin,
       pull: group.find((r) => r.pull)?.pull, state: now, busy: [...new Set((teams.length ? teams : running).flatMap((r) => r.seats))], asks: group.reduce((n, r) => n + (r.approvals ?? 0), 0), at: latest.updated_at,
       archived: main.archived, pinned: main.pinned };
   }).sort((a, b) => !a.pinned - !b.pinned || b.at - a.at);
