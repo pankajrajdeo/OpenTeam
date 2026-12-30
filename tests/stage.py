@@ -34,6 +34,15 @@ class FakeAdapters:
     def writes_confined(harness):
         return harness == "codex"
 
+    @staticmethod
+    def asks(harness):
+        return harness in ("claude", "codex")
+
+    @staticmethod
+    def resume_command(harness, session, cwd, account=None):
+        return f"{harness} --resume {session}"
+
+    efforts = staticmethod(adapters.efforts)
     read_only = staticmethod(adapters.read_only)
     lists_files = staticmethod(adapters.lists_files)
     reads_web = staticmethod(adapters.reads_web)

@@ -40,6 +40,15 @@ def chat_is_on(name: str) -> bool:
         return False
 
 
+def saved_projects() -> dict:
+    """The projects that were added on the page."""
+    try:
+        found = json.loads((home() / "projects.json").read_text())
+        return {str(k): str(v) for k, v in found.items()}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def path() -> Path:
     return home() / "config.toml"
 
@@ -62,6 +71,7 @@ def load() -> dict:
             result[key].update(value)
         else:
             result[key] = value
+    result["projects"] = {**saved_projects(), **result["projects"]}
     for key, value in result["limits"].items():
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
             raise ConfigError(f"config.toml: limits.{key} must be a positive number")

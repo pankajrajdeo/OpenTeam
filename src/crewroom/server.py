@@ -7,25 +7,28 @@ import logging
 import logging.handlers
 import os
 import re
+import shutil
 import signal
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import __version__, config, mcp, voice
+from . import __version__, approvals, config, files, mcp, memory, projects, routes, skills, steps, voice  # noqa: F401  the last ones add routes
 from .core import WEB_SESSION_S, Core, Principal, Refused, open_core
 from .scheduler import Scheduler
 
 log = logging.getLogger("crewroom")
 WEB = Path(__file__).parent / "web"
-TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
+TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2",
+         ".png": "image/png", ".webmanifest": "application/manifest+json"}
 MAX_BODY = 2_000_000
 PING_S = 15
 # 'wasm-unsafe-eval' lets the speech engine start; it does not let text run as script.
-POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self'; "
+POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; "
+          "font-src 'self'; manifest-src 'self'; frame-src 'self' blob:; "
           "worker-src 'self'; base-uri 'none'; "
           "form-action 'self'; frame-ancestors 'none'")
 
@@ -112,6 +115,35 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._guarded(self._post)
 
+    def _answer(self, found):
+        """What a function of routes.TABLE returned: a file, or something for JSON."""
+        if not isinstance(found, routes.Download):
+            return self._send(200, found)
+        size = found.path.stat().st_size
+        self.send_response(200)
+        self.send_header("Content-Type", found.kind)
+        self.send_header("Content-Length", str(size))
+        name = quote(found.name)
+        self.send_header("Content-Disposition", f"{'inline' if found.inline else 'attachment'}; filename*=UTF-8''{name}")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.end_headers()
+        with open(found.path, "rb") as file:
+            shutil.copyfileobj(file, self.wfile, 1 << 20)
+
+    def _routed(self, p: Principal, method: str, path: str, args: dict):
+        found = routes.find(method, path)
+        if not found:
+            raise Refused("not_found", "No such route.", 404)
+        function, scopes, here, groups = found
+        self.server.core._allow(p, *scopes)
+        if here and p.device:
+            raise Refused("only_here", "This can only be done on the computer that Crewroom runs on.", 403)
+        self._answer(function(routes.Call(self.server, self.server.core, p, args), *map(unquote, groups)))
+
     # ---- who asks
 
     def _principal(self, via: str = "api") -> Principal:
@@ -123,6 +155,8 @@ class Handler(BaseHTTPRequestHandler):
             jar = dict(part.strip().partition("=")[::2] for part in (self.headers.get("Cookie") or "").split(";"))
             found = self.server.core.principal(jar["crewroom"]) if "crewroom" in jar and via == "api" else None
             found = found if found and found.scope == "web" else None
+            if found and self.command == "POST" and not self.headers.get("Origin"):   # a browser always sends it
+                raise Refused("bad_origin", "Requests of the page must say where they come from.", 403)
         if not found:
             raise Refused("unauthorized", "Not signed in, or the token is no longer valid.", 401,
                           next="For the web page, run `crewroom open`.")
@@ -185,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
         if found:
             show = core.room if found.group(1) == "rooms" else core.conversation
             return self._send(200, show(p, unquote(found.group(2))))
-        raise Refused("not_found", "No such route.", 404)
+        self._routed(p, "GET", path, query)
 
     def _post(self):
         core, path = self.server.core, urlsplit(self.path).path
@@ -202,25 +236,35 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True}, cookie=f"crewroom={token}; Path=/; HttpOnly; SameSite=Strict; "
                                                         f"Max-Age={WEB_SESSION_S}")
         p = self._principal()
+        if path == "/api/files":      # the file itself is the body
+            core._allow(p, "owner", "web", *config.CHATS)
+            length = self.headers.get("Content-Length") or ""
+            name = unquote(self.headers.get("X-File-Name") or "file")
+            return self._send(200, core.files.receive(name, self.rfile, int(length) if length.isdigit() else 0))
         body = self._object()
         request_id = body.get("request_id")
+        more = {k: body.get(k) for k in ("files", "access")}
         if path == "/api/tasks":
             return self._send(200, core.start_task(p, text=body.get("text"), project=body.get("project"),
                                                    request_id=request_id))
         if path == "/api/thread":
             return self._send(200, core.say_in_thread(p, origin_ref=body.get("origin_ref"), text=body.get("text"), to=body.get("to"),
-                                                      project=body.get("project"), request_id=request_id))
+                                                      project=body.get("project"), request_id=request_id, place=body.get("place"),
+                                                      lead=body.get("lead"), **more))
         if path == "/api/voice":
             if p.scope not in ("owner", "web"):
                 raise Refused("not_allowed", "Only the page can ask for this.", 403)
             return self._send(200, self.server.voice.fetch(body.get("language") or "en"))
         if path == "/api/members":
-            return self._send(200, core.save_member(p, **{k: body.get(k) for k in ("name", "harness", "model", "effort", "role", "account", "was")}))
+            return self._send(200, core.save_member(p, **{k: body.get(k) for k in ("name", "harness", "model", "effort", "role", "account", "skills", "tools", "was")}))
         if path == "/api/crew":
             return self._send(200, core.set_crew(p, **{k: body[k] for k in ("lead", "off") if k in body}))
         found = re.fullmatch(r"/api/members/([^/]+)/delete", path)
         if found:
             return self._send(200, core.remove_member(p, unquote(found.group(1))))
+        found = re.fullmatch(r"/api/conversations/([^/]+)/access", path)
+        if found:
+            return self._send(200, core.set_access(p, unquote(found.group(1)), body.get("access")))
         found = re.fullmatch(r"/api/conversations/([^/]+)/(rename|delete)", path)
         if found and found.group(2) == "rename":
             return self._send(200, core.rename(p, unquote(found.group(1)), body.get("name")))
@@ -229,13 +273,13 @@ class Handler(BaseHTTPRequestHandler):
         found = re.fullmatch(r"/api/rooms/([^/]+)/(say|cancel)", path)
         if found and found.group(2) == "say":
             return self._send(200, core.say(p, unquote(found.group(1)), text=body.get("text"), to=body.get("to") or None,
-                                            request_id=request_id))
+                                            request_id=request_id, **more))
         if found:
             return self._send(200, core.cancel(p, unquote(found.group(1)), request_id, body.get("run")))
         found = re.fullmatch(r"/api/deliveries/(\d+)", path)
         if found:
             return self._send(200, core.settle(p, int(found.group(1)), body.get("state"), body.get("remote_id"), body.get("error")))
-        raise Refused("not_found", "No such route.", 404)
+        self._routed(p, "POST", path, body)
 
     def _object(self) -> dict:
         body = self._body()
@@ -251,7 +295,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _stream(self, p: Principal, after: int | None, room: str | None):
         core = self.server.core
-        batch, after = core.events(p, after, room)  # refuses before the headers are out
+        live = {} if p.scope not in config.CHATS else None
+        batch, after = core.events(p, after, room, live=live)  # refuses before the headers are out
         self.close_connection = True
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -261,11 +306,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"retry: 2000\n\n")
         while not core.closing:
             for event in batch:
-                self.wfile.write(f"id: {event['id']}\nevent: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
+                self.wfile.write(f"{'' if event['id'] is None else 'id: ' + str(event['id']) + chr(10)}event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
             if not batch:
                 self.wfile.write(b": still here\n\n")
             self.wfile.flush()
-            batch, after = core.events(p, after, room, PING_S)
+            batch, after = core.events(p, after, room, PING_S, live)
+            if batch and batch[0]["id"] is None:
+                time.sleep(0.08)         # some words at a time, not every letter
 
 
 def _watch(server: Server, every: float = 30, limit: float = 300) -> None:

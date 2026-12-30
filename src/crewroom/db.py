@@ -66,6 +66,34 @@ ALTER TABLE rooms ADD COLUMN talk TEXT;
 CREATE TABLE members (name TEXT PRIMARY KEY COLLATE NOCASE, harness TEXT NOT NULL, model TEXT, effort TEXT, role TEXT, account TEXT,
   created REAL NOT NULL);
 CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+""", """
+ALTER TABLE rooms ADD COLUMN access TEXT;
+ALTER TABLE rooms ADD COLUMN branch TEXT;
+ALTER TABLE rooms ADD COLUMN base TEXT;
+ALTER TABLE messages ADD COLUMN files TEXT;
+ALTER TABLE messages ADD COLUMN options TEXT;
+ALTER TABLE members ADD COLUMN access TEXT;
+ALTER TABLE members ADD COLUMN skills TEXT;
+ALTER TABLE members ADD COLUMN tools TEXT;
+ALTER TABLE seats ADD COLUMN skills TEXT;
+ALTER TABLE seats ADD COLUMN tools TEXT;
+ALTER TABLE deliveries ADD COLUMN about INTEGER;
+CREATE TABLE steps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, turn INTEGER NOT NULL, seat TEXT NOT NULL,
+  key TEXT NOT NULL, parent TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, file TEXT,
+  started REAL NOT NULL, ended REAL);
+CREATE UNIQUE INDEX steps_key ON steps(turn, key);
+CREATE INDEX steps_room ON steps(room);
+CREATE TABLE approvals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER NOT NULL, turn INTEGER NOT NULL, seat TEXT NOT NULL,
+  key TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL, scopes TEXT NOT NULL, state TEXT NOT NULL, scope TEXT,
+  note TEXT, door TEXT, at REAL NOT NULL, decided REAL);
+CREATE INDEX approvals_room ON approvals(room);
+CREATE INDEX approvals_state ON approvals(state);
+CREATE TABLE files (
+  id TEXT PRIMARY KEY, room TEXT, turn INTEGER, folder TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL,
+  width INTEGER, height INTEGER, hash TEXT NOT NULL, source TEXT NOT NULL, caption TEXT, ref TEXT, at REAL NOT NULL);
+CREATE INDEX files_room ON files(room);
 """]
 
 

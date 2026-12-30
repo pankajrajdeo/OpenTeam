@@ -111,7 +111,14 @@ MESSAGE = _tool(
 READ_ROOM = _tool("read_room", "Read earlier entries of your room, or one entry in full. Answers that others are still "
                   "giving independently are not shown.", **PAGING)
 ASK_USER = _tool("ask_user", "Ask the person something only they can decide. Then end your turn; the answer comes in a later one.",
-                 ["question"], IN_ROOM, question=_s("One clear question, with the choices if there are any."))
+                 ["question"], IN_ROOM, question=_s("One clear question."),
+                 options={"type": "array", "description": "The choices, if there are any: up to six short texts, the one you advise first. "
+                          "The person can always write something else.", "items": {"type": "string"}})
+SHARE = _tool("share_file", "Show the person a picture or a file from the working folder together with your answer, such as a plot, a screenshot or a "
+              "report. Do not paste its content.", ["path"], IN_ROOM, path=_s("Path of the file."), caption=_s("What it shows, in a few words."))
+REMEMBER = _tool("remember", "Propose one lasting fact about this project for later conversations, such as a decision, a convention or a "
+                 "command that works. The person decides whether it is kept. Not for what the files say anyway.", ["text"], IN_ROOM,
+                 text=_s("One sentence that can be understood alone."))
 SUMMARY = _s("At most three sentences that can be read on a phone.")
 SUBMIT = _tool(
     "submit_result", "Hand in your complete answer. Call it once, at the end of your turn; an answer that is not handed in is lost.",
@@ -131,8 +138,8 @@ COORDINATOR = [LIST_MODELS, START_TEAM, CONTINUE_TEAM, TEAM_STATUS, TEAM_RESULT,
 TOOLS = {
     "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR],
     # A lead never waits, and names projects instead of folders.
-    "lead": [_without(t, "wait_seconds", "cwd", "share") for t in COORDINATOR] + [ASK_USER, LEAD_SUBMIT],
-    "seat": [MESSAGE, READ_ROOM, ASK_USER, SUBMIT],
+    "lead": [_without(t, "wait_seconds", "cwd", "share") for t in COORDINATOR] + [ASK_USER, SHARE, REMEMBER, LEAD_SUBMIT],
+    "seat": [MESSAGE, READ_ROOM, ASK_USER, SHARE, REMEMBER, SUBMIT],
 }
 
 
@@ -199,6 +206,10 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         return core.rooms(p, args.get("limit", 20))
     elif name == "list_models":
         return {**core.models(p, **args), **({"members": core.members()} if core.members() else {})}
+    elif name == "share_file":
+        return core.files.share(p, **args)
+    elif name == "remember":
+        return core.memory.propose(p, **args)
     else:
         return getattr(core, name)(p, **args)  # the seat tools carry the names of the core operations
     if wait and done.get("room"):

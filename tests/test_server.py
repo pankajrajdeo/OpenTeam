@@ -91,9 +91,10 @@ def test_web_session(site):
     status, _, reply = guest.call("POST", "/api/session", {"code": site.core.login_code()})
     cookie = reply.getheader("Set-Cookie")
     assert status == 200 and "HttpOnly" in cookie and "SameSite=Strict" in cookie
-    crumb = {"Cookie": cookie.split(";")[0]}
+    crumb = {"Cookie": cookie.split(";")[0], "Origin": f"http://127.0.0.1:{site.port}"}
+    assert guest.call("POST", "/api/tasks", {"text": "x"}, Cookie=crumb["Cookie"])[1]["error"]["code"] == "bad_origin"
     assert guest.call("GET", "/api/state", **crumb)[1]["me"] == {"scope": "web"}
-    odd = {"Cookie": 'other={"x":1}; ' + crumb["Cookie"]}  # set by another site on this computer
+    odd = {**crumb, "Cookie": 'other={"x":1}; ' + crumb["Cookie"]}  # set by another site on this computer
     assert guest.call("GET", "/api/state", **odd)[0] == 200
     assert guest.call("POST", "/mcp", {}, **crumb)[0] == 401  # the page has no agent tools
     assert guest.call("GET", "/api/state", Cookie=f"crewroom={site.owner.token}")[0] == 401
@@ -103,7 +104,7 @@ def test_web_session(site):
     assert status == 200 and guest.call("POST", "/api/tasks", {"text": "hello", "request_id": "2"}, **crumb)[1] == first
     site.finish(first["room"])
     room = guest.call("GET", f"/api/rooms/{first['room']}", **crumb)[1]
-    assert set(room) == {"room", "seats", "runs", "turns", "messages", "children", "last_event"}
+    assert set(room) == {"room", "seats", "runs", "turns", "messages", "children", "last_event", "steps", "approvals", "live"}
     assert guest.call("POST", f"/api/rooms/{first['room']}/say", {"text": "more", "request_id": "3"}, **crumb)[0] == 200
 
 
@@ -213,7 +214,7 @@ def test_token_scopes_over_http(site):
     site.act = act
     result = site.owner.tool("start_team", task="x", seats=SEATS, cwd=site.repo, wait_seconds=10)
     assert result["answers"][0]["answer"] == "handed in"
-    assert seen["tools"] == ["read_room", "ask_user", "submit_result"]  # message_teammate only when there is one to ask
+    assert seen["tools"] == ["read_room", "ask_user", "share_file", "remember", "submit_result"]  # message_teammate only when there is one to ask
     assert (seen["start"], seen["read"], seen["room"]) == ("not_allowed", "not_allowed", "invalid")
     assert seen["api"] == [403] * 5
     assert Client(site.port, seen["token"]).call("POST", "/mcp", {})[0] == 401  # over with the turn
@@ -458,7 +459,7 @@ def test_bridge_uses_a_seat_token(daemon):
     db.close()
     bridge = Bridge(daemon, CREWROOM_TOKEN="seat-token")
     try:
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 3
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 5
         reply = tool_body(bridge.ask("tools/call", name="start_team", arguments={"task": "x"}))
         assert reply["error"]["code"] == "not_allowed"
         assert tool_body(bridge.ask("tools/call", name="submit_result", arguments={"answer": "x"}))["accepted"]

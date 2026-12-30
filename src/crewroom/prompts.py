@@ -61,7 +61,7 @@ def _seat_line(seat: dict) -> str:
     return f"- {seat['name']} ({model}){': ' + seat['role'] if seat['role'] else ''}"
 
 
-def _identity(room: dict, seat: dict, seats: list[dict], write: bool) -> str:
+def _identity(room: dict, seat: dict, seats: list[dict], write: bool, asks: bool) -> str:
     lines = [f"You are {seat['name']}, in the Crewroom room \"{room['name']}\"."]
     if seat["role"]:
         lines.append(f"Your role: {seat['role']}")
@@ -69,7 +69,11 @@ def _identity(room: dict, seat: dict, seats: list[dict], write: bool) -> str:
     if others:
         lines += ["Your teammates:", *map(_seat_line, others)]
     lines.append(f"Working folder: {room['cwd']}")
-    lines.append("You may edit files in the working folder. No other seat may." if write else
+    lines.append("You may edit files in the working folder and run commands, but each change and each command waits until the person allows "
+                 "it. So prepare it well, do it in few and complete steps, and use your reading tools instead of commands to look at "
+                 "files. If the person says no, do not try it another way: go on without it, or ask with `ask_user`. No other seat may "
+                 "change files." if asks else
+                 "You may edit files in the working folder. No other seat may." if write else
                  "Your access is read-only. Do not try to change files; describe the change instead.")
     return "\n".join(lines)
 
@@ -129,9 +133,14 @@ def _task(run: dict, turn: dict, inbox: list[dict], attached: dict, lead: bool) 
 
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
-          files: list[str], lead_note: str | None, minutes: int, messaging: bool) -> str:
+          files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, skills=(), memory: str = "") -> str:
     lead = bool(room["lead"])
-    parts = [_identity(room, seat, seats, write), instructions("lead" if lead else "seat")]
+    parts = [_identity(room, seat, seats, write, asks), instructions("lead" if lead else "seat")]
+    if skills:
+        parts.append("## Your skills\nEach is a folder with instructions. When one fits the task, read its file first and follow it as far as your "
+                     "access allows.\n" + "\n".join(f"- {s['name']}: {s['description']} ({s['folder']}/SKILL.md)" for s in skills))
+    if memory:
+        parts.append(memory)
     if messaging:
         parts.append("You can ask a teammate something with `message_teammate`, by exact name, one message each. You do not wait: "
                      "the reply comes in a later turn. Use it only for what a teammate can settle and you cannot. An "

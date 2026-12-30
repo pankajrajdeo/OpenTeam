@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import time
@@ -35,6 +36,8 @@ class TurnSpec:
     effort: str | None = None
     write: bool = False
     web: bool = False
+    ask: bool = False           # with write: the person is asked before each change and command
+    reads: list = field(default_factory=list)   # folders that may be read beside the working folder
     account: str | None = None
     session_id: str | None = None
     token: str = ""
@@ -213,6 +216,7 @@ class Adapter:
     lists_files = True        # can a read-only seat list a folder? If not, its prompt names the files
     web = "never"             # who can be given the web: "always", "writing" (only a seat that may write) or "never"
     writes_confined = False   # does the operating system keep a writing seat in its folder?
+    asks = False              # can it wait for the person's yes before it changes something? See Parser.ask
 
     # ---- the person's login and settings ----
     account_var = ""          # the variable that names another login folder, if there is one
@@ -292,6 +296,10 @@ class Adapter:
     def registration(self, name: str, bridge: list[str], env: list[str]) -> Registration:
         """How this client takes an MCP server that is a command. `env` holds KEY=VALUE texts."""
         raise NotImplementedError
+
+    def continues(self, session: str) -> list[str]:
+        """The arguments with which a person continues a session in a terminal; empty when that is not possible."""
+        return []
 
     def signed_in(self, code: int, output: str) -> bool:
         """Read the answer to `login_check`."""
@@ -988,6 +996,30 @@ def lists_files(harness: str) -> bool:
 def reads_web(harness: str, write: bool) -> bool:
     """Can a seat be given the web?"""
     return get(harness).web == "always" or (write and get(harness).web == "writing")
+
+
+def asks(harness: str) -> bool:
+    """Can a seat ask the person before each change?"""
+    return get(harness).asks
+
+
+def resume_command(harness: str, session: str, cwd: str, account: str | None = None) -> str | None:
+    """What a person types to go on with a seat's session in a terminal."""
+    adapter = get(harness)
+    more = adapter.continues(session)
+    if not more:
+        return None
+    try:
+        folder = account_dir(harness, account)
+    except Invalid:
+        return None
+    login = f"{adapter.account_var}={shlex.quote(folder)} " if folder and adapter.account_var else ""
+    return f"cd {shlex.quote(cwd)} && {login}{adapter.program} {shlex.join(more)}"
+
+
+def efforts(harness: str) -> list[str]:
+    """Every effort this CLI knows, for a model whose own list is unknown."""
+    return list(get(harness).efforts)
 
 
 def writes_confined(harness: str) -> bool:
