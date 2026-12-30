@@ -298,8 +298,8 @@ class PhoneHandler(Handler):
                           next="On the computer, open Settings > Phone and show a code.")
         return Principal("web", device=row["id"])
 
-    def _send(self, status, body, kind="application/json", cookie=None, keep=False):
-        super()._send(status, body, kind, cookie or self.renew, keep)
+    def _send(self, status, body, kind="application/json", cookie=None, **more):
+        super()._send(status, body, kind, cookie or self.renew, **more)
 
     def _cookie(self, token: str) -> str:
         return f"{COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={WEB_SESSION_S}"

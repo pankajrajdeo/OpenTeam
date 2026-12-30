@@ -36,7 +36,7 @@ body.on-phone .settings-nav li:has(> a[href="#settings=phone"]) { display: none;
 
 @media (pointer: coarse) {
   /* Under 16px a phone zooms in when a field gets the focus. */
-  input, select, textarea, .composer textarea, .composer .project select, label.field > * { font-size: 16px; }
+  input, select, textarea, .composer textarea, label.field > * { font-size: 16px; }
   .settings-nav a { display: flex; align-items: center; min-height: 44px; }
   .menu button, .mentions li { min-height: 44px; }
   .brand { min-height: 44px; }
@@ -52,8 +52,6 @@ body.on-phone .settings-nav li:has(> a[href="#settings=phone"]) { display: none;
   .member.phone { grid-template-columns: minmax(0, 1fr); }
   .member.phone .acts { grid-column: 1; }
   .pairing { justify-content: center; }
-  .project { min-width: 0; }
-  .composer .project select { max-width: 130px; }
   /* The list of conversations says it in its foot; inside a conversation it is said above the message box. */
   body.offline:not([data-view="list"]) .dock::before { content: "Connection lost. Trying again…"; display: block; padding: 6px 16px; color: var(--bad); font-size: .8125rem; }
   dialog { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }

@@ -12,12 +12,12 @@
 .chatapp .state.good::before, .chatapp .state.wait::before, .chatapp .state.bad::before { border: 0; background: currentcolor; }
 .chatapp .button, .chatapp button { justify-self: start; }
 
-.steps { display: grid; gap: 20px; counter-reset: step; }
-.steps > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; position: relative; padding-left: 36px; counter-increment: step; }
-.steps > li::before { content: counter(step); position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--control); border-radius: 50%; font-size: .75rem; font-weight: 600; }
-.steps > li.later::before, .steps > li.later h4 { color: var(--muted); }
-.steps > li.later::before { border-color: var(--line); }
-.steps summary { min-height: 32px; cursor: pointer; font-size: .875rem; color: var(--accent); }
+.guide { display: grid; gap: 20px; counter-reset: step; }
+.guide > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; position: relative; padding-left: 36px; counter-increment: step; }
+.guide > li::before { content: counter(step); position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--control); border-radius: 50%; font-size: .75rem; font-weight: 600; }
+.guide > li.later::before, .guide > li.later h4 { color: var(--muted); }
+.guide > li.later::before { border-color: var(--line); }
+.guide summary { min-height: 32px; cursor: pointer; font-size: .875rem; color: var(--accent); }
 .connect { display: grid; gap: 12px; max-width: 420px; margin-top: 4px; }
 .connect input { font-family: var(--mono); font-size: .875rem; }
 
@@ -41,8 +41,8 @@
 
 @media (max-width: 560px) {
   .chatapp { padding: 14px; }
-  .steps > li { padding-left: 32px; }
+  .guide > li { padding-left: 32px; }
   .channels li { grid-template-columns: minmax(0, 1fr); }
   .command { grid-template-columns: minmax(0, 1fr); }
 }
-@media (pointer: coarse) { .steps summary { min-height: 44px; line-height: 44px; } .chatapp p a:not(.button) { display: inline-block; padding: 12px 0; } }
+@media (pointer: coarse) { .guide summary { min-height: 44px; line-height: 44px; } .chatapp p a:not(.button) { display: inline-block; padding: 12px 0; } }

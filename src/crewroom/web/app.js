@@ -1,10 +1,10 @@
 // The Crewroom page. What agents write reaches the page only through text.js, never as HTML.
 import { h } from './text.js';
 import { $, ago, api, app, cancel, close, dialog, face, form, hooks, icon, label, lasted, list, named, ready, store, tokens } from './ui.js';
-import { WORDS, active, leadRoom, people, projectRoom, questions, rooms, seatOf, take as takeNews } from './talk.js';
+import { WORDS, active, approvals, leadRoom, people, projectRoom, questions, rooms, seatOf, take as takeNews } from './talk.js';
 import { drawSettings } from './settings.js';
 import { bottom, drawLive, drawLog } from './log.js';
-import { attach, choice, drawBox, drawFiles, fail, mention, menu, send, suggest, take, typed, write } from './compose.js';
+import { attach, drawBox, drawFiles, fail, mention, menu, send, setting, suggest, take, typed, write } from './compose.js';
 import { dictate, dropDictation, endDictation } from './dictate.js';
 import { changesPanel, memberPanel } from './work.js';
 import './crew.js';
@@ -102,7 +102,7 @@ function drawStatus() {
   if (app.talkError && !app.talk) return box.replaceChildren(h('div', { class: 'lead-in' }, h('h2', {}, 'This conversation could not be opened'), h('p', { class: 'error' }, app.talkError), h('div', { class: 'starts' }, h('button', { type: 'button', onclick: () => refresh() }, 'Try again'))));
   if (app.id) return box.replaceChildren(app.talk ? '' : h('p', { class: 'note lead-in' }, 'Loading conversation…'));
   if (app.sending) return box.replaceChildren();
-  const project = app.me?.projects.some((p) => p.name === choice.project) ? choice.project : '';
+  const project = setting().project?.name ?? '';
   const use = (text) => () => write(text);
   const [a, b] = [...named().map((m) => m.name), ...ready()];
   const sick = Object.entries(app.me?.harnesses ?? {}).filter(([, s]) => !s.ok);
@@ -127,7 +127,7 @@ function drawWorking() {
     const who = busy.length ? busy : room.seats.slice(0, 1);
     const names = list([...new Set(busy.map((b) => label(b.name)))]);
     rows.push(h('li', {}, h('span', { class: 'faces' }, who.slice(0, 4).map((b) => face(b.name, b.harness, busy.length ? 'busy' : ''))),
-      h('span', {}, busy.length ? `${names} ${busy.length > 1 ? 'are' : 'is'} working · ` : 'Starting · ', h('time', { 'data-since': run.started ?? Date.now() / 1000 }, lasted(run.started ?? Date.now() / 1000))),
+      h('span', {}, approvals().some((a) => inside.includes(a.home)) ? 'Waits for your yes · ' : busy.length ? `${names} ${busy.length > 1 ? 'are' : 'is'} working · ` : 'Starting · ', h('time', { 'data-since': run.started ?? Date.now() / 1000 }, lasted(run.started ?? Date.now() / 1000))),
       h('button', { type: 'button', onclick: (e) => stop(room.room.id, run.id, e.currentTarget) }, rooms().filter(active).length > inside.length ? `Stop ${names || label(room.seats[0]?.name)}` : 'Stop')));
   }
   const focused = $('working').contains(document.activeElement);

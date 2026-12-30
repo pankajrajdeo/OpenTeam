@@ -63,7 +63,7 @@ function connectForm(name, fields) {
 
 function setup(name, state) {
   if (name === 'slack') {
-    return h('ol', { class: 'steps' },
+    return h('ol', { class: 'guide' },
       h('li', {}, h('h4', {}, 'Create the app'),
         h('p', {}, 'The link opens Slack with everything filled in. Choose your workspace, then press Next and Create.'),
         out(state.manifest_link, 'Create the Slack app', 'button'),
@@ -76,7 +76,7 @@ function setup(name, state) {
       h('li', { class: 'later' }, h('h4', {}, 'Link yourself'), h('p', {}, 'After Connect you get a code to send to Crewroom in Slack.')));
   }
   if (name === 'teams') {
-    return h('ol', { class: 'steps' },
+    return h('ol', { class: 'guide' },
       h('li', {}, h('h4', {}, 'Create the bot'),
         h('p', {}, 'In a terminal on this computer, with Node.js 22.12 or later. Sign in with your work or school account.'),
         command('npm install -g "@microsoft/teams.cli@>=3.1.0"\nteams login\nteams app create --name Crewroom --messaging-mode socket --sign-in-audience myOrg', 'the commands'),
@@ -85,7 +85,7 @@ function setup(name, state) {
         connectForm(name, [field(name, 'client_id', 'CLIENT_ID', false), field(name, 'tenant_id', 'TENANT_ID', false), field(name, 'client_secret', 'CLIENT_SECRET', true)])),
       h('li', { class: 'later' }, h('h4', {}, 'Link yourself'), h('p', {}, 'After Connect you get a code to send to Crewroom in Teams.')));
   }
-  return h('ol', { class: 'steps' },
+  return h('ol', { class: 'guide' },
     h('li', {}, h('h4', {}, 'Make a bot'), h('p', {}, 'Open ', out('https://t.me/BotFather', '@BotFather'), ' in Telegram (it has a blue check mark), send /newbot and choose a name.')),
     h('li', {}, h('h4', {}, 'Paste its token'), h('p', {}, 'BotFather shows it. Treat it like a password.'),
       connectForm(name, [field(name, 'token', 'Bot token', true, '123456:ABC…')])),

@@ -12,7 +12,7 @@ const MOST = 10;      // files of one message
 /* ---------- what is chosen for the next conversation ---------- */
 
 const saved = (() => { try { return JSON.parse(store.get('choices') || '{}'); } catch { return {}; } })();
-export const choice = { project: saved.project ?? store.get('project') ?? '', access: saved.access ?? 'ask', lead: saved.lead ?? null, copy: false, branch: null };
+export const choice = { project: saved.project ?? store.get('project') ?? null, access: saved.access ?? 'ask', lead: saved.lead ?? null, copy: false, branch: null };
 
 function choose(change) {
   if ('project' in change && change.project !== choice.project) Object.assign(choice, { copy: false, branch: null });
@@ -21,12 +21,14 @@ function choose(change) {
   hooks.redraw();
 }
 
+// Nothing chosen yet: the first project.
+const projectNow = () => choice.project ?? app.me?.projects[0]?.name ?? '';
 const projectOf = (name) => (app.me?.projects ?? []).find((p) => p.name === name);
 
 // The project and access that count: those of the open conversation, or those chosen for a new one.
 export function setting() {
   const room = app.id ? projectRoom()?.room : null;
-  const project = projectOf(app.id ? room?.project : choice.project);
+  const project = projectOf(app.id ? room?.project : projectNow());
   let access = app.id ? room?.access ?? (project?.write ? 'write' : 'read') : choice.access;
   if (access === 'write' && !project?.write) access = app.id ? 'read' : 'ask';
   return { room, project, access: project ? access : 'read' };
@@ -53,8 +55,8 @@ function pickProject(button) {
       { title: 'New conversation in another project', icon: 'plus', act: () => { location.hash = 'new'; } }]);
   }
   pick(button, 'Project', [
-    ...(app.me?.projects ?? []).map((p) => ({ title: p.name, about: p.blocked ? 'macOS does not let Crewroom read it' : p.folder, checked: p.name === choice.project, act: () => choose({ project: p.name }) })),
-    { title: 'No project', about: 'The crew answers but reads no files', checked: !choice.project, act: () => choose({ project: '' }) },
+    ...(app.me?.projects ?? []).map((p) => ({ title: p.name, about: p.blocked ? 'macOS does not let Crewroom read it' : p.folder, checked: p.name === projectNow(), act: () => choose({ project: p.name }) })),
+    { title: 'No project', about: 'The crew answers but reads no files', checked: !projectNow(), act: () => choose({ project: '' }) },
     app.me?.device ? null : { title: 'Add a project…', icon: 'plus', act: () => addProject((name) => choose({ project: name })) },
   ]);
 }
@@ -71,7 +73,7 @@ async function pickPlace(button) {
       room.copy && !room.copy_gone ? { title: 'Remove the copy', about: 'The branch and what is saved on it stay', icon: 'close', act: () => copyWork(room, 'remove') } : null,
     ]);
   }
-  const found = await branches(choice.project, true);
+  const found = await branches(projectNow(), true);
   if (!button.isConnected) return;
   const now = found.current ?? 'the current state';
   pick(button, 'Work in', [

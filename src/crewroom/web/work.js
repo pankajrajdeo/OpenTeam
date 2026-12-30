@@ -58,7 +58,7 @@ export function stepRow(step, room) {
   const running = step.state === 'running';
   const verb = (running && NOW[step.kind]) || VERBS[step.kind];
   const code = ['command', 'read', 'edit', 'search'].includes(step.kind);
-  const line = [icon(step.kind), h('span', { class: 'what' }, verb ? `${verb} ` : '', h('span', { class: code ? 'mono' : null, dir: 'auto' }, visible(step.title))),
+  const line = [icon(step.kind), h('span', { class: 'does' }, verb ? `${verb} ` : '', h('span', { class: code ? 'mono' : null, dir: 'auto' }, visible(step.title))),
     plusMinus(step), ENDED[step.state] ? h('span', { class: 'end' }, ENDED[step.state]) : ''];
   const kids = step.kind === 'plan' && step.items ? planView(step.items) : step.file ? fileCards([step.file], { room: room.room.id }) : '';
   const cls = `step ${step.kind} ${step.state}`;
@@ -95,8 +95,8 @@ function agentRow(step, room, all, depth = 1) {
   const count = kids.length;
   return h('li', { class: `step agent ${step.state}` },
     h('button', { type: 'button', class: 'line-of', onclick: () => threadPanel(room.room.id, step.turn, step.key) }, icon('agent'),
-      h('span', { class: 'what' }, step.title, h('span', { class: 'note' }, [said(step), count && `${count} ${count === 1 ? 'step' : 'steps'}`].filter(Boolean).map((x) => ` · ${x}`).join(''))),
-      ENDED[step.state] ? h('span', { class: 'end' }, ENDED[step.state]) : running ? h('time', { 'data-since': step.started }, lasted(step.started)) : '', icon('open')),
+      h('span', { class: 'does' }, step.title, h('span', { class: 'note' }, [said(step), count && `${count} ${count === 1 ? 'step' : 'steps'}`].filter(Boolean).map((x) => ` · ${x}`).join(''))),
+      ENDED[step.state] ? h('span', { class: 'end' }, ENDED[step.state]) : running ? h('time', { 'data-since': step.started }, lasted(step.started)) : '', icon('chevron')),
     now ? h('p', { class: 'now' }, `${(now.state === 'running' && NOW[now.kind]) || VERBS[now.kind] || ''} ${visible(now.title)}`.trim()) : '',
     inner.length ? depth < 3 ? h('ol', { class: 'steps' }, inner.map((s) => agentRow(s, room, all, depth + 1))) : h('p', { class: 'now' }, `${inner.length} more inside`) : '');
 }
