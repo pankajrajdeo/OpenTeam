@@ -56,6 +56,8 @@ adapters.validate(harness, model, effort) -> None, or raises Invalid(code, messa
 adapters.capabilities(harness) -> {"read_only": "...", "shell_when_read_only": bool, "seat_tools": bool}
 ```
 
+Every process a turn starts has `CREWROOM_CHILD=crewroom` in its environment, so `crewroom` is the marker to pass to `kill_orphan`. `pid_started` is Unix seconds.
+
 `TurnSpec`, `TurnResult` and `Invalid` are defined in `adapters.py` (also importable from `runner`). `capabilities(h)["read_only"]` is a sentence for people.
 
 Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`.
@@ -127,3 +129,15 @@ A write from the web page or Slack needs a grant for that project and door. `say
 When a delivery of a room with `origin_ref` `slack` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room.
 
 A lead also has `ask_user` and `submit_result`. A question asked in a child room is copied to its lead's room, and an answer in either place closes both.
+
+## To finish during integration (remove this section when done)
+
+DESIGN.md section 10 gained "Who does what" and "Pick up work from elsewhere" after the parts were started. Required, and small:
+
+1. **Sharing.** A `shared` flag on rooms, set with `share: true` in `start_team` and `team_say` (owner scope only) and by `core.share_room(principal, room, on)`; command `crewroom share ROOM [--off]`. Shared rooms are visible to the `slack` scope and create deliveries for results, questions and failures. Unshared rooms from other doors stay invisible to it.
+2. **Thread of a shared room.** Its first delivery has no `origin_ref`. The Slack process creates a thread and settles the delivery with `remote_id`; the core stores it as the room's Slack thread, so that later deliveries and `GET /api/rooms?origin_ref=` find it. The room keeps its original origin.
+3. **Policy.** A run asked for through the `slack` scope in a shared room follows the Slack policy (read-only without a grant), whatever the room was started with. If the room's folder is not a configured project, refuse and say how to add it.
+4. **Slack display.** The progress message names the project and each seat (harness, model, state), child rooms included. A `rooms` command lists recent and waiting rooms that the scope may see.
+5. **Lead instructions.** Pass a request aimed at one member on with `team_say(to=...)`. A reply says who found what and where they disagreed.
+
+Tests: 1, 2 and 3 in the core; a shared room continued from the fake Slack client.
