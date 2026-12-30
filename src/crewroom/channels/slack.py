@@ -17,6 +17,7 @@ from ..agents import adapters  # noqa: F401
 from ..system import config  # noqa: F401  the tests use `config` and `pick_project` from here
 from . import deskdoor, door  # noqa: F401
 from .door import Down, Refused, names_in, pick_project  # noqa: F401
+from .project_channel import ProjectChannel
 
 log = logging.getLogger("crewroom.slack")
 
@@ -146,7 +147,7 @@ def _later(e):
     return int((getattr(reply, "headers", None) or {}).get("Retry-After", 60))
 
 
-class Bot(door.Bot):
+class Bot(ProjectChannel, door.Bot):
     name, help, store = "slack", HELP, _store
     edit_every = property(lambda self: EDIT_EVERY)
 
@@ -330,8 +331,11 @@ class Bot(door.Bot):
         if link.get("user") != who["user"] or (direct and link != who):
             return
         thread, channel = event.get("thread_ts") or ts, who["channel"]
-        if self.attempt(lambda: self.take(event, text, ts, thread) if direct else self.in_channel(s, event, text, ts, thread),
-                        channel, thread):  # otherwise it was talk between people: not even noted
+
+        def work():
+            found = None if direct else self.in_channel(channel, text, thread, thread != ts)
+            return self.take(event, text, ts, thread, found) if direct or isinstance(found, str) else found
+        if self.attempt(work, channel, thread):  # otherwise it was talk between people: not even noted
             _save(seen=[*s.get("seen", []), ts][-500:])
 
     def link(self, s, who, ts, code):
@@ -349,34 +353,6 @@ class Bot(door.Bot):
             self.post(who["channel"], None, text)
         except Exception as e:
             log.warning("could not reply: %s", _reason(e))
-
-    def in_channel(self, s, event, text, ts, thread):
-        """A private channel is one project. People talk there too: only what names a member, or answers an open
-        question, is for the crew. Returns whether it was."""
-        channel, project = event["channel"], s.get("channels", {}).get(event["channel"])
-        names, inside = names_in(text), thread != ts
-        connect = re.fullmatch(r"(?:@crew\s+)?project\s+`?([\w.-]+)`?", text, re.I)
-        if connect:
-            known = {n.lower(): n for n in self.projects()}
-            name = known.get(connect[1].lower())
-            if not name:
-                raise Refused(f"There is no project `{connect[1]}`. Projects: {', '.join(known.values()) or 'none; add one on your computer'}.")
-            _save(channels={**s.get("channels", {}), channel: name})
-            self.say(channel, f"This channel is now the project `{name}`. Write `@crew` and a task, or name one member, such as "
-                              "`@codex`. Everyone in this channel can read what we post; only you can give us work.", thread)
-            return True
-        if not project:
-            if "crew" in names:
-                self.say(channel, "This channel is not connected yet. Send `project NAME` here to choose its project.", thread)
-            return "crew" in names
-        if not names:
-            command = text.lower().strip(" .!") in ("stop", "status")
-            here = inside and self.thread_of(channel, thread)
-            if not here or not (here["waiting"] or (command and here["rooms"])):
-                return False
-        elif not set(names) & {"crew", *self.members(channel, thread)} and not text.startswith("@"):
-            return False
-        return self.take(event, text, ts, thread, project)
 
     def take(self, event, text, ts, thread, only=None):
         """One message for the crew. `only` is the project of the channel it was written in. Returns True."""
