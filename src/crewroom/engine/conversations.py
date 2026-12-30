@@ -73,9 +73,9 @@ class Conversations:
                     "checks": self.core.routines.checks([r["id"] for r in found + teams]), "pulls": self.core.pull_watch.of([r["id"] for r in found + teams], unsent)}
 
     def say_in_thread(self, p: Principal, *, origin_ref=None, text=None, to=None, project=None, request_id=None, files=None, access=None,
-                      place=None, lead=None, now=False, web=False) -> dict:
+                      place=None, lead=None, now=False, web=False, way=None) -> dict:
         """`crew` is the lead. Other names go straight to these members: to the thread's latest team that has them all,
-        or else to a new team of just them. Without names it goes to whoever asked something, else to the lead, else to
+        or else to a new team of just them. With a `way` they work together as a saved team would. Without names it goes to whoever asked something, else to the lead, else to
         the team this thread is about, else to a new lead."""
         self.core._allow(p, "owner", "web", *CHATS)
         text, origin_ref, chosen = _text(text, "text"), _text(origin_ref, "origin_ref"), lead
@@ -97,7 +97,11 @@ class Conversations:
             if len(wanted) > 1:
                 raise Refused("one_team", f"{named[0]} is a team. Name one team alone, without other members or teams.")
             return self.core.teams.run_in_thread(p, named[0], text=text, origin_ref=origin_ref, project=project, request_id=request_id, files=files,
-                                                 access=access, place=place, lead=chosen)
+                                                 access=access, place=place, lead=chosen, now=now, web=web)
+        if way and way != "parallel":
+            team = self.core.teams.unsaved(list(dict.fromkeys(str(name) for name in to)), way)
+            return self.core.teams.run_in_thread(p, team, text=text, origin_ref=origin_ref, project=project, request_id=request_id, files=files,
+                                                 access=access, place=place, lead=chosen, now=now, web=web)
         for team in teams:
             found = [s["name"] for s in self.core._seats(team["id"]) if s["name"].lower() in wanted]
             if len(found) == len(wanted) and project in (None, team["project"]):

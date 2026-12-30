@@ -1,6 +1,6 @@
-// The head of the view: where one is, "Stop" while something runs, and the menu of an open conversation.
-import { $, h } from '../parts/element.js';
-import { label, list, straight } from '../parts/words.js';
+// The head of the view: where one is, and the menu of an open conversation. Also what runs here, and how it is stopped.
+import { $, h, icon } from '../parts/element.js';
+import { straight } from '../parts/words.js';
 import { dialogOpen } from '../parts/dialog.js';
 import { app } from '../app/state.js';
 import { hooks } from '../app/hooks.js';
@@ -16,7 +16,7 @@ import { isOpen, talkOf, talks, waitsForYou } from './talks.js';
 const nameOf = () => ({ settings: 'Settings', project: app.project, talk: straight(leadRoom()?.room.name) || talks().find(isOpen)?.name || 'Conversation' }[app.view] ?? 'New conversation');
 
 // The work that runs here by itself; what a team does for it ends with it.
-const running = () => rooms().filter((r) => { const run = active(r); return run && !(run.parent_run && rooms().some((x) => active(x)?.id === run.parent_run)); });
+export const running = () => rooms().filter((r) => { const run = active(r); return run && !(run.parent_run && rooms().some((x) => active(x)?.id === run.parent_run)); });
 
 export function drawHead() {
   const name = nameOf();
@@ -30,22 +30,13 @@ export function drawHead() {
   if (field && !field.isConnected) $('title').after(field);
   const project = talk ? projectRoom()?.room.project : null;
   const from = lead && { ...CHAT, cli: 'a terminal' }[lead.room.origin];
-  const about = [project ? h('a', { href: `#project=${encodeURIComponent(project)}` }, project) : talk ? 'No project' : '', from ? `, from ${from}` : '', talk && leadRoom().room.archived ? ', archived' : ''].filter(Boolean);
+  const about = [project ? h('a', { href: `#project=${encodeURIComponent(project)}` }, icon('folder', 's'), project) : talk ? 'No project' : '', from ? `, from ${from}` : '', talk && leadRoom().room.archived ? ', archived' : ''].filter(Boolean);
   if ($('about').textContent !== about.map((x) => x.textContent ?? x).join('')) $('about').replaceChildren(...about);
-  const work = talk ? running() : [];
-  $('stop').hidden = !work.length;
-  $('stop-word').textContent = work.length > 1 ? 'Stop all' : 'Stop';
-  $('stop').setAttribute('aria-label', work.length > 1 ? 'Stop all work in this conversation' : work.length ? `Stop ${list(busyIn(work[0]))}` : 'Stop');
   $('panel-open').hidden = $('more').hidden = !talk;
   const waiting = talks().filter(waitsForYou).length;
   const page = app.view === 'settings' ? `${sectionName()} · Settings` : app.view === 'list' ? '' : name;
   document.title = `${waiting ? `(${waiting}) ` : ''}${page ? `${page} · ` : ''}Crewroom`;
 }
-
-const busyIn = (room) => {
-  const names = room.turns.filter((t) => t.state === 'running').map((t) => label(t.seat));
-  return names.length ? [...new Set(names)] : [label(room.seats[0]?.name)];
-};
 
 export async function stop(room, run) {
   fail('');
@@ -55,7 +46,6 @@ export async function stop(room, run) {
   hooks.refresh();
 }
 
-$('stop').addEventListener('click', () => { for (const r of running()) stop(r.room.id, active(r).id); });
 $('more').addEventListener('click', () => { const t = talkOf(app.id); if (t) talkMenu($('more'), t, 'head'); });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'F2' || e.defaultPrevented || app.view !== 'talk' || !app.talk || dialogOpen()) return;
