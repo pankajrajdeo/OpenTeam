@@ -37,12 +37,12 @@ People and agents work together on a project. The page shows who works on what, 
 ## 4. Colour and surface
 
 - Every colour is a named token with a light and a dark value. No literal colour outside the token file.
-- Nine tenths neutral. One accent, for the main action, the current choice, links and focus. Green, amber and red only for a state, always together with a word or a sign.
-- The colour of a member marks its avatar and nothing else. A program (Claude, Codex, Antigravity) is named in words, never by letters in a circle.
+- Nine tenths neutral. One accent, for the main action, the current choice, links and focus. Green and red only for a state. Gold says one thing only: this waits for you. Each of them always together with a word or a sign.
+- The colour of a member marks its avatar and nothing else. People are round, members are square with soft corners. A program (Claude, Codex, Antigravity) is named in words, never by letters in a circle.
 - Text 4.5:1 (24 px and more 3:1), including placeholders and quiet text. Edges of controls, icons with a meaning and the focus ring 3:1. Both themes, each measured.
 - Dark: ground not black, text not white, raised surfaces lighter. Changing the theme is not animated.
 - Group with space first, then a line, then a box. No box inside a box, no coloured bar down a side, no gradient, glow or glass. A shadow only on what floats, and never together with a hard border.
-- Radii are tokens: 6 for small things inside others, 10 for controls, 14 for surfaces, full for avatars and counts. Inside a rounded box the inner radius is the outer one less the gap.
+- Radii are tokens: 6 for small things inside others, 8 for controls, 12 for surfaces, full for people and counts. Inside a rounded box the inner radius is the outer one less the gap.
 - Space comes from 4, 8, 12, 16, 24, 32, 48. Tight inside a group, wide between groups, more above a heading than below.
 
 ## 5. Controls
@@ -50,7 +50,7 @@ People and agents work together on a project. The page shows who works on what, 
 - Native elements first: `button` for doing, `a` with a real address for going, `dialog`, `details`, `select`. No click handler on a `div`.
 - Heights 32 and 36 px with a mouse, 44 on touch. Small ones get an invisible larger target. 8 px between targets.
 - Every control has these states: at rest, hover, focus, pressed, busy, disabled, wrong. It looks usable at rest, not only on hover. Nothing is reachable by hover alone.
-- Two or three exclusive choices are all visible (segments); four to seven are a radio list; more are a menu. An instant setting is a switch and acts at once; a form has one save button. It is clear which of the two it is.
+- Two or three exclusive choices of a word or two are all visible (segments). Four to seven, or fewer when each needs a sentence, are a radio list; more are a menu. An instant setting is a switch and acts at once; a form has one save button. It is clear which of the two it is.
 - A busy button keeps its words and width, and a second click does nothing. A new question never appears under the pointer of the last click.
 - Reversible: do it and offer "Undo". Not reversible: a dialog that names the object and the consequence, with the action on the button. No dialog opens a dialog.
 - Icons come from `icons.svg`: one set, one stroke, one colour. An icon alone has a name for screen readers and a tooltip. No icon as decoration, no sparkles for AI.
