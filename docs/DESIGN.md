@@ -126,6 +126,21 @@ One static page served by the daemon, with no build step: rooms, live transcript
 - Events are acknowledged at once and deduplicated by event id. After a gap, the direct-message history since the last seen message is read once.
 - **Stated limit:** agents can read project files, and replies are stored in Slack, where workspace administrators may see them.
 
+### 10.1 Project channels: people and agents in one room
+
+Built as its own step after the first integration; not part of it. Direct messages keep working as described above.
+
+- **A private channel is a project. A thread in it is one task, and one room.** `crewroom slack link-channel --project NAME` shows a one-time code; sending `link CODE` in the channel connects it. Unlinked channels are ignored.
+- **Members speak under their own names.** One Slack app posts as each seat (name and icon through `chat:write.customize`), so the thread reads as a conversation between Claude, Codex, Antigravity and the people in it.
+- **Tagging.** `@codex` asks one member, several tags ask each of them, `@crew` asks the whole team. These are plain words that the Slack process resolves to seat names, because Slack cannot offer autocomplete for members that are not separate apps. An unknown name gets the list of members.
+- **Nobody answers unless tagged.** A message without a tag is for the people in the channel, with one exception: a reply to a question that is open in that thread. This is the rule OpenBot uses in shared rooms.
+- **Agents talk to each other in the open.** A `message_teammate` call appears as "@codex, can you check ..." from the asking seat, and the answer appears under the answering seat. Routing stays structural: text an agent writes never triggers anyone.
+- **What is posted**: each seat's short summary with its evidence (file and line, short snippets), hand-offs, disagreements, questions and the conclusion. Working notes and tool calls stay out; one status line shows who is working. Long answers are shortened and stay complete in the room.
+- **The standing team** is a roster in the config, `[team]`, which a project may override. A new thread starts a room with that roster, so `@codex` works in the first message. `@crew` runs a deliberation, and the first seat writes the conclusion.
+- **People.** Only the linked owner can give work at first. The owner can allow others on the machine (`crewroom slack allow USER_ID --project NAME`); they are read-only, count against the same daily budget, and appear by name in the transcript. Messages from anyone else are ignored and never reach an agent.
+- **Safety** is that of section 10: registered projects only, write access only through a grant made on the machine, the secret filter on every post, stop and budget. Extra scopes: `groups:history`, `groups:read`, `chat:write.customize`. Public channels are refused.
+- Later: posting images and files as evidence, and one Slack app per member for real autocomplete.
+
 ## 11. Later
 
 Git worktrees and several writers, steering a turn in progress, approval forms in MCP clients, shared task board, scheduled tasks, Linux service files, more CLIs.
