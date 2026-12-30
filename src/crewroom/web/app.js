@@ -1,43 +1,18 @@
 // The Crewroom page. What agents write reaches the page only through text.js, never as HTML.
 import { h, markdown, plain } from './text.js';
+import { $, ago, api, app, cancel, clock, close, compact, date, dialog, face, form, hooks, label, lasted, list, named, ready, store, tokens, when } from './ui.js';
+import { drawSettings } from './settings.js';
+import './crew.js';
 import { Dictation, correct, supported } from './voice.js';
 
-const $ = (id) => document.getElementById(id);
 const ACTIVE = ['queued', 'running', 'needs_input'];
 const EVENTS = ['message', 'turn', 'run', 'room', 'notice'];
 const WORDS = { needs_input: 'Waiting for you', running: 'Working', queued: 'Starting', failed: 'Failed', timeout: 'Ran out of time', cancelled: 'Stopped', partial: 'Partly done', done: 'Done', idle: '' };
 const touch = matchMedia('(pointer: coarse)');
 const narrow = matchMedia('(max-width: 760px)');
 
-const store = {
-  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
-  set(key, value) { try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch { /* storage is off */ } },
-};
-
-const app = {
-  me: null, rooms: null, roomsError: '', limit: 100, view: 'list', id: null, talk: null, talkError: '',
-  online: false, source: null, last: '', retry: 0, sending: null, sent: null,
-  drafts: new Map(JSON.parse(store.get('drafts') || '[]')), open: new Set(), nodes: new Map(), seen: 0, find: '',
-};
 
 /* ---------- requests ---------- */
-
-async function api(path, body) {
-  let reply;
-  try {
-    reply = await fetch(path, { credentials: 'same-origin', ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
-  } catch {
-    throw new Error('Crewroom does not answer. Check that it is running on this computer, then try again.');
-  }
-  const data = await reply.json().catch(() => null);
-  if (reply.ok) return data;
-  const e = data?.error ?? {};
-  const allowed = e.allowed ? ` Possible: ${[].concat(Array.isArray(e.allowed) ? e.allowed : Object.keys(e.allowed)).join(', ')}.` : '';
-  const error = new Error(`${e.message ?? `The request failed (${reply.status}).`}${allowed}${e.next ? ` ${e.next}` : ''}`);
-  Object.assign(error, { status: reply.status, code: e.code });
-  if (reply.status === 401) signedOut();
-  throw error;
-}
 
 function signedOut(message) {
   app.source?.close();
@@ -47,45 +22,8 @@ function signedOut(message) {
   if (message) $('gate-text').textContent = message;
 }
 
-/* ---------- words ---------- */
-
-const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
-const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-const label = (name) => ({ lead: 'Crew', crew: 'Crew', human: 'You', crewroom: 'Crewroom' }[name] ?? (name ? name[0].toUpperCase() + name.slice(1) : ''));
-const list = (names) => new Intl.ListFormat('en').format(names);
-
-function ago(t) {
-  const s = Math.max(0, Date.now() / 1000 - t);
-  if (s < 60) return 'now';
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return s < 604800 ? `${Math.floor(s / 86400)}d` : date.format(t * 1000);
-}
-
-function when(t) {
-  const at = new Date(t * 1000);
-  const today = at.toDateString() === new Date().toDateString();
-  return h('time', { datetime: at.toISOString(), title: at.toLocaleString() }, today ? clock.format(at) : `${date.format(at)}, ${clock.format(at)}`);
-}
-
-function lasted(from, to = Date.now() / 1000) {
-  const s = Math.max(0, Math.round(to - from));
-  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
-}
-
-const tokens = (u) => [u.input != null && `${compact.format(u.input)} read`, u.cached ? `${compact.format(u.cached)} of it cached` : '', u.output != null && `${compact.format(u.output)} written`].filter(Boolean).join(', ');
-
-function face(name, harness, extra = '') {
-  return h('span', { class: `face t-${harness} ${name === 'lead' || name === 'crew' ? 'lead' : ''} ${extra}`, 'aria-hidden': 'true' }, name === 'lead' || name === 'crew' ? h('i') : { claude: 'Cl', codex: 'Cx', antigravity: 'Ag' }[name] ?? label(name).slice(0, 1));
-}
-
 /* ---------- the crew ---------- */
 
-const ready = () => Object.entries(app.me?.harnesses ?? {}).filter(([, s]) => s.ok).map(([n]) => n);
-const named = () => app.me?.members ?? [];
-
-// Everyone who can be asked by name: the lead, the named members, the tools themselves and the seats already here.
 function people() {
   const out = new Map([['crew', { name: 'crew', harness: 'crew', about: 'Decides who does what' }]]);
   for (const m of named()) out.set(m.name, { ...m, about: [label(m.harness), m.role].filter(Boolean).join(' · ') });
@@ -144,7 +82,7 @@ function drawList() {
 
 function title() {
   const waiting = talks().filter((t) => t.state === 'needs_input').length;
-  const name = app.view === 'crew' ? 'Crew' : app.id ? $('title').textContent : '';
+  const name = app.view === 'settings' ? 'Settings' : app.id ? $('title').textContent : '';
   document.title = `${waiting ? `(${waiting}) ` : ''}${name ? `${name} · ` : ''}Crewroom`;
 }
 
@@ -178,7 +116,8 @@ function timeline() {
   const errors = new Map(rooms().flatMap((r) => r.runs.filter((run) => run.state === 'failed').map((run) => [run.id, run.error ?? ''])));
   return all.filter((m) => !copies.has(m.seq) && !(m.sender === 'human' && copies.has(m.reply_to))
     && !(m.kind === 'notice' && m.ref_run && shown.has(m.ref_run))
-    && !(m.kind === 'notice' && / did not answer \(/.test(m.text) && errors.get(m.run)))  // the end of the run says it.sort((a, b) => a.seq - b.seq);
+    && !(m.kind === 'notice' && / did not answer \(/.test(m.text) && errors.get(m.run)))
+    .sort((a, b) => a.seq - b.seq);
 }
 
 const said = (m) => (m.sender === 'human' ? m.text.split(/\n\n## Earlier in this conversation\n/)[0] : m.text);
@@ -329,22 +268,39 @@ function drawWorking() {
 function drawHead() {
   const lead = rooms().find((r) => r.room.lead) ?? rooms().at(-1);
   const talk = talks().find((t) => t.ids.includes(app.id));
-  $('title').textContent = app.view === 'crew' ? 'Crew' : !app.id ? 'New conversation' : lead?.room.name || talk?.name || 'Conversation';
+  $('title').textContent = app.view === 'settings' ? 'Settings' : !app.id ? 'New conversation' : lead?.room.name || talk?.name || 'Conversation';
   const project = rooms().find((r) => r.room.project)?.room.project;
-  $('meta').textContent = app.id && app.view !== 'crew' && lead ? [project ?? 'No project', { slack: 'from Slack', teams: 'from Teams', telegram: 'from Telegram', cli: 'from a terminal' }[lead.room.origin]].filter(Boolean).join(' · ') : '';
+  $('meta').textContent = app.id && app.view !== 'settings' && lead ? [project ?? 'No project', { slack: 'from Slack', teams: 'from Teams', telegram: 'from Telegram', cli: 'from a terminal' }[lead.room.origin]].filter(Boolean).join(' · ') : '';
   const seats = new Map(rooms().flatMap((r) => r.seats.map((s) => [s.name, [s, r]])));
   const waits = questions();
   $('room-faces').replaceChildren(...[...seats.values()].slice(0, 5).map(([s, r]) => face(s.name, s.harness, waits.some((q) => q.room === r && q.sender === s.name) ? 'asks' : r.turns.some((t) => t.seat === s.name && t.state === 'running') ? 'busy' : '')));
-  $('details').hidden = $('more').hidden = !app.talk || app.view === 'crew';
+  $('details').hidden = $('more').hidden = !app.talk || app.view === 'settings';
   $('details').setAttribute('aria-label', `Details. In this conversation: ${list([...seats.keys()].map(label))}`);
   title();
 }
 
+// The side panel shows the details of the conversation, or what a module put there with hooks.showPanel({ id, title,
+// wide, draw(box), update(box) }). draw fills it once; update, if given, runs again after each change.
 function drawPanel() {
-  const open = store.get('panel') === 'open' && !!app.talk && app.view !== 'crew';
+  const { panel } = app;
+  const open = !!panel || (store.get('panel') === 'open' && !!app.talk && app.view !== 'settings');
   $('app').classList.toggle('with-panel', open);
-  $('details').setAttribute('aria-expanded', String(open));
+  $('app').classList.toggle('wide-panel', !!panel?.wide);
+  $('details').setAttribute('aria-expanded', String(open && !panel));
+  $('panel-title').textContent = panel?.title ?? 'Details';
+  $('panel').setAttribute('aria-label', panel?.title ?? 'Details');
   if (!open) return;
+  if (panel) {
+    if ($('panel-body').dataset.panel === panel.id) panel.update?.($('panel-body').firstElementChild);
+    else {
+      const box = h('div', { class: 'panel-view' });
+      $('panel-body').replaceChildren(box);
+      $('panel-body').dataset.panel = panel.id;
+      panel.draw(box);
+    }
+    return;
+  }
+  delete $('panel-body').dataset.panel;
   const parts = rooms().map((r) => h('section', {}, h('h3', {}, r.room.lead ? 'Lead' : rooms().length > 1 ? r.room.name : 'Members'), r.seats.map((s) => {
     const turns = r.turns.filter((t) => t.seat === s.name);
     const last = turns.at(-1);
@@ -478,7 +434,7 @@ async function send() {
     drawLog();
     return;
   }
-  if (!id && app.id === null && app.view !== 'crew') {
+  if (!id && app.id === null && app.view !== 'settings') {
     app.sending = null;
     location.hash = `room=${encodeURIComponent(done.room)}`;
     refresh();
@@ -592,30 +548,6 @@ voice.onfail = (error) => { if (app.dictating) { dictating(false); fail(error.me
 
 /* ---------- dialogs ---------- */
 
-function dialog(heading, ...content) {
-  const box = $('dialog');
-  box.replaceChildren(h('h2', { id: 'dialog-title' }, heading), ...content);
-  if (!box.open) box.showModal();
-  return box;
-}
-const close = () => $('dialog').close();
-const cancel = () => h('button', { type: 'button', onclick: close }, 'Cancel');
-
-function form(submit, ...content) {
-  const error = h('p', { class: 'error', role: 'alert', hidden: true });
-  const el = h('form', { method: 'dialog' }, ...content.slice(0, -1), error, content.at(-1));
-  el.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const button = el.querySelector('[type=submit]');
-    if (button.disabled) return;
-    button.disabled = true;
-    error.hidden = true;
-    try { await submit(new FormData(el)); } catch (problem) { error.textContent = problem.message; error.hidden = false; }
-    button.disabled = false;
-  });
-  return el;
-}
-
 function setUpVoice(state) {
   const names = new Intl.DisplayNames(undefined, { type: 'language' });
   const nameOf = (code) => (code === 'ba' ? 'Bashkir' : names.of(code));  // browsers have no name for that one
@@ -679,110 +611,11 @@ function deleteTalk() {
   h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Delete conversation'))));
 }
 
-function editMember(member) {
-  const tools = Object.keys(app.me.harnesses);
-  const harness = h('select', { name: 'harness' }, tools.map((n) => h('option', { value: n }, label(n))));
-  harness.value = member?.harness ?? ready()[0] ?? tools[0];
-  const model = h('select', { name: 'model' });
-  const effort = h('select', { name: 'effort' });
-  const field = h('label', { class: 'field' }, 'Effort', effort);
-  let models = [];
-  const efforts = () => {
-    const levels = models.find((m) => m.id === model.value)?.efforts ?? [];
-    effort.replaceChildren(h('option', { value: '' }, 'The usual'), ...levels.map((e) => h('option', { value: e }, e)));
-    effort.value = levels.includes(member?.effort) ? member.effort : '';
-    field.hidden = !levels.length;
-  };
-  const fill = async () => {
-    const chosen = harness.value;
-    model.replaceChildren(h('option', { value: '' }, 'The usual one'), member?.model && chosen === member.harness ? h('option', { value: member.model }, member.model) : '');
-    model.value = (chosen === member?.harness && member?.model) || '';
-    models = [];
-    efforts();
-    const found = (await api(`/api/models?harness=${encodeURIComponent(chosen)}`).catch(() => ({})))[chosen]?.models ?? [];
-    if (harness.value !== chosen) return;
-    const keep = model.value;
-    models = found.map((m) => (typeof m === 'string' ? { id: m } : m));
-    model.replaceChildren(h('option', { value: '' }, 'The usual one'), ...models.map((m) => h('option', { value: m.id }, m.id)), keep && !models.some((m) => m.id === keep) ? h('option', { value: keep }, keep) : '');
-    model.value = keep;
-    efforts();
-  };
-  harness.addEventListener('change', fill);
-  model.addEventListener('change', efforts);
-  dialog(member ? `Change ${label(member.name)}` : 'Add a member', form(async (data) => {
-    const body = Object.fromEntries([...data].map(([k, v]) => [k, String(v).trim() || null]));
-    await api('/api/members', { ...body, was: member?.name });
-    close();
-    await loadState();
-  }, h('label', { class: 'field' }, 'Name', h('input', { name: 'name', value: member?.name ?? '', required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'Letters, digits, - and _, beginning with a letter', autocomplete: 'off', placeholder: 'ada' })),
-  h('label', { class: 'field' }, 'Works with', harness), h('label', { class: 'field' }, 'Model', model), field,
-  h('label', { class: 'field' }, 'What they are good at (optional)', h('textarea', { name: 'role', maxlength: 1000, placeholder: 'Reviews code for mistakes that tests do not catch' }, member?.role ?? '')),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, member ? 'Save member' : 'Add member'))));
-  fill();
-}
-
-function removeMember(member) {
-  dialog(`Remove ${label(member.name)}?`, form(async () => {
-    await api(`/api/members/${encodeURIComponent(member.name)}/delete`, {});
-    close();
-    await loadState();
-  }, h('p', {}, 'Earlier conversations keep what they said. You can add them again at any time.'),
-  h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'danger' }, 'Remove member'))));
-}
-
-/* ---------- the crew view ---------- */
-
-async function crew(change) {
-  app.crewError = '';
-  try { await api('/api/crew', change); } catch (error) { app.crewError = error.message; }
-  const spot = document.activeElement?.getAttribute('aria-label');
-  await loadState();
-  drawCrew();
-  if (spot) $('crew-view').querySelector(`[aria-label="${CSS.escape(spot)}"]`)?.focus();
-}
-
-function drawCrew() {
-  const box = $('crew-view');
-  box.hidden = app.view !== 'crew';
-  $('scroll').hidden = $('dock').hidden = !box.hidden;
-  if (box.hidden || !app.me) return;
-  const theme = h('select', { onchange: (e) => { store.set('theme', e.target.value); if (e.target.value) document.documentElement.dataset.theme = e.target.value; else delete document.documentElement.dataset.theme; } },
-    h('option', { value: '' }, 'Like the system'), h('option', { value: 'light' }, 'Light'), h('option', { value: 'dark' }, 'Dark'));
-  theme.value = store.get('theme') ?? '';
-  const lead = h('select', { 'aria-label': 'Who leads', onchange: (e) => crew({ lead: e.target.value || null }) }, h('option', { value: '' }, 'Choose for me'),
-    ...[...named().map((m) => m.name), ...Object.keys(app.me.harnesses).filter((n) => app.me.harnesses[n].ok || n === app.me.lead)].map((n) => h('option', { value: n }, label(n))));
-  lead.value = app.me.lead ?? '';
-  const at = box.scrollTop;
-  box.replaceChildren(h('div', { class: 'column' },
-    h('h2', {}, 'Named members'),
-    h('p', {}, 'Give an agent a name, a model and something it is good at. Then write @name here or in a chat app, and the crew can call on them too.'),
-    named().map((m) => h('div', { class: 'member' }, face(m.name, m.harness, `big${app.me.harnesses[m.harness]?.ok ? '' : ' off'}`),
-      h('div', {}, h('strong', {}, label(m.name)), h('p', {}, [label(m.harness), m.model, m.effort && `${m.effort} effort`].filter(Boolean).join(' · ')), m.role ? h('p', {}, m.role) : ''),
-      h('div', { class: 'acts' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Change ${label(m.name)}`, onclick: () => editMember(m) }, 'Change'), h('button', { type: 'button', class: 'quiet bad', 'aria-label': `Remove ${label(m.name)}`, onclick: () => removeMember(m) }, 'Remove')))),
-    h('button', { type: 'button', class: 'add', onclick: () => editMember(null) }, 'Add a member'),
-    h('h2', {}, 'Coding agents on this computer'),
-    h('p', {}, 'Switch off what you do not want to use. With only one left on, the whole crew works with that one.'),
-    Object.entries(app.me.harnesses).map(([name, s]) => h('div', { class: 'member' }, face(name, name, `big${s.ok ? '' : ' off'}`),
-      h('div', {}, h('strong', {}, label(name)), h('p', { class: s.ok || s.off ? null : 'error' }, s.ok ? `Ready, version ${s.version ?? 'unknown'}` : s.off ? 'Switched off' : s.reason ?? 'Not found')),
-      s.ok || s.off ? h('div', { class: 'acts' }, h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-checked': String(!s.off), 'aria-label': `Use ${label(name)}`,
-        onclick: () => crew({ off: Object.entries(app.me.harnesses).filter(([n, o]) => (n === name ? !o.off : o.off)).map(([n]) => n) }) })) : '')),
-    h('h2', {}, 'Who leads'),
-    h('p', {}, 'The lead reads your message first, answers it or forms a team, and tells you the result.'),
-    h('div', { class: 'pick' }, lead),
-    h('p', { id: 'crew-error', class: 'error', role: 'alert' }, app.crewError ?? ''),
-    h('h2', {}, 'Projects'),
-    h('p', {}, 'The only folders that the crew can read for this page. Change them in config.toml on this computer.'),
-    app.me.projects.length ? app.me.projects.map((p) => h('div', { class: 'member' }, h('span'), h('div', {}, h('strong', {}, p.name), h('p', { class: p.blocked ? 'error' : null }, p.blocked ? 'macOS does not let Crewroom read it. Run crewroom doctor.' : p.write ? 'Codex may change files' : 'Reads only')))) : h('p', {}, 'None yet.'),
-    h('h2', {}, 'This page'),
-    h('label', { class: 'field pick' }, 'Colours', theme)));
-  box.scrollTop = at;
-}
-
 /* ---------- drawing and loading ---------- */
 
 function draw() {
   drawHead();
-  drawCrew();
+  drawSettings();
   drawStatus();
   drawLog();
   drawWorking();
@@ -799,7 +632,7 @@ function drawState() {
   select.disabled = !me.projects.length;
   const crew = [...named().map((m) => [m.name, m.harness]), ...ready().map((n) => [n, n])];
   $('crew-faces').replaceChildren(...crew.slice(0, 5).map(([n, t]) => face(n, t)));
-  $('crew-word').textContent = crew.length ? 'Crew' : 'Set up the crew';
+  $('crew-word').textContent = crew.length ? 'Settings' : 'Set up the crew';
   draw();
 }
 
@@ -866,17 +699,40 @@ function connect() {
   };
 }
 
+function showPanel(view) {
+  if (!app.panel) app.before = document.activeElement;
+  app.panel = view;
+  delete $('panel-body').dataset.panel;
+  drawPanel();
+  $('close-panel').focus({ preventScroll: true });
+}
+
+function closePanel() {
+  if (app.panel) {
+    app.panel = null;
+    app.before?.isConnected ? app.before.focus({ preventScroll: true }) : $('text').focus({ preventScroll: true });
+    drawPanel();
+  } else { panel(false); $('details').focus(); }
+}
+
+Object.assign(hooks, { signedOut, reload: loadState, refresh, showPanel, closePanel });
+
 /* ---------- moving about ---------- */
 
 function route(first) {
   const hash = new URLSearchParams(location.hash.slice(1));
   const id = hash.get('room');
-  const view = id ? 'talk' : hash.has('crew') ? 'crew' : hash.has('new') ? 'new' : 'list';
+  const view = id ? 'talk' : hash.has('settings') || hash.has('crew') ? 'settings' : hash.has('new') ? 'new' : 'list';
   const moved = id !== app.id || view !== app.view;
+  const page = hash.get('settings') || 'crew';
+  const turned = view === 'settings' && page !== app.page;
+  app.page = page;
   document.body.dataset.view = app.view = view;
-  $('crew-link').toggleAttribute('aria-current', view === 'crew');
+  if (turned && !moved) draw();
+  $('crew-link').toggleAttribute('aria-current', view === 'settings');
   if (!moved && first !== true) return;
   dropDictation();
+  app.panel = null;
   if (id !== app.id || first === true) {
     // Another room of the conversation that is open already.
     const known = id && rooms().some((r) => r.room.id === id);
@@ -891,7 +747,7 @@ function route(first) {
   drawList();
   draw();
   if (first === true || touch.matches) return;
-  view === 'crew' ? $('title').focus() : $('text').focus();
+  view === 'settings' ? $('title').focus() : $('text').focus();
 }
 
 $('composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
@@ -926,8 +782,8 @@ const watch = new ResizeObserver(() => { if (app.pinned && app.talk && away() > 
 watch.observe($('log'));
 watch.observe($('scroll'));
 const panel = (open) => { store.set('panel', open ? 'open' : null); drawPanel(); };
-$('details').addEventListener('click', () => { const open = store.get('panel') !== 'open'; panel(open); if (open && matchMedia('(max-width: 1180px)').matches) $('close-panel').focus(); });
-$('close-panel').addEventListener('click', () => { panel(false); $('details').focus(); });
+$('details').addEventListener('click', () => { const open = !!app.panel || store.get('panel') !== 'open'; app.panel = null; panel(open); if (open && matchMedia('(max-width: 1180px)').matches) $('close-panel').focus(); });
+$('close-panel').addEventListener('click', closePanel);
 for (const [id, act] of [['rename', renameTalk], ['delete', deleteTalk], ['copy-link', async () => { try { await navigator.clipboard.writeText(location.href); $('announce').textContent = 'Link copied.'; } catch { fail('The link could not be copied. Copy it from the address bar.'); } }]]) {
   $(id).addEventListener('click', () => { $('menu').hidePopover(); act(); });
 }
@@ -943,7 +799,7 @@ $('list').addEventListener('keydown', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || $('dialog').open || $('menu').matches(':popover-open')) return;
-  if ($('app').classList.contains('with-panel') && $('panel').contains(document.activeElement)) { panel(false); $('details').focus(); }
+  if ($('app').classList.contains('with-panel') && $('panel').contains(document.activeElement)) closePanel();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && app.me) refresh(); });
 window.addEventListener('hashchange', () => route());

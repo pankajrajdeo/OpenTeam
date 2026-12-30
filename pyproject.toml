@@ -28,7 +28,7 @@ crewroom = "crewroom.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-crewroom = ["web/*", "instructions/*.md"]
+crewroom = ["web/*", "web/fonts/*", "instructions/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -32,7 +32,7 @@
       <button type="button" id="older" class="quiet" hidden>Show older conversations</button>
     </div>
     <div class="side-foot">
-      <a id="crew-link" class="crew-link" href="#crew"><span id="crew-faces" class="faces"></span><span id="crew-word">Crew</span></a>
+      <a id="crew-link" class="crew-link" href="#settings=crew"><span id="crew-faces" class="faces"></span><span id="crew-word">Settings</span></a>
       <p id="conn" class="conn" role="status">Connecting…</p>
     </div>
   </nav>
@@ -82,11 +82,16 @@
       </div>
     </div>
 
-    <div id="crew-view" class="scroll crew" hidden></div>
+    <div id="settings" class="scroll settings" hidden>
+      <div class="settings-frame">
+        <nav aria-label="Settings"><ul id="settings-nav" class="settings-nav"></ul></nav>
+        <div id="settings-body"></div>
+      </div>
+    </div>
   </main>
 
   <aside id="panel" class="panel" aria-label="Details">
-    <div class="panel-head"><h2>Details</h2><button type="button" id="close-panel" class="quiet icon" aria-label="Close details"><svg aria-hidden="true"><use href="icons.svg#close"/></svg></button></div>
+    <div class="panel-head"><h2 id="panel-title">Details</h2><button type="button" id="close-panel" class="quiet icon" aria-label="Close this panel"><svg aria-hidden="true"><use href="icons.svg#close"/></svg></button></div>
     <div id="panel-body"></div>
   </aside>
 </div>

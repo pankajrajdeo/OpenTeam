@@ -289,7 +289,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self, path: str):
         file = WEB / ("index.html" if path == "/" else unquote(path).lstrip("/"))
-        if file.parent != WEB or file.suffix not in TYPES or not file.is_file():
+        if file.parent not in (WEB, WEB / "fonts") or file.suffix not in TYPES or not file.is_file():
             raise Refused("not_found", "No such page.", 404)
         self._send(200, file.read_bytes(), TYPES[file.suffix])
 
