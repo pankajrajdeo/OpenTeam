@@ -15,16 +15,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import __version__, config, mcp
+from . import __version__, config, mcp, voice
 from .core import WEB_SESSION_S, Core, Principal, Refused, open_core
 from .scheduler import Scheduler
 
 log = logging.getLogger("crewroom")
 WEB = Path(__file__).parent / "web"
-TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
+TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
 MAX_BODY = 2_000_000
 PING_S = 15
-POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; "
+# 'wasm-unsafe-eval' lets the speech engine start; it does not let text run as script.
+POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self'; "
+          "worker-src 'self'; base-uri 'none'; "
           "form-action 'self'; frame-ancestors 'none'")
 
 
@@ -35,6 +37,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, core: Core, port: int):
         super().__init__(("127.0.0.1", port), Handler)
         self.core = core
+        self.voice = voice.Voice()
         self.scheduler: Scheduler | None = None
         self.hosts = {f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}"}
 
@@ -65,7 +68,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- answers
 
-    def _send(self, status: int, body, kind="application/json", cookie: str | None = None):
+    def _send(self, status: int, body, kind="application/json", cookie: str | None = None, keep: bool = False):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
@@ -73,7 +76,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", POLICY)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Permissions-Policy", "microphone=(self), camera=(), geolocation=()")
+        # Together these let the page share memory between the threads of the speech engine.
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.send_header("Cache-Control", "private, max-age=31536000, immutable" if keep else "no-store")
         if cookie:
             self.send_header("Set-Cookie", cookie)
         if status >= 400:  # a body that was not read would be taken for the next request
@@ -160,6 +167,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, core.state(p))
         if path == "/api/rooms":
             return self._send(200, core.rooms(p, number("limit", 50)))
+        if path == "/api/models":
+            return self._send(200, core.models(p, query.get("harness")))
         if path == "/api/thread":
             return self._send(200, core.thread(p, query.get("origin_ref", "")))
         if path == "/api/deliveries":
@@ -167,9 +176,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/events":
             last = self.headers.get("Last-Event-ID") or ""
             return self._stream(p, int(last) if last.isdigit() else number("after", None), query.get("room"))
-        found = re.fullmatch(r"/api/rooms/([^/]+)", path)
+        if path == "/api/voice":
+            return self._send(200, self.server.voice.state(query.get("language") or "en"))
+        if path.startswith("/api/voice/"):
+            # The name says which pinned file it is, so the browser may keep it.
+            return self._send(200, voice.Voice.file(unquote(path.removeprefix("/api/voice/"))).read_bytes(), "application/octet-stream", keep=True)
+        found = re.fullmatch(r"/api/(rooms|conversations)/([^/]+)", path)
         if found:
-            return self._send(200, core.room(p, unquote(found.group(1))))
+            show = core.room if found.group(1) == "rooms" else core.conversation
+            return self._send(200, show(p, unquote(found.group(2))))
         raise Refused("not_found", "No such route.", 404)
 
     def _post(self):
@@ -195,12 +210,28 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/thread":
             return self._send(200, core.say_in_thread(p, origin_ref=body.get("origin_ref"), text=body.get("text"), to=body.get("to"),
                                                       project=body.get("project"), request_id=request_id))
+        if path == "/api/voice":
+            if p.scope not in ("owner", "web"):
+                raise Refused("not_allowed", "Only the page can ask for this.", 403)
+            return self._send(200, self.server.voice.fetch(body.get("language") or "en"))
+        if path == "/api/members":
+            return self._send(200, core.save_member(p, **{k: body.get(k) for k in ("name", "harness", "model", "effort", "role", "account", "was")}))
+        if path == "/api/crew":
+            return self._send(200, core.set_crew(p, **{k: body[k] for k in ("lead", "off") if k in body}))
+        found = re.fullmatch(r"/api/members/([^/]+)/delete", path)
+        if found:
+            return self._send(200, core.remove_member(p, unquote(found.group(1))))
+        found = re.fullmatch(r"/api/conversations/([^/]+)/(rename|delete)", path)
+        if found and found.group(2) == "rename":
+            return self._send(200, core.rename(p, unquote(found.group(1)), body.get("name")))
+        if found:
+            return self._send(200, core.forget(p, unquote(found.group(1))))
         found = re.fullmatch(r"/api/rooms/([^/]+)/(say|cancel)", path)
         if found and found.group(2) == "say":
             return self._send(200, core.say(p, unquote(found.group(1)), text=body.get("text"), to=body.get("to") or None,
                                             request_id=request_id))
         if found:
-            return self._send(200, core.cancel(p, unquote(found.group(1)), request_id))
+            return self._send(200, core.cancel(p, unquote(found.group(1)), request_id, body.get("run")))
         found = re.fullmatch(r"/api/deliveries/(\d+)", path)
         if found:
             return self._send(200, core.settle(p, int(found.group(1)), body.get("state"), body.get("remote_id"), body.get("error")))

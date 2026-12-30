@@ -964,6 +964,122 @@ def test_shared_room_outside_a_project_cannot_be_continued_from_slack(stage, rep
     assert stage.finish(room)["state"] == "done"
 
 
+# ---- conversations on the page -----------------------------------------------------------------------
+
+def test_a_conversation_on_the_page(stage, repo, home):
+    configure(home, repo)
+    core = stage.start().core
+    stage.act = lead_act(stage, [{"harness": "claude", "name": "a"}])
+    first = core.say_in_thread(WEB, origin_ref="web:1", text="look into it", project="site")["room"]
+    stage.finish(first)
+    direct = core.say_in_thread(WEB, origin_ref="web:1", text="and you?", to=["codex"])["room"]
+    stage.finish(direct)
+    child = core.room(WEB, first)["children"][0]["id"]
+    whole = core.conversation(WEB, child)
+    assert whole["ref"] == "web:1" and [r["room"]["id"] for r in whole["rooms"]][0] == first
+    assert {r["room"]["id"] for r in whole["rooms"]} == {first, direct, child}
+    assert {r["room"]["project"] for r in whole["rooms"]} == {"site"} and core.deliveries(SLACK) == []
+    again = core.say_in_thread(WEB, origin_ref="web:1", text="more", to=["codex"])
+    assert again["room"] == direct and "look into it" in stage.prompts("codex")[0]
+    stage.finish(direct)
+    refused("not_found", core.room, SLACK, direct)
+    refused("not_found", core.say_in_thread, SLACK, origin_ref="web:1", text="mine now")
+    refused("not_found", core.say_in_thread, WEB, origin_ref="D1:nobody", text="hello")
+    core.rename(WEB, first, "Login\nsecond line")
+    assert core.room(WEB, first)["room"]["name"] == "Login"
+    assert set(core.forget(WEB, child)["deleted"]) == {first, direct, child} and core.rooms(WEB) == []
+
+
+def test_a_room_from_an_agent_goes_on_as_a_conversation(stage, repo):
+    core = stage.start().core
+    room = stage.team(repo, "a")["room"]
+    stage.finish(room)
+    ref = core.conversation(WEB, room)["ref"]
+    assert ref == f"room:{room}" and core.say_in_thread(WEB, origin_ref=ref, text="go on", to=["a"])["room"] == room
+    stage.finish(room)
+    other = core.say_in_thread(WEB, origin_ref=ref, text="your view?", to=["codex"])["room"]
+    stage.finish(other)
+    assert {r["room"]["id"] for r in core.conversation(WEB, other)["rooms"]} == {room, other}
+
+
+def test_a_late_stop_does_not_stop_the_next_run(stage, repo):
+    core = stage.start().core
+    room = stage.team(repo, "a")["room"]
+    first = stage.finish(room)["run"]
+    go = threading.Event()
+    stage.act = lambda seat, spec, tools: go.wait(5) and "ok"
+    second = core.say(WEB, room, text="again")["run"]
+    refused("not_active", core.cancel, WEB, room, run=first)
+    core.cancel(WEB, room, run=second)
+    assert stage.finish(room)["state"] == "cancelled"
+    go.set()
+
+
+# ---- named members -----------------------------------------------------------------------------------
+
+def test_a_named_member_works_everywhere(stage, repo, home):
+    configure(home, repo)
+    core = stage.start().core
+    ada = core.save_member(WEB, name="Ada", harness="claude", model="small", role="reads tests")
+    assert ada["name"] == "Ada" and core.state(WEB)["members"] == [ada] and "Ada" in core.thread(WEB, "web:1")["members"]
+    room = core.say_in_thread(WEB, origin_ref="web:1", text="look", to=["ada"], project="site")["room"]
+    stage.finish(room)
+    [seat] = core.room(WEB, room)["seats"]
+    assert (seat["name"], seat["harness"], seat["model"], seat["role"]) == ("Ada", "claude", "small", "reads tests")
+    assert core.say_in_thread(WEB, origin_ref="web:1", text="again", to=["ada"])["room"] == room
+    stage.finish(room)
+    team = core.start_team(AGENT, task="t", cwd=str(repo), seats=[{"harness": "ada", "model": "big"}, {"harness": "codex"}])["room"]
+    assert [(s["name"], s["harness"], s["model"]) for s in core.room(OWNER, team)["seats"]] == [("Ada", "claude", "big"), ("codex", "codex", None)]
+    core.save_member(WEB, name="Bea", harness="codex", was="ada")
+    assert [m["name"] for m in core.members()] == ["Bea"]
+    core.remove_member(WEB, "bea")
+    refused("harness_unavailable", core.say_in_thread, WEB, origin_ref="web:2", text="x", to=["bea"])
+
+
+def test_member_names_and_rights(stage):
+    core = stage.core
+    core.save_member(WEB, name="Ada", harness="claude")
+    for name in ("ada", "codex", "crew", "lead", "human", "two words", "1st", "project"):
+        refused("bad_name", core.save_member, WEB, name=name, harness="claude")
+    refused("invalid", core.save_member, WEB, name="Bo", harness="nothing")
+    refused("not_found", core.save_member, WEB, name="Bo", harness="claude", was="cy")
+    refused("not_allowed", core.save_member, SLACK, name="Bo", harness="claude")
+    refused("not_allowed", core.set_crew, SLACK, off=[])
+
+
+def test_a_named_writer_follows_the_same_rule(stage, repo, home):
+    configure(home, repo)
+    core = stage.start().core
+    core.save_member(WEB, name="Ada", harness="claude")
+    core.save_member(WEB, name="Cody", harness="codex")
+    core.grant("site", "web")
+    for name, writes in (("ada", False), ("cody", True)):
+        room = core.say_in_thread(WEB, origin_ref=f"web:{name}", text="change it", to=[name], project="site")["room"]
+        assert core.room(WEB, room)["seats"][0]["write"] is writes
+        stage.finish(room)
+
+
+def test_who_leads_and_who_is_off(stage, repo, home):
+    configure(home, repo)
+    core = stage.start().core
+    core.save_member(WEB, name="Ada", harness="codex", model="small")
+
+    def leads():
+        room = core.start_task(WEB, text="hello")["room"]
+        stage.finish(room)
+        [seat] = core.room(WEB, room)["seats"]
+        return seat["name"], seat["harness"], seat["model"]
+    assert leads() == ("lead", "claude", None)
+    core.set_crew(WEB, lead="ada")
+    assert leads() == ("lead", "codex", "small")
+    core.remove_member(WEB, "Ada")
+    assert core.set_crew(WEB, off=["claude"]) == {"lead": None, "off": ["claude"]} and leads()[1] == "codex"
+    refused("harness_unavailable", core.start_team, AGENT, task="t", cwd=str(repo), seats=[{"harness": "claude"}])
+    refused("invalid", core.set_crew, WEB, lead="nobody")
+    refused("invalid", core.set_crew, WEB, off=["nobody"])
+    assert core.state(WEB)["harnesses"]["claude"]["off"] is True
+
+
 # ---- the rest ---------------------------------------------------------------------------------------
 
 def test_secrets_are_not_stored(stage, repo):

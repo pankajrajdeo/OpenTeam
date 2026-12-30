@@ -417,7 +417,7 @@ class Core:
         if reason:
             raise Refused("folder_blocked", reason, 503, next=BLOCKED_NEXT)
 
-    def _roster(self, p: Principal, seats, limits: dict) -> list[dict]:
+    def _roster(self, p: Principal, seats, limits: dict, saved: bool = False) -> list[dict]:
         if not isinstance(seats, list) or not seats or not all(isinstance(s, dict) for s in seats):
             raise Refused("invalid", "`seats` must be a list with at least one seat, each with a `harness`.",
                           next='For example seats: [{"harness": "claude"}, {"harness": "codex"}]')
@@ -428,12 +428,15 @@ class Core:
             extra = set(raw) - set(SEAT_FIELDS)
             if extra:
                 raise Refused("invalid", f"Unknown seat field: {', '.join(sorted(extra))}.", allowed=SEAT_FIELDS)
-            seat = {key: raw.get(key) or None for key in SEAT_FIELDS}
+            seat, agents = {key: raw.get(key) or None for key in SEAT_FIELDS}, self._agents()
+            member = None if saved or seat["harness"] in agents else self._member(seat["harness"] or seat["name"])
+            if member:  # named, so the rest is known; what was given in this call goes first
+                seat = {**seat, **{k: seat[k] or v for k, v in member.items()}, "harness": member["harness"]}
             harness = seat["harness"]
-            state = self.adapters.available().get(harness)
-            if not state or not state["ok"]:
-                raise Refused("harness_unavailable", f"{harness!r}: {state['reason'] if state else 'unknown harness'}.",
-                              allowed=[k for k, v in self.adapters.available().items() if v["ok"]])
+            state = agents.get(harness)
+            if not state or not (saved or state["ok"]):
+                raise Refused("harness_unavailable", f"{harness!r}: {state['reason'] if state else 'no such coding agent or member'}.",
+                              allowed=[*(k for k, v in agents.items() if v["ok"]), *(m["name"] for m in self.members())])
             if p.scope == "lead" and lead["models"] and seat["model"] not in lead["models"]:
                 raise Refused("model_not_allowed", f"The lead may not use {seat['model'] or 'a default model'}.", 403,
                               lead["models"])
@@ -677,7 +680,6 @@ class Core:
         """A task without a coding agent: a room with one lead."""
         self._allow(p, "owner", "web", "slack")
         text = _text(text, "text")
-        lead = config.load()["lead"]
         if project:
             folder, project = self._folder(p, None, project)
         else:
@@ -685,13 +687,11 @@ class Core:
         before = tree(folder) if project else {}
         door = p.scope
         policy = {"door": door, "write": self._may_write(door, project)}
-        first = next((name for name, state in self.adapters.available().items() if state["ok"]), "claude")
-        seat = {"name": "lead", "harness": lead["harness"] or first, "model": lead["model"], "effort": lead["effort"],
-                "account": lead["account"]}
+        seat = self._lead_seat()
 
         def action():
             room = self._new_room(text, folder, project, "cli" if door == "owner" else door,
-                                  str(origin_ref) if origin_ref and door == "slack" else None, policy, [seat], lead=True)
+                                  str(origin_ref) if origin_ref else None, policy, [seat], lead=True)
             return {"room": room, "run": self._begin(room, p.sender, text, ["lead"], "parallel", policy, before)}
         return self._once(p, request_id, action)
 
@@ -762,31 +762,153 @@ class Core:
             return {"room": room_id, "run": run, "state": "queued", "seats": seats, "notices": notices}
         return self._once(p, request_id, action)
 
-    # ---- a Slack thread: one lead conversation, and the teams that take part in it ------------------
+    # ---- the crew: named members, and which agents may be used --------------------------------------
+
+    def _agents(self) -> dict[str, dict]:
+        """The coding agents, without those that the person switched off."""
+        off = self._setting("off", [])
+        return {name: {**state, "ok": False, "off": True, "reason": "switched off on the Crew page"} if name in off else state
+                for name, state in self.adapters.available().items()}
+
+    def _setting(self, name: str, default=None):
+        found = self.db.value("SELECT value FROM settings WHERE name=?", name)
+        return default if found is None else json.loads(found)
+
+    def members(self) -> list[dict]:
+        return self.db.all("SELECT name, harness, model, effort, role, account FROM members ORDER BY created")
+
+    def _member(self, name) -> dict | None:
+        return next((m for m in self.members() if m["name"].lower() == str(name or "").lower()), None)
+
+    def save_member(self, p: Principal, *, name=None, harness=None, model=None, effort=None, role=None, account=None, was=None) -> dict:
+        """Add a named member, or change the one that `was` names."""
+        self._allow(p, "owner", "web")
+        seat = {"name": _text(name, "name"), "harness": harness, "model": model, "effort": effort, "role": role, "account": account}
+        with self.db.tx():
+            old = self._member(was) if was else None
+            if was and not old:
+                raise Refused("not_found", f"There is no member {was!r}.", 404)
+            taken = {m["name"].lower() for m in self.members() if m != old} | set(self.adapters.available()) | {"crew", "project", "channel", "here", "everyone", "gemini", "agy", "openai", "anthropic"}
+            if seat["name"].lower() in taken:
+                raise Refused("bad_name", f"The name {seat['name']!r} is taken or reserved.")
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_\-]{0,23}", seat["name"]):
+                raise Refused("bad_name", "A name has up to 24 letters, digits, - and _, and begins with a letter.")
+            if harness not in self.adapters.available():
+                raise Refused("invalid", f"No coding agent {harness!r}.", allowed=list(self.adapters.available()))
+            [seat] = self._roster(p, [seat], config.load()["limits"], saved=True)
+            values = {k: seat[k] for k in SEAT_FIELDS[:6]}
+            if old:
+                self.db.run(f"UPDATE members SET {', '.join(f'{k}=?' for k in values)} WHERE name=?", *values.values(), old["name"])
+                if self._setting("lead") == old["name"]:
+                    self._set("lead", values["name"])
+            else:
+                self.db.insert("members", **values, created=time.time())
+        return values
+
+    def remove_member(self, p: Principal, name: str) -> dict:
+        self._allow(p, "owner", "web")
+        with self.db.tx():
+            member = self._member(name)
+            if not member:
+                raise Refused("not_found", f"There is no member {name!r}.", 404)
+            self.db.run("DELETE FROM members WHERE name=?", member["name"])
+            if self._setting("lead") == member["name"]:
+                self._set("lead", None)
+        return {"removed": member["name"]}
+
+    def _set(self, name: str, value) -> None:
+        self.db.run("INSERT OR REPLACE INTO settings VALUES (?,?)", name, json.dumps(value))
+
+    def set_crew(self, p: Principal, *, lead=False, off=None) -> dict:
+        """Who leads (a member or a coding agent; None: the choice in the config), and which agents are not used."""
+        self._allow(p, "owner", "web")
+        known = self.adapters.available()
+        if off is not None and (not isinstance(off, list) or set(map(str, off)) - set(known)):
+            raise Refused("invalid", "`off` must be a list of coding agents.", allowed=list(known))
+        if lead and str(lead) not in known and not self._member(lead):
+            raise Refused("invalid", f"There is no member {lead!r}.", allowed=[*known, *(m["name"] for m in self.members())])
+        with self.db.tx():
+            if off is not None:
+                self._set("off", sorted(set(off)))
+            if lead is not False:
+                self._set("lead", (self._member(lead) or {"name": lead})["name"] if lead else None)
+        return {"lead": self._setting("lead"), "off": self._setting("off", [])}
+
+    def _lead_seat(self) -> dict:
+        lead, agents = config.load()["lead"], self._agents()
+        chosen = self._setting("lead")
+        member = self._member(chosen)
+        if member:
+            return {**member, "name": "lead"}
+        first = next((name for name, state in agents.items() if state["ok"]), "claude")
+        if chosen and chosen != lead["harness"]:   # the model in the config belongs to another agent
+            return {"name": "lead", "harness": chosen}
+        return {"name": "lead", "harness": lead["harness"] or first, **{k: lead[k] for k in ("model", "effort", "account")}}
+
+    # ---- a conversation: one lead, and the teams that take part in it --------------------------------
+    # Its reference is a Slack thread, `web:...` when it began on the web page, or `room:ID` around a room that has none.
 
     def _thread(self, origin_ref: str) -> tuple[dict | None, list[dict]]:
         """The lead's room and the team rooms of a thread, the latest first."""
-        own = self.db.all("SELECT * FROM rooms WHERE origin_ref=? ORDER BY updated DESC", str(origin_ref))
+        origin_ref = str(origin_ref)
+        own = self.db.all("SELECT * FROM rooms WHERE origin_ref=? OR (id=? AND origin_ref IS NULL) ORDER BY updated DESC",
+                          origin_ref, origin_ref.removeprefix("room:"))
         lead = next((r for r in own if r["lead"]), None)
-        children = self.db.all("SELECT * FROM rooms WHERE parent_room=? AND origin='slack'", lead["id"]) if lead else []
+        children = self.db.all("SELECT * FROM rooms WHERE parent_room=? AND origin=?", lead["id"], lead["origin"]) if lead else []
         teams = [r for r in own if not r["lead"]] + [c for c in children if c["origin_ref"] in (None, origin_ref)]
         return lead, sorted({r["id"]: r for r in teams}.values(), key=lambda r: -r["updated"])
 
     def thread(self, p: Principal, origin_ref: str) -> dict:
-        self._allow(p, "owner", "slack")
+        self._allow(p, "owner", "web", "slack")
         lead, teams = self._thread(origin_ref)
         rooms = [self._summary(r) for r in ([lead] if lead else []) + teams]
-        ready = [n for n, s in self.adapters.available().items() if s["ok"]]
+        ready = [n for n, s in self._agents().items() if s["ok"]]
         return {"rooms": rooms, "waiting": any(r["state"] == "needs_input" for r in rooms),
-                "members": list(dict.fromkeys(ready + [s["name"] for r in teams for s in self._seats(r["id"])]))}
+                "members": list(dict.fromkeys([m["name"] for m in self.members()] + ready + [s["name"] for r in teams for s in self._seats(r["id"])]))}
+
+    def conversation(self, p: Principal, room_id: str) -> dict:
+        """Everything of the conversation that a room belongs to: its rooms in full, the lead's first."""
+        self._allow(p, "owner", "web")
+        with self.db.changed:
+            room = self._room(p, room_id)
+            parent = self.db.one("SELECT * FROM rooms WHERE id=?", room["parent_room"]) if room["parent_room"] else None
+            ref = self._ref(parent or room)
+            lead, teams = self._thread(ref)
+            return {"ref": ref, "rooms": [self.room(p, r["id"]) for r in ([lead] if lead else []) + teams]}
+
+    @staticmethod
+    def _ref(room: dict) -> str:
+        return room["origin_ref"] or f"room:{room['id']}"
+
+    def rename(self, p: Principal, room_id: str, name=None) -> dict:
+        self._allow(p, "owner", "web")
+        name = redact(_text(name, "name")).split("\n")[0][:80]
+        with self.db.tx():
+            self._room(p, room_id)
+            self.db.update("rooms", room_id, name=name)
+            self._event("room", room_id, None, {"room": room_id, "name": name, "state": "renamed"})
+        return {"room": room_id, "name": name}
+
+    def forget(self, p: Principal, room_id: str) -> dict:
+        """Delete a whole conversation for good."""
+        self._allow(p, "owner", "web")
+        with self.db.tx():
+            gone = [r["room"]["id"] for r in self.conversation(p, room_id)["rooms"]]
+            for one in gone:
+                if self.db.one("SELECT 1 FROM rooms WHERE id=?", one):  # a lead takes its teams along
+                    self.delete_room(one)
+        return {"deleted": gone}
 
     def say_in_thread(self, p: Principal, *, origin_ref=None, text=None, to=None, project=None, request_id=None) -> dict:
         """`crew` is the lead. Other names go straight to these members: to the thread's latest team that has them all,
         or else to a new team of just them. Without names it goes to whoever asked something, else to the lead, else to
         the team this thread is about, else to a new lead."""
-        self._allow(p, "owner", "slack")
+        self._allow(p, "owner", "web", "slack")
         text, origin_ref = _text(text, "text"), _text(origin_ref, "origin_ref")
         lead, teams = self._thread(origin_ref)
+        ours = origin_ref.startswith(("web:", "room:"))
+        if ours if p.scope == "slack" else not (lead or teams or origin_ref.startswith("web:")):
+            raise Refused("not_found", "No such conversation.", 404)
         if not to or to == ["crew"]:
             around = ([lead] if lead else []) + teams
             asking = lead if to else next((r for r in around if (self._latest(r["id"]) or {}).get("state") == "needs_input"),
@@ -807,15 +929,18 @@ class Core:
     def _start_direct(self, p: Principal, names: list[str], text: str, earlier: str, project, origin_ref: str, request_id) -> dict:
         folder, project = self._folder(p, None, project) if project else (self._own_folder(), None)
         write = len(names) == 1 and self._may_write(p.scope, project)  # one member alone may have what the grant allows
-        loose = write and self._loose(p.scope, [{"name": names[0], "harness": names[0], "write": True}])
+        harness = (self._member(names[0]) or {"harness": names[0]})["harness"]
+        loose = write and self._loose(p.scope, [{"name": names[0], "harness": harness, "write": True}])
         write = write and not loose
         notices = [f"{loose} is read-only in this run: {self._confined_only(loose, p.scope).message}"] if loose else []
         roster = self._roster(p, [{"harness": name, "write": write} for name in names], config.load()["limits"])
         policy = {"door": p.scope, "write": write}
         before = tree(folder) if project else {}
+        lead, teams = self._thread(origin_ref)
+        origin = next((r["origin"] for r in [lead, *teams] if r), "cli" if p.scope == "owner" else p.scope)
 
         def action():
-            room = self._new_room(text, folder, project, "slack", origin_ref, policy, roster)
+            room = self._new_room(text, folder, project, origin, origin_ref, policy, roster)
             seats = [s["name"] for s in roster]
             return {"room": room, "seats": seats,
                     "run": self._begin(room, p.sender, text + earlier, seats, "parallel", policy, before, notices=notices)}
@@ -870,9 +995,12 @@ class Core:
         return [f"The files changed since this room's last run: {_names(changed)}. Read them again before you rely "
                 f"on what you remember."] if changed else []
 
-    def cancel(self, p: Principal, room_id: str, request_id=None) -> dict:
+    def cancel(self, p: Principal, room_id: str, request_id=None, run=None) -> dict:
+        """Stop the active run; with `run`, only that one, so that a late click cannot stop the next."""
         self._allow(p, "owner", "lead", "web", "slack")
         room = self._room(p, room_id)
+        if run is not None and (self._active(room_id) or {}).get("id") != run:
+            raise Refused("not_active", "That work has ended already, so there was nothing to stop.", 409)
         now_tree = tree(room["cwd"])
         stop: list[int] = []
 
@@ -953,7 +1081,8 @@ class Core:
         run = self._latest(room["id"])
         return {"id": room["id"], "name": room["name"], "origin": room["origin"], "project": room["project"],
                 "state": run["state"] if run else "idle", "ask": run["ask"][:300] if run else None,
-                "seats": [s["name"] for s in self._seats(room["id"])], "parent_room": room["parent_room"],
+                "seats": [s["name"] for s in self._seats(room["id"])], "parent_room": room["parent_room"], "ref": self._ref(room),
+                "harnesses": {s["name"]: s["harness"] for s in self._seats(room["id"])},
                 "lead": bool(room["lead"]), "shared": bool(room["shared"]), "updated_at": room["updated"]}
 
     def rooms(self, p: Principal, limit: int = 50) -> list[dict]:
@@ -1098,7 +1227,7 @@ class Core:
 
     def models(self, p: Principal, harness=None, refresh=False) -> dict:
         self._allow(p, "owner", "lead", "web", "slack")
-        available = self.adapters.available()
+        available = self._agents()
         if harness and harness not in available:
             raise Refused("unknown_harness", f"No harness {harness!r}.", allowed=available)
         out = {}
@@ -1119,8 +1248,9 @@ class Core:
                 "projects": [{"name": n, "write": self._may_write(p.scope, n),
                               "blocked": blocked(str(Path(str(f)).expanduser().resolve()), 0.5)}
                              for n, f in loaded["projects"].items()],
-                "harnesses": {name: {k: s[k] for k in ("ok", "version", "reason")}
-                              for name, s in self.adapters.available().items()},
+                "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off"))}
+                              for name, s in self._agents().items()},
+                "members": self.members(), "lead": self._setting("lead"),
                 "limits": loaded["limits"],
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM turns WHERE started>?", day))}}
@@ -1365,13 +1495,16 @@ class Core:
         door = run["policy"]["door"]
         projects = [f"{n} ({'changes allowed' if self._may_write(door, n) else 'read-only'})" for n in loaded["projects"]]
         used = self.db.value("SELECT count(*) FROM runs WHERE parent_run=?", run["id"])
-        ready = [n for n, s in self.adapters.available().items() if s["ok"]]
-        teams = self._thread(room["origin_ref"])[1] if room["origin_ref"] else []
+        ready = [n for n, s in self._agents().items() if s["ok"]]
+        teams = self._thread(self._ref(room))[1]
         return "\n".join([
             *(f"A team in this conversation: \"{t['name']}\" ({t['id']}): {', '.join(s['name'] for s in self._seats(t['id']))}."
               for t in teams[:5]),
             f"Current project: {room['project'] or 'none chosen'}. Projects: {', '.join(projects) or 'none configured'}.",
             f"Harnesses: {', '.join(ready)}. Models your teams may use: {', '.join(loaded['lead']['models']) or 'any that list_models shows'}.",
+            *([f"Named members, whom the person knows by name. To use one, give its name as `harness`: " + "; ".join(
+                f"{m['name']} ({' '.join(filter(None, [m['harness'], m['model']]))}){': ' + m['role'] if m['role'] else ''}"
+                for m in self.members() if m["harness"] in ready) + "."] if any(m["harness"] in ready for m in self.members()) else []),
             f"Team runs left for this request: {loaded['lead']['max_teams'] - used}. A team has at most "
             f"{loaded['limits']['seats']} seats."])
 
@@ -1388,7 +1521,7 @@ class Core:
             turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
             seat = self.db.one("SELECT * FROM seats WHERE room=? AND name=?", turn["room"], turn["seat"])
             room = self.db.one("SELECT * FROM rooms WHERE id=?", turn["room"])
-            version = (self.adapters.available().get(seat["harness"]) or {}).get("version")
+            version = (self._agents().get(seat["harness"]) or {}).get("version")
             self.db.update("turns", turn_id, session_id=session_id)
             self.db.run("UPDATE seats SET session_id=?, session_key=?, cli_version=? WHERE room=? AND name=?", session_id,
                         self._session_key(room, seat), version, turn["room"], turn["seat"])

@@ -112,7 +112,7 @@ def test_static_page(site):
     status, body, reply = guest.call("GET", "/")
     assert status == 200 and b"<html" in body.lower()
     policy = reply.getheader("Content-Security-Policy")
-    assert "default-src 'none'" in policy and "script-src 'self'" in policy and "unsafe" not in policy
+    assert "default-src 'none'" in policy and "script-src 'self'" in policy and "'unsafe-" not in policy
     assert guest.call("GET", "/app.js")[0] == 200
     for path in ("/../server.py", "/%2e%2e/server.py", "/..%2fserver.py", "/instructions/seat.md", "/nothing"):
         assert guest.call("GET", path)[0] == 404

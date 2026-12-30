@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+<symbol id="plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+<symbol id="back" viewBox="0 0 20 20"><path d="M12 4l-6 6 6 6"/></symbol>
+<symbol id="more" viewBox="0 0 20 20"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.5"/></symbol>
+<symbol id="down" viewBox="0 0 20 20"><path d="M10 4v12M5 11l5 5 5-5"/></symbol>
+<symbol id="mic" viewBox="0 0 20 20"><rect x="7.25" y="2.5" width="5.5" height="9.5" rx="2.75"/><path d="M4.5 9.5a5.5 5.5 0 0011 0M10 15v2.5"/></symbol>
+<symbol id="done" viewBox="0 0 20 20"><path d="M4 10.5l4 4 8-9"/></symbol>
+<symbol id="close" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></symbol>
+</svg>

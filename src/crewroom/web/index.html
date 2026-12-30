@@ -5,64 +5,92 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <title>Crewroom</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="app.css">
+<script src="theme.js"></script>
 <script type="module" src="app.js"></script>
 </head>
-<body data-view="rooms">
+<body data-view="list">
 <noscript><p class="gate">Crewroom needs JavaScript.</p></noscript>
-<a class="skip" href="#text">Skip to message box</a>
-<header class="top">
-  <a class="brand" href="#">Crewroom</a>
-  <span id="conn" class="conn" role="status">Connecting…</span>
-  <span id="today" class="today"></span>
-</header>
+<a class="skip" href="#text">Skip to the message box</a>
 <div id="gate" class="gate" hidden>
-  <h1 id="gate-title">Not signed in</h1>
-  <p id="gate-text">Run <code>crewroom open</code> on the machine where Crewroom runs. It opens this page with a one-time link.</p>
+  <h1>Not signed in</h1>
+  <p id="gate-text">Run <code>crewroom open</code> on the computer where Crewroom runs. It opens this page with a one-time link.</p>
   <button type="button" id="gate-retry">Try again</button>
 </div>
 <div id="app" class="app">
-  <nav id="rooms-pane" class="pane rooms-pane" aria-label="Rooms">
-    <a class="button new" href="#new">New task</a>
-    <p id="rooms-note" class="note">Loading rooms…</p>
-    <ul id="rooms"></ul>
+  <nav id="sidebar" class="sidebar" aria-label="Conversations">
+    <div class="side-top">
+      <a class="brand" href="#new"><img src="icon.svg" alt="" width="22" height="22">Crewroom</a>
+      <a class="button" href="#new"><svg aria-hidden="true"><use href="icons.svg#plus"/></svg>New</a>
+    </div>
+    <input id="find" type="search" aria-label="Find a conversation" placeholder="Find a conversation" autocomplete="off" hidden>
+    <div id="list" class="list">
+      <p id="list-note" class="note">Loading conversations…</p>
+      <section id="needs" class="needs" aria-labelledby="needs-title" hidden><h2 id="needs-title">Needs you</h2><ul></ul></section>
+      <section id="others" aria-labelledby="others-title"><h2 id="others-title" class="sr">Conversations</h2><ul></ul></section>
+      <button type="button" id="older" class="quiet" hidden>Show older conversations</button>
+    </div>
+    <div class="side-foot">
+      <a id="crew-link" class="crew-link" href="#crew"><span id="crew-faces" class="faces"></span><span id="crew-word">Crew</span></a>
+      <p id="conn" class="conn" role="status">Connecting…</p>
+    </div>
   </nav>
-  <main class="pane main">
-    <div class="head">
-      <a id="back" class="button quiet back" href="#">Rooms</a>
-      <div class="title">
-        <h1 id="title">New task</h1>
-        <p id="meta" class="meta"></p>
+
+  <main id="main" class="main">
+    <header class="head">
+      <a class="button quiet icon back" href="#" aria-label="Back to conversations"><svg aria-hidden="true"><use href="icons.svg#back"/></svg></a>
+      <div class="title"><h1 id="title" tabindex="-1">New conversation</h1><p id="meta" class="meta"></p></div>
+      <button type="button" id="details" class="quiet details" aria-expanded="false" aria-controls="panel" hidden><span id="room-faces" class="faces"></span><span class="wide">Details</span></button>
+      <button type="button" id="more" class="quiet icon" popovertarget="menu" aria-label="More actions" hidden><svg aria-hidden="true"><use href="icons.svg#more"/></svg></button>
+      <div id="menu" class="menu" popover>
+        <button type="button" id="rename">Rename conversation</button>
+        <button type="button" id="copy-link">Copy link</button>
+        <button type="button" id="delete" class="bad">Delete conversation</button>
       </div>
-      <button type="button" id="stop" class="danger" hidden>Stop run</button>
-      <a id="team" class="button quiet team" href="#" hidden>Team</a>
-    </div>
+    </header>
+
     <div id="scroll" class="scroll" tabindex="0" role="region" aria-label="Conversation">
-      <div id="status" class="note"></div>
-      <ol id="log"></ol>
-      <ul id="working"></ul>
-    </div>
-    <button type="button" id="jump" class="jump" hidden>Jump to latest</button>
-    <p id="announce" class="sr" aria-live="polite"></p>
-    <form id="composer" class="composer">
-      <p id="question" class="question" hidden><strong id="question-title"></strong> <span id="question-text"></span></p>
-      <label id="text-label" for="text">Task</label>
-      <textarea id="text" rows="2" required></textarea>
-      <p id="project-hint" class="note" hidden>Without a project the lead reads no files. Add one under [projects] in config.toml, such as my-app = "~/code/my-app".</p>
-      <p id="error" class="error" role="alert" hidden></p>
-      <div class="row">
-        <label id="project-label" class="project">Project <select id="project"></select></label>
-        <span class="hint">Enter sends. Shift+Enter adds a line.</span>
-        <button type="submit" id="send">Start task</button>
+      <div class="column">
+        <div id="status"></div>
+        <ol id="log" role="log" aria-live="off" aria-label="Messages"></ol>
       </div>
-    </form>
-  </main>
-  <aside class="pane side" aria-label="Team">
-    <div class="side-head">
-      <a id="close-team" class="button quiet" href="#">Back to conversation</a>
     </div>
-    <div id="side"></div>
+
+    <div id="dock" class="dock">
+      <div class="column">
+        <button type="button" id="jump" class="jump" hidden><svg aria-hidden="true"><use href="icons.svg#down"/></svg>Jump to latest</button>
+        <ul id="working" class="working"></ul>
+        <form id="composer" class="composer">
+          <section id="question" class="question" aria-labelledby="question-title" hidden>
+            <h2 id="question-title"></h2><div id="question-text"></div>
+          </section>
+          <label id="text-label" class="sr" for="text">Message</label>
+          <textarea id="text" rows="1" dir="auto" aria-autocomplete="list" aria-describedby="to"></textarea>
+          <ul id="mentions" class="mentions" role="listbox" aria-label="Members" hidden></ul>
+          <p id="error" class="error" role="alert" hidden></p>
+          <div class="row">
+            <label id="project-label" class="project"><span class="sr">Project</span><select id="project"></select></label>
+            <p id="to" class="to"></p>
+            <div id="meter" class="meter" hidden><span id="meter-word">Listening</span><i></i><i></i><i></i><i></i><i></i></div>
+            <button type="button" id="voice-cancel" class="quiet" hidden>Cancel</button>
+            <button type="button" id="mic" class="quiet icon" aria-label="Dictate" title="Dictate"><svg aria-hidden="true"><use href="icons.svg#mic"/></svg></button>
+            <button type="submit" id="send" class="primary">Send</button>
+          </div>
+        </form>
+        <p id="hint" class="hint"></p>
+      </div>
+    </div>
+
+    <div id="crew-view" class="scroll crew" hidden></div>
+  </main>
+
+  <aside id="panel" class="panel" aria-label="Details">
+    <div class="panel-head"><h2>Details</h2><button type="button" id="close-panel" class="quiet icon" aria-label="Close details"><svg aria-hidden="true"><use href="icons.svg#close"/></svg></button></div>
+    <div id="panel-body"></div>
   </aside>
 </div>
+<p id="announce" class="sr" aria-live="polite"></p>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 </body>
 </html>

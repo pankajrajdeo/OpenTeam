@@ -57,7 +57,11 @@ CREATE TABLE deliveries (
   id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, run INTEGER, kind TEXT NOT NULL,
   text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
   remote_id TEXT, error TEXT, at REAL NOT NULL);
-""", "ALTER TABLE deliveries ADD COLUMN sender TEXT"]
+""", "ALTER TABLE deliveries ADD COLUMN sender TEXT", """
+CREATE TABLE members (name TEXT PRIMARY KEY COLLATE NOCASE, harness TEXT NOT NULL, model TEXT, effort TEXT, role TEXT, account TEXT,
+  created REAL NOT NULL);
+CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""]
 
 
 class DB:

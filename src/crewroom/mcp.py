@@ -44,7 +44,8 @@ SHARE = _b("Show this room in the user's Slack too: its results and questions ar
            "Only if the user wants that. Default false.")
 WAIT = {"type": "number", "description": f"Seconds to wait for the end, at most {MAX_WAIT_S}. Many clients drop a call after 60."}
 SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False, "properties": {
-    "harness": _s("Which CLI.", enum=["claude", "codex", "antigravity"]),
+    "harness": _s("claude, codex, antigravity, or the name of a saved member, whose model and role are then used. "
+                  "list_models shows them."),
     "model": _s("Model id from list_models. Leave out for the CLI's own."),
     "effort": _s("Reasoning effort, only a value that list_models shows for the model. Leave out for the default."),
     "name": _s("Name in the room. Default: the harness."),
@@ -56,7 +57,7 @@ SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False
                 "commands, antigravity can only read files. So whoever must run tests that write files needs write access."),
     "web": _b("May read the web. Not for a read-only antigravity seat, nor for work from the web page or Slack. Default false.")}}
 
-LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts. Read it before you name a model.",
+LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts, and the members the user has named. Read it before you name a model.",
                     harness=_s("Only this one."), refresh=_b("Ask the CLIs again. Default false."))
 START_TEAM = _tool(
     "start_team",
@@ -194,7 +195,7 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
     elif name == "list_teams":
         return core.rooms(p, args.get("limit", 20))
     elif name == "list_models":
-        return core.models(p, **args)
+        return {**core.models(p, **args), **({"members": core.members()} if core.members() else {})}
     else:
         return getattr(core, name)(p, **args)  # the seat tools carry the names of the core operations
     if wait and done.get("room"):
