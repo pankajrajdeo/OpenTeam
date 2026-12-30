@@ -1,9 +1,9 @@
 // Settings > Crew: who works here, with which agent, and who leads.
 import { h } from './text.js';
-import { $, api, app, cancel, close, dialog, face, form, hooks, label, named, ready } from './ui.js';
+import { $, api, app, cancel, close, dialog, face, form, hooks, label, list, named, ready } from './ui.js';
 import { addSection } from './settings.js';
 import { accountField } from './usage.js';
-import { helpers, skills } from './fields.js';
+import { extras, helpers, skills } from './fields.js';
 
 function editMember(member) {
   const tools = Object.keys(app.me.harnesses);
@@ -48,21 +48,23 @@ function editMember(member) {
   };
   const sub = helpers(member?.sub);
   const skill = skills(member?.skills);
-  harness.addEventListener('change', () => { pick(null); accounts(); fill(); sub.draw(harness.value); });
+  const reach = extras(member);
+  harness.addEventListener('change', () => { pick(null); accounts(); fill(); sub.draw(harness.value); reach.draw(harness.value); });
   model.addEventListener('change', efforts);
   dialog(member ? `Change ${label(member.name)}` : 'Add a member', form(async (data) => {
     const body = Object.fromEntries([...data].map(([k, v]) => [k, String(v).trim() || null]));
-    await api('/api/members', { ...body, skills: skill.value(), tools: member?.tools ?? [], sub: sub.value(), was: member?.name });
+    await api('/api/members', { ...body, skills: skill.value(), ...reach.value(), sub: sub.value(), was: member?.name });
     close();
     await hooks.reload();
   }, h('label', { class: 'field' }, 'Name', h('input', { name: 'name', value: member?.name ?? '', required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'Letters, digits, - and _, beginning with a letter', autocomplete: 'off', placeholder: 'ada' })),
   h('label', { class: 'field' }, 'Works with', harness), account, modelField, typedField, field,
   h('label', { class: 'field' }, 'What they are good at (optional)', h('textarea', { name: 'role', maxlength: 1000, placeholder: 'Reviews code for mistakes that tests do not catch' }, member?.role ?? '')),
-  sub.box, skill.box,
+  reach.box, sub.box, skill.box,
   h('div', { class: 'row' }, cancel(), h('button', { type: 'submit', class: 'primary' }, member ? 'Save member' : 'Add member'))));
   accounts();
   fill();
   sub.draw(harness.value);
+  reach.draw(harness.value);
 }
 
 function removeMember(member) {
@@ -101,7 +103,7 @@ addSection({ id: 'crew', title: 'Crew', order: 10, live: true, draw(box) {
     h('h2', {}, 'Named members'),
     h('p', {}, 'Give an agent a name, a model and something it is good at. Then write @name here or in a chat app, and the crew can call on them too.'),
     named().map((m) => h('div', { class: 'member' }, face(m.name, m.harness, `big${app.me.harnesses[m.harness]?.ok ? '' : ' off'}`),
-      h('div', {}, h('strong', {}, label(m.name)), h('p', {}, [label(m.harness), m.model, m.effort && `${m.effort} effort`, m.sub && 'sub-agents', m.skills?.length && `${m.skills.length} ${m.skills.length === 1 ? 'skill' : 'skills'}`].filter(Boolean).join(' · ')), m.role ? h('p', {}, m.role) : ''),
+      h('div', {}, h('strong', {}, label(m.name)), h('p', {}, [label(m.harness), m.model, m.effort && `${m.effort} effort`, m.web && 'web', m.tools?.length && list(m.tools), m.sub && 'sub-agents', m.skills?.length && `${m.skills.length} ${m.skills.length === 1 ? 'skill' : 'skills'}`].filter(Boolean).join(' · ')), m.role ? h('p', {}, m.role) : ''),
       h('div', { class: 'acts' }, h('button', { type: 'button', class: 'quiet', 'aria-label': `Change ${label(m.name)}`, onclick: () => editMember(m) }, 'Change'), h('button', { type: 'button', class: 'quiet bad', 'aria-label': `Remove ${label(m.name)}`, onclick: () => removeMember(m) }, 'Remove')))),
     h('button', { type: 'button', class: 'add', onclick: () => editMember(null) }, 'Add a member'),
     h('h2', {}, 'Coding agents on this computer'),

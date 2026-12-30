@@ -102,3 +102,10 @@ dialog form > div:empty { display: none; }
 dialog .skills { display: block; }
 dialog .skills > input { width: 100%; }
 dialog .skills > .picks { margin-top: 6px; }
+dialog .keyrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: center; }
+dialog ul.picks { margin: 0; padding: 0; list-style: none; } dialog ul.picks li { display: grid; padding: 6px 4px; }
+.chip.picked { color: var(--accent); border-color: currentColor; background: color-mix(in oklab, var(--accent) 8%, transparent); }
+@media (max-width: 520px) { dialog .keyrow { grid-template-columns: minmax(0, 1fr) auto; } dialog .keyrow input:first-child { grid-column: 1 / -1; } }
+#chip-web { order: 5; } #chip-lead { order: 6; }
+dialog form > div:has(> :empty:only-child) { display: none; }
+@media (max-width: 520px) { .member.plain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; } .member.plain .acts { justify-content: flex-start; } }

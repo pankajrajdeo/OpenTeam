@@ -265,13 +265,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/thread":
             return self._send(200, core.say_in_thread(p, origin_ref=body.get("origin_ref"), text=body.get("text"), to=body.get("to"),
                                                       project=body.get("project"), request_id=request_id, place=body.get("place"),
-                                                      lead=body.get("lead"), now=body.get("now") is True, **more))
+                                                      lead=body.get("lead"), now=body.get("now") is True, web=body.get("web") is True, **more))
         if path == "/api/voice":
             if p.scope not in ("owner", "web"):
                 raise Refused("not_allowed", "Only the page can ask for this.", 403)
             return self._send(200, self.server.voice.fetch(body.get("language") or "en"))
         if path == "/api/members":
-            return self._send(200, core.save_member(p, **{k: body.get(k) for k in ("name", "harness", "model", "effort", "role", "account", "skills", "tools", "sub", "was")}))
+            return self._send(200, core.save_member(p, **{k: body.get(k) for k in ("name", "harness", "model", "effort", "role", "account", "skills", "tools", "sub", "web", "was")}))
         if path == "/api/crew":
             return self._send(200, core.set_crew(p, **{k: body[k] for k in ("lead", "off") if k in body}))
         found = re.fullmatch(r"/api/members/([^/]+)/delete", path)
@@ -280,6 +280,9 @@ class Handler(BaseHTTPRequestHandler):
         found = re.fullmatch(r"/api/conversations/([^/]+)/access", path)
         if found:
             return self._send(200, core.set_access(p, unquote(found.group(1)), body.get("access")))
+        found = re.fullmatch(r"/api/conversations/([^/]+)/web", path)
+        if found:
+            return self._send(200, core.set_web(p, unquote(found.group(1)), body.get("on")))
         found = re.fullmatch(r"/api/conversations/([^/]+)/(rename|delete)", path)
         if found and found.group(2) == "rename":
             return self._send(200, core.rename(p, unquote(found.group(1)), body.get("name")))

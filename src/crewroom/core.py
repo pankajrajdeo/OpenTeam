@@ -30,6 +30,7 @@ from .routines import Routines
 from .search import Search
 from .skills import Skills
 from .steps import Steps
+from . import tools as toolbox
 
 log = logging.getLogger("crewroom")
 
@@ -535,11 +536,17 @@ class Core:
             if seat["role"] is not None:
                 seat["role"] = redact(_text(seat["role"], "role"))[:2000]
             seat["write"], seat["web"] = bool(seat["write"]), bool(seat["web"])
+            seat["tools"] = toolbox.check(seat["tools"]) if seat["tools"] and "tools" in raw else seat["tools"]
             seat["skills"] = Skills.check(seat["skills"]) if seat["skills"] and not saved else seat["skills"]
-            if seat["web"] and door != "owner":
+            if seat["web"] and p.scope == "lead" and raw.get("web") and not self._web(p.room):
+                raise Refused("web_not_allowed", "Only the person can open the web to this conversation.", 403,
+                              next="Leave out `web`. If the task needs it, tell the person: it is switched on with Web, below the message box.")
+            if seat["web"] and door in CHATS and not raw.get("web"):   # the member has it, but not for a chat app
+                seat["web"] = False
+            if seat["web"] and door in CHATS:
                 raise Refused("web_not_allowed", f"A seat for work from {door} cannot read the web: a page address can carry "
                               "text from your files out.", 403, next="Leave out `web`, or start the team on the computer.")
-            if seat["web"] and not self.adapters.reads_web(harness, seat["write"]):
+            if raw.get("web") and not saved and not self.adapters.reads_web(harness, seat["write"]):
                 raise Refused("web_not_available", f"{harness} cannot read the web{'' if seat['write'] else ' in a read-only seat'}.",
                               next="Leave out `web`, or use another harness.")
             if not seat["write"] and not self.adapters.read_only(harness):
@@ -762,12 +769,12 @@ class Core:
                           next="Answer with what you have.")
 
     def _new_room(self, name: str, cwd: str, project, origin: str, origin_ref, policy: dict, seats: list[dict],
-                  parent_room=None, lead=False, talk=None, access=None, branch=None, base=None) -> str:
+                  parent_room=None, lead=False, talk=None, access=None, branch=None, base=None, web=False) -> str:
         room, now = "r-" + secrets.token_hex(4), time.time()
         title = redact(str(name)).strip().split("\n")[0][:80] or room
         self.db.insert("rooms", id=room, name=title, cwd=cwd, project=project, parent_room=parent_room, lead=int(lead),
                        origin=origin, origin_ref=origin_ref, talk=talk, policy=json.dumps(policy), access=access, branch=branch, base=base,
-                       created=now, updated=now)
+                       web=int(bool(web)), created=now, updated=now)
         for position, seat in enumerate(seats):
             self.db.insert("seats", room=room, position=position, **{k: seat.get(k) for k in SEAT_FIELDS[:6]},
                            write=int(bool(seat.get("write"))), web=int(bool(seat.get("web"))),
@@ -821,7 +828,7 @@ class Core:
         return {"cwd": folder, "branch": None, "base": None}
 
     def start_task(self, p: Principal, *, text=None, project=None, origin_ref=None, request_id=None, files=None, access=None, place=None,
-                   lead=None, around=()) -> dict:
+                   lead=None, around=(), web=False) -> dict:
         """A task without a coding agent: a room with one lead."""
         self._allow(p, "owner", "web", *CHATS)
         text, files = _text(text, "text"), self.files.check(files)
@@ -839,7 +846,7 @@ class Core:
 
         def action():
             room = self._new_room(text, where["cwd"], project, origin, thread, policy, [seat], lead=True, talk=talk, access=access,
-                                  branch=where["branch"], base=where["base"])
+                                  branch=where["branch"], base=where["base"], web=web and door not in CHATS)
             return {"room": room, "run": self._begin(room, p.sender, text, ["lead"], "parallel", policy, before, files=files)}
         return self._once(p, request_id, action)
 
@@ -925,7 +932,7 @@ class Core:
             elif not policy.get("ask") and self._loose(door, asked):
                 policy["write"] = False
                 notices.append(f"{writer} is read-only in this run: {self._confined_only(writer, door).message}")
-            if door != "owner" and any(s["web"] for s in asked):
+            if door in CHATS and any(s["web"] for s in asked):
                 notices.append(f"No seat can read the web in this run, because it was asked for from {door}.")
             run = self._begin(room_id, p.sender, text, seats, mode, policy, now_tree,
                               parent["id"] if parent else None, notices, files)
@@ -979,19 +986,19 @@ class Core:
         return default if found is None else json.loads(found)
 
     def members(self) -> list[dict]:
-        rows = self.db.all("SELECT name, harness, model, effort, role, account, skills, tools, sub FROM members ORDER BY created")
-        return [{**r, "skills": json.loads(r["skills"] or "[]"), "tools": json.loads(r["tools"] or "[]"), "sub": json.loads(r["sub"] or "null")}
+        rows = self.db.all("SELECT name, harness, model, effort, role, account, web, skills, tools, sub FROM members ORDER BY created")
+        return [{**r, "web": bool(r["web"]), "skills": json.loads(r["skills"] or "[]"), "tools": json.loads(r["tools"] or "[]"), "sub": json.loads(r["sub"] or "null")}
                 for r in rows]
 
     def _member(self, name) -> dict | None:
         return next((m for m in self.members() if m["name"].lower() == str(name or "").lower()), None)
 
     def save_member(self, p: Principal, *, name=None, harness=None, model=None, effort=None, role=None, account=None, skills=None, tools=None,
-                    sub=None, was=None) -> dict:
+                    sub=None, web=False, was=None) -> dict:
         """Add a named member, or change the one that `was` names."""
         self._allow(p, "owner", "web")
         seat = {"name": _text(name, "name"), "harness": harness, "model": model, "effort": effort, "role": role, "account": account, "sub": sub}
-        skills = Skills.check(skills) if skills else []
+        skills, tools = Skills.check(skills) if skills else [], toolbox.check(tools) if tools else []
         with self.db.tx():
             old = self._member(was) if was else None
             if was and not old:
@@ -1004,7 +1011,7 @@ class Core:
             if harness not in self.adapters.available():
                 raise Refused("invalid", f"No coding agent {harness!r}.", allowed=list(self.adapters.available()))
             [seat] = self._roster(p, [seat], config.load()["limits"], saved=True)
-            values = {**{k: seat[k] for k in SEAT_FIELDS[:6]}, "skills": json.dumps(skills), "tools": json.dumps(tools or []),
+            values = {**{k: seat[k] for k in SEAT_FIELDS[:6]}, "skills": json.dumps(skills), "tools": json.dumps(tools), "web": int(bool(web)),
                       "sub": json.dumps(seat["sub"]) if seat["sub"] else None}
             if old:
                 self.db.run(f"UPDATE members SET {', '.join(f'{k}=?' for k in values)} WHERE name=?", *values.values(), old["name"])
@@ -1052,6 +1059,22 @@ class Core:
             chosen = sorted((set(self._setting("decide_from", [])) - {door}) | ({door} if on else set()))
             self._set("decide_from", chosen)
         return chosen
+
+    def _web(self, room_id: str) -> bool:
+        """Did the person open the web to the conversation of this room?"""
+        family = self.family(room_id)
+        return bool(self.db.one(f"SELECT 1 FROM rooms WHERE web=1 AND id IN ({','.join('?' * len(family))})", *family))
+
+    def set_web(self, p: Principal, room_id: str, on) -> dict:
+        """Whether the crew may read the web in this conversation, from its next turn on."""
+        self._allow(p, "owner", "web")
+        if not isinstance(on, bool):
+            raise Refused("invalid", "Say true or false.")
+        with self.db.tx():
+            for one in self.family(room_id):
+                self._room(p, one)
+                self.db.update("rooms", one, web=int(on))
+        return {"web": on}
 
     def set_access(self, p: Principal, room_id: str, access) -> dict:
         """What the crew may do from now on in the conversation of this room. Work that is under way loses rights at once and gains none."""
@@ -1158,7 +1181,7 @@ class Core:
         return {"deleted": gone}
 
     def say_in_thread(self, p: Principal, *, origin_ref=None, text=None, to=None, project=None, request_id=None, files=None, access=None,
-                      place=None, lead=None, now=False) -> dict:
+                      place=None, lead=None, now=False, web=False) -> dict:
         """`crew` is the lead. Other names go straight to these members: to the thread's latest team that has them all,
         or else to a new team of just them. Without names it goes to whoever asked something, else to the lead, else to
         the team this thread is about, else to a new lead."""
@@ -1175,7 +1198,7 @@ class Core:
                 return self.say(p, asking["id"], text=text, request_id=request_id, files=files, access=access, now=now)
             project = project or next((t["project"] for t in teams), None)
             return self.start_task(p, text=text + self._earlier(teams), project=project, origin_ref=origin_ref, request_id=request_id,
-                                   files=files, access=access, place=place, lead=chosen, around=teams)
+                                   files=files, access=access, place=place, lead=chosen, around=teams, web=web)
         wanted = {str(name).lower() for name in to}
         for team in teams:
             found = [s["name"] for s in self._seats(team["id"]) if s["name"].lower() in wanted]
@@ -1183,7 +1206,7 @@ class Core:
                 return self.say(p, team["id"], text=text, to=found, request_id=request_id, files=files, access=access, now=now)
         around = ([lead] if lead else []) + teams
         project = project or next((r["project"] for r in around if r["project"]), None)
-        return self._start_direct(p, sorted(wanted), text, self._earlier(around), project, origin_ref, request_id, files, access, place, around)
+        return self._start_direct(p, sorted(wanted), text, self._earlier(around), project, origin_ref, request_id, files, access, place, around, web)
 
     def _place(self, door: str, ref: str | None) -> tuple[str, str | None, str | None]:
         """Where a new room of a conversation belongs: its origin, its thread in a chat app, its reference on the page."""
@@ -1196,7 +1219,7 @@ class Core:
         return (origin, str(ref) if ref else None, None) if door in CHATS else (origin, None, str(ref) if ref else None)
 
     def _start_direct(self, p: Principal, names: list[str], text: str, earlier: str, project, origin_ref: str, request_id, files, access,
-                      place, around: list[dict]) -> dict:
+                      place, around: list[dict], web=False) -> dict:
         files = self.files.check(files)
         if self._seen(p, request_id):
             return self._once(p, request_id, dict)
@@ -1217,7 +1240,8 @@ class Core:
         origin, thread, talk = self._place(p.scope, origin_ref)
 
         def action():
-            room = self._new_room(text, folder, project, origin, thread, policy, roster, talk=talk, access=access, branch=where["branch"], base=where["base"])
+            room = self._new_room(text, folder, project, origin, thread, policy, roster, talk=talk, access=access, branch=where["branch"], base=where["base"],
+                                  web=web and p.scope not in CHATS)
             if talk and talk.startswith("room:"):
                 self.db.run("UPDATE rooms SET talk=? WHERE id=? AND talk IS NULL", talk, talk.removeprefix("room:"))
             seats = [s["name"] for s in roster]
@@ -1265,7 +1289,7 @@ class Core:
         if old["write"] and not new["write"] and any(s["write"] for s in seats):
             why = f"There is no write grant for {without} here (any more)" if without else self._confined_only(loose, highest).message[:-1]
             self._message(room["id"], run["id"], "crewroom", "notice", f"{why}: the rest of this run is read-only.")
-        if old["door"] == "owner" and highest != "owner" and any(s["web"] for s in seats):
+        if old["door"] not in CHATS and highest in CHATS and any(s["web"] for s in seats):
             self._message(room["id"], run["id"], "crewroom", "notice",
                           f"The rest of this run cannot read the web, because {highest} took part in it.")
         run["policy"] = new
@@ -1369,7 +1393,7 @@ class Core:
                 "state": run["state"] if run else "idle", "ask": run["ask"][:300] if run else None,
                 "seats": [s["name"] for s in self._seats(room["id"])], "parent_room": room["parent_room"], "ref": self._ref(room),
                 "harnesses": {s["name"]: s["harness"] for s in self._seats(room["id"])},
-                "lead": bool(room["lead"]), "shared": bool(room["shared"]), "updated_at": room["updated"], "access": room["access"],
+                "lead": bool(room["lead"]), "shared": bool(room["shared"]), "updated_at": room["updated"], "access": room["access"], "web": bool(room["web"]),
                 "approvals": self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])}
 
     def rooms(self, p: Principal, limit: int = 50) -> list[dict]:
@@ -1543,9 +1567,10 @@ class Core:
                 "projects": [{"name": n, "write": self._may_write(p.scope, n), "until": until.get(n), "own": n in own, "folder": str(f) if p.scope not in CHATS else None,
                               "blocked": blocked(str(Path(str(f)).expanduser().resolve()), 0.5)}
                              for n, f in loaded["projects"].items()],
-                "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.adapters.subs(name)}
+                "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.adapters.subs(name), "tools": self.adapters.tools(name)}
                               for name, s in self._agents().items()},
-                "members": self.members(), "lead": self._setting("lead"), "decide_from": self._setting("decide_from", []),
+                "members": self.members(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
+                "lead": self._setting("lead"), "decide_from": self._setting("decide_from", []),
                 "limits": loaded["limits"], "asks": [n for n in self._agents() if self._can_ask(n)], "device": p.device,
                 "approvals": len(self.approvals.pending()), "proposals": len(self._setting("proposals", [])), "routines_stuck": self.routines.stuck(),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM runs WHERE started>?", day),
@@ -1802,14 +1827,16 @@ class Core:
             self.db.update("turns", turn_id, input_from_seq=start, session_id=session, model=seat["model"],
                            tree=json.dumps(before) if before is not None else None)
         timeout_s = max(5.0, min(config.load()["limits"]["turn_minutes"] * 60, run["deadline"] - time.time()))
+        web = run["policy"]["door"] not in CHATS and self.adapters.reads_web(seat["harness"], write) and (bool(seat["web"]) or self._web(room["id"]))
+        tools, withheld = toolbox.of_seat(json.loads(seat["tools"] or "[]"), write=write, asks=asks) if self.adapters.tools(seat["harness"]) else ({}, [])
         skills, sub = self.skills.of_seat(seat, room), json.loads(seat["sub"] or "null")
         prompt = prompts.build(
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
-            attached=attached, write=write, asks=asks, skills=skills, sub=sub, memory=self.memory.told(self._project(room)), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
+            attached=attached, write=write, asks=asks, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.memory.told(self._project(room)), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60),
             messaging=not room["lead"] and self.may_message(turn))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
-                "effort": seat["effort"], "write": write, "web": bool(seat["web"]) and run["policy"]["door"] == "owner", "account": login,
+                "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
                 "session_id": session, "token": token, "ask": asks, "sub": sub,
                 "reads": [*self.files.reads(room["id"]), *(s["folder"] for s in skills)],
                 "timeout_s": timeout_s,

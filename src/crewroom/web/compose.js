@@ -13,12 +13,12 @@ const MOST = 10;      // files of one message
 /* ---------- what is chosen for the next conversation ---------- */
 
 const saved = (() => { try { return JSON.parse(store.get('choices') || '{}'); } catch { return {}; } })();
-export const choice = { project: saved.project ?? store.get('project') ?? null, access: saved.access ?? 'ask', lead: saved.lead ?? null, copy: false, branch: null };
+export const choice = { project: saved.project ?? store.get('project') ?? null, access: saved.access ?? 'ask', lead: saved.lead ?? null, web: saved.web === true, copy: false, branch: null };
 
 function choose(change) {
   if ('project' in change && change.project !== choice.project) Object.assign(choice, { copy: false, branch: null });
   Object.assign(choice, change);
-  store.set('choices', JSON.stringify({ project: choice.project, access: choice.access, lead: choice.lead }));
+  store.set('choices', JSON.stringify({ project: choice.project, access: choice.access, lead: choice.lead, web: choice.web }));
   hooks.redraw();
 }
 
@@ -32,7 +32,7 @@ export function setting() {
   const project = projectOf(app.id ? room?.project : projectNow());
   let access = app.id ? room?.access ?? (project?.write ? 'write' : 'read') : choice.access;
   if (access === 'write' && !project?.write) access = app.id ? 'read' : 'ask';
-  return { room, project, access: project ? access : 'read' };
+  return { room, project, access: project ? access : 'read', web: app.id ? Boolean(rooms().some((r) => r.room.web)) : choice.web };
 }
 
 /* ---------- the choices below the text ---------- */
@@ -136,8 +136,25 @@ function pickLead(button) {
   ]);
 }
 
+async function setWeb() {
+  const on = !setting().web;
+  if (!app.id) return choose({ web: on });
+  fail('');
+  try { await api(`/api/conversations/${encodeURIComponent(app.id)}/web`, { on }); } catch (error) { fail(error.message); }
+  hooks.refresh();
+}
+
+// On or off, without a menu.
+function webChip(on) {
+  let button = $('chip-web');
+  if (!button) { button = h('button', { type: 'button', id: 'chip-web', class: 'chip', onclick: setWeb }, icon('web'), h('span', {}, 'Web')); $('chips').append(button); }
+  button.classList.toggle('picked', on);
+  button.setAttribute('aria-pressed', on);
+  button.title = on ? 'The crew may read the web in this conversation. An address can carry out what an agent has read.' : 'The crew does not read the web. Press to allow it in this conversation.';
+}
+
 function drawChips() {
-  const { room, project, access } = setting();
+  const { room, project, access, web } = setting();
   const fresh = !app.id;
   chip('chip-project', 'folder', (fresh ? project?.name : room?.project) ?? 'No project', pickProject, 'Project');
   if (project) {
@@ -148,6 +165,7 @@ function drawChips() {
     chip('chip-access', ACCESS[access][0], ACCESS[access][1], pickAccess, 'What the crew may do');
     $('chip-access').classList.toggle('on', access === 'write');
   } else for (const id of ['chip-place', 'chip-access']) if ($(id)) $(id).hidden = true;
+  webChip(web);
   if (fresh && ready().length) chip('chip-lead', 'say', leadWords(choice.lead), pickLead, 'Who leads'); else if ($('chip-lead')) $('chip-lead').hidden = true;
 }
 
@@ -299,8 +317,8 @@ export async function send(option) {
   const { question, to } = own ? target() : { question: questions()[0] };
   if (!own && !question) return;
   const ids = sent.length ? sent.map((f) => f.row.id) : undefined;
-  const { project, access } = setting();
-  const fresh = id ? {} : { project: project?.name, access: project ? access : undefined, place: project && choice.copy ? { branch: choice.branch ?? undefined } : undefined, lead: !to?.length || to[0] === 'crew' ? choice.lead ?? undefined : undefined };
+  const { project, access, web } = setting();
+  const fresh = id ? {} : { web: web || undefined, project: project?.name, access: project ? access : undefined, place: project && choice.copy ? { branch: choice.branch ?? undefined } : undefined, lead: !to?.length || to[0] === 'crew' ? choice.lead ?? undefined : undefined };
   // The same message sent again keeps its number, so it cannot start twice.
   const now = !question && interrupting() ? true : undefined;
   const sign = JSON.stringify([id, fresh, text, ids, question?.seq, now]);

@@ -10,6 +10,7 @@ import { changesPanel, memberPanel } from './work.js';
 import './crew.js';
 import './projects.js';
 import './usage.js';
+import './tools.js';
 import './phone.js';
 import './channels.js';
 import { drawChecks } from './routines.js';

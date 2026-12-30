@@ -47,6 +47,7 @@ class FakeAdapters:
     lists_files = staticmethod(adapters.lists_files)
     reads_web = staticmethod(adapters.reads_web)
     subs = staticmethod(adapters.subs)
+    tools = staticmethod(adapters.tools)
     check_sub = staticmethod(adapters.check_sub)
 
 

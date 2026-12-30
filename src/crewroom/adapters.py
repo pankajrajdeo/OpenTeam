@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import __version__, acts, config
+from . import tools as toolbox
 from .approvals import guarded
 
 MAX_TEXT = 200_000
@@ -44,6 +45,7 @@ class TurnSpec:
     write: bool = False
     web: bool = False
     ask: bool = False           # with write: the person is asked before each change and command
+    tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, see tools.py
     sub: dict | None = None     # the sub-agents it may start, see check_sub; None: none
     reads: list = field(default_factory=list)   # folders that may be read beside the working folder
     account: str | None = None
@@ -191,6 +193,11 @@ class Parser:
         given = {"key": str(key), "kind": kind, "title": title, "state": state, "picture": picture, "parent": parent, "detail": detail}
         self.on_step({k: v for k, v in given.items() if v})
 
+    def missing(self, server: str, why=None) -> None:
+        """A tool server of the person that did not start. The turn goes on without it, and says so."""
+        self.step(f"without-{server}", "tool", f"{server}: not available in this turn", "failed",
+                  **({"output": str(why)[:800]} if why else {}))
+
     def say(self, text: str, kind: str = "say", parent=None) -> None:
         """Something the agent said or thought on the way to its answer."""
         text = text.strip()
@@ -277,6 +284,7 @@ class Adapter:
     web = "never"             # who can be given the web: "always", "writing" (only a seat that may write) or "never"
     writes_confined = False   # does the operating system keep a writing seat in its folder?
     asks = False              # can it wait for the person's yes before it changes something? See Parser.ask
+    tools = False             # can it use tool servers of the person, and ask before each call when it must?
     subs = False              # can it start sub-agents within the limits of check_sub, and tell what they do?
     subs_fixed = False        # does a session keep the choice it was made with?
     subs_note = "It does not tell what its sub-agents do, so they stay off."   # for people: why not, or what to know
@@ -426,6 +434,9 @@ class ClaudeParser(Parser):
             if self.spec.mcp_url:
                 self.mcp = any(s.get("name") == SERVER and s.get("status") == "connected"
                                for s in event.get("mcp_servers") or [])
+            for server in event.get("mcp_servers") or []:
+                if server.get("name") in self.spec.tools and server.get("status") in ("failed", "needs-auth"):
+                    self.missing(server["name"], "It asks for a sign-in." if server["status"] == "needs-auth" else "")
         elif kind == "stream_event" and not event.get("parent_tool_use_id"):
             self.stream(event.get("event") or {})
         elif kind == "assistant":
@@ -544,6 +555,9 @@ class ClaudeParser(Parser):
             self.send({"type": "control_response", "response": {"subtype": "error", "request_id": ident, "error": "not supported"}})
             return
         name, given, call = str(request.get("tool_name")), request.get("input") or {}, str(request.get("tool_use_id"))
+        if name == "ToolSearch":   # only looks up how a tool is called; the call itself is asked about
+            answer({"behavior": "allow", "updatedInput": given})
+            return
         kind, title, detail = acts.describe(self.spec.cwd, name, given)
         path = given.get("file_path") or given.get("notebook_path")
         if kind == "agent":   # of another type than the one that only reads
@@ -621,7 +635,7 @@ class Claude(Adapter):
     private_env = r"CLAUDE(?!_CONFIG_DIR$)"
     login, login_check = "claude auth login", ("auth", "status")
     parser = ClaudeParser
-    asks = subs = True
+    asks = subs = tools = True
     subs_note = ""
 
     kinds = ("bedrock", "api", "vertex")
@@ -796,15 +810,21 @@ class Claude(Adapter):
             argv += ["--model", spec.model]
         if spec.effort:
             argv += ["--effort", spec.effort]
-        argv += ["--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": servers}),
+        given, allowed = json.dumps({"mcpServers": servers}), ""
+        if spec.tools:    # with keys, so not in argv, which every program can read
+            servers.update({name: toolbox.as_json(entry) for name, entry in spec.tools.items()})
+            given = str(rundir / "mcp.json")
+            config.write_private(rundir / "mcp.json", json.dumps({"mcpServers": servers}))
+            allowed = "".join(f",mcp__{name}" for name, entry in spec.tools.items() if not entry["ask"])
+        argv += ["--strict-mcp-config", "--mcp-config", given,
                  "--setting-sources", "", "--disable-slash-commands"]
         entry = account_entry(self.name, spec.account)
         argv += self.settings(entry)
         # Bedrock has no web search; a page that is named can still be opened.
         web = (",WebFetch" if entry.get("kind") == "bedrock" else ",WebFetch,WebSearch") if spec.web else ""
-        agent, allowed, shut = "", "", ["mcp__crewroom"]
+        agent, shut = "", ["mcp__crewroom"]
         if spec.sub:
-            agent, allowed = ",Agent", ",Agent(helper)"
+            agent, allowed = ",Agent", allowed + ",Agent(helper)"
             tools = ("Read,Glob,Grep" + web + (",Agent" if spec.sub["depth"] > 1 else "")).split(",")
             kind = {"description": "Looks into one self-contained question and reports what it found. It can read and search, and changes nothing.",
                     "prompt": HELPER, "tools": tools, "model": self.helper_model(spec), **({"effort": spec.sub["effort"]} if spec.sub.get("effort") else {})}
@@ -1018,8 +1038,11 @@ class CodexAsks(CodexParser):
             self.turn = ((event.get("result") or {}).get("turn") or {}).get("id")
 
     def open(self, found):
-        settings = {f"mcp_servers.{json.dumps(name) if not re.fullmatch(r'[\w-]+', name) else name}.enabled": False
-                    for name in found.get("mcp_servers") or {} if name != SERVER}
+        settings = {f"mcp_servers.{name}": {
+            **({"url": e["url"], "http_headers": e["headers"]} if "url" in e else {"command": e["command"], "args": e["args"], "env": e["env"]}),
+            "enabled": True, "required": False, "default_tools_approval_mode": "prompt" if e["ask"] else "approve"} for name, e in self.spec.tools.items()}
+        settings |= {f"mcp_servers.{json.dumps(name) if not re.fullmatch(r'[\w-]+', name) else name}.enabled": False
+                    for name in found.get("mcp_servers") or {} if name != SERVER and name not in self.spec.tools}
         if self.spec.mcp_url:
             settings[f"mcp_servers.{SERVER}"] = {"url": self.spec.mcp_url, "bearer_token_env_var": "CREWROOM_TOKEN",
                                                  "default_tools_approval_mode": "approve", "required": True}
@@ -1110,9 +1133,11 @@ class CodexAsks(CodexParser):
                 self.mcp = True if state == "ready" else False if state == "failed" else self.mcp
                 if state == "failed":
                     self.fail(f"the seat tool server did not connect: {params.get('error')}", "failed")
-            elif state != "failed":
+            elif state != "failed" and name not in self.spec.tools:
                 self.fail(f"Codex started the tool server {name!r}, about whose tools nobody would be asked. The turn was ended.", "failed")
                 self.abort = True
+            elif state == "failed" and name in self.spec.tools:
+                self.missing(name, params.get("error"))
         elif method == "turn/completed":
             turn = params.get("turn") or {}
             self.finished = True
@@ -1146,6 +1171,18 @@ class CodexAsks(CodexParser):
             outside = bool(params.get("grantRoot")) or not changes or any(guarded(self.spec.cwd, str(c.get("path"))) for c in changes)
             self.ask(answer, "edit", ", ".join(names) or "Files", {"path": ", ".join(names), "diff": diff, **acts.counts(diff), "why": why,
                      "outside": outside}, key=params.get("itemId"), wide=not outside)
+        elif method == "mcpServer/elicitation/request" and (params.get("_meta") or {}).get("codex_approval_kind") == "mcp_tool_call":
+            about, server = params["_meta"], params.get("serverName")
+
+            def settle(decision):
+                self.send({"id": ident, "result": {"action": "accept", "content": {}} if decision["allow"] else {"action": "decline"}})
+                if not decision["allow"]:
+                    self.deny(f"{server}.{about.get('tool_name')}")
+            if params.get("threadId") in self.helpers or server not in self.spec.tools:
+                settle({"allow": False})
+            else:
+                self.ask(settle, "tool", f"{server}: {about.get('tool_name')}".replace("_", " "),
+                         {"input": json.dumps(about.get("tool_params") or {}, ensure_ascii=False, indent=1)}, wide=True)
         else:  # more rights for the whole turn, a form, a login: never without a card of its own
             self.send({"id": ident, "error": {"code": -32601, "message": "Crewroom does not offer this."}})
 
@@ -1165,7 +1202,7 @@ class Codex(Adapter):
     web = "always"
     writes_confined = True
     account_var, account_option = "CODEX_HOME", "codex-home"
-    subs = subs_fixed = True
+    subs = subs_fixed = tools = True
     subs_note = "In a conversation where changes are allowed, sub-agents of Codex may change files too: Codex gives them the member's own rights."
     login, login_check = "codex login", ("login", "status")
     asks = True
@@ -1175,7 +1212,7 @@ class Codex(Adapter):
 
     @staticmethod
     def served(spec):
-        return bool(spec.sub or (spec.write and spec.ask))
+        return bool(spec.sub or spec.tools or (spec.write and spec.ask))
 
     def continues(self, session):
         return ["resume", session]
@@ -1310,11 +1347,11 @@ class AntigravityParser(Parser):
             self.session(event.get("conversation_id"))
             self.model = (event.get("init") or {}).get("model")
         elif kind == "step_update":
-            self.step(event.get("step_update") or {})
+            self.update(event.get("step_update") or {})
         elif kind == "result":
             self.result(event.get("result") or {})
 
-    def step(self, step):
+    def update(self, step):
         if step.get("usage"):
             seen = self.step_usage or {}
             self.step_usage = {k: seen.get(k, 0) + (v or 0) for k, v in self.counts(step["usage"]).items()}
@@ -1332,6 +1369,8 @@ class AntigravityParser(Parser):
             self.said = ""
             name = str(step.get("tool_name") or info.get("name"))
             kind, title, detail = acts.describe(self.spec.cwd, name, given)
+            if given.get("ServerName"):
+                title = f"{given['ServerName']}: {given.get('ToolName') or 'tool'}"
             output = info.get("output")
             state = "done" if done else "failed" if step.get("state") in ("ERROR", "FAILED") else "running"
             self.step(step.get("step_index"), kind, title, state, picture=given.get("Path") if kind == "image" and done else None,
@@ -1395,6 +1434,7 @@ class Antigravity(Adapter):
     reads = "can only read files"
     lists_files = False
     web = "writing"
+    tools = True
     login, login_check = "agy login", ("models",)
     parser = AntigravityParser
 
@@ -1459,17 +1499,18 @@ class Antigravity(Adapter):
         if spec.effort and not suffixed:
             argv += ["--effort", spec.effort]
 
-        if spec.mcp_url:
+        if spec.mcp_url or spec.tools:
             # agy takes no variable in a header, so the token is in a 0600 file that lives for one turn
             folder = rundir / ".agents"
             folder.mkdir(mode=0o700)
-            servers = {SERVER: {"url": spec.mcp_url, "headers": {"Authorization": f"Bearer {spec.token}"}}}
+            servers = {SERVER: {"url": spec.mcp_url, "headers": {"Authorization": f"Bearer {spec.token}"}}} if spec.mcp_url else {}
+            servers.update({name: {k: v for k, v in toolbox.as_json(entry).items() if k != "type"} for name, entry in spec.tools.items()})
             with open(os.open(folder / "mcp_config.json", os.O_WRONLY | os.O_CREAT, 0o600), "w") as out:
                 json.dump({"mcpServers": servers}, out)
             argv += ["--add-dir", str(rundir)]
 
         deny = ["mcp(crewroom/*)"]
-        allow = [f"mcp({SERVER}/*)"]
+        allow = [f"mcp({SERVER}/*)", *(f"mcp({name}/*)" for name, entry in spec.tools.items() if not entry["ask"])]
         if spec.write:
             allow.append("command(*)")
             argv += ["--mode", "accept-edits"]
@@ -1815,6 +1856,10 @@ def validate(harness: str, model: str | None, effort: str | None) -> None:
     elif listed and not adapter.takes_unlisted(model):
         # refused here, because the CLI would do it only after spending time
         raise Invalid("invalid_model", f"{harness} does not list a model {model!r}", listed)
+
+
+def tools(harness: str) -> bool:
+    return get(harness).tools
 
 
 def subs(harness: str) -> dict:

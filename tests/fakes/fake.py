@@ -15,6 +15,7 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake nomcp]]                the seat tool server does not connect
     [[fake child]]                leave a subprocess running that holds stdout open
     [[fake steps]]                show a command, a changed file, a plan, a picture and some live text on the way
+    [[fake call=SERVER]]          codex: ask to use a tool server of the person
     [[fake subs]]                 start a sub-agent that starts one itself, if the turn may (claude and codex)
     [[fake do=COMMAND]]           run a command, after asking when the turn asks (may repeat; claude and codex)
     [[fake edit=PATH]]            the same for writing "new" into a file
@@ -253,7 +254,7 @@ def codex_app(argv):
     subs = params["config"].get("features.multi_agent") is True
     assert subs == ("--enable" in argv and "multi_agent" not in switched_off)
     assert params["approvalsReviewer"] == "user"
-    assert (params["approvalPolicy"], params["sandbox"]) in ([("on-request", "read-only")] + subs * [("never", "read-only"), ("never", "workspace-write")])
+    assert (params["approvalPolicy"], params["sandbox"]) in ([("on-request", "read-only")] + (subs or len([k for k in params["config"] if k.count(".") == 1]) > 1) * [("never", "read-only"), ("never", "workspace-write")])
     reply(start, thread={"id": thread}, model=params.get("model") or "fake-codex")
     for name in off:
         emit(method="mcpServer/startupStatus/updated", params={"name": name, "status": "starting"})
@@ -281,6 +282,11 @@ def codex_app(argv):
         output = perform(what, value) if said == "accept" else None
         emit(method="item/completed", params={"item": {**item, "status": "completed" if said == "accept" else "declined",
                                                        **({"aggregatedOutput": output, "exitCode": 0} if output is not None and what == "do" else {})}})
+    if "call" in found:
+        emit(id="tool-1", method="mcpServer/elicitation/request", params={"serverName": found["call"], "threadId": session, "mode": "form", "_meta": {
+            "codex_approval_kind": "mcp_tool_call", "tool_name": "add_issue", "tool_params": {"title": "x"}}, "message": "Allow it?"})
+        assert params["config"][f"mcp_servers.{found['call']}"]["default_tools_approval_mode"] == "prompt"
+        assert read_event() == {"id": "tool-1", "result": {"action": "decline"}}
     if "subs" in found and subs:
         codex_subs(session, int(found["subs"] or 2))
     if "steps" in found:

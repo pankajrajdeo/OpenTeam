@@ -22,6 +22,7 @@ DEFAULTS = {
     "slack": {"runs_per_day": 40},
     "teams": {"runs_per_day": 40},
     "telegram": {"runs_per_day": 40},
+    "mcp": {},           # [mcp.NAME] url or command: tool servers that members may be given, see tools.py
     "env": {},           # extra environment variables for every CLI that Crewroom starts
 }
 
@@ -60,6 +61,15 @@ def saved_accounts() -> dict:
         return {}
 
 
+def saved_tools() -> dict:
+    """The tool servers that were added on the page."""
+    try:
+        found = json.loads((home() / "tools.json").read_text())
+        return {str(k): dict(v) for k, v in found.items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
 def path() -> Path:
     return home() / "config.toml"
 
@@ -83,6 +93,7 @@ def load() -> dict:
         else:
             result[key] = value
     result["projects"] = {**saved_projects(), **result["projects"]}
+    result["mcp"] = {**saved_tools(), **result["mcp"]}
     saved = saved_accounts()
     result["accounts"] = {name: {**saved.get(name, {}), **(result["accounts"].get(name) or {})}
                           for name in {*saved, *result["accounts"]}}

@@ -129,3 +129,19 @@ export function skills(now = []) {
   tell();
   return { box, value: () => [...chosen] };
 }
+
+// The web and the tool servers that a member may use.
+export function extras(now) {
+  const web = h('input', { type: 'checkbox' });
+  web.checked = Boolean(now?.web);
+  const ticks = (app.me.tools ?? []).map((t) => { const tick = h('input', { type: 'checkbox', value: t.name }); tick.checked = Boolean(now?.tools?.includes(t.name)); return [t, tick]; });
+  const servers = h('div', { class: 'stack' }, ticks.map(([t, tick]) => h('label', { class: 'check' }, tick, h('span', {}, t.name, t.about ? h('small', {}, ` · ${t.about}`) : ''))));
+  const note = h('small', {});
+  const box = h('fieldset', {}, h('legend', {}, 'What they may use'), h('label', { class: 'check' }, web, h('span', {}, 'The web', h('small', {}, ' · in every conversation on this page'))), servers, note);
+  const draw = (harness) => {
+    const able = app.me.harnesses[harness]?.tools;
+    servers.hidden = !able;
+    note.textContent = !able ? `${label(harness)} cannot use your tool servers here.` : ticks.length ? '' : 'Your own tools, such as an issue tracker, are added under Settings, Tools.';
+  };
+  return { box, draw, value: () => ({ web: web.checked, tools: servers.hidden ? [] : ticks.filter(([, tick]) => tick.checked).map(([t]) => t.name) }) };
+}

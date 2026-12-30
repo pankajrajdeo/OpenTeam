@@ -1,0 +1,191 @@
+"""What a member may use besides files: the web, and tool servers of the person."""
+import json
+import sys
+
+import pytest
+
+from crewroom import adapters, runner, tools
+from crewroom.adapters import TurnSpec
+from crewroom.core import Refused
+from stage import AGENT, SLACK, WEB, Stage
+
+SERVER = '''import sys, json
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m: continue
+    r = {"protocolVersion": "2025-06-18", "capabilities": {}} if m["method"] == "initialize" else {"tools": [{"name": "find", "description": "Finds an issue\\nmore"}]}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+'''
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(runner, "GRACE_S", 1.0)
+    (tmp_path / "work").mkdir()
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "config.toml").write_text(
+        f'[projects]\nsite = "{tmp_path / "work"}"\n[mcp.wiki]\nurl = "https://wiki.example/mcp"\nfree = true\nabout = "Our handbook"\n'
+        '[mcp.tracker]\ncommand = "npx"\nargs = ["-y", "tracker"]\nenv = { TRACKER_KEY = "s3cret" }\n[mcp.Broken]\nurl = "https://x.example"\n')
+    return tmp_path / "home"
+
+
+@pytest.fixture
+def stage(tmp_path):
+    stage = Stage(tmp_path).start()
+    yield stage
+    stage.scheduler.stop()
+
+
+class Call:
+    p = WEB
+
+    def __init__(self, **args):
+        self.args = args
+
+
+def test_only_a_free_one_is_there_for_who_may_only_read():
+    assert list(tools.known()) == ["wiki", "tracker"], "a slip in one entry does not take the others away"
+    for write, asks, expected, left in ((False, False, {"wiki": False}, ["tracker"]), (True, True, {"wiki": False, "tracker": True}, []),
+                                        (True, False, {"wiki": False, "tracker": False}, [])):
+        given, withheld = tools.of_seat(["wiki", "tracker", "gone"], write=write, asks=asks)
+        assert ({n: e["ask"] for n, e in given.items()}, withheld) == (expected, left)
+
+
+def test_a_member_brings_its_tools_and_the_prompt_says_so(stage, tmp_path):
+    core = stage.core
+    saved = core.save_member(WEB, name="ada", harness="claude", tools=["wiki", "tracker"])
+    assert saved["tools"] == ["wiki", "tracker"]
+    with pytest.raises(Refused, match="no tool server"):
+        core.save_member(WEB, name="bea", harness="claude", tools=["nothing"])
+    for access, names in (("read", {"wiki"}), ("ask", {"wiki", "tracker"})):
+        room = core.say_in_thread(WEB, origin_ref=f"web:{access}", text="look", to=["ada"], project="site", access=access)["room"]
+        stage.finish(room)
+        spec = stage.turns[-1][1]
+        assert set(spec.tools) == names and "Our handbook" in spec.prompt and "s3cret" not in spec.prompt
+        assert ("Not in reach now" in spec.prompt) == (access == "read")
+    room = core.say_in_thread(SLACK, origin_ref="C1:1", text="look", to=["ada"], project="site")["room"]
+    stage.finish(room)
+    assert set(stage.turns[-1][1].tools) == {"wiki"}
+    assert "s3cret" not in json.dumps(core.state(WEB)) and core.state(SLACK)["tools"] == []
+
+
+@pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.tools])
+def test_keys_are_never_in_the_arguments(tmp_path, harness):
+    given, _ = tools.of_seat(["wiki", "tracker"], write=True, asks=adapters.asks(harness))
+    given["wiki"]["headers"] = {"Authorization": "Bearer s3cret"}
+    spec = TurnSpec(harness, "hi", str(tmp_path / "work"), write=True, ask=adapters.asks(harness), tools=given, token="tok", mcp_url="http://127.0.0.1:1/mcp")
+    (tmp_path / "run").mkdir()
+    argv, stdin, env = adapters.get(harness).build(spec, tmp_path / "run")
+    assert "s3cret" not in " ".join(argv) and "s3cret" not in json.dumps(env)
+    files = [f for f in (tmp_path / "run").rglob("*") if f.is_file()]
+    assert all(f.stat().st_mode & 0o77 == 0 for f in files)
+
+
+def test_claude_asks_only_for_those_that_are_not_free(tmp_path):
+    given, _ = tools.of_seat(["wiki", "tracker"], write=True, asks=True)
+    argv, *_ = adapters.get("claude").build(TurnSpec("claude", "hi", ".", write=True, ask=True, tools=given), tmp_path)
+    assert argv[argv.index("--allowedTools") + 1].split(",") == ["mcp__room", "mcp__wiki"]
+
+
+def test_codex_asks_before_a_call(tmp_path):
+    given, _ = tools.of_seat(["wiki", "tracker"], write=True, asks=True)
+    asked = []
+
+    def on_ask(**q):
+        asked.append((q["kind"], q["title"], json.loads(q["detail"]["input"])))
+        return {"allow": False, "message": "", "edited": None}
+    result = runner.run_turn(TurnSpec("codex", "[[fake call=tracker]]", str(tmp_path / "work"), write=True, ask=True, tools=given, token="t",
+                                      mcp_url="http://127.0.0.1:1/mcp"), on_ask=on_ask)
+    assert result.status == "done" and asked == [("tool", "tracker: add issue", {"title": "x"})] and result.denied == ["tracker.add_issue"], result
+
+
+def test_a_new_one_is_tried_before_it_is_kept(tmp_path, home):
+    server = tmp_path / "server.py"
+    server.write_text(SERVER)
+    made = tools._save(Call(name="issues", command=sys.executable, args=[str(server)], env={"KEY": "s3cret"}, about="Issues"))
+    assert made["tools"] == [{"name": "find", "about": "Finds an issue"}] and made["keys"] == ["KEY"] and "s3cret" not in json.dumps(made)
+    assert (home / "tools.json").stat().st_mode & 0o77 == 0
+    tools._save(Call(name="issues", was="issues", command=sys.executable, args=[str(server)], env={"KEY": ""}, free=True))
+    assert tools.known()["issues"]["env"] == {"KEY": "s3cret"} and tools.known()["issues"]["free"]
+    with pytest.raises(Refused, match="Give the value"):      # a key does not follow to another program
+        tools._save(Call(name="issues", was="issues", command="/bin/echo", args=[], env={"KEY": ""}))
+    with pytest.raises(Refused, match="not found"):
+        tools._save(Call(name="other", command="/nowhere/at-all"))
+    with pytest.raises(Refused, match="ended|answer"):
+        tools._save(Call(name="other", command="/bin/echo", args=["hi"]))
+    for wrong in (dict(name="room", url="https://x.example"), dict(name="a", url="http://x.example"), dict(name="a", url="file:///etc/passwd"),
+                  dict(name="wiki", url="https://x.example"), dict(name="a", url="https://x.example", headers={"X": "a\r\nB: c"}), dict(name="a")):
+        with pytest.raises(Refused):
+            tools._save(Call(**wrong))
+    assert tools._act(Call(), "issues", "delete") == {"deleted": "issues"} and "issues" not in tools.known()
+    with pytest.raises(Refused):
+        tools._act(Call(), "wiki", "delete")
+
+
+def test_the_web_is_opened_by_the_person_only(stage):
+    core, seen = stage.core, []
+
+    def act(seat, spec, tools):
+        if seat == "lead" and "has ended" not in spec.prompt:
+            seen.append(spec.web)
+            try:
+                tools.start_team(task="look it up", project="site", seats=[{"harness": "codex", "web": True}])
+            except Refused as error:
+                seen.append(error.code)
+        elif seat != "lead":
+            seen.append(("team", spec.web))
+        return "ok"
+    stage.act = act
+    closed = core.say_in_thread(WEB, origin_ref="web:a", text="what is new", project="site")["room"]
+    stage.finish(closed)
+    assert seen == [False, "web_not_allowed"]
+    assert "below the message box" in stage.turns[-1][1].prompt
+    seen.clear()
+    opened = core.say_in_thread(WEB, origin_ref="web:b", text="what is new", project="site", web=True)["room"]
+    stage.finish(opened)
+    assert seen == [True, ("team", True)]
+    assert core.set_web(WEB, opened, False) == {"web": False} and not any(core._web(r) for r in core.family(opened))
+    seen.clear()
+    said = core.say_in_thread(SLACK, origin_ref="C1:9", text="what is new", project="site", web=True)["room"]
+    stage.finish(said)
+    assert seen == [False, "web_not_allowed"]
+
+
+def test_a_member_with_the_web_has_it_on_the_page_but_not_in_a_chat_app(stage):
+    core = stage.core
+    core.save_member(WEB, name="ada", harness="claude", web=True)
+    for p, ref, expected in ((WEB, "web:c", True), (SLACK, "C1:2", False)):
+        stage.finish(core.say_in_thread(p, origin_ref=ref, text="look", to=["ada"], project="site")["room"])
+        assert stage.turns[-1][1].web is expected
+    stage.finish(core.start_team(AGENT, task="x", seats=[{"harness": "ada"}], cwd=core.state(WEB)["projects"][0]["folder"])["room"])
+    assert stage.turns[-1][1].web is True
+
+
+@pytest.mark.parametrize("harness, event", [
+    ("claude", {"type": "system", "subtype": "init", "session_id": "s", "mcp_servers": [{"name": "tracker", "status": "failed"}, {"name": "wiki", "status": "connected"}]}),
+    ("codex", {"method": "mcpServer/startupStatus/updated", "params": {"name": "tracker", "status": "failed", "error": "no such program"}})])
+def test_a_tool_server_that_does_not_start_is_told(tmp_path, harness, event):
+    given, _ = tools.of_seat(["wiki", "tracker"], write=True, asks=True)
+    adapter, steps = adapters.get(harness), []
+    parser = adapter.parser(TurnSpec(harness, "hi", str(tmp_path), write=True, ask=True, tools=given))
+    parser.on_step = steps.append
+    parser.event(event)
+    assert [(s["title"], s["state"]) for s in steps] == [("tracker: not available in this turn", "failed")] and not parser.error
+
+
+def test_antigravity_tells_what_it_does(tmp_path):
+    steps = []
+    parser = adapters.get("antigravity").parser(TurnSpec("antigravity", "hi", str(tmp_path)))
+    parser.on_step = steps.append
+    parser.event({"event": "step_update", "step_update": {"step_type": "tool", "state": "DONE", "step_index": 3, "tool_name": "run_command",
+                                                          "tool_info": {"parameters": {"CommandLine": "ls"}, "output": "a.py"}}})
+    assert len(steps) == 1 and steps[0]["state"] == "done" and steps[0]["detail"]["output"] == "a.py", steps
+
+
+def test_looking_up_a_tool_is_not_asked_about(tmp_path):
+    parser = adapters.get("claude").parser(TurnSpec("claude", "hi", str(tmp_path), write=True, ask=True))
+    sent, asked = [], []
+    parser.send, parser.on_ask = sent.append, lambda **q: asked.append(q)
+    parser.event({"type": "control_request", "request_id": "1", "request": {"subtype": "can_use_tool", "tool_name": "ToolSearch", "input": {"query": "x"}}})
+    assert not asked and sent[0]["response"]["response"]["behavior"] == "allow"
