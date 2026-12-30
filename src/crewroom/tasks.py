@@ -311,7 +311,10 @@ class Tasks:
 
         def action():
             if room:
-                row = self._checked({k: v for k, v in {"title": title, "text": text, "for": name, "after": after, "write": write}.items() if v is not None}, number, room, policy)
+                if active:
+                    core._restrict(active, p.scope, bool(p.device))
+                row = self._checked({k: v for k, v in {"title": title, "text": text, "for": name, "after": after, "write": write}.items() if v is not None}, number, room,
+                                    active["policy"] if active else policy)
             else:
                 crew = {"id": None, "crew": None, "project": project}
                 kind, who, _ = ("crew", None, None) if not name or str(name).lower() in ("crew", "lead") else self._for_whom(name, crew)
@@ -354,6 +357,9 @@ class Tasks:
         now, room = time.time(), self.db.one("SELECT * FROM rooms WHERE id=?", task["room"]) if task["room"] else None
         if task["state"] in ("doing", "joining") and do != "change":
             raise refuse("busy", f"Task {task['number']} is at work.", 409, next="Stop it first.")
+        active = self.core._active(room["id"]) if room and p.scope != "lead" and do != "drop" else None
+        if active:                                   # what this person writes reaches the crew
+            self.core._restrict(active, p.scope, bool(p.device))
         if do == "done":
             if task["kind"] == "member":
                 raise refuse("invalid", "A member's task is done when the member has done it.")

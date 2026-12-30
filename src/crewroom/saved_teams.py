@@ -313,6 +313,7 @@ class SavedTeams:
         core = self.core
         active = core._active(top["id"])
         if active:
+            core._restrict(active, p.scope, bool(p.device))
             core._message(top["id"], active["id"], p.sender, "ask", text, [team], files=core.files.attach(self._again(files), top["id"]) if files else None)
             return active["id"]
         policy = policy or core._policy(p.scope, core._project(top), top["access"] or core._usual_access(p.scope, core._project(top)), bool(p.device))

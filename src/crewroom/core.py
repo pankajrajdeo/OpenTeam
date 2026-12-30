@@ -988,9 +988,9 @@ class Core:
                 if parent and self._open_questions(active["id"]):
                     raise Refused("waiting_for_person", "This team asked the person something, and only the person may answer.",
                                   409, next="End your turn. You are woken when the team is done.")
-                answered = self._answer(active, p.sender, text, door, to, files)
+                answered = self._answer(active, p.sender, text, door, to, files, bool(p.device))
                 if not answered:
-                    self._restrict(active, door)
+                    self._restrict(active, door, bool(p.device))
                     seq = self._message(room_id, active["id"], p.sender, "ask", text, seats, files=self.files.attach(files, room_id) if files else None)
                     if active["flow"]:
                         self.teams.note(active, seq)
@@ -1484,7 +1484,7 @@ class Core:
             self._deliver(run["room"], run["id"], "question", f"{left[0]['sender']} asks: {left[0]['text']}")
         return bool(left)
 
-    def _answer(self, run: dict, sender: str, text: str, door: str, to=None, files=()) -> list[str]:
+    def _answer(self, run: dict, sender: str, text: str, door: str, to=None, files=(), phone=False) -> list[str]:
         """Answer the oldest open question, or the oldest of each seat in `to`. Returns who had asked."""
         questions = self._open_questions(run["id"])
         oldest = {q["sender"]: q for q in reversed(questions)}
@@ -1493,12 +1493,12 @@ class Core:
             # The same question may also be open in the lead's room (a copy, in reply to it) or in the child room.
             both = [question, *self._messages("kind='question' AND (seq=? OR reply_to=?)", question["reply_to"], question["seq"])]
             for one in sorted(both, key=lambda q: "ref_run" not in q):     # the copy first: the answer may end the run that asked
-                self._close(self._run(one["run"]), one, sender, text, door, self.files.attach(files, one["room"]) if files else None)
+                self._close(self._run(one["run"]), one, sender, text, door, self.files.attach(files, one["room"]) if files else None, phone)
                 files = [self.db.one("SELECT * FROM files WHERE id=?", f["id"]) for f in files or ()]
         return [q["sender"] for q in chosen]
 
-    def _close(self, run: dict, question: dict, sender: str, text: str, door: str, files=None) -> None:
-        self._restrict(run, door)
+    def _close(self, run: dict, question: dict, sender: str, text: str, door: str, files=None, phone=False) -> None:
+        self._restrict(run, door, phone)
         copy = "ref_run" in question
         seq = self._message(run["room"], run["id"], sender, "answer", text, [] if copy else [question["sender"]],
                             reply_to=question["seq"], files=files)
