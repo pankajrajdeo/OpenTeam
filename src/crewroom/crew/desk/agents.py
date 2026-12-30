@@ -190,7 +190,7 @@ class Agents:
             for row in self.db.all("SELECT id FROM desk_questions WHERE agent=?", agent["id"]):
                 if row["id"] in self.busy:
                     self.busy[row["id"]].set()
-            for table in ("desk_questions", "desk_answers", "desk_posts", "desk_runs"):
+            for table in ("desk_questions", "desk_answers", "desk_gaps", "desk_posts", "desk_runs"):
                 self.db.run(f"DELETE FROM {table} WHERE agent=?", agent["id"])
             self.db.run("DELETE FROM desk_agents WHERE id=?", agent["id"])
         shutil.rmtree(config.home() / "desk" / str(agent["id"]), ignore_errors=True)

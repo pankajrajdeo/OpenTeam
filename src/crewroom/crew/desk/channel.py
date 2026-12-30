@@ -7,7 +7,7 @@ import time
 
 from ...system.redact import redact
 from .team import ASKED, WRONG
-from .text import OPEN, PAGE, TEXT, line, refuse
+from .text import HUMAN, OPEN, PAGE, TEXT, line, refuse
 
 CHATTER = re.compile(r"(?:(?:thanks?(?: you)?(?: (?:a lot|so much|very much))?|thx|ty|ok(?:ay)?|great|nice|cool|perfect|got it|np|no problem|sure|yes|no|hi|hello|hey"
                      r"|good (?:morning|night)|lol|\+1)[\s,.!]*)+|[\W_]*|(?::[\w+-]+:\s*)+", re.I)
@@ -95,7 +95,7 @@ class Channel:
             return
         if text.lower().strip(" .!") in ("human", "a human", "person"):
             if q["state"] != "waiting":
-                self.ask_team(agent, q, "The person asked for a person.", tell=ASKED)
+                self.ask_team(agent, q, HUMAN, tell=ASKED)
             return
         if CHATTER.fullmatch(text):
             return

@@ -61,5 +61,6 @@ class Page:
                 "waiting": [self.shown(q) for q in rows if q["state"] == "waiting" and q["channel"]],
                 "recent": [self.shown(q) for q in rows if q["state"] != "waiting" and q["channel"]][:40],
                 "trials": [self.shown(q) for q in rows if not q["channel"]],
+                "gaps": [g for a in agents for g in self.gaps(a)],
                 "apps": {app: self.channels(app) for app in APPS}, "coding": coding, "logins": logins,
                 "projects": list(config.load()["projects"]), "members": [m for m in self.core.members() if not self.answerable(m["harness"])]}

@@ -9,6 +9,7 @@ from .agents import Agents
 from .answers import Answers
 from .channel import Channel
 from .counts import Counts
+from .gaps import FORGET_DAYS, Gaps
 from .page import Page
 from .run import Run
 from .sources import Sources
@@ -27,7 +28,7 @@ def of(core) -> "Desk":
         found = core.desk = Desk(core)
     return found
 
-class Desk(Agents, Sources, Answers, Channel, Team, Run, Counts, Page):
+class Desk(Agents, Sources, Answers, Channel, Team, Run, Counts, Gaps, Page):
     def __init__(self, core, run_turn=None):
         self.core, self.db = core, core.db
         self.run_turn, self.mcp_url, self.now = run_turn, "", time.time
@@ -75,6 +76,7 @@ class Desk(Agents, Sources, Answers, Channel, Team, Run, Counts, Page):
                 old = now - agent["keep_days"] * 86400
                 self.db.run("DELETE FROM desk_answers WHERE agent=? AND max(at, coalesce(checked, 0))<?", agent["id"], old)
                 self.db.run("DELETE FROM desk_questions WHERE agent=? AND updated<? AND state NOT IN ('queued','running','waiting')", agent["id"], old)
+            self.db.run("DELETE FROM desk_gaps WHERE state IN ('hidden','open') AND last<?", now - FORGET_DAYS * 86400)
             self.db.run("DELETE FROM desk_posts WHERE at<?", now - 30 * 86400)
             self.db.run("DELETE FROM desk_runs WHERE at<?", now - 2 * 86400)
 

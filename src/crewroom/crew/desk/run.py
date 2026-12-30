@@ -32,6 +32,7 @@ SUBMIT = {"name": "submit_answer",
                       "quote": {"type": "string", "description": "A passage copied word for word from it."}}}},
               "sure": {"type": "boolean", "description": "true only when the sources say it clearly and completely."},
               "unsure_why": {"type": "string", "description": "What is missing or unclear, for the team."},
+              "missing": {"type": "string", "description": "When you are not sure because the sources do not say it: what is missing, in at most eight words."},
               "note": {"type": "string", "description": "Anything else for the team only. It is never posted."}}}}
 
 
@@ -179,7 +180,7 @@ class Run:
     def finish(self, agent, q, scope, handed, said, saved):
         trial = not q["channel"]
         if handed is None:
-            handed = {"is_question": True, "answer": said, "sure": False, "unsure_why": "It did not hand in its answer the usual way."}
+            handed = {"answer": said, "sure": False, "unsure_why": "It did not hand in its answer the usual way."}
         if handed.get("is_question") is False:
             if not q["answer"]:
                 self.ended(q, "nothing")
@@ -218,6 +219,8 @@ class Run:
         widen = scope == "public" and not sure and any(not s["public"] for s in agent["sources"])
         if widen:        # a draft for the team may use what is internal
             return self.set(q, state="queued", widened=1)
+        if handed.get("sure") is not True and all(s["ok"] for s in sources) and "is_question" in handed and not trial:
+            self.gap(agent, q, str(handed.get("missing") or ""))
         old = self.only_old(sources, saved)
         if old:
             reasons.append(f"It rests only on an answer of the team from {day(old)}. Is that still true?")

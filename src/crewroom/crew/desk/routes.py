@@ -98,6 +98,12 @@ def _answer(call, ident):
     return {"ok": True}
 
 
+@route("POST", r"/api/desk/gaps/(\d+)", "web", here=True)
+def _gap(call, ident):
+    _desk(call).settle_gap(int(ident), call.args.get("do"), call.args.get("with"))
+    return {"ok": True}
+
+
 # What a chat door asks. Its token says which app it is.
 
 @route("GET", "/api/desk/door", *config.CHATS)

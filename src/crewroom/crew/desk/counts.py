@@ -74,5 +74,7 @@ class Counts:
             return
         self.core._set(key, week)
         said = self.counted(agent)
+        if gaps := self.gaps(agent)[:5]:
+            said = f"{said}\nAsked more than once and not in the sources: {'; '.join(g['topic'].rstrip(' .?!') for g in gaps)}.".strip()
         if last and said:                  # a new agent has no week behind it yet
             self.post(agent, None, "core", f"*{agent['name']}*: {said}")

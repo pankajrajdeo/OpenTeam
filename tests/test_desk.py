@@ -207,7 +207,8 @@ def test_the_counts_say_what_was_done_and_go_to_the_team_once_a_week(world):
     world.desk.now = lambda: max(monday, time.time() + 25 * 3600)
     world.step()
     world.step()
-    assert [t for t in world.posted(CORE)[before:] if "Last 7 days" in t] == [f"*Helper*: Last 7 days: {counted.format('1 nobody decided')}"]
+    assert [t for t in world.posted(CORE)[before:] if "Last 7 days" in t] == [f"*Helper*: Last 7 days: {counted.format('1 nobody decided')}\n"
+        "Asked more than once and not in the sources: Can I get a refund for an open box."]
 
 
 def test_a_seat_of_a_channel_has_only_the_one_tool(world):
@@ -277,6 +278,19 @@ def test_an_old_answer_of_the_team_is_asked_about_before_it_is_used_alone_again(
     world.press("Send")
     world.say("How long can I ask for a refund?", user=OTHER)
     assert len(world.posted()) == 2 and not world.cards() and world.desk.learned(agent)[0]["used"] == 2
+
+
+def test_what_is_asked_twice_and_not_in_the_sources_is_listed_until_it_is_said_to_be_no_gap(world):
+    agent = world.agent(review="sure")
+    world.monkeypatch.setenv("FAKE_CLI", reply(sure=False, missing="Discount for schools"))
+    world.say("Do schools pay less?")
+    assert world.desk.gaps(agent) == []
+    world.say("Is there a discount when a school buys twenty?", user=OTHER)
+    [gap] = world.desk.gaps(agent)
+    assert gap["topic"] == "Discount for schools" and gap["asked"] == 2 and OTHER not in json.dumps(gap)
+    world.desk.settle_gap(gap["id"], "not_a_gap")
+    world.say("What is the discount for schools?", user="U7")
+    assert world.desk.gaps(agent) == [] and world.core.db.value("SELECT count(*) FROM desk_gaps") == 1
 
 
 def test_after_a_correction_the_team_sees_the_draft_and_the_asker_never_the_correction(world):

@@ -5,7 +5,7 @@ import json
 import re
 
 from ...system.redact import redact
-from .text import ANSWER, OPEN, PAGE, TEXT, day, line
+from .text import ANSWER, HUMAN, OPEN, PAGE, TEXT, day, line
 
 # Said to the person who asked while the team looks: why it waits, and no promise of a time.
 UNSURE = "I am not sure about this one, so I asked the team."
@@ -81,6 +81,7 @@ class Team:
         if word == "say":
             if not text:
                 return "Write your answer after `say:`."
+            asked_for_person = q["why"] == HUMAN
             if q["state"] in ("running", "queued"):
                 if q["id"] in self.busy:
                     self.busy[q["id"]].set()
@@ -89,6 +90,8 @@ class Team:
             self.learn(agent, q, text, by)
             self.set(q, state="posted", why=f"{line(by, 40)} answered.", answer=text, turn=q["turn"] + 1)
             self.ended(q, "own_words")
+            if draft and not asked_for_person and agent["task"] == "answer":
+                self.gap(agent, q)
             self.post(agent, q["id"], "core", "Posted, and saved for next time. Reply `forget` to not keep it.")
             return ""
         if word == "drop":
