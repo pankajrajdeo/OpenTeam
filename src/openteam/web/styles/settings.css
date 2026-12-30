@@ -11,7 +11,7 @@
 #settings-body h2 { font-size: var(--t16); overflow-wrap: anywhere; } #settings-body > .sechead:first-of-type h2 { font-size: var(--t20); }
 #settings-body p { max-width: 68ch; overflow-wrap: anywhere; }
 .way-back { display: inline-flex; align-items: center; gap: var(--s4); min-height: var(--small); margin-left: -3px; color: var(--quiet); font-weight: 400; text-decoration: none; } .way-back + .sechead { margin-top: 0 !important; }
-.sechead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4) var(--s12); min-height: var(--control); } .sechead > :is(h2, h3) { flex: 1 1 200px; min-width: 0; }
+.sechead { display: flex; align-items: center; justify-content: space-between; gap: var(--s4) var(--s12); min-height: var(--control); } .sechead > :is(h2, h3) { flex: 1; min-width: 0; } .sechead > .b { flex: none; }
 
 /* rows: a name, a second line, and at most a button and a menu at the end */
 #settings-body .rows .what > small > span { display: block; } #settings-body .rows .what > small > .st { display: inline-flex; margin-top: 2px; }
@@ -62,7 +62,7 @@ dialog .keyrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 
 @media (max-width: 700px) {
   .set { grid-template-columns: minmax(0, 1fr); gap: var(--s16); padding: var(--s8) calc(var(--s16) + env(safe-area-inset-right)) calc(var(--s48) + env(safe-area-inset-bottom)) calc(var(--s16) + env(safe-area-inset-left)); }
   .set > nav { position: static; } #settings-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); } #settings-nav a { min-height: 44px; }
-  .inside .set > nav, .inside .set > .with-i:not(:has(input:not(:placeholder-shown))) { display: none; }
+  .deeper .set > nav, .deeper .set > .with-i:not(:has(input:not(:placeholder-shown))) { display: none; }
   .option:has(> select) { flex-wrap: wrap; } .option > select { flex: 1 1 100%; max-width: none; }
   .facts { grid-template-columns: minmax(0, 1fr); gap: 0; } .facts dd { margin-bottom: var(--s8); }
 }

@@ -29,7 +29,7 @@ function drawMenu(now) {
     if (!find.value.trim() && link.dataset.id === PAGES[now.page].group) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
   // On a phone the menu steps aside once one is inside a page.
-  $('settings').classList.toggle('inside', !!find.value.trim() || now.page !== PAGES[now.page].group || !!now.of || !!now.do);
+  $('settings').classList.toggle('deeper', !!find.value.trim() || now.page !== PAGES[now.page].group || !!now.of || !!now.do);
 }
 
 function paint() {
