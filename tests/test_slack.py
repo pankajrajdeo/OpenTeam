@@ -18,6 +18,7 @@ from slack_sdk.web import WebClient
 
 from crewroom import slack
 from fake_slack import CHANNEL, TEAM, USER, FakeSlack
+from stage import until
 
 SECRET = "sk-ant-" + "a1B2" * 10
 
@@ -93,7 +94,7 @@ class FakeApi:
             return {}
         room = self.rooms[parts[1]]
         if parts[2] == "cancel":
-            self.set(parts[1], "cancelled", "failure", "The run ended: cancelled.")
+            self.set(parts[1], "cancelled", "result", "Stopped.")
         elif room["runs"][-1]["state"] == "needs_input":
             self.set(parts[1], "running")
         elif room["runs"][-1]["state"] != "running":
@@ -163,13 +164,6 @@ def send(fake, bot, text, thread=None, **more):
     return payload["event"]["ts"]
 
 
-def until(check, seconds=8):
-    end = time.time() + seconds
-    while not check():
-        assert time.time() < end, "timed out"
-        time.sleep(0.02)
-
-
 # ---- a conversation
 
 def test_whole_conversation(world):
@@ -221,7 +215,7 @@ def test_commands(world):
     assert not api.bodies("/cancel")
     send(fake, bot, "Stop.", two)
     bot.step(0)
-    assert fake.from_bot(two)[0].startswith("Stopped.") and fake.from_bot(two)[1].endswith("The run ended: cancelled.")
+    assert fake.from_bot(two)[0].startswith("Stopped.") and fake.from_bot(two)[1] == "Stopped."
     assert api.rooms["r2"]["runs"][-1]["state"] == "cancelled"
     send(fake, bot, "status", one)
     assert fake.from_bot(one)[-1].startswith("Working")

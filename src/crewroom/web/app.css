@@ -106,7 +106,7 @@ button:disabled { cursor: default; color: var(--muted); border-color: var(--line
 .to, .kind, time { font-weight: 400; font-size: 0.86rem; color: var(--muted); }
 time { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .text { overflow-wrap: anywhere; }
-.text p, #question-text p { white-space: pre-wrap; margin-top: 4px; }
+.text p { white-space: pre-wrap; margin-top: 4px; }
 figure { margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 figcaption { padding: 2px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.82rem; }
 pre { margin: 0; padding: 8px 10px; overflow-x: auto; overflow-wrap: normal; tab-size: 4; }

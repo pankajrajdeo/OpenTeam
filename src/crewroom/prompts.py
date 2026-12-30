@@ -14,7 +14,7 @@ def instructions(name: str) -> str:
 
 
 def label(message: dict) -> str:
-    to = [r for r in message["recipients"] if r != "all"]
+    to = message["recipients"]
     return f"#{message['seq']} {message['sender']} ({message['kind']}{' to ' + ', '.join(to) if to else ''})"
 
 

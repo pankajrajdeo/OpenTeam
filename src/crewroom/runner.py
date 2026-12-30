@@ -11,8 +11,8 @@ import time
 import uuid
 from collections import deque
 
-from .adapters import Invalid, TurnResult, TurnSpec, get, home
-from .config import ConfigError
+from .adapters import Invalid, TurnResult, TurnSpec, get
+from .config import ConfigError, home
 
 __all__ = ["run_turn", "kill_orphan", "TurnSpec", "TurnResult", "Invalid"]
 

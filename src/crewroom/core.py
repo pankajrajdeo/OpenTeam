@@ -546,8 +546,8 @@ class Core:
                   parent_room=None, lead=False, shared=False) -> str:
         room, now = "r-" + secrets.token_hex(4), time.time()
         title = redact(str(name)).strip().split("\n")[0][:80] or room
-        self.db.insert("rooms", id=room, name=title, cwd=cwd, project=project, parent_room=parent_room, lead=int(lead), shared=int(shared),
-                       origin=origin, origin_ref=origin_ref, policy=json.dumps(policy), created=now, updated=now)
+        self.db.insert("rooms", id=room, name=title, cwd=cwd, project=project, parent_room=parent_room, lead=int(lead),
+                       shared=int(shared), origin=origin, origin_ref=origin_ref, policy=json.dumps(policy), created=now, updated=now)
         for position, seat in enumerate(seats):
             self.db.insert("seats", room=room, position=position, **{k: seat.get(k) for k in SEAT_FIELDS[:6]},
                            write=int(bool(seat.get("write"))), web=int(bool(seat.get("web"))))
@@ -910,7 +910,7 @@ class Core:
         for name, state in available.items():
             if harness in (None, name):
                 out[name] = {"ok": state["ok"], "version": state["version"], "reason": state["reason"],
-                             "read_only": self.adapters.capabilities(name)["read_only"],
+                             "read_only": self.adapters.read_only(name),
                              "accounts": sorted(config.load()["accounts"].get(name) or {}),
                              "models": self.adapters.list_models(name, refresh=bool(refresh)) if state["ok"] else []}
         return out
@@ -1386,8 +1386,9 @@ class Core:
         short = self._short(room, run)
         self._run_state(run, state, {"summary": short[:1500], "error": error}, ended=time.time(), error=error,
                         tree_after=json.dumps(now_tree) if now_tree is not None else None)
-        self._deliver(room["id"], run["id"], "result" if short and state == "done" else "failure",
-                      "\n\n".join(filter(None, [short, error])) or f"The run ended: {state}.")
+        ended = "Stopped." if state == "cancelled" else None  # someone asked for that: not a failure
+        self._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
+                      "\n\n".join(filter(None, [ended, short, error])) or f"The run ended: {state}.")
         parent = self._run(run["parent_run"]) if run["parent_run"] else None
         if not parent or parent["state"] not in ACTIVE:
             return

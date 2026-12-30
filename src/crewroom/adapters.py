@@ -15,6 +15,8 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import config
+
 MAX_TEXT = 200_000
 CERT_VARS = ("SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS")
 SERVER = "room"  # the name under which a seat sees the seat tools
@@ -55,17 +57,11 @@ class Invalid(Exception):
         self.code, self.message, self.allowed = code, message, list(allowed or [])
 
 
-def home() -> Path:
-    return Path(os.environ.get("CREWROOM_HOME") or Path.home() / ".crewroom").expanduser()
-
-
 def account_dir(harness: str, account: str | None) -> str | None:
     """The login folder that `[accounts.<harness>]` in the config names."""
     if not account:
         return None
-    from . import config
-
-    known = (config.load().get("accounts") or {}).get(harness) or {}
+    known = config.load()["accounts"].get(harness) or {}
     if account not in known:
         raise Invalid("unknown_account", f"no {harness} account named {account!r} in the config", known)
     entry = known[account]
@@ -187,7 +183,6 @@ class Adapter:
     fallbacks: tuple = ()
     efforts: tuple = ()
     read_only = ""
-    shell_when_read_only = False
     parser = Parser
 
     def binary(self) -> str | None:
@@ -338,8 +333,6 @@ class Claude(Adapter):
 
 
 class CodexParser(Parser):
-    commentary = False
-
     def event(self, event):
         kind = event.get("type")
         if kind == "thread.started":
@@ -397,7 +390,6 @@ class Codex(Adapter):
     efforts = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")
     read_only = ("OS sandbox read-only: no writes and no network from the shell. The shell can read any "
                  "file the user can.")
-    shell_when_read_only = True
     parser = CodexParser
 
     def env(self, spec):
@@ -521,7 +513,7 @@ class Antigravity(Adapter):
             raise Invalid("unknown_account", "antigravity has no separate accounts")
         # A settings folder of our own hides the user's global MCP servers, hooks and settings.
         # It is shared by all seats and holds the conversations, so it must not be removed.
-        gemini = home() / "antigravity"
+        gemini = config.home() / "antigravity"
         agents = gemini / "config" / "agents"
         agents.mkdir(parents=True, exist_ok=True, mode=0o700)
         agent_file = agents / "crewroom-reader.md"
@@ -541,10 +533,9 @@ class Antigravity(Adapter):
             # agy takes no variable in a header, so the token is in a 0600 file that lives for one turn
             folder = rundir / ".agents"
             folder.mkdir(mode=0o700)
-            config = {"mcpServers": {SERVER: {"url": spec.mcp_url,
-                                              "headers": {"Authorization": f"Bearer {spec.token}"}}}}
+            servers = {SERVER: {"url": spec.mcp_url, "headers": {"Authorization": f"Bearer {spec.token}"}}}
             with open(os.open(folder / "mcp_config.json", os.O_WRONLY | os.O_CREAT, 0o600), "w") as out:
-                json.dump(config, out)
+                json.dump({"mcpServers": servers}, out)
             argv += ["--add-dir", str(rundir)]
 
         deny = ["mcp(crewroom/*)"]
@@ -629,7 +620,7 @@ def available(refresh: bool = False) -> dict:
 def list_models(harness: str, refresh: bool = False) -> list[dict]:
     """The CLI's own catalogue, without a model call. Kept for a day; a stale copy beats none."""
     adapter = get(harness)
-    cache = home() / f"models-{harness}.json"
+    cache = config.home() / f"models-{harness}.json"
     saved = None
     try:
         saved = json.loads(cache.read_text())
@@ -675,7 +666,6 @@ def validate(harness: str, model: str | None, effort: str | None) -> None:
         raise Invalid("invalid_model", f"{harness} does not list a model {model!r}", listed)
 
 
-def capabilities(harness: str) -> dict:
-    adapter = get(harness)
-    return {"read_only": adapter.read_only, "shell_when_read_only": adapter.shell_when_read_only,
-            "seat_tools": True}
+def read_only(harness: str) -> str:
+    """What read-only access means for this CLI, in one sentence for people."""
+    return get(harness).read_only

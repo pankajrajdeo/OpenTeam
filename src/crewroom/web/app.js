@@ -55,7 +55,7 @@ function signedOut(message) {
 
 /* ---------- formatting ---------- */
 
-const toDate = (t) => (t == null || t === '' ? null : new Date(typeof t === 'number' ? t * 1000 : t));
+const toDate = (t) => (t == null ? null : new Date(t * 1000)); // times are Unix seconds
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'narrow' });
 const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -86,8 +86,6 @@ function duration(from, to) {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
-const list = (value) => (Array.isArray(value) ? value : value ? String(value).split(',') : []);
-const parsed = (value) => { if (typeof value !== 'string') return value ?? {}; try { return JSON.parse(value) ?? {}; } catch { return {}; } };
 const badge = (state) => h('span', { class: `state s-${state || 'idle'}` }, STATE_WORDS[state] ?? state ?? 'idle');
 
 function usageText(u) {
@@ -179,7 +177,6 @@ function roomRow(room, child) {
 const latestRun = () => app.detail?.runs?.at(-1);
 const activeRun = () => (ACTIVE.includes(latestRun()?.state) ? latestRun() : null);
 const seatIndex = (name) => (app.detail?.seats ?? []).findIndex((s) => s.name === name);
-const isLead = (name) => name === 'lead' || app.detail?.seats?.some((s) => s.name === name && s.role === 'lead');
 
 function who(name) {
   if (name === 'human') return h('span', { class: 'who' }, 'You');
@@ -200,7 +197,7 @@ function answerRanks() {
   const done = new Set(app.detail.runs.filter((r) => r.state === 'done').map((r) => String(r.id)));
   for (const [key, seq] of last) {
     const [run, sender] = key.split('/');
-    if (done.has(run) && isLead(sender)) ranks.set(seq, 'final');
+    if (done.has(run) && sender === 'lead') ranks.set(seq, 'final');
   }
   return ranks;
 }
@@ -212,7 +209,7 @@ function entry(m, rank) {
   if (m.kind === 'notice') {
     return h('li', { class: 'entry notice' }, h('span', { class: 'kind' }, 'Notice'), body(key, m.text), when(m.at));
   }
-  const to = list(m.recipients).filter((r) => r !== m.sender);
+  const to = m.recipients;
   const label = rank === 'final' ? 'Final reply' : rank === 'earlier' ? 'Earlier answer' : m.sender === 'human' && m.kind === 'ask' ? '' : LABELS[m.kind] ?? m.kind;
   const summary = m.summary && m.summary !== m.text ? h('p', { class: 'summary' }, m.summary) : null;
   return h('li', { class: `entry k-${m.kind}${rank ? ` ${rank}` : ''}${m.sender === 'human' ? ' mine' : ''}` },
@@ -318,12 +315,12 @@ function seatCard(seat, i) {
   const last = turns.at(-1);
   const total = {};
   for (const turn of turns) {
-    for (const [key, value] of Object.entries(parsed(turn.usage))) if (typeof value === 'number') total[key] = (total[key] ?? 0) + value;
+    for (const [key, value] of Object.entries(turn.usage)) if (typeof value === 'number') total[key] = (total[key] ?? 0) + value;
   }
   return h('li', { class: 'seat' },
     h('div', { class: 'seat-name' }, h('span', { class: `who seat-${i % 6}` }, seat.name), badge(last?.state)),
     h('dl', {},
-      ...[['Harness', seat.harness], ['Model', last?.model_used ?? seat.model ?? 'default'], ['Effort', seat.effort ?? 'default'],
+      ...[['Harness', seat.harness], ['Model', last?.model ?? seat.model ?? 'default'], ['Effort', seat.effort ?? 'default'],
         ['Access', seat.write ? 'can write' : 'read-only'], ['Role', seat.role], ['Account', seat.account],
         ['Turns', turns.length], ['Tokens', Object.values(total).some(Boolean) ? usageText(total) : '']]
         .filter(([, v]) => v != null && v !== '')
@@ -353,10 +350,8 @@ function renderComposer() {
   const question = waiting ? app.detail.messages.findLast((x) => x.kind === 'question') : null;
   $('composer').classList.toggle('answering', waiting);
   $('question').hidden = !waiting;
-  // The question itself is in the conversation; repeat it here only if it is not.
-  $('question-title').textContent = question ? `${question.sender} is waiting for your answer` : 'Waiting for your answer';
-  $('question-text').replaceChildren(...(waiting && !question && latestRun()?.question ? textBlocks(latestRun().question) : []));
-  $('text-label').textContent = { new: 'Task', say: 'Message to this room', answer: 'Your answer' }[m];
+  $('question-title').textContent = question ? `${question.sender} is waiting for your answer` : '';
+    $('text-label').textContent = { new: 'Task', say: 'Message to this room', answer: 'Your answer' }[m];
   $('text').placeholder = { new: 'What should the team do?', say: activeRun() ? 'Add to the run in progress' : 'Continue with the same seats', answer: 'Type your answer' }[m];
   $('project-label').hidden = m !== 'new';
   $('send').textContent = app.busy ? 'Sending…' : { new: 'Start task', say: 'Send', answer: 'Send answer' }[m];
@@ -371,7 +366,7 @@ function renderGlobal() {
     ...projects.map((p) => h('option', { value: p.name }, p.name)));
   select.value = projects.some((p) => p.name === chosen) ? chosen : '';
   const today = app.me?.usage_today ?? {};
-  const counted = [today.runs != null && `${today.runs} runs`, today.turns != null && `${today.turns} turns`, usageText(today)].filter(Boolean).join(' · ');
+  const counted = [today.runs != null && `${today.runs} runs`, usageText(today)].filter(Boolean).join(' · ');
   $('today').textContent = counted ? `Today: ${counted}` : '';
 }
 
@@ -386,8 +381,7 @@ function renderRoom() {
 
 async function loadRooms() {
   try {
-    const data = await api('/api/rooms?limit=100');
-    app.rooms = Array.isArray(data) ? data : data.rooms ?? [];
+    app.rooms = await api('/api/rooms?limit=100');
     app.roomsError = '';
   } catch (error) {
     app.roomsError = error.message;
@@ -509,10 +503,7 @@ async function send(event) {
     app.sent = null;
     app.drafts.delete(id ?? '');
     if (app.id === id) $('text').value = '';
-    if (!id && app.id === null) {
-      const room = result?.room?.id ?? result?.room;
-      if (room != null) location.hash = `room=${encodeURIComponent(room)}`;
-    }
+    if (!id && app.id === null) location.hash = `room=${encodeURIComponent(result.room)}`;
     $('scroll').scrollTop = $('scroll').scrollHeight;
     refresh();
   } catch (error) {
@@ -579,7 +570,7 @@ setInterval(renderRooms, 60000);
 async function start() {
   // `crewroom open` passes a one-time code in the link.
   const hash = new URLSearchParams(location.hash.slice(1));
-  const code = hash.get('code') ?? new URLSearchParams(location.search).get('code');
+  const code = hash.get('code');
   if (code) {
     history.replaceState(null, '', location.pathname);
     try {

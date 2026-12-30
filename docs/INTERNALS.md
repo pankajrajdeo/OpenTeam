@@ -53,12 +53,12 @@ runner.kill_orphan(pid, pid_started, marker) -> bool
 adapters.available() -> {harness: {"path", "version", "ok", "reason"}}
 adapters.list_models(harness, refresh=False) -> [{"id", "name", "efforts": [...], "default_effort", "source", "age_s"}]
 adapters.validate(harness, model, effort) -> None, or raises Invalid(code, message, allowed)
-adapters.capabilities(harness) -> {"read_only": "...", "shell_when_read_only": bool, "seat_tools": bool}
+adapters.read_only(harness) -> str      # what read-only means for this CLI, one sentence for people
 ```
 
 Every process a turn starts has `CREWROOM_CHILD=crewroom` in its environment, so `crewroom` is the marker to pass to `kill_orphan`. `pid_started` is Unix seconds.
 
-`TurnSpec`, `TurnResult` and `Invalid` are defined in `adapters.py` (also importable from `runner`). `capabilities(h)["read_only"]` is a sentence for people.
+`TurnSpec`, `TurnResult` and `Invalid` are defined in `adapters.py` (also importable from `runner`).
 
 Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`.
 
@@ -89,7 +89,7 @@ A delivery: `{id, room, run, origin_ref, kind: "ack"|"question"|"result"|"failur
 
 The `slack` scope sees only rooms with origin `slack` and shared rooms.
 
-The web page is three files in `web/`, served without sign-in: `/` (index.html), `/app.css` and `/app.js`. `tests/dev_server.py` stands in for the routes above with sample rooms.
+The web page is three files in `web/`, served without sign-in: `/` (index.html), `/app.css` and `/app.js`. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the three `CREWROOM_*_BIN` variables set to `tests/fakes/`.
 
 ## Slack process
 
@@ -113,7 +113,7 @@ Local commands open the same database with `core.open_core()` and need no runnin
 
 ```python
 c = core.open_core()
-c.login_code() -> str                                    # one-time, ten minutes: http://127.0.0.1:PORT/#code=CODE
+c.login_code() -> str                                    # one-time, ten minutes; the link is URL/#code=CODE
 c.grant(project, door, write=True, hours=8) -> dict      # door: "slack" | "web"
 c.revoke(project, door) -> int
 c.grants() -> [{project, door, write, expires}]

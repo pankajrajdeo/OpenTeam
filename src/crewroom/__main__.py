@@ -117,8 +117,7 @@ def status(args):
 def open_page(args):
     from . import core
 
-    code = core.open_core().login_code()
-    link = code if code.startswith("http") else f"{config.url()}/#code={code}"
+    link = f"{config.url()}/#code={core.open_core().login_code()}"
     print(f"{link}\nThe link works once, for ten minutes.")
     if not args.no_browser:
         import webbrowser
@@ -246,7 +245,6 @@ def slack_(args):
         if Path(sys.prefix).resolve() == install.venv().resolve():
             install.ensure_slack_sdk()
         slack.setup()
-        print("Then start it with: crewroom slack on")
     else:
         slack.run()
 

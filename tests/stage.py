@@ -30,8 +30,8 @@ class FakeAdapters:
             raise Invalid("invalid_model", f"no model {model}", ["small", "big"])
 
     @staticmethod
-    def capabilities(harness):
-        return {"read_only": "reads", "shell_when_read_only": False, "seat_tools": True}
+    def read_only(harness):
+        return "reads"
 
 
 class Tools:

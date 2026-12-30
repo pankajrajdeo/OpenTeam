@@ -12,7 +12,8 @@ from crewroom import slack
 from crewroom.scheduler import Scheduler
 from crewroom.server import Server
 from fake_slack import CHANNEL, TEAM, USER, FakeSlack
-from test_slack import new_bot, send, until
+from stage import until
+from test_slack import new_bot, send
 
 FAKES = Path(__file__).parent / "fakes"
 
@@ -67,7 +68,7 @@ def test_conversation_with_the_real_core(daemon, monkeypatch):
     send(fake, bot, "wait [[fake hang]]", thread)
     wait_for(bot, lambda: "running" in said()[-1])
     send(fake, bot, "stop", thread)
-    wait_for(bot, lambda: c.rooms(core_module.OWNER)[0]["state"] == "cancelled" and "cancelled" in said()[-1])
+    wait_for(bot, lambda: c.rooms(core_module.OWNER)[0]["state"] == "cancelled" and said()[-1] == "Stopped.")
     assert any(t.startswith("Stopped.") for t in said())
 
     refused = send(fake, bot, "nothing named here [[fake answer=ok]]")       # the third run of the day
