@@ -23,7 +23,10 @@ class Memory:
 
     @staticmethod
     def file(project: str | None):
-        return config.home() / "memory" / (re.sub(r"[^\w.\-]", "_", project or "everywhere") + ".md")
+        name = re.sub(r"[^\w.\-]", "_", project or "everywhere")
+        if project and name.lower() == "everywhere":
+            name += " (project)"           # that file is the one for all projects
+        return config.home() / "memory" / f"{name}.md"
 
     def read(self, project: str | None) -> str:
         try:

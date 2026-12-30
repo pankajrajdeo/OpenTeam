@@ -763,7 +763,7 @@ def _preview(call, ident):
     path = row and call.core.files.path(row)
     if not path or not path.is_file():
         raise refuse("not_found", "This file is not here any more.", 404)
-    name = row["name"].partition("-")[2] if row["source"] == "agent" else row["name"]
+    name = row["name"].partition("-")[2] if row["source"] != "person" else row["name"]
     if call.args.get("part"):
         return Bytes(*part(path, name, call.args["part"]))
     return view(path, name, call.args)

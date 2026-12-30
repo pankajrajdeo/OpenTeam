@@ -100,7 +100,8 @@ def _git(cwd: str, *args) -> str | None:
 
 def tree(cwd: str) -> dict:
     """HEAD and the state of every changed file; empty outside a git repository."""
-    status = _git(cwd, "status", "--porcelain", "-z", "--no-renames")
+    # every new file by its name: a folder as one entry would hide edits inside it, and undo would put back the whole folder
+    status = _git(cwd, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
     if status is None:
         return {}
     top = (_git(cwd, "rev-parse", "--show-toplevel") or cwd).strip()

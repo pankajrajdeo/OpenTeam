@@ -160,7 +160,8 @@ class Files:
     @staticmethod
     def shown(row: dict) -> dict:
         """What the page gets to know about a file."""
-        return {k: row[k] for k in ("id", "name", "kind", "size", "width", "height", "source", "caption", "ref", "at") if row[k] is not None}
+        out = {k: row[k] for k in ("id", "name", "kind", "size", "width", "height", "source", "caption", "ref", "at") if row[k] is not None}
+        return {**out, "source": "agent"} if out["source"] == "shared" else out     # `shared` matters only in `of_turn`
 
     # ---- from the person
 
@@ -221,7 +222,7 @@ class Files:
             if row["room"] is None:
                 home, name, number = self.root / folder, row["name"], 1
                 home.mkdir(parents=True, exist_ok=True, mode=0o700)
-                while (home / name).exists():
+                while (home / name).exists() or (home / f"{name}.txt").exists():     # the text copy must not replace a file
                     number += 1
                     name = f"{Path(row['name']).stem}-{number}{Path(row['name']).suffix}"
                 os.rename(self.path(row), home / name)
@@ -277,7 +278,7 @@ class Files:
         if kind in PICTURES and not name.lower().endswith((PICTURES[kind], ".jpeg")):
             name += PICTURES[kind]
         digest = hashlib.sha256(data).hexdigest()
-        old = self.db.one("SELECT * FROM files WHERE room=? AND hash=? AND source='agent'", turn["room"], digest)
+        old = self.db.one("SELECT * FROM files WHERE room=? AND hash=? AND source IN ('agent','shared')", turn["room"], digest)
         if old:
             return {**self.shown(old), **({"ref": ref} if ref else {})}
         with self.db.tx():
@@ -296,10 +297,13 @@ class Files:
     def inside(self, room: dict, target: str) -> Path | None:
         """A file that an agent of this room may show: in its working folder or among the uploads, and nothing secret."""
         folders = [Path(room["cwd"]), *map(Path, self.reads(room["id"]))]
-        path = Path(target).expanduser()
-        path = (path if path.is_absolute() else folders[0] / path).resolve()
-        base = next((f for f in folders if path.is_relative_to(f.resolve())), None)
-        if not base or not path.is_file():
+        try:        # the target is an agent's words: it may name no user, be too long, or hold a zero
+            path = Path(target).expanduser()
+            path = (path if path.is_absolute() else folders[0] / path).resolve()
+            base = next((f for f in folders if path.is_relative_to(f.resolve())), None)
+            if not base or not path.is_file():
+                return None
+        except (OSError, RuntimeError, ValueError):
             return None
         parts = path.relative_to(base.resolve()).parts
         return None if any(p.startswith(".") for p in parts) or SECRET.match(path.name) else path
@@ -312,9 +316,12 @@ class Files:
                 continue
             path = self.inside(room, target.removeprefix("file://"))
             if path:
-                with open(path, "rb") as file:
-                    real = picture(file.read(16))
-                found = self.show(turn, path=path, caption=words or None, ref=target) if real else None
+                try:
+                    with open(path, "rb") as file:
+                        real = picture(file.read(16))
+                    found = self.show(turn, path=path, caption=words or None, ref=target) if real else None
+                except OSError:
+                    continue
                 if found:
                     out.append(found)
         return out
@@ -330,13 +337,15 @@ class Files:
             raise refuse("not_shown", "Only a file inside the working folder can be shown: not a hidden or secret one, not empty, and at most "
                          f"{MAX_SHOWN // 1_000_000} MB.")
         with self.db.tx():
-            self.db.run("UPDATE files SET turn=? WHERE id=?", turn["id"], kept["id"])
+            # `shared`: shown on purpose, also when a step of the turn has the same picture
+            self.db.run("UPDATE files SET turn=?, source='shared' WHERE id=?", turn["id"], kept["id"])
         return {"shown": kept["name"], "next": "The person sees it with your answer. Refer to it by name."}
 
     def of_turn(self, turn: int) -> list[dict]:
         """What a turn showed on purpose, for its answer. Pictures that it only opened belong to its steps."""
         return [self.shown(r) for r in self.db.all(
-            "SELECT * FROM files WHERE turn=? AND id NOT IN (SELECT file FROM steps WHERE turn=? AND file IS NOT NULL) ORDER BY at", turn, turn)]
+            "SELECT * FROM files WHERE turn=? AND (source='shared' OR id NOT IN (SELECT file FROM steps WHERE turn=? AND file IS NOT NULL)) "
+            "ORDER BY at", turn, turn)]
 
     def drop(self, room: str) -> None:
         """With a deleted room go its files; the folder goes with the last room of the conversation."""
@@ -361,7 +370,7 @@ def _read(call, ident):
     path = row and call.core.files.path(row)
     if not path or not path.is_file():
         raise refuse("not_found", "This file is not here any more.", 404)
-    name = row["name"].partition("-")[2] if row["source"] == "agent" else row["name"]
+    name = row["name"].partition("-")[2] if row["source"] != "person" else row["name"]
     pdf = row["kind"] == "application/pdf" and _starts(path, b"%PDF-")
     shown = (row["kind"] in PICTURES or pdf) and "download" not in call.args
     return Download(path, row["kind"] if row["kind"] in PICTURES or pdf else "application/octet-stream", name, inline=shown,
