@@ -30,10 +30,10 @@ label.talk { grid-template-columns: 18px minmax(0, 1fr); gap: var(--s12); cursor
 .talk .under { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s8); min-width: 0; margin-top: 1px; overflow: hidden; font-size: var(--t13); white-space: nowrap; }
 .talk .st { font-weight: 400; } .talk .st.yours { font-weight: 500; }
 .talk[aria-current] { background: var(--chosen); }
-.side > footer { padding: var(--s8); }
-.side > footer a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 var(--s8); border-radius: var(--r-in); color: inherit; font-weight: 500; text-decoration: none; outline-offset: -2px; }
-.side > footer .faces { margin-left: auto; }
-.side > footer a[aria-current] { background: var(--chosen); }
+#foot { padding: var(--s8); }
+#foot a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 var(--s8); border-radius: var(--r-in); color: inherit; font-weight: 500; text-decoration: none; outline-offset: -2px; }
+#foot .faces { margin-left: auto; }
+#foot a[aria-current] { background: var(--chosen); }
 /* what the search found, and the message that a hit leads to */
 .found > p { padding: var(--s4) var(--s8); } .found > p:empty { display: none; } .found .talk { padding-block: var(--s8); }
 .found .line-found { grid-column: 1 / -1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 2px; color: var(--quiet); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; } .line-found .tag { margin-right: 6px; }
@@ -54,7 +54,7 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
 .col { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24); }
 .notices:not(:empty) { display: grid; gap: var(--s8); width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24) var(--s8); }
 
-@media (hover: hover) and (pointer: fine) { .item:hover > .b { opacity: 1; } .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > .b + *, .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > a:has(+ .b) > .end { visibility: hidden; } .talk:hover, .item:hover > a.talk, .side > footer a:hover { background: var(--hover); } :is(.talk, .side > footer a)[aria-current]:hover { background: var(--chosen); } .list h2 a:hover, .brand > a:first-child:hover { text-decoration: underline; text-underline-offset: 3px; } }
+@media (hover: hover) and (pointer: fine) { .item:hover > .b { opacity: 1; } .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > .b + *, .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > a:has(+ .b) > .end { visibility: hidden; } .talk:hover, .item:hover > a.talk, #foot a:hover { background: var(--hover); } :is(.talk, #foot a)[aria-current]:hover { background: var(--chosen); } .list h2 a:hover, .brand > a:first-child:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* Not enough room for three: the list steps aside, and then the work does. */
 @media (max-width: 1240px) { .app.open { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); } .app.open .side, #panel-wider { display: none; } .app.open .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); } }
@@ -67,8 +67,8 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
   #stop { width: var(--small); padding: 0; } #stop-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }     /* the name of the conversation needs the room */
   .col, .notices:not(:empty) { padding-left: calc(var(--s16) + env(safe-area-inset-left)); padding-right: calc(var(--s16) + env(safe-area-inset-right)); }
 }
-@media (pointer: coarse) { .talk, .side > footer a { min-height: 44px; } .item > .b { top: 0; right: 0; opacity: 1; color: var(--quiet); } .item > a:has(+ .b) { padding-right: 44px; } }
+@media (pointer: coarse) { .talk, #foot a { min-height: 44px; } .item > .b { top: 0; right: 0; opacity: 1; color: var(--quiet); } .item > a:has(+ .b) { padding-right: 44px; } }
 /* The page as tall as what can be seen, while a phone shows its keyboard. */
 body.keyboard .app { height: var(--seen); }
 @media (max-height: 480px) { .work > .top { min-height: 44px; padding-top: calc(2px + env(safe-area-inset-top)); padding-bottom: 2px; } }
-@media (forced-colors: active) { .talk[aria-current], .side > footer a[aria-current] { outline: 2px solid Highlight; } }
+@media (forced-colors: active) { .talk[aria-current], #foot a[aria-current] { outline: 2px solid Highlight; } }
