@@ -51,25 +51,27 @@ def branches(folder: str) -> dict:
     return {"git": True, "current": now or None, "branches": listed.stdout.split(), "changed": len(changed.strip("\0").split("\0")) if changed else 0}
 
 
-def make_copy(folder: str, base: str | None, title: str) -> tuple[str, str, str]:
-    """A separate copy (git worktree) of the project on a new branch. Returns its folder, the branch and the base."""
+def make_copy(folder: str, base: str | None, title: str, start: str | None = None, name: str | None = None) -> tuple[str, str, str]:
+    """A separate copy (git worktree) of the project on a new branch. Returns its folder, the branch and the base. With `start` it
+    begins there, and `base` is only what it is compared with."""
     state = branches(folder)
     if not state["git"]:
         raise refuse("no_git", "This project is not a git repository, so there can be no separate copy.", next="Work in the folder itself.")
     base = base or state["current"] or "HEAD"
-    if base != "HEAD" and base not in state["branches"]:
+    if base != "HEAD" and not start and base not in state["branches"]:
         raise refuse("unknown_branch", f"There is no branch {base!r}.", 404, allowed=state["branches"][:30])
     top = Path(git(folder, "rev-parse", "--show-toplevel").stdout.strip()).resolve()
     words = "-".join(re.findall(r"[a-z0-9]+", title.lower())[:5])[:40].strip("-") or "task"
-    branch = f"crewroom/{words}-{secrets.token_hex(2)}"
-    target = copies() / f"{top.name}-{branch.partition('/')[2]}"
+    branch = f"{name or 'crewroom/' + words}-{secrets.token_hex(2)}"
+    target = copies() / f"{top.name}-{branch.partition('/')[2].replace('/', '-')}"
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    done = git(str(top), "worktree", "add", "-b", branch, "--", str(target), base, timeout=300)
+    done = git(str(top), "worktree", "add", "-b", branch, "--", str(target), start or base, timeout=300)
     if done.returncode:
         raise refuse("copy_failed", f"git could not make the copy: {done.stderr.strip()[-300:]}")
     inside = target.resolve() / Path(folder).resolve().relative_to(top)     # the project may be a part of a repository
     inside.mkdir(parents=True, exist_ok=True)
-    _bring(top, target)
+    if not start:                 # the files of the person that git does not know do not belong beside somebody else's code
+        _bring(top, target)
     return str(inside), branch, base
 
 

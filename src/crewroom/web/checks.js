@@ -73,8 +73,8 @@ function line(name, command, last) {
 
 export function checksPart(box, room) {
   const spot = h('section', { class: 'checkups', 'aria-label': 'Checks', hidden: true });
-  (box.querySelector(':scope > .row.wrap') ?? box.firstElementChild ?? box).after(spot);
-  const path = `/api/rooms/${encodeURIComponent(room)}/checks`;
+  box.append(spot);
+  const path = `/api/rooms/${encodeURIComponent(room.id)}/checks`;
   const here = !app.me?.device;
   let failed = '';
   const act = (what, body = {}) => async (e) => {
@@ -97,8 +97,8 @@ export function checksPart(box, room) {
     const focused = spot.contains(document.activeElement);
     spot.replaceChildren(
       h('div', { class: 'head-of' }, h('h3', {}, 'Checks'), buttons),
-      setup && found.copy ? h('ul', {}, line('Setup', setup.command, setup.last)) : '',
-      checks.length ? h('ul', {}, checks.map((c) => line(c.name, c.command, c.last))) : '',
+      setup && found.copy && !found.closed ? h('ul', {}, line('Setup', setup.command, setup.last)) : '',
+      checks.length && !found.closed ? h('ul', {}, checks.map((c) => line(c.name, c.command, c.last))) : '',
       failed ? h('p', { class: 'error', role: 'alert' }, failed) : '',
       found.closed ? h('p', { class: 'note' }, found.closed)
         : checks.length || (setup && found.copy) ? h('p', { class: 'note' }, here ? 'This runs the project’s own code, with your rights.' : 'Checks are run on the computer that Crewroom runs on.',

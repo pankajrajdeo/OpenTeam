@@ -124,3 +124,55 @@ def so_far(text: str, key: str) -> str:
         except ValueError:  # it ends inside an escape such as \u00e
             pass
     return ""
+
+
+# ---- commands that send something out ----------------------------------------------------------------------------
+
+PREFIXES = {"sudo", "env", "command", "exec", "nohup", "time", "xargs", "then", "do", "else", "if", "while", "until", "!", "{"}
+LOOKS = {"list", "view", "status", "diff", "checks", "checkout", "download", "verify", "verify-asset"}
+UPLOADS = {("npm", "publish"), ("pnpm", "publish"), ("yarn", "publish"), ("bun", "publish"), ("cargo", "publish"), ("uv", "publish"), ("twine", "upload"), ("docker", "push")}
+ELSEWHERE = re.compile(r"(?:rsync|sftp|scp)://|[^/\s:]+:(?!//)")
+DATA = re.compile(r"-[a-zA-Z]*[dFT]\S*|--(?:data|form|json|upload-file|url-query)\S*")
+AT_HOME = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)", re.I)
+
+
+def sends_out(command: str, depth: int = 0) -> bool:
+    """Does a command send something out of this computer? A hint for the person who decides: a script can hide it, so no hint
+    does not mean that nothing leaves."""
+    try:
+        words = shlex.shlex(re.sub(r"\\\n", " ", command).replace("`", " ; ").replace("$(", " ; ").replace("\n", " ; "), posix=True, punctuation_chars=";|&()")
+        words.whitespace_split, words.commenters = True, ""
+        words = list(words)
+    except ValueError:                    # a quote that does not close
+        words = re.sub(r"([;|&()`\n]+)", r" ; ", command).split()
+    parts: list[list[str]] = [[]]
+    for word in words:
+        if set(word) <= set(";|&()"):
+            parts.append([])
+        else:
+            parts[-1].append(word.strip('"'))
+    return any(_sends(part, depth) for part in parts if part)
+
+
+def _sends(words: list[str], depth: int) -> bool:
+    while words and (words[0] in PREFIXES or re.match(r"\w+=", words[0]) or words[0].startswith("-")):
+        words = words[1:]
+    if not words:
+        return False
+    name, rest = words[0].rpartition("/")[2], words[1:]
+    if name in ("sh", "bash", "zsh", "eval"):
+        inner = next((rest[i + 1] for i, w in enumerate(rest[:-1]) if re.fullmatch(r"-\w*c", w)), " ".join(rest) if name == "eval" else "")
+        return bool(inner) and depth < 3 and sends_out(inner, depth + 1)
+    if name == "git":
+        while rest and rest[0].startswith("-"):
+            rest = rest[2 if rest[0] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1:]
+        return bool(rest) and rest[0] in ("push", "send-email")
+    plain = [w for i, w in enumerate(rest) if not w.startswith("-") and rest[i - 1:i] not in (["-R"], ["--repo"])]
+    if name == "gh":
+        return bool(plain) and (plain[0] == "api" or plain[0] in ("pr", "issue", "release") and not set(plain[1:2]) & LOOKS and len(plain) > 1)
+    if name == "curl":
+        method = re.search(r"(?:^| )(?:-X ?|--request[ =])(POST|PUT|PATCH|DELETE)\b", " ".join(rest))
+        return bool(method or any(DATA.fullmatch(w) for w in rest)) and not any(AT_HOME.match(w) for w in rest)
+    if name in ("scp", "rsync", "sftp"):
+        return any(ELSEWHERE.match(w) for w in plain)
+    return bool(plain) and (name, plain[0]) in UPLOADS

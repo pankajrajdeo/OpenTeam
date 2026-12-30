@@ -3,6 +3,7 @@ import { h } from './text.js';
 import { $, api, app, cancel, close, dialog, form as plainForm, hooks, icon, label, visible, when } from './ui.js';
 import { active, rooms } from './talk.js';
 import { checkWords, olderWords } from './checks.js';
+import { openReview, spoken } from './links.js';
 import { diffView, plusMinus } from './work.js';
 
 const kept = new Map();       // what was typed for a branch, also when its dialog was closed
@@ -11,7 +12,7 @@ const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const out = (url, words) => h('a', { class: 'button', href: url, target: '_blank', rel: 'noopener noreferrer' }, words);
 const few = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
-export const pullOf = () => (app.talk?.pulls ?? []).find((p) => p.state === 'open');
+export const pullOf = () => (app.talk?.pulls ?? []).find((p) => p.state === 'open' && p.kind === 'own');
 
 /* ---------- opening one ---------- */
 
@@ -31,7 +32,7 @@ export async function openPull(room, base) {
     note.textContent = 'Looking at the branch and at GitHub…';
     seen = await api(`${path}${base ? `?base=${encodeURIComponent(base)}` : ''}`);
   } catch (error) {
-    if (here()) dialog(heading, h('p', { class: 'error', role: 'alert' }, error.message), h('div', { class: 'row' }, h('button', { type: 'button', onclick: close }, 'Close'), h('button', { type: 'button', class: 'primary', onclick: () => openPull(room, base) }, 'Try again')));
+    if (here()) dialog(heading, h('p', { class: 'error', role: 'alert' }, spoken(error.message)), h('div', { class: 'row' }, h('button', { type: 'button', onclick: close }, 'Close'), h('button', { type: 'button', class: 'primary', onclick: () => openPull(room, base) }, 'Try again')));
     return;
   }
   if (here()) draw(room, path, seen);
@@ -48,7 +49,7 @@ function draw(room, path, seen) {
   const text = h('textarea', { name: 'text', rows: 7, maxlength: 60000, oninput: () => { typed.text = text.value; } });
   text.value = typed.text;
   const error = h('p', { class: 'error', role: 'alert', hidden: true });
-  const fail = (words) => { error.textContent = words; error.hidden = !words; if (words) error.scrollIntoView({ block: 'nearest' }); };
+  const fail = (words) => { error.replaceChildren(...spoken(words)); error.hidden = !words; if (words) error.scrollIntoView({ block: 'nearest' }); };
 
   const writing = h('span', { class: 'note', role: 'status' }, seen.written?.state === 'failed' ? `${label(seen.written.seat)} did not give a title and a text. Write them yourself, or ask again.` : '');
   const ask = seen.writer ? h('button', { type: 'button', class: 'unfold', onclick: async () => {
@@ -146,10 +147,10 @@ export function drawStrip() {
   const step = busy ? '' : p.next === 'send' ? here ? act('Send the new work…', () => openPull(p.room)) : ''
     : p.next === 'repair' ? act('Ask for a repair', sent(() => post(p, 'ask', { what: 'repair' })))
       : p.next === 'read' ? act(p.comments_new === 1 ? 'Read the comment' : 'Read the comments', () => pullPanel(p.id))
-        : p.next === 'ready' && here ? act('Mark as ready…', () => ready(p)) : out(p.url, 'Open on GitHub');
+        : p.next === 'review' && here ? act('Send as a review…', () => openReview(p)) : p.next === 'ready' && here ? act('Mark as ready…', () => ready(p)) : out(p.url, 'Open on GitHub');
   const said = [...p.parts, p.next === 'send' ? 'New work here is not sent yet' : ''].filter(Boolean);
   box.replaceChildren(h('button', { type: 'button', class: 'quiet strip-what', 'aria-label': `See pull request #${p.number}: ${said.join(', ')}`, onclick: () => pullPanel(p.id) },
-    icon('branch'), h('strong', {}, name(p)), h('span', {}, p.note ? 'GitHub cannot be read' : said.length ? said.flatMap((x, i) => [i ? ' · ' : '', h('span', { class: i ? '' : p.tone }, x)]) : 'Sent')), step, failed);
+    icon('branch'), h('strong', {}, name(p)), h('span', {}, p.note ? 'GitHub cannot be read' : said.length ? said.flatMap((x, i) => [i ? ' · ' : '', h('span', { class: i ? '' : p.tone }, x)]) : p.kind === 'review' ? 'A pull request to look through' : 'Sent')), step, failed);
   if (held) box.querySelector('button').focus();
 }
 
@@ -191,8 +192,8 @@ function pullPanel(id) {
     const top = box.scrollTop;
     box.replaceChildren(h('div', { class: 'pull-panel' },
       h('div', {}, h('p', { class: 'pull-name' }, h('strong', {}, visible(p.title ?? p.branch))), h('p', { class: 'note' }, [p.repo, p.base && `into ${p.base}`, ...p.parts].filter(Boolean).join(' · '))),
-      p.note ? h('p', { class: 'error' }, p.note) : '',
-      h('div', { class: 'row wrap' }, out(p.url, 'Open on GitHub'), button('Look again', async () => { fill(box, await post(p, 'look')); }, '')), error,
+      p.note ? h('p', { class: 'error' }, spoken(p.note)) : '',
+      h('div', { class: 'row wrap' }, out(p.url, 'Open on GitHub'), button('Look again', async () => { fill(box, await post(p, 'look')); }, ''), p.kind === 'review' && !app.me?.device ? button('Send as a review…', () => openReview(p), '') : ''), error,
       p.state === 'open' && p.kind === 'own' ? h('div', { class: 'pull-auto' }, h('div', {}, h('span', { id: 'pull-auto' }, 'Go on by itself when checks fail or somebody comments'), h('small', {}, `${who || 'The crew'} then repairs it here. It is sent only when you press the button.${app.me?.device ? ' This is switched on the computer.' : ''}`)), auto) : '',
       p.checks.length ? h('section', { class: 'pull-checks' }, h('h3', {}, 'Checks on GitHub'), h('ul', {}, p.checks.map((c) => h('li', { class: 'checkup' }, h('span', { class: `sign ${c.state}`, 'aria-hidden': 'true' }, SIGNS[c.state] ? icon(SIGNS[c.state]) : ''),
         c.url ? h('a', { class: 'what', href: c.url, target: '_blank', rel: 'noopener noreferrer' }, visible(c.name)) : h('span', { class: 'what' }, visible(c.name)), h('span', { class: 'came' }, STATE[c.state]),
@@ -210,9 +211,9 @@ function pullPanel(id) {
 /* ---------- beside the changes ---------- */
 
 function pullsPart(box, room, changes) {
-  if (!changes.copy || !changes.git || !changes.files.length || app.me?.device) return;
+  if (!changes.copy || !changes.git || !changes.files.length || app.me?.device || (app.talk?.pulls ?? []).some((p) => p.kind === 'review')) return;
   const pull = pullOf();
-  box.querySelector('.row.wrap')?.append(h('button', { type: 'button', class: 'to-pull', onclick: () => openPull(room) }, pull ? `Send new commits to #${pull.number}…` : 'Open a pull request…'));
+  box.append(h('button', { type: 'button', class: 'to-pull', onclick: () => openPull(room.id) }, pull ? `Send new commits to #${pull.number}…` : 'Open a pull request…'));
 }
 
 hooks.changesParts.push(pullsPart);

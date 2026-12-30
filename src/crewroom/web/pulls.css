@@ -45,3 +45,19 @@ dialog:has(.pull-form) { width: min(640px, calc(100vw - 32px)); }
 .pull-comments .said { max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pull-comments .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 @media (pointer: coarse) { .strip .strip-what, .pull-panel .pull-checks li { min-height: 44px; } }
+
+/* From GitHub: the card at the message box, and the review that goes back. */
+.link-card { display: flex; align-items: flex-start; gap: 8px; margin: 12px 12px 0; padding: 10px 8px 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--side); font-size: .875rem; }
+.link-card[hidden] { display: none; }
+.link-card > :first-child { flex: 1; min-width: 0; align-self: center; }
+.link-card p { overflow-wrap: anywhere; }
+.link-card .link-title { font-weight: 550; }
+.link-card .error { padding: 0; }
+.link-starts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.link-starts button { min-height: 32px; padding: 4px 12px; font-size: .875rem; }
+.review-found { display: grid; gap: 16px; margin: 8px 0 0; padding: 0; list-style: none; }
+.review-found li { display: grid; gap: 4px; }
+.review-found .check .mono { min-width: 0; overflow-wrap: anywhere; font-size: .8125rem; }
+.review-found textarea:disabled { opacity: .55; }
+@media (pointer: coarse) { .link-starts button { min-height: 44px; } }
+.review-found textarea { field-sizing: content; min-height: 100px; }

@@ -46,7 +46,7 @@ class Hub:
     def pulls(self):
         return self.state()["repos"]["acme/shop"].get("pulls", {})
 
-    def pull(self, number, **values):
+    def pull(self, number, /, **values):
         pulls = self.pulls
         pulls[str(number)] = {**pulls.get(str(number), {}), **values}
         self.shop(pulls=pulls)
@@ -304,7 +304,7 @@ def test_what_gh_says_about_itself(ready, monkeypatch):
     said = refused("gh_signed_out", ready.core.pulls.preview, WEB, room)
     assert "gh auth login --hostname github.com" in said.next
     hub.set(login="sam", repos={})
-    assert refused("gh_not_found", ready.core.pulls.preview, WEB, room).message == "`gh` cannot see it, or it does not exist."
+    assert refused("gh_not_found", ready.core.pulls.preview, WEB, room).message == "GitHub does not show it to your account, or it does not exist."
     hub.set(repos={"acme/shop": {"push": False}})
     refused("no_push", ready.core.pulls.preview, WEB, room)
     monkeypatch.setenv("CREWROOM_GH_BIN", "/nowhere/gh")

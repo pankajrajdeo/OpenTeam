@@ -10,6 +10,7 @@ import json
 import time
 from pathlib import Path
 
+from .acts import sends_out
 from .redact import redact
 from .routes import route
 from .steps import _clean
@@ -32,6 +33,8 @@ class Approvals:
         `wide`: the person may allow the like of it for the rest of this task: for an edit every edit inside the folder,
         for anything else only the very same action. `edit`: a command may be changed by the person."""
         same = json.dumps([kind, title, detail.get("command") or detail.get("input")], sort_keys=True)
+        if detail.get("command") and sends_out(detail["command"]):
+            detail = {**detail, "sends": True}
         with self.db.changed:
             turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
             if not turn or turn["state"] != "running":

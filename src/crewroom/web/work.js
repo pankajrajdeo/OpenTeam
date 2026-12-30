@@ -320,6 +320,7 @@ export function approvalCard(a, count) {
     detail.diff ? diffView(detail.diff) : '',
     detail.input ? h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(detail.input))) : '',
     detail.outside ? h('p', { class: 'careful' }, icon('warn'), 'This file is outside the project, hidden, or tells agents what to do. Look twice.') : '',
+    detail.sends ? h('p', { class: 'careful' }, icon('warn'), 'This sends something out of this computer.') : '',
     detail.host ? h('p', { class: 'careful' }, icon('warn'), `It connects to ${visible(detail.host)}.`) : '',
     h('p', { class: 'note' }, [place?.project, place?.copy ? `separate copy, ${place.branch}` : place?.branch, detail.folder && `in ${detail.folder}`].filter(Boolean).join(' · ')),
     why, error,
@@ -400,6 +401,7 @@ export function changesPanel(roomId, run) {
     box.replaceChildren(
       h('p', { class: 'note' }, !found.git ? 'This folder is not a git repository, so changes cannot be shown.' : found.files.length ? [found.copy ? `Separate copy on ${found.branch}, since it was made from ${found.base}` : run ? 'Changed by this work' : `Not committed yet, on ${found.branch ?? 'no branch'}`, `${found.files.length} ${found.files.length === 1 ? 'file' : 'files'}`].join(' · ') : 'No files are changed.'),
       h('div', { class: 'row wrap' }, undo, save), error,
+      ...hooks.changesParts.map((part) => { const own = h('div', {}); part(own, { id: roomId }, found); return own; }),
       ...found.files.map((f, i) => {
         const body = h('div', {});
         const one = h('details', { class: 'file', ...(found.files.length < 6 || i < 2 ? { open: true } : {}) }, h('summary', {}, icon('chevron'), h('span', { class: 'mono' }, f.name), f.new ? h('span', { class: 'tag' }, 'new') : f.gone ? h('span', { class: 'tag' }, 'deleted') : '', plusMinus(f)), body);
@@ -409,7 +411,6 @@ export function changesPanel(roomId, run) {
         return one;
       }),
       found.cut ? h('p', { class: 'note' }, 'There is more than can be shown here.') : '');
-    for (const part of hooks.changesParts) part(box, roomId, found);
     box.scrollTop = at;
   };
   hooks.showPanel({ id: `changes:${roomId}:${run ?? ''}`, title: 'Changes', wide: true, draw });

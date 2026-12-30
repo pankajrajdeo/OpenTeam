@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import adapters, config, projects
+from .links import CLOSED, strange
 from .projects import refuse
 from .redact import redact
 from .routes import route
@@ -126,7 +127,7 @@ class ProjectChecks:
             row = latest.get((kind, title))
             return row and {**{k: row[k] for k in ("id", "command", "state", "exit", "output", "started", "ended")},
                             "current": None if not now or not row["tree"] else now in (row["tree"], row["after"])}
-        return {"project": name, "copy": projects.is_copy(room["cwd"]), "running": running, "files": now,
+        return {"project": name, "copy": projects.is_copy(room["cwd"]), "running": running, "files": now, **({"closed": CLOSED} if strange(room) else {}),
                 "setup": {"command": found["setup"], "last": last("setup", SETUP)} if found["setup"] else None,
                 "checks": [{**c, "last": last("check", c["name"])} for c in found["checks"]]}
 
@@ -144,6 +145,8 @@ class ProjectChecks:
         found = config.project(name) if name else {"setup": "", "checks": []}
         if not Path(room["cwd"]).is_dir():
             raise refuse("copy_gone", "The separate copy of this conversation was removed.", 409)
+        if strange(room):
+            raise refuse("not_yours", CLOSED, 409)
         self.core._readable(room["cwd"])
         if setup:
             jobs = [("setup", SETUP, found["setup"])] if found["setup"] else []

@@ -15,6 +15,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `projectchecks.py` | The setup and checks of a project, and running them (see Checks of a project) |
 | `pulls.py`, `github.py` | Pull requests: what would be sent, and sending it; the calls of `gh` and git behind them (see Pull requests) |
 | `pullwatch.py` | What becomes of a pull request: its checks and comments, and who goes on with it |
+| `links.py` | A conversation that begins from an issue or a pull request of others, and the review that goes back |
 | `redact.py` | Secret patterns, used before storage and before anything is posted out |
 | `accounts.py` | Logins, limits and what was used ([ACCOUNTS.md](ACCOUNTS.md)) |
 | `server.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
@@ -287,7 +288,7 @@ A row of `check_runs` keeps `tree`, the id of the state of all files before it (
 | `GET /api/rooms/ID/checks` | `{project, copy, running, files, setup, checks: [{name, command, last}]}` |
 | `POST /api/rooms/ID/checks/run`, `/stop` | The page on this computer only |
 
-On the page, `hooks.changesParts` is a list of functions `(box, room, changes) => void` that are called each time the panel of changed files is drawn. `checks.js` adds its part there.
+On the page, `hooks.changesParts` is a list of functions `(box, room, changes) => void` that are called each time the panel of changed files is drawn, each with a box of its own. `checks.js` adds its part there.
 
 ## Pull requests (`pulls.py`, `github.py`)
 
@@ -317,6 +318,18 @@ A wake is a row in `checks` with `about` `{pull, head, checks: [event], comments
 | `POST /api/pulls/ID/look`, `/seen` | Ask GitHub now; the comments were read. Page and phone |
 | `POST /api/pulls/ID/ask` `{what: repair\|why\|comment, event?}` | Send the member to it. From a phone each change needs a yes |
 | `POST /api/pulls/ID/auto` `{on}`, `/ready` `{head}` | The page on this computer only |
+
+**From a link (`links.py`).** An address of one issue or pull request in the text of a new conversation is read with `gh` (`core.links.read`), and the page shows a card. What was read stays in memory for an hour under the `id` of the answer, and `start` uses exactly that. It goes behind the message as `## What GitHub says`, in a frame; the page cuts it off there. For a pull request, `start` fetches the commit that was shown to `refs/crewroom/pull-N` and makes a copy from it, on `crewroom/review/N-…`. `links.strange(room)` knows such a copy by that branch: each change there needs a yes whatever the access is (Codex still runs what its read-only sandbox lets it), setup and checks are refused (`not_yours`), no `.worktreeinclude` files are copied, and no pull request can be sent from it. Its row in `pulls` has `kind` `review`.
+
+`review` and `send` are for "Send as a review…". The findings are the open rows of the table `findings` of the conversation. A finding on a line that the change shows becomes a remark there, any other goes into the text. The event is always `COMMENT`. When the pull request has another commit than the one that was read, nothing is sent (`changed`).
+
+| Route | Purpose |
+|---|---|
+| `GET /api/link?url=` | `{id, kind, number, url, repo, title, state, draft, author, comments, projects, room}`. Page and phone |
+| `POST /api/link/start` `{link, origin_ref, text, to, project, access, lead, files, web, request_id}` | The first message. Without `project` only the text of GitHub goes along. Page and phone |
+| `GET`, `POST /api/pulls/ID/review` `{head, text, findings: [{path, line, end, text}], request_id}` | What would be sent, and sending it. The page on this computer only |
+
+**Commands that send.** `acts.sends_out(command)` knows usual ways out (`git push`, `gh pr create`, `npm publish`, `curl -d`, `scp`). `approvals.ask` then sets `detail.sends`, and the card on the page says so. It is a hint and decides nothing.
 
 ## Phone access (`remote.py`, `qr.py`)
 
