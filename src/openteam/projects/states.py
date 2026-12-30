@@ -9,7 +9,7 @@ import json
 import os
 import secrets
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from itertools import count
 from pathlib import Path
 
@@ -142,6 +142,11 @@ def lay(top: str, now: str, target: str) -> dict:
             (back if to else gone).append(name)
     for name in gone:
         (root / name).unlink(missing_ok=True)
+        with suppress(OSError):              # a folder with nothing left in it goes too, as git does it
+            for folder in (root / name).parents:
+                if folder == root:
+                    break
+                folder.rmdir()
     for some in (back[i:i + 400] for i in range(0, len(back), 400)):
         done = git(top, "restore", f"--source={target}", "--worktree", "--", *(f":(literal){n}" for n in some), timeout=120)
         if done.returncode:

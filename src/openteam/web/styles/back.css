@@ -23,7 +23,8 @@ dialog .back-form fieldset { gap: 0; margin: var(--s4) calc(-1 * var(--s8)) 0; p
 .aside .by { display: flex; gap: var(--s8); } .aside .by time { margin-left: auto; font-size: var(--t13); } .aside .prose { margin-top: var(--s4); }
 
 @media (hover: hover) and (pointer: fine) { .few summary:hover { background: var(--hover); } .back-form .pick:has(:disabled):hover { background: none; } }
+dialog > .back-form ~ .note { margin-top: var(--s16); }
 /* What will happen may be longer than the screen: the buttons stay in sight. */
-.back-form:last-child .acts { position: sticky; bottom: 0; margin: 0 calc(-1 * var(--s24)) calc(-1 * var(--s24)); padding: var(--s8) var(--s24) var(--s24); background: var(--raised); }
+.back-form:last-child .acts { position: sticky; bottom: calc(-1 * var(--s24)); margin: 0 calc(-1 * var(--s24)) calc(-1 * var(--s24)); padding: var(--s8) var(--s24) var(--s24); background: var(--raised); }
 @media (pointer: coarse) { .few summary { min-height: 44px; } .msg > header > .more { margin-block: -12px; } }
 @media (prefers-reduced-motion: reduce) { .back-form .about { transition: none; } }
