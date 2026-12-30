@@ -19,7 +19,7 @@ from ..projects import folders as projects
 from ..system import config
 from ..system.redact import redact
 from ..system.routes import route
-from . import looks
+from . import goals, looks
 
 log = logging.getLogger("crewroom")
 
@@ -152,6 +152,10 @@ class Routines:
             self.room_today()
         return policy
 
+    def quiet(self, run_id: int) -> bool:
+        """A run that had nothing new sends nothing to a phone or a chat app."""
+        return self.core._quiet(self.core._run(run_id), self.db.all("SELECT * FROM turns WHERE run=?", run_id))
+
     def full_today(self) -> int | None:
         """The ceiling, when as many runs have started by themselves in the last 24 hours."""
         most = config.load()["limits"]["auto_per_day"]
@@ -194,11 +198,21 @@ class Routines:
             out.append({"id": row["id"], "name": row["name"], "text": row["text"], "to": row["target"], "project": row["project"],
                         "access": row["access"], "place": row["place"], "same": bool(row["same"]), "when": json.loads(row["schedule"]),
                         "next": row["next"], "paused": row["paused"], "note": row["note"], "history": history,
-                        "look": row["look"] and json.loads(row["look"])})
+                        "look": row["look"] and json.loads(row["look"]), "until": row["until"] and json.loads(row["until"])})
+            if row["paused"] == "reached":
+                out[-1]["checks"] = self._checks_of(p, row)
         return {"routines": out, "checks": self.checks(), "targets": self.targets(), "full": self.full_today()}
 
+    def _checks_of(self, p, row: dict) -> list[dict]:
+        from ..engine.core import Principal, Refused
+        try:
+            found = self.core.checks.of_room(Principal("web"), row["room"])["checks"]
+        except Refused:
+            return []
+        return [{"name": c["name"], "state": c["last"] and c["last"]["state"]} for c in found]
+
     def save(self, p, *, id=None, name=None, text=None, to=None, project=None, access=None, place=None, same=False, when=None,
-             look=None) -> dict:
+             look=None, until=None) -> dict:
         """A new routine, or a change of the one `id`. Only the person makes them, on the page."""
         from ..engine.core import _text
         self.core._allow(p, "web")
@@ -227,12 +241,18 @@ class Routines:
             if not project:
                 raise _refuse("invalid", "Only a routine with a project can look first.")
             look = looks.check(look, self._folder(project))
+        if until:
+            old = self._get(id)["until"] if id is not None else None
+            until, same = goals.check(until, old and json.loads(old)), True      # a goal stays in one conversation
         now = self.clock()
         schedule = check_schedule(when, now, bool(look))
+        if until and schedule["every"] == "once":
+            raise _refuse("invalid", "A goal needs more than one run. Choose how often.")
         if look and schedule["every"] == "once":
             raise _refuse("invalid", "Something that runs once does not look first. Choose how often.")
         values = {"name": name, "text": text, "target": to, "project": project, "access": access, "place": place, "same": int(bool(same)),
-                  "schedule": json.dumps(schedule), "look": json.dumps(look) if look else None}
+                  "schedule": json.dumps(schedule), "look": json.dumps(look) if look else None,
+                  "until": json.dumps(until) if until else None}
         with self.db.tx():
             taken = self.db.one("SELECT id FROM routines WHERE name=? COLLATE NOCASE", name)
             if taken and taken["id"] != id:
@@ -247,6 +267,8 @@ class Routines:
                     values["seen"] = None       # the next look only remembers how it is
                 if any(old[k] != values[k] for k in ("target", "project", "place", "same")):
                     values["room"] = None       # another conversation from now on
+                if old["paused"] in goals.WAITS + ("done",) and not until:
+                    values.update(paused=None)
                 self.db.update("routines", id, **values)
         return {"id": id}
 
@@ -265,9 +287,9 @@ class Routines:
             if on:
                 self.db.update("routines", ident, paused=row["paused"] or "person")
             elif row["paused"]:
+                self._decided(row)
                 schedule = json.loads(row["schedule"])
-                self.db.update("routines", ident, paused=None, failures=0, retry=None, note=None,
-                               next=following(schedule, self.clock(), row["next"] if schedule["every"] == "hours" else None))
+                self.db.update("routines", ident, paused=None, failures=0, retry=None, note=None, next=self.following(schedule, row["next"]))
         return {"id": ident, "paused": bool(on)}
 
     def run_now(self, p, ident: int) -> dict:
@@ -275,6 +297,7 @@ class Routines:
         now = self.clock()
         with self.db.tx():
             row = self._get(ident)
+            self._decided(row)
             if self._going(row):
                 raise _refuse("busy", "Its last run is still going. Wait for it, or stop it in its conversation.", 409)
             entry = self.db.insert("routine_runs", routine=ident, due=now, at=now, state="starting")
@@ -284,10 +307,18 @@ class Routines:
             raise _refuse("not_started", (found or {}).get("error") or "Too much is running already. Try again in a few minutes.", 409)
         return done
 
+    def following(self, schedule: dict, last: float | None = None) -> float | None:
+        return following(schedule, self.clock(), last if schedule["every"] in STEP else None)
+
+    @staticmethod
+    def _decided(row: dict) -> None:
+        if row["until"] and row["paused"] in goals.WAITS + ("done",):
+            raise _refuse("decide", "This goal waits for your decision or is finished. Decide on the Routines page.", 409)
+
     # ---- the clock -----------------------------------------------------------------------------
 
     def stuck(self) -> int:
-        return self.db.value("SELECT count(*) FROM routines WHERE paused='failures'")
+        return self.db.value(f"SELECT count(*) FROM routines WHERE paused IN ('failures',{','.join('?' * len(goals.WAITS))})", *goals.WAITS)
 
     def tick(self) -> None:
         """Start what is due, and note how earlier runs ended. Writes only when something changed."""
@@ -376,13 +407,20 @@ class Routines:
         from ..engine.core import Principal, Refused
         web = Principal("web")  # a routine has the rights of the page, never more
         ref = f"web:routine-{row['id']}" if row["same"] else f"web:routine-{row['id']}-{int(due)}"
-        text = row["text"]
+        text, marks, until = row["text"], {"auto": True} if auto else {}, row["until"] and json.loads(row["until"])
+        if until:
+            if until["runs"] >= until["most"]:
+                with self.db.tx():
+                    self.db.run("DELETE FROM routine_runs WHERE id=?", entry)
+                    self.db.update("routines", row["id"], paused="most")
+                return None
+            text, marks["goal"] = goals.prompt(text, until), row["id"]
         if told:
             text += "\n\n" + prompts.frame("What changed since the last look", told, FOUND)
         try:
             if auto:
                 self.room_today()           # before a separate copy is made for nothing
-            with self.by_itself(**({"auto": True} if auto else {})):
+            with self.by_itself(**marks):
                 done = self.core.say_in_thread(web, origin_ref=ref, text=text, to=[row["target"]] if row["target"] else None,
                                                project=row["project"], access=row["access"] if row["project"] else None,
                                                place={"branch": None} if row["place"] == "copy" else None,
@@ -405,6 +443,10 @@ class Routines:
                 self.db.update("rooms", room, name=row["name"])
                 self.db.update("routines", row["id"], room=room)
             self.core._message(room, run, "crewroom", "notice", f"Started by the routine “{row['name']}”.", ["human"])
+            if until and until["word"]:      # said once
+                now = json.loads(self.db.value("SELECT until FROM routines WHERE id=?", row["id"]))
+                if now["word"] == until["word"]:
+                    self.db.update("routines", row["id"], until=json.dumps({**now, "word": ""}))
         return done
 
     def _failed(self, ident: int, room: str) -> None:
@@ -427,6 +469,7 @@ class Routines:
                 state, error = "failed", "Crewroom stopped while this run was starting."
             elif state in ACTIVE:
                 continue
+            stop = routine = None
             with self.db.tx():
                 if self.db.value("SELECT state FROM routine_runs WHERE id=?", row["id"]) != row["state"]:
                     continue
@@ -438,9 +481,15 @@ class Routines:
                 else:
                     if state == "done":
                         self.db.run("UPDATE routines SET failures=0 WHERE id=?", row["routine"])
+                        routine = self.db.one("SELECT * FROM routines WHERE id=?", row["routine"])
+                        if routine and routine["until"] and routine["paused"] in (None, "person"):
+                            stop = goals.ran(self.core, routine, row["run"])
+                            routine = self._get(row["routine"])
                     self.core._event("room", row["room"] or "", None, {"room": row["room"], "state": "routine"})
                 self.db.run("DELETE FROM routine_runs WHERE routine=? AND id NOT IN (SELECT id FROM routine_runs WHERE routine=? "
                             "ORDER BY id DESC LIMIT 50)", row["routine"], row["routine"])
+            if stop:
+                goals.tell(self.core, routine, row["run"], stop)
 
     # ---- check-backs ---------------------------------------------------------------------------
 
@@ -537,7 +586,7 @@ def _list(call):
 
 @route("POST", r"/api/routines", "web", here=True)
 def _save(call):
-    keys = ("id", "name", "text", "to", "project", "access", "place", "same", "when", "look")
+    keys = ("id", "name", "text", "to", "project", "access", "place", "same", "when", "look", "until")
     return call.core.routines.save(call.p, **{k: call.args.get(k) for k in keys})
 
 
@@ -550,6 +599,11 @@ def _act(call, ident, what):
     if what == "delete":
         return routines.delete(call.p, ident)
     return routines.pause(call.p, ident, what == "pause")
+
+
+@route("POST", r"/api/routines/(\d+)/goal", "web", here=True)
+def _decide(call, ident):
+    return goals.decide(call.core.routines, call.p, int(ident), str(call.args.get("decide")), call.args.get("text"))
 
 
 @route("POST", r"/api/checks/(\d+)/cancel", "owner", "web", here=True)

@@ -8,6 +8,7 @@ from stage import SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
 from crewroom.agents.adapters import TurnResult
+from crewroom.crew import goals
 from crewroom.engine import interrupt
 from crewroom.engine.core import OWNER, Principal, Refused
 from crewroom.system import routes
@@ -204,6 +205,45 @@ def test_a_look_that_cannot_be_made_fails_and_is_set_only_on_the_computer(stage,
     add(stage, project="site", look=look)
     found = run_due(stage, clock, at(2026, 3, 2, 9, 0))
     assert found["history"][0]["state"] == "failed" and not stage.turns
+
+
+def goal(stage, repo, home, act, most=10):
+    configure(home, repo)
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    stage.act = act
+    stage.start()
+    add(stage, text="Make the report.", project="site", access="ask", until={"done_when": "The report has all figures.", "most": most})
+    return clock
+
+
+def hands_in(*marks):
+    said = iter(marks)
+
+    def act(seat, spec, tools):
+        tools.core.submit_result(tools.p, answer="I looked.", goal=next(said))
+        return "handed in"
+    return act
+
+
+def test_a_goal_that_changes_nothing_or_ran_often_enough_stops(stage, repo, home):
+    clock = goal(stage, repo, home, hands_in(*["going"] * 4), most=4)
+    for day in (2, 3, 4):
+        found = run_due(stage, clock, at(2026, 3, day, 9, 0))
+    assert found["paused"] == "circles" and found["until"]["runs"] == 3
+    goals.decide(stage.core.routines, WEB, found["id"], "keep")
+    assert run_due(stage, clock, at(2026, 3, 5, 9, 0))["paused"] == "most"
+    assert run_due(stage, clock, at(2026, 3, 6, 9, 0))["until"]["runs"] == 4 and len(stage.turns) == 4
+
+
+def test_only_the_person_ends_a_goal_and_what_is_missing_goes_into_the_next_run(stage, repo, home):
+    clock = goal(stage, repo, home, hands_in("reached", "going"))
+    found = run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    assert found["paused"] == "reached" and found["next"]
+    refused("decide", stage.core.routines.pause, OWNER, found["id"], False)
+    refused("not_allowed", goals.decide, stage.core.routines, OWNER, found["id"], "yes")
+    goals.decide(stage.core.routines, WEB, found["id"], "no", "The totals are missing.")
+    stage.finish(found["history"][0]["room"])
+    assert "The totals are missing." in stage.prompts("lead")[1]
 
 
 def test_once_runs_one_time(stage):

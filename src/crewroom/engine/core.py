@@ -1894,7 +1894,7 @@ class Core:
                     or self.db.one("SELECT 1 FROM steps WHERE run=? AND kind='edit' AND state='done'", run["id"])
                     or self.db.one("SELECT 1 FROM runs WHERE parent_run=?", run["id"]))
 
-    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None, points=None, settled=None) -> dict:
+    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None, points=None, settled=None, goal=None) -> dict:
         self._allow(p, "seat", "lead")
         answer, summary = _unwrap(_text(answer, "answer"), summary)
         handed = {}
@@ -1913,7 +1913,8 @@ class Core:
                               next="Call submit_result again with your whole answer and `findings`.")
             self.db.update("turns", turn["id"], submitted=json.dumps({
                 "answer": redact(answer), "summary": redact(str(summary))[:1000] if summary else None, "findings": findings,
-                **({"quiet": True} if quiet is True and self.unasked(turn["run"]) else {}), **handed}))
+                **({"quiet": True} if quiet is True and self.unasked(turn["run"]) else {}), **handed,
+                **({"goal": goal} if goal in ("going", "reached", "blocked") and self._run(turn["run"])["policy"].get("goal") else {})}))
         return {"accepted": True, "next": "End your turn now with one short sentence."}
 
     # ---- the life of a turn, called by the scheduler ----------------------------------------------
@@ -2358,7 +2359,7 @@ class Core:
                         tree_after=json.dumps(now_tree) if now_tree is not None else None)
         ended = "Stopped." if state == "cancelled" else None  # someone asked for that: not a failure
         said = short if room["lead"] else ""  # the members of a team have spoken for themselves
-        if room["lead"] or state != "done" or error:
+        if (room["lead"] or state != "done" or error) and not self.routines.quiet(run["id"]):
             self._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
                           "\n\n".join(filter(None, [ended, said, error])) or f"The run ended: {state}.")
         task = self.tasks.ended(run, state)

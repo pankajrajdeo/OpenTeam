@@ -271,10 +271,13 @@ On the page:
 
 **Looking first** (`crew/looks.py`). A routine with `look` asks no model at its time. `look` is `{"kind": "files", "paths"}`, `{"kind": "git", "ref"}` or `{"kind": "command", "run"}`; `looks.look(folder, spec, seen)` gives `{same, seen, told}` or refuses with `look_failed`. The history entry is `looking`, then `nothing` (entries in a row are one row with `looks`), `failed`, or a run whose prompt holds `told` inside a frame. `seen` moves only when that run has started, and the first look only remembers. Only a routine that looks first may run every 5 to 59 `minutes`. `look` is taken from the page on this computer alone, and a command runs outside every sandbox with the person's rights. A fetch is refused when the repository's own settings could start a program.
 
+**Goals** (`crew/goals.py`). A routine with `until` (`{done_when, most, runs, still, last, said, next, word}`) stays in one conversation. Its runs have `policy.goal`, and only there does `submit_result` take `goal` (`going`, `reached`, `blocked`). After a run that ended `done`, `goals.ran` counts it and pauses the routine as `reached`, `blocked`, `circles` (3 runs of a member that may change files with the same files before and after and no task touched) or `most`. Only the person goes on or ends it, with `goals.decide` from the page of this computer (`done` is the end); `resume` and `run` refuse with `decide`. A check of the project runs by itself after `reached` only where `core.checks.automatic(project)` exists and says so.
+
 | Route | Purpose |
 |---|---|
 | `GET /api/routines` | `{routines, checks, targets}`; `targets()` says who besides the crew a routine can be for |
 | `POST /api/routines` | Make or change one (`id`); the page only |
+| `POST /api/routines/ID/goal` | `{decide: yes\|no\|answer\|keep\|more\|stop, text}`: what the person says about a goal that waits; the page on this computer only |
 | `POST /api/routines/NAME_OR_ID/run\|pause\|resume\|delete`, `POST /api/checks/ID/cancel` | The page and the owner, on this computer |
 | `GET /api/search?q=` | `[{room, name, seq, sender, at, line: [[text, hit]]}]`, newest first |
 
