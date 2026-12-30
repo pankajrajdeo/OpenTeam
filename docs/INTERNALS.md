@@ -301,6 +301,12 @@ A run that Crewroom started (the message it began with is from `crewroom`, or it
 
 `GET /api/rooms/ID/changes` gives each file its `parts` and `seen`. `POST /api/rooms/ID/seen {path, hashes, on}` (scope `web`) keeps the marks in the table `seen(room, path, hash, at)`, so it holds on every device and goes when the lines change. Remarks on lines stay in the browser (`localStorage.remarks`, by conversation) until they are sent as one ordinary message through `/api/thread`, each as `path:from-to`, the quoted lines and the words. Another module adds a part to the panel with `hooks.changesParts.push((box, room, changes) => ...)`: it gets an empty box, the room and what `/changes` answered (with `run`, or null), each time the panel is drawn.
 
+## Memory (`crew/memory.py`)
+
+One file for each project and one for all, under `memory/` in the data folder. A project's may have 6,000 characters, the one for all 2,000. No writer cuts a file: `read` returns the whole of it (200,000 characters as a guard, and beyond that nothing may write), and a text over the limit is saved only when it is shorter than the one before, so that a file that grew by hand can be shortened line by line. Only `told`, the copy for the prompt, is cut, in whole lines and saying so; the heading of the project says how full it is. A memory over the limit is not tidied, because the member would not see all of it.
+
+A proposal keeps its `why` and `seq`, the newest message of a person in that conversation at the time. On a yes both go into `memory_history`; the page shows the reason and links to `#room=ID&at=SEQ`. Nothing of it goes into a prompt, and `erase` drops the reason of a change that brought the erased line.
+
 ## Findings (`crew/findings.py`)
 
 In a saved team's check, `submit_result` also takes `points` (at most 20: `title, file, line, end, why, fix, weight`), and in a later check `settled` (`id, state, note`; state `repaired` or `still`). They are kept in the table `findings` over the conversation's family of rooms. The lines quoted (`quote`) are read from the file by the server; a path outside the folder or a line that is not there keeps the point without a place. `findings: "some"` without points works as before. `/changes` returns them with `at`, the line where the quote stands now, or null. `POST /api/findings/ID/dismiss {note}` (scope `web`) sets one aside; it and its reason are told to later checks, and a point that repeats it is set aside at once. When the team ends, a notice gives the count. That two members report the same place is not treated as proof.

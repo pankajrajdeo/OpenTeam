@@ -205,6 +205,10 @@ UPDATE approvals SET key=NULL;
 """, """
 ALTER TABLE rooms ADD COLUMN archived REAL;
 ALTER TABLE rooms ADD COLUMN pinned REAL;
+""", """
+ALTER TABLE memory_history ADD COLUMN why TEXT;
+ALTER TABLE memory_history ADD COLUMN seq INTEGER;
+ALTER TABLE memory_proposals ADD COLUMN seq INTEGER;
 """]
 
 
