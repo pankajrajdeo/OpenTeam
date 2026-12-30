@@ -65,6 +65,10 @@ SUBMIT = {"name": "submit_answer",
               "note": {"type": "string", "description": "Anything else for the team only. It is never posted."}}}}
 
 
+ADDRESS = re.compile(r"""[a-z][a-z0-9+.\-]*://[^\s<>|"'`)\]]+ | [^\s<>|"'`()\[\]:/@]*@\w[\w.\-]* |
+    (?:[\w\-]+\.)+[^\W\d_]{2,}(?::\d+)?(?:[/?\#][^\s<>|"'`)\]]*)?""", re.I | re.X)
+
+
 def refuse(message, code="invalid", status=400):
     from .core import Refused
     return Refused(code, message, status)
@@ -77,6 +81,11 @@ def line(text, most=200):
 
 def words(text):
     return {w for w in re.findall(r"[a-z0-9_]{2,}", str(text).lower()) if w not in STOP}
+
+
+def addresses(text) -> set[str]:
+    """The links, web addresses, mail addresses and @names in a text."""
+    return {re.sub(r"^https?://(www\.)?", "", a.lower()).rstrip(".,;:!?*_~/") for a in ADDRESS.findall(text)}
 
 
 def slug(text):
@@ -810,8 +819,8 @@ class Desk:
         self.set(q, draft=None)
         self.ask_team(agent, q, why, tell=True)
 
-    def check_quotes(self, agent, sources, saved) -> list[dict]:
-        """Each cited passage, checked against the file it names."""
+    def check_quotes(self, agent, sources, saved, known: set) -> list[dict]:
+        """Each cited passage, checked against the file it names. The addresses of the files that count are added to `known`."""
         public, internal = self.roots(agent)
         answers = {f"saved:{a['id']}": a["text"] for a in saved}
         out = []
@@ -837,6 +846,8 @@ class Desk:
                 name = line(Path(path).name, 60)
             elif len(quote) < 8 or quote not in " ".join(text.split()):
                 problem = problem or "the quote is not in it"
+            if not problem:
+                known |= addresses(text) | {name.lower(), Path(name).name.lower()}
             out.append({"path": name, "quote": quote[:600], "ok": not problem, "problem": problem})
         return out
 
@@ -850,7 +861,8 @@ class Desk:
         answer = str(handed.get("answer") or "").strip()
         long, answer = len(answer) > ANSWER, answer[:ANSWER]
         secret = redact(answer) != answer
-        sources = self.check_quotes(agent, handed.get("sources"), saved)
+        known: set[str] = set()
+        sources = self.check_quotes(agent, handed.get("sources"), saved, known)
         internal = scope == "all" and any(not s["public"] for s in agent["sources"])
         reasons = [] if handed.get("sure") is True else [line(handed.get("unsure_why"), 300) or "It is not sure."]
         if secret:
@@ -863,6 +875,9 @@ class Desk:
             if not sources:
                 reasons.append("It named no source.")
             reasons += [f"{s['path']}: {s['problem']}." for s in sources if not s["ok"]]
+            strange = sorted(addresses(answer) - known)
+            if strange:
+                reasons.append(f"It names {line(', '.join(strange), 200)}, which is not in its sources.")
         draft = {"answer": redact(answer), "sources": sources, "note": redact(line(handed.get("note"), 600)), "internal": internal}
         self.set(q, draft=json.dumps(draft))
         sure = not reasons
