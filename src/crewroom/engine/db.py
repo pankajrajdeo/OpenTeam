@@ -218,6 +218,11 @@ ALTER TABLE tasks ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE tasks ADD COLUMN reminded REAL;
 UPDATE tasks SET reminded=1 WHERE kind='person';
 ALTER TABLE rooms ADD COLUMN checked TEXT;
+""", """
+ALTER TABLE routines ADD COLUMN look TEXT;
+ALTER TABLE routines ADD COLUMN seen TEXT;
+ALTER TABLE routines ADD COLUMN until TEXT;
+ALTER TABLE routine_runs ADD COLUMN looks INTEGER NOT NULL DEFAULT 1;
 """]
 
 

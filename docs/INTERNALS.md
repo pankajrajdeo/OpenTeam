@@ -303,10 +303,17 @@ On the page:
 
 `crew/routines.py` owns `routines`, `routine_runs` and `checks`. A thread of the scheduler calls `core.routines.tick()` every second; tests set `core.routines.clock`. The next time is claimed in one transaction before anything starts. A routine starts through `core.say_in_thread` as `Principal("web")` with access `read` or `ask`, never `write`; its conversation is `web:routine-ID` or `web:routine-ID-TIME`. A check-back (seat tool `check_back`) continues its room through `core.work.wake`, with no more rights than the run that set it had and the room has now; it waits while the conversation is at work.
 
+**What starts by itself.** A run that a routine or a check-back starts has `policy.auto`; `core._begin` asks `routines.marked` and refuses with `limit_day` when `limits.auto_per_day` (60) of them began within 24 hours. Both callers try again in 5 minutes, and a check-back that waits like this is not counted as missed. A conversation may look again 6 times in a row without a word of the person (`limit_chain`); `person_spoke` leaves out what a routine posts in the person's name, and the pull-request watcher counts the same way. A routine run that ends at a used-up limit is `limit` in the history and no failure.
+
+**Looking first** (`crew/looks.py`). A routine with `look` asks no model at its time. `look` is `{"kind": "files", "paths"}`, `{"kind": "git", "ref"}` or `{"kind": "command", "run"}`; `looks.look(folder, spec, seen)` gives `{same, seen, told}` or refuses with `look_failed`. The history entry is `looking`, then `nothing` (entries in a row are one row with `looks`), `failed`, or a run whose prompt holds `told` inside a frame. `seen` moves only when that run has started, and the first look only remembers. Only a routine that looks first may run every 5 to 59 `minutes`. `look` is taken from the page on this computer alone, and a command runs outside every sandbox with the person's rights. A fetch is refused when the repository's own settings could start a program.
+
+**Goals** (`crew/goals.py`). A routine with `until` (`{done_when, most, runs, still, last, said, next, word}`) stays in one conversation. Its runs have `policy.goal`, and only there does `submit_result` take `goal` (`going`, `reached`, `blocked`). After a run that ended `done`, `goals.ran` counts it and pauses the routine as `reached`, `blocked`, `circles` (3 runs of a member that may change files with the same files before and after and no task touched) or `most`. Only the person goes on or ends it, with `goals.decide` from the page of this computer (`done` is the end); `resume` and `run` refuse with `decide`. A check of the project runs by itself after `reached` only where `core.checks.automatic(project)` exists and says so.
+
 | Route | Purpose |
 |---|---|
 | `GET /api/routines` | `{routines, checks, targets}`; `targets()` says who besides the crew a routine can be for |
 | `POST /api/routines` | Make or change one (`id`); the page only |
+| `POST /api/routines/ID/goal` | `{decide: yes\|no\|answer\|keep\|more\|stop, text}`: what the person says about a goal that waits; the page on this computer only |
 | `POST /api/routines/NAME_OR_ID/run\|pause\|resume\|delete`, `POST /api/checks/ID/cancel` | The page and the owner, on this computer |
 | `GET /api/search?q=` | one entry for each conversation, the best first: `[{room, name, title: [[text, hit]], archived, messages, seq, sender, at, line: [[text, hit]]}]`. `messages` is how many fit (0: only the title, and `line` is how it began); `seq` is null in an empty conversation |
 

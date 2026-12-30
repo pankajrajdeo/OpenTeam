@@ -173,9 +173,12 @@ PROPOSE_CHECK = _tool("propose_check", "Propose a command that checks this proje
                       name=_s("One or two words, such as Tests. `setup` for the setup."), command=_s("The command, run in the project folder."))
 CHECK_BACK = _tool(
     "check_back", "Look at this again later: once, after the given time, this conversation goes on with your note. For something that "
-    "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them.",
+    "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them. "
+    "Not for waiting on something you can be told about: when a task ends you are woken anyway.",
     ["in_minutes", "note"], IN_ROOM, in_minutes=_n("From 5 to 1440."), note=_s("What to check, understandable on its own."))
 SUMMARY = _s("At most three sentences that can be read on a phone.")
+GOAL = _s("Only in a run that works on a goal. going: there is more to do; say the next step in your answer. reached: every part of 'Done when' is "
+          "met; hand in the proof for each. blocked: you need something from the person; say exactly what.", enum=["going", "reached", "blocked"])
 QUIET = _b("True when there is nothing new and nothing for the person to read or do. The page then folds this work away with others like it.")
 POINT = {"type": "object", "required": ["title"], "additionalProperties": False, "properties": {
     "title": _s("The problem in one line, at most 120 characters."), "file": _s("Path in the working folder."), "line": _n("First line, as it is in the file now."),
@@ -186,14 +189,14 @@ SETTLED = {"type": "object", "required": ["id", "state"], "additionalProperties"
 SUBMIT = _tool(
     "submit_result", "Hand in your complete answer. Call it once, at the end of your turn; an answer that is not handed in is lost.",
     ["answer"], IN_ROOM, answer=_s("The complete answer: result first, then its evidence, then what is uncertain."), summary=SUMMARY,
-    findings=_s("What you found when you checked the work: some if anything must be repaired, else none.", enum=["none", "some"]), quiet=QUIET,
+    findings=_s("What you found when you checked the work: some if anything must be repaired, else none.", enum=["none", "some"]), quiet=QUIET, goal=GOAL,
     points={"type": "array", "items": POINT, "description": "Each problem that you found, so that the person can act on it at its line. At most 20."},
     settled={"type": "array", "items": SETTLED, "description": "After a repair: each finding that you reported, by its number."})
 LEAD_SUBMIT = _tool(
     "submit_result", "Hand in your reply to the person when the request is settled. Not in a turn in which you started or "
     "continued a team: end that turn with one short sentence.",
     ["answer"], IN_ROOM, answer=_s("What the person reads: the outcome first, in plain words, then what they must decide."), summary=SUMMARY,
-    quiet=QUIET)
+    quiet=QUIET, goal=GOAL)
 
 STEP = {"type": "object", "required": ["title", "parts"], "additionalProperties": False, "properties": {
     "title": {"type": "string"}, "text": {"type": "string", "description": "Two to four sentences on what to look at."},
@@ -223,6 +226,8 @@ def tools(core: Core, p: Principal) -> list[dict]:
     turn = core._turn(p) if p.scope in ("seat", "lead") else None
     checks = p.scope == "seat" and core.teams.checking(turn)
     hidden = [] if turn and core.unasked(turn["run"]) else ["quiet"]      # only where Crewroom itself started the work
+    if not (turn and core._run(turn["run"])["policy"].get("goal")):
+        hidden.append("goal")
     submit = _without(SUBMIT, *hidden, *([] if checks else ["findings", "points"]), *([] if checks and notes.to_settle(core, turn) else ["settled"]))
     if checks:
         submit = {**submit, "inputSchema": {**submit["inputSchema"], "required": ["answer", "findings"]}}

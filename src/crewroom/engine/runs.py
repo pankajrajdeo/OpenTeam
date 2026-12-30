@@ -33,6 +33,7 @@ class Runs:
             raise Refused("limit_hour", f"{limits['runs_per_hour']} runs were started within the last hour.", 429)
         if parent_run:
             policy = self.core._under(policy, self.core._run(parent_run)["policy"])
+        policy = self.core.routines.marked(policy)      # refused when too many started by themselves today
         door = policy["door"]
         if door in CHATS and parent_run is None:
             most = config.load()[door]["runs_per_day"]
@@ -160,7 +161,7 @@ class Runs:
                              tree_after=json.dumps(now_tree) if now_tree is not None else None)
         ended = "Stopped." if state == "cancelled" else None  # someone asked for that: not a failure
         said = short if room["lead"] else ""  # the members of a team have spoken for themselves
-        if room["lead"] or state != "done" or error:
+        if (room["lead"] or state != "done" or error) and not self.core.routines.quiet(run["id"]):
             self.core._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
                                "\n\n".join(filter(None, [ended, said, error])) or f"The run ended: {state}.")
         task = self.core.tasks.ended(run, state)

@@ -93,7 +93,7 @@ function drawList() {
   if (!find && checks) ideas.push(h('li', {}, h('a', { href: '#settings=projects' }, h('span', { class: 'name' }, checks === 1 ? 'A check to keep' : `${checks} checks to keep`), h('span', { class: 'sub' }, h('span', {}, 'Proposed by the crew')))));
   const focus = document.activeElement?.closest('#list a')?.getAttribute('href');
   const stuck = app.me?.routines_stuck;
-  if (!find && stuck) ideas.push(h('li', {}, h('a', { href: '#settings=routines' }, h('span', { class: 'name' }, stuck === 1 ? 'A routine paused itself' : `${stuck} routines paused themselves`), h('span', { class: 'sub' }, h('span', {}, 'It failed 3 times in a row')))));
+  if (!find && stuck) ideas.push(h('li', {}, h('a', { href: '#settings=routines' }, h('span', { class: 'name' }, stuck === 1 ? 'A routine waits for you' : `${stuck} routines wait for you`), h('span', { class: 'sub' }, h('span', {}, 'Paused until you look at it')))));
   $('needs').hidden = !needs.length && !ideas.length;
   $('needs').querySelector('ul').replaceChildren(...needs.map(row), ...ideas);
   $('others').querySelector('ul').replaceChildren(...others.map(row));
