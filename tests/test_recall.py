@@ -6,8 +6,8 @@ from stage import SLACK, WEB, until
 from test_approvals import refused
 from test_memory import home, stage  # noqa: F401
 
-from crewroom.server import mcp
-from crewroom.system.callers import OWNER
+from openteam.server import mcp
+from openteam.system.callers import OWNER
 
 
 def look(stage, words, p, project, ref, answer="done"):
@@ -78,7 +78,7 @@ def test_the_persons_own_agent_sees_where_a_project_stands_by_its_folder(stage, 
 
     def call(name, args, folder="paper"):
         reply = mcp.handle(stage.core, OWNER, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-            "name": name, "arguments": args, "_meta": {"crewroom/cwd": str(tmp_path / folder)}}})["result"]
+            "name": name, "arguments": args, "_meta": {"openteam/cwd": str(tmp_path / folder)}}})["result"]
         return json.loads(reply["content"][0]["text"])
     stands = call("project_overview", {})
     assert stands["project"] == "paper" and {r["room"] for r in stands["finished_lately"]} == {talks["page"], talks["slack"]}
@@ -96,7 +96,7 @@ def test_a_deleted_conversation_is_found_no_more(stage, talks):
 
 
 def test_the_page_can_take_a_conversation_to_the_chat_app_and_back(stage, talks):
-    (__import__("pathlib").Path(__import__("os").environ["CREWROOM_HOME"]) / "slack.json").write_text('{"on": true}')
+    (__import__("pathlib").Path(__import__("os").environ["OPENTEAM_HOME"]) / "slack.json").write_text('{"on": true}')
     assert stage.core.state(WEB)["chats"] == ["slack"]
     refused("not_found", stage.core.room, SLACK, talks["page"])
     stage.core.share_room(WEB, talks["page"])

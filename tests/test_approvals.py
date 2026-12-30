@@ -4,15 +4,15 @@ import threading
 import pytest
 from stage import SLACK, WEB, FakeAdapters, Stage, git, until
 
-from crewroom.engine import approvals
-from crewroom.engine.core import Core
-from crewroom.engine.db import DB
-from crewroom.system.callers import OWNER, Principal, Refused
+from openteam.engine import approvals
+from openteam.engine.core import Core
+from openteam.engine.db import DB
+from openteam.system.callers import OWNER, Principal, Refused
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("CREWROOM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     (tmp_path / "repo").mkdir()
     git(tmp_path / "repo", "init", "-q")
     (tmp_path / "home").mkdir()
@@ -138,7 +138,7 @@ def test_stopping_the_work_ends_the_question(stage):
 def test_a_restart_drops_the_question_and_does_not_run_the_turn_again(stage, home):
     room, heard = asking(stage, command("ls"))
     ident = pending(stage)["id"]
-    later = Core(DB(home / "crewroom.db"), FakeAdapters())       # Crewroom starts again after a crash
+    later = Core(DB(home / "openteam.db"), FakeAdapters())       # OpenTeam starts again after a crash
     later.recover(lambda pid, started: True)
     refused("too_late", later.approvals.decide, WEB, ident, True)
     assert later.result(OWNER, room)["state"] not in ("queued", "running") and not later.approvals.pending()

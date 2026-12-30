@@ -1,8 +1,8 @@
 # A real deliberation, shortened
 
-This was recorded with an earlier version of Crewroom.
+This was recorded with an earlier version of OpenTeam.
 
-Three seats on three different CLIs were asked about this repository. The agent that started the team called `start_team` through `crewroom stdio` with small, cheap models, and later continued the same room twice. The first run took eight turns and 37 seconds.
+Three seats on three different CLIs were asked about this repository. The agent that started the team called `start_team` through `openteam stdio` with small, cheap models, and later continued the same room twice. The first run took eight turns and 37 seconds.
 
 Answers are shortened where you see `[...]`, and stray tool markup that one model left at the end of two answers is removed. Everything else is as it was written. Line numbers are those of the code at that time.
 
@@ -23,13 +23,13 @@ Answers are shortened where you see `[...]`, and stray tool markup that one mode
 
 ## #1 coordinator (ask)
 
-This repository is Crewroom, a daemon that runs coding CLIs as seats of a saved room. Question: if the daemon is killed while a seat is working, can that seat's work be repeated after the restart, and does the answer differ between a read-only seat and a seat that may write files? The code that decides is in src/crewroom/core.py (look at `interrupted`, `recover` and `finish_turn`). Finished answer: at most 120 words, each claim with file:line.
+This repository is OpenTeam, a daemon that runs coding CLIs as seats of a saved room. Question: if the daemon is killed while a seat is working, can that seat's work be repeated after the restart, and does the answer differ between a read-only seat and a seat that may write files? The code that decides is in src/openteam/core.py (look at `interrupted`, `recover` and `finish_turn`). Finished answer: at most 120 words, each claim with file:line.
 
 # Round 1: nobody sees the others
 
 ## #2 claude (note to codex)
 
-Question from claude: in src/crewroom/core.py, which exact line decides that a write-capable seat's interrupted turn is NOT repeated after a daemon restart? Please give file:line and the condition.
+Question from claude: in src/openteam/core.py, which exact line decides that a write-capable seat's interrupted turn is NOT repeated after a daemon restart? Please give file:line and the condition.
 
 ## #3 codex (note to claude)
 
@@ -55,11 +55,11 @@ Not checked: did not run tests or verify `turns.attempt` default in `db.py`.
 
 ## #7 codex (answer)
 
-Yes, a crashed seat's turn can be repeated, but only when Crewroom recorded no pre-turn file tree (the read-only case). [...] The turn captures `tree` at start [src/crewroom/core.py:1123-1124]; write permission is derived from the run policy [src/crewroom/core.py:675]. Uncertainty: this is based on the tree snapshot being present, not a fresh per-seat permission check during recovery.
+Yes, a crashed seat's turn can be repeated, but only when OpenTeam recorded no pre-turn file tree (the read-only case). [...] The turn captures `tree` at start [src/openteam/core.py:1123-1124]; write permission is derived from the run policy [src/openteam/core.py:675]. Uncertainty: this is based on the tree snapshot being present, not a fresh per-seat permission check during recovery.
 
 # The two messages are answered
 
-## #6 crewroom (refused)
+## #6 openteam (refused)
 
 claude: A turn that answers a teammate cannot message others.
 
@@ -69,7 +69,7 @@ Answer to codex: the line is core.py:1258, `elif turn["tree"]:`, inside `interru
 
 ## #9 codex (answer to claude)
 
-`src/crewroom/core.py:1258-1260`: `elif turn["tree"]` routes the interrupted turn to `_fail(..., "lost", ...)`, with the message that it "was not run again." A saved tree snapshot is the deciding condition.
+`src/openteam/core.py:1258-1260`: `elif turn["tree"]` routes the interrupted turn to `_fail(..., "lost", ...)`, with the message that it "was not run again." A saved tree snapshot is the deciding condition.
 
 # Round 2: each seat checks the others
 
@@ -90,7 +90,7 @@ Disagreement: none on substance. antigravity's citations check out.
 
 ## #12 codex (answer)
 
-After a crash, an interrupted turn with a saved tree is not repeated; a turn with no saved tree may be retried once. If an answer was already submitted, Crewroom commits it instead [src/crewroom/core.py:1256-1263]. [...] Turn preparation sets `tree` only when the effective seat/run write flag is true, otherwise `None` [src/crewroom/core.py:1084-1085,1123-1124]; thus may-write turns are protected from replay. [...]
+After a crash, an interrupted turn with a saved tree is not repeated; a turn with no saved tree may be retried once. If an answer was already submitted, OpenTeam commits it instead [src/openteam/core.py:1256-1263]. [...] Turn preparation sets `tree` only when the effective seat/run write flag is true, otherwise `None` [src/openteam/core.py:1084-1085,1123-1124]; thus may-write turns are protected from replay. [...]
 
 # The same room, continued
 

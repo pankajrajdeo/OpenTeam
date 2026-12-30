@@ -1,5 +1,5 @@
 name: Something is wrong
-description: Crewroom did something else than you expected.
+description: OpenTeam did something else than you expected.
 labels: [bug]
 body:
   - type: markdown
@@ -15,17 +15,17 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: Output of `crewroom doctor`
+      label: Output of `openteam doctor`
       render: text
     validations: {required: true}
   - type: textarea
     id: log
     attributes:
-      label: The lines of `~/.crewroom/logs/daemon.log` from that time
+      label: The lines of `~/.openteam/logs/daemon.log` from that time
       render: text
   - type: input
     id: system
     attributes:
-      label: System, Python and Crewroom version
-      placeholder: macOS 26, Python 3.13, crewroom 0.1.0
+      label: System, Python and OpenTeam version
+      placeholder: macOS 26, Python 3.13, openteam 0.1.0
     validations: {required: true}

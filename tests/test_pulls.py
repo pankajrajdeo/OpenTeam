@@ -9,8 +9,8 @@ from stage import AGENT, SLACK, WEB, git
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 from test_server import Client, site  # noqa: F401
 
-from crewroom.projects import folders as projects, github
-from crewroom.system.callers import OWNER, Principal
+from openteam.projects import folders as projects, github
+from openteam.system.callers import OWNER, Principal
 
 PHONE = Principal("web", device=1)
 KEY = "ghp_" + "a1B2" * 9
@@ -120,7 +120,7 @@ def test_looking_sends_nothing_and_the_click_sends_what_was_shown(ready):
     seen = ready.core.pulls.preview(WEB, room)
     assert [(f["name"], f["added"], f["removed"]) for f in seen["files"]] == [("a.py", 1, 1)] and "+two" in seen["files"][0]["patch"]
     assert (seen["repo"], seen["login"], seen["base"], seen["public"], seen["pull"], seen["secrets"], seen["careful"]) == ("github.com/acme/shop", "sam", "main", True, None, [], [])
-    assert seen["text"] == "Made with Crewroom: Codex built" and seen["branch"].startswith("crewroom/")
+    assert seen["text"] == "Made with OpenTeam: Codex built" and seen["branch"].startswith("openteam/")
     assert hub.branches() == ["main"] and not hub.calls("pr", "create")       # nothing has left
 
     sent = send(ready, room, seen)
@@ -238,7 +238,7 @@ def test_who_may_do_it(ready):
         refused("not_allowed", ready.core.pulls.preview, p, room)
         refused("not_allowed", ready.core.pulls.write, p, room)
     refused("only_here", send, ready, room, seen, PHONE)
-    from crewroom.server import mcp
+    from openteam.server import mcp
     assert not re.search("pull|push", " ".join(mcp.TOOLS))
     assert ready.hub.branches() == ["main"]
 
@@ -308,7 +308,7 @@ def test_what_gh_says_about_itself(ready, monkeypatch):
     assert refused("gh_not_found", ready.core.pulls.preview, WEB, room).message == "GitHub does not show it to your account, or it does not exist."
     hub.set(repos={"acme/shop": {"push": False}})
     refused("no_push", ready.core.pulls.preview, WEB, room)
-    monkeypatch.setenv("CREWROOM_GH_BIN", "/nowhere/gh")
+    monkeypatch.setenv("OPENTEAM_GH_BIN", "/nowhere/gh")
     refused("gh_missing", ready.core.pulls.preview, WEB, room)
 
 
@@ -319,5 +319,5 @@ def test_the_member_that_did_it_writes_the_text(ready):
     assert done["seat"] == "codex" and not ready.turns[-1][1].write
     found = ready.core.pulls.written(WEB, room)
     assert (found["state"], found["title"]) == ("done", "Say two instead of one")
-    assert found["text"] == "It said one.\n\nChecked with `make test`.\n\nMade with Crewroom: Codex built"
+    assert found["text"] == "It said one.\n\nChecked with `make test`.\n\nMade with OpenTeam: Codex built"
     assert ready.hub.branches() == ["main"]

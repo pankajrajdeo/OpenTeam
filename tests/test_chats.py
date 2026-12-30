@@ -20,9 +20,9 @@ from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.web import WebClient
 from stage import WEB, Stage, until
 
-from crewroom.channels import door, settings as channels, slack, teams, telegram
-from crewroom.server.http import Server
-from crewroom.system.callers import OWNER
+from openteam.channels import door, settings as channels, slack, teams, telegram
+from openteam.server.http import Server
+from openteam.system.callers import OWNER
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + b"\0\0\0\x02\0\0\0\x02" + b"\x08\x06\0\0\0" + b"0" * 40
 
@@ -32,16 +32,16 @@ def stage(tmp_path, monkeypatch):
     home, project = tmp_path / "home", tmp_path / "project"
     home.mkdir()
     project.mkdir()
-    monkeypatch.setenv("CREWROOM_HOME", str(home))
+    monkeypatch.setenv("OPENTEAM_HOME", str(home))
     monkeypatch.setenv("no_proxy", "127.0.0.1")
-    monkeypatch.delenv("CREWROOM_TOKEN", raising=False)
+    monkeypatch.delenv("OPENTEAM_TOKEN", raising=False)
     (home / "config.toml").write_text(f'[projects]\nmy-app = "{project}"\n')
     s = Stage(home)
     s.project = project
     s.core.ensure_token_files()
     server = Server(s.core, 0)
     s.url = f"http://127.0.0.1:{server.server_port}"
-    monkeypatch.setenv("CREWROOM_URL", s.url)
+    monkeypatch.setenv("OPENTEAM_URL", s.url)
     s.start()
     server.scheduler = s.scheduler
     threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
@@ -187,7 +187,7 @@ def test_the_linked_person_allows_from_slack_and_nobody_else_can(stage, chat):
     assert "**lead**" not in words(shown) and "*lead* asks to do this in `my-app`" in words(shown)
     buttons = fake.buttons(shown)
     press(fake, bot, shown, buttons["Allow once"], user="U9")
-    assert fake.whispers == [("U9", "Only the person who linked Crewroom can answer this.")] and pending(stage)
+    assert fake.whispers == [("U9", "Only the person who linked OpenTeam can answer this.")] and pending(stage)
     press(fake, bot, shown, buttons["Allow once"])
     wait(bot, lambda: told)
     assert told[0]["allow"] and stage.core.db.value("SELECT door FROM approvals") == "slack"
@@ -217,7 +217,7 @@ def test_a_card_shows_what_was_decided_on_the_page_or_that_it_ended(stage, chat)
     shown = wait(bot, lambda: card(fake, "Deny"))
     stage.core.approvals.decide(WEB, pending(stage)[0]["id"], False)
     wait(bot, lambda: not fake.buttons(shown))
-    assert shown["text"].startswith("*Denied.* It was decided on the Crewroom page.")
+    assert shown["text"].startswith("*Denied.* It was decided on the OpenTeam page.")
     send(fake, bot, "again", thread)
     second = wait(bot, lambda: card(fake, "Deny"))
     send(fake, bot, "stop", thread)
@@ -349,7 +349,7 @@ def test_telegram_decides_with_buttons_and_passes_files_both_ways(stage, phone):
     assert "<pre>echo '&lt;b&gt;&amp;'</pre>" in shown.sent
     fake.press(shown, shown.buttons["Allow once"], user=99)
     bot.step(0)
-    assert fake.toasts == ["Only the person who linked Crewroom can answer this."] and pending(stage)
+    assert fake.toasts == ["Only the person who linked OpenTeam can answer this."] and pending(stage)
     fake.press(shown, shown.buttons["Allow once"])
     bot.step(0)
     wait(bot, lambda: fake.sent_files)
@@ -426,7 +426,7 @@ def test_connecting_slack_and_telegram_from_the_page(stage, page, monkeypatch, c
     monkeypatch.setattr(slack, "API", fake.url + "/api/")
     monkeypatch.setattr(slack, "_sdk", lambda: (WebClient, SocketModeClient))
     monkeypatch.setattr(telegram, "API", tg.url)
-    caplog.set_level(logging.DEBUG, "crewroom")
+    caplog.set_level(logging.DEBUG, "openteam")
     try:
         status, got = call(stage, "/api/channels/slack/connect", {"app_token": "nope", "bot_token": "xoxb-secret-1"}, page)
         assert status == 400 and "xapp-" in got["error"]["message"]
@@ -436,7 +436,7 @@ def test_connecting_slack_and_telegram_from_the_page(stage, page, monkeypatch, c
         status, got = call(stage, "/api/channels/slack/connect", {"app_token": "xapp-secret-1", "bot_token": "xoxb-secret-1"}, page)
         state = got["apps"]["slack"]
         assert status == 200 and len(got["code"]) == 9
-        assert (state["configured"], state["on"], state["linked"], state["decide"], state["who"]) == (True, True, False, False, "crewroom in Sample")
+        assert (state["configured"], state["on"], state["linked"], state["decide"], state["who"]) == (True, True, False, False, "openteam in Sample")
         assert "xoxb-secret" not in json.dumps(got) and "xoxb-secret" not in caplog.text
         assert (stage.core.db and (channels.config.home() / "slack.json").stat().st_mode & 0o777) == 0o600
 
@@ -468,8 +468,8 @@ def test_only_the_page_on_this_computer_may_connect_or_switch(stage, page):
                            ("/api/channels/telegram/connect", {"token": TOKEN}), ("/api/channels/slack/install", {})):
             assert call(stage, path, body, token)[0] == 403, path
     assert stage.core._setting("decide_from", []) == []
-    from crewroom.system import routes
-    assert all(here for method, pattern, scopes, here, fn in routes.TABLE if fn.__module__ == "crewroom.channels.settings")
+    from openteam.system import routes
+    assert all(here for method, pattern, scopes, here, fn in routes.TABLE if fn.__module__ == "openteam.channels.settings")
 
 
 def test_support_is_installed_only_after_the_click(stage, page, monkeypatch):
