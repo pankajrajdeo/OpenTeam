@@ -12,6 +12,7 @@ import './projects.js';
 import './usage.js';
 import './phone.js';
 import './channels.js';
+import './desk.js';
 
 const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'step', 'approval', 'text'];
 const touch = matchMedia('(pointer: coarse)');
@@ -77,6 +78,7 @@ function drawList() {
   const needs = shown.filter(needsYou);
   const others = shown.filter((t) => !needsYou(t));
   const ideas = !find && app.me?.proposals ? [h('li', {}, h('a', { href: '#settings=memory' }, h('span', { class: 'name' }, app.me.proposals === 1 ? 'Something to remember' : `${app.me.proposals} things to remember`), h('span', { class: 'sub' }, h('span', {}, 'Proposed by the crew'))))] : [];
+  if (!find && app.me?.questions) ideas.push(h('li', {}, h('a', { href: '#settings=agents' }, h('span', { class: 'name' }, app.me.questions === 1 ? 'A question to decide' : `${app.me.questions} questions to decide`), h('span', { class: 'sub' }, h('span', {}, 'From a channel agent')))));
   const focus = document.activeElement?.closest('#list a')?.getAttribute('href');
   $('needs').hidden = !needs.length && !ideas.length;
   $('needs').querySelector('ul').replaceChildren(...needs.map(row), ...ideas);
