@@ -1,0 +1,56 @@
+// Who gets the message, and the sentence that says what happens when it is sent. The usual way needs no sentence.
+import { label, list } from '../../../parts/words.js';
+import { inOrder, parts } from './ways.js';
+
+// The names in the text decide, so nothing else is kept. An open question gets the message, unless it names someone else.
+export function goes({ names, question, people, way }) {
+  if (question && (!names.length || (names.length === 1 && names[0] === question.sender.toLowerCase()))) return { question, to: [] };
+  if (names.includes('crew')) return { to: ['crew'] };
+  const found = names.map((n) => people.find((p) => p.name.toLowerCase() === n));
+  const team = found.find((p) => p?.team)?.team;
+  // Only members and programs can be put together; a seat of this conversation is asked where it is.
+  const free = names.length > 1 && !team && !found.some((p) => p?.seat);
+  return { to: names, team, way: free ? way ?? null : null };
+}
+
+const several = (names, one, more) => (names.length > 1 ? more : one);
+
+function together(names, way, given, reads) {
+  const does = given ?? parts(way, names.length);
+  if (way === 'relay') return names.map((n, i) => `${i && i === names.length - 1 ? 'then ' : ''}${n} ${does[i] === 'works' && reads ? 'proposes' : does[i]}`).join(', ');
+  if (way === 'review') return `${names[0]} ${reads ? 'proposes' : 'builds'}, ${list(names.slice(1))} ${several(names.slice(1), 'reviews', 'review')}`;
+  if (way === 'deliberation') return `${names.length > 2 ? 'All' : 'Both'} answer, then check each other`;
+  return names.length > 1 ? `${names.length > 3 ? `All ${names.length}` : list(names)} start at the same time` : `${names[0]} starts`;
+}
+
+// Returns { words, kind }: `way` and `when` can be changed there, `warn` stands out. Or null.
+export function sentence(s) {
+  const say = (words, kind = '') => ({ words, kind });
+  const { to, team, way, question } = s.goes;
+  if (s.offline) return say('No connection. What you write is kept here.', 'warn');
+  if (s.voice) return say({ wait: 'Getting the microphone ready…', on: s.touch ? 'Listening' : 'Listening. Enter ends it, Escape discards it.', end: 'Writing down the last words…' }[s.voice]);
+  if (s.blocked) return say(`macOS does not let Crewroom read ${s.blocked}. Run crewroom doctor on this computer.`, 'warn');
+  if (s.uploading) return say(`You can send when ${s.uploading > 1 ? `all ${s.uploading} files are` : 'the file is'} here`);
+  if (s.reading) return say('You can send when the address is read');
+  if (s.failed && s.full) return say(`Goes without the ${s.failed > 1 ? `${s.failed} files` : 'file'} that failed`, 'warn');
+  if (question) return null;
+  if (team && to.length > 1) return say(`Write to ${label(team.name)} alone, without other names`, 'warn');
+  if (team?.problem) return say(team.problem, 'warn');
+  const names = to.map(label);
+  const crew = !to.length || to[0] === 'crew';
+  if (s.busy.length && (s.full || !crew)) {
+    const at = s.busy.filter((n) => s.gets.includes(n));
+    const who = crew ? 'The crew' : list(at.map(label));
+    if (s.now) return at.length ? say(`${list(at.map((n) => (n === 'lead' ? 'The lead' : label(n))))} ${several(at, 'stops and reads', 'stop and read')} it now`, 'when')
+      : say(`Nobody you write to is working. To stop ${label(s.busy[0])}, write to @${s.busy[0]}`, 'when');
+    const idle = crew ? [] : names.filter((n) => !at.map(label).includes(n));
+    if (crew || at.length) return say(`${who} ${crew || at.length < 2 ? 'reads' : 'read'} it after this step${idle.length ? `, ${list(idle)} ${several(idle, 'starts', 'start')}` : ''}`, 'when');
+  }
+  if (team) {
+    const members = inOrder(team.members);
+    const words = team.way === 'share' ? 'They share one list of tasks' : together(members.map((m) => label(m.name)), team.way, members.map((m) => m.part), s.reads);
+    return say(`${label(team.name)}: ${words}`, 'way');
+  }
+  if (!crew) return say(together(names, way ?? 'parallel', null, s.reads), s.choice ? 'way' : '');
+  return s.lead ? say(`${s.lead} leads`) : null;
+}

@@ -17,7 +17,8 @@
 <link rel="stylesheet" href="/styles/prose.css">
 <link rel="stylesheet" href="/styles/shell.css">
 <link rel="stylesheet" href="/styles/conversation.css">
-<link rel="stylesheet" href="/styles/compose.css">
+<link rel="stylesheet" href="/styles/dock.css">
+<link rel="stylesheet" href="/styles/composer.css">
 <link rel="stylesheet" href="/styles/panel.css">
 <link rel="stylesheet" href="/styles/viewer.css">
 <link rel="stylesheet" href="/styles/changes.css">
@@ -71,7 +72,6 @@
       <div class="name"><h1 id="title" class="cut" tabindex="-1" dir="auto">New conversation</h1><p id="about" class="cut"></p></div>
       <div id="usage" hidden></div>
       <div id="usage-pop" class="usage-pop" popover role="dialog" aria-label="Usage limits"></div>
-      <button type="button" id="stop" class="b low" hidden><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#stop"/></svg><span id="stop-word">Stop</span></button>
       <button type="button" id="panel-open" class="b plain only low" aria-label="Show what this conversation made" title="Show what this conversation made" aria-expanded="false" aria-controls="panel" hidden><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#panel"/></svg></button>
       <button type="button" id="more" class="b plain only low" aria-haspopup="menu" aria-expanded="false" aria-label="More for this conversation" title="More" hidden><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#more"/></svg></button>
     </header>
@@ -92,24 +92,26 @@
         <ul id="working" class="working"></ul>
         <p id="kept" class="kept" role="status" hidden></p>
         <div id="asks" class="asks" hidden></div>
-        <form id="composer" class="composer">
-          <section id="link" class="link-card" aria-label="From GitHub" hidden></section>
-          <ul id="attached" class="attached" aria-label="Files that go with the message" hidden></ul>
-          <label id="text-label" class="sr" for="text">Message</label>
-          <textarea id="text" rows="1" dir="auto" enterkeyhint="send" aria-autocomplete="list" aria-describedby="hint" placeholder="Write a message"></textarea>
-          <ul id="mentions" class="mentions" role="listbox" aria-label="Members" hidden></ul>
-          <p id="error" class="error" role="alert" hidden></p>
-          <div class="tools">
-            <button type="button" id="clip" hidden class="b plain only low" aria-label="Add files" title="Add files"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#clip"/></svg></button>
-            <input type="file" id="file" multiple hidden>
-            <div id="chips" class="chips"></div>
-            <div id="meter" class="listening" hidden><span id="meter-word">Listening</span><i></i><i></i><i></i><i></i><i></i></div>
-            <button type="button" id="voice-cancel" class="b plain low" hidden>Cancel</button>
-            <button type="button" id="mic" hidden class="b plain only low" aria-label="Dictate" title="Dictate"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#mic"/></svg></button>
-            <button type="submit" id="send" class="b main low" disabled>Send</button>
+        <form id="composer" class="composer" aria-label="Write to the crew">
+          <div id="crew-row" class="crew-row"><div id="tiles" class="tiles" role="toolbar" aria-label="Who gets the message" hidden></div><div id="line" hidden></div></div>
+          <div class="box">
+            <section id="link" class="link-card" aria-label="From GitHub" hidden></section>
+            <ul id="attached" class="attached" aria-label="Files that go with the message" hidden></ul>
+            <p id="error" class="error" role="alert" hidden></p>
+            <div id="write" class="write">
+              <button type="button" id="plus" class="slot" aria-label="Add files and more" title="Add files and more" aria-haspopup="menu" aria-expanded="false" disabled><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg></button>
+              <button type="button" id="voice-cancel" class="slot" aria-label="Discard what you said" title="Discard (Escape)" hidden><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#close"/></svg></button>
+              <div class="field"><div id="mirror" class="mirror" aria-hidden="true"></div><label id="text-label" class="sr" for="text">Message</label>
+                <textarea id="text" rows="1" dir="auto" autocomplete="off" aria-autocomplete="list" aria-describedby="line" placeholder="Write a message"></textarea></div>
+              <button type="button" id="mic" class="slot" aria-label="Dictate" title="Dictate" disabled><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#mic"/></svg></button>
+              <span id="meter" class="meter" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i></span>
+              <button type="submit" id="send" class="slot send" aria-label="Send" aria-disabled="true"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#up"/></svg></button>
+            </div>
           </div>
+          <div id="ground" class="ground" hidden><button type="button" id="place" aria-haspopup="menu" aria-expanded="false"></button><button type="button" id="access" aria-haspopup="menu" aria-expanded="false"></button></div>
+          <ul id="mentions" class="mentions" role="listbox" aria-label="Members and more" hidden></ul>
+          <input type="file" id="file" multiple hidden>
         </form>
-        <p id="hint" class="hint"></p>
       </div>
     </div>
 
