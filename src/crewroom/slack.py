@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import config, redact
+from . import adapters, config, redact
 
 log = logging.getLogger("crewroom.slack")
 
@@ -44,8 +44,8 @@ MANIFEST = {
         "event_subscriptions": {"bot_events": ["message.groups", "message.im"]}, "interactivity": {"is_enabled": False},
         "org_deploy_enabled": False, "socket_mode_enabled": True, "token_rotation_enabled": False}}
 
-ALIASES = {"agy": "antigravity", "gemini": "antigravity"}
-ICONS = {"claude": ":large_orange_circle:", "codex": ":large_green_circle:", "antigravity": ":large_blue_circle:"}
+ALIASES = {alias: a.name for a in adapters.ADAPTERS.values() for alias in a.aliases}
+ICONS = {a.name: a.icon for a in adapters.ADAPTERS.values()}
 HELP = """Send me a task. Its thread is the conversation about it.
 • The lead of the crew reads it and asks others if it helps. Reply in the thread to go on or to answer a question.
 • `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@crew` to the lead. Several names ask each of them.

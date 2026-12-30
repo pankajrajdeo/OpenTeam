@@ -377,11 +377,11 @@ class Core:
         return next((s["name"] for s in seats if s["write"] and door != "owner"
                      and not self.adapters.writes_confined(s["harness"])), None)
 
-    @staticmethod
-    def _confined_only(name: str, door: str) -> Refused:
+    def _confined_only(self, name: str, door: str) -> Refused:
+        confined = [h for h in self.adapters.available() if self.adapters.writes_confined(h)]
         return Refused("writer_not_confined", f"{name} may not change files for {door}: nothing would keep it in the project "
-                       "folder.", 403, next="Give `write` to a codex seat, which works in a sandbox, or start the team on the "
-                       "computer.")
+                       "folder.", 403, next="Give `write` to a seat that works in a sandbox"
+                       f"{' (' + ', '.join(confined) + ')' if confined else ''}, or start the team on the computer.")
 
     def _folder(self, p: Principal, cwd, project) -> tuple[str, str | None]:
         projects = config.load()["projects"]
@@ -464,6 +464,12 @@ class Core:
             if seat["web"] and door != "owner":
                 raise Refused("web_not_allowed", f"A seat for work from {door} cannot read the web: a page address can carry "
                               "text from your files out.", 403, next="Leave out `web`, or start the team on the computer.")
+            if seat["web"] and not self.adapters.reads_web(harness, seat["write"]):
+                raise Refused("web_not_available", f"{harness} cannot read the web{'' if seat['write'] else ' in a read-only seat'}.",
+                              next="Leave out `web`, or use another harness.")
+            if not seat["write"] and not self.adapters.read_only(harness):
+                raise Refused("no_read_only", f"{harness} has no read-only mode that is enforced.",
+                              next="Use another harness, or give this seat `write` if the user wants changes.")
             out.append(seat)
         if sum(s["write"] for s in out) > 1:
             raise Refused("one_writer", "At most one seat may have write access.",
@@ -685,7 +691,8 @@ class Core:
         before = tree(folder) if project else {}
         door = p.scope
         policy = {"door": door, "write": self._may_write(door, project)}
-        first = next((name for name, state in self.adapters.available().items() if state["ok"]), "claude")
+        first = next((name for name, state in self.adapters.available().items() if state["ok"]),
+                     next(iter(self.adapters.available())))
         seat = {"name": "lead", "harness": lead["harness"] or first, "model": lead["model"], "effort": lead["effort"],
                 "account": lead["account"]}
 
@@ -1300,7 +1307,7 @@ class Core:
         write = bool(seat["write"] and run["policy"]["write"] and not broken)
         before = tree(room["cwd"]) if write else None
         files = []
-        if seat["harness"] == "antigravity" and not write and not room["lead"]:  # it has no way to list a folder
+        if not write and not room["lead"] and not self.adapters.lists_files(seat["harness"]):
             files = _files(room["cwd"])
         token = "crw_" + secrets.token_urlsafe(32)
         with self.db.tx():

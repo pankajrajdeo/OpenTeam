@@ -1,7 +1,9 @@
-"""One class per harness: argv, stdin, environment, output parsing and the model list.
+"""One class per harness. Everything the rest of Crewroom knows about a CLI is declared on its class.
 
 An adapter builds one command for one turn and reads its output line by line. The process itself
-belongs to runner.py. Every flag below was chosen from live behaviour of the CLIs; change with care.
+belongs to runner.py. The flags of claude, codex and agy were chosen from the live behaviour of the CLIs,
+those of the experimental ones from their documentation; change with care. docs/ADAPTERS.md says how to
+add one, and tests/test_conformance.py checks every class in ADAPTERS.
 """
 from __future__ import annotations
 
@@ -14,12 +16,14 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 from . import config
 
 MAX_TEXT = 200_000
 CERT_VARS = ("SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS")
 SERVER = "room"  # the name under which a seat sees the seat tools
+UUID = r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
 
 
 @dataclass
@@ -75,7 +79,7 @@ def clean_env() -> dict:
     for key, value in os.environ.items():
         if key in CERT_VARS or key == "MCP_CONNECTION_NONBLOCKING":
             continue
-        if key.startswith("CLAUDE") and key != "CLAUDE_CONFIG_DIR":
+        if any(a.private_env and re.match(a.private_env, key) for a in ADAPTERS.values()):
             continue
         if key.startswith("CREWROOM_"):
             continue
@@ -91,7 +95,7 @@ def classify(message: str) -> str:
                  r"|too many requests|\b429\b|resource.?exhausted", text):
         return "quota"
     if re.search(r"not logged in|not signed in|please (run )?/?(log|sign).?in|authentication (failed|error|timed out)"
-                 r"|authentication_error|invalid api key|oauth token|refresh token|unauthorized|\b401\b", text):
+                 r"|no authentication information|authentication_error|invalid api key|oauth token|refresh token|unauthorized|\b401\b", text):
         return "auth"
     return "failed"
 
@@ -177,15 +181,52 @@ class Parser:
                           mcp_connected=self.mcp)
 
 
+class Registration(NamedTuple):
+    """Arguments of the client's own commands that add, remove and look up an MCP server."""
+    add: list[str]
+    remove: list[str]
+    check: list[str]
+    listed: bool = False  # `check` succeeds without the server too, so the name must be in what it prints
+
+
 class Adapter:
-    name = ""
-    program = ""
-    env_var = ""
-    fallbacks: tuple = ()
+    """What a harness must declare. The defaults are the careful choice; docs/ADAPTERS.md explains each line."""
+
+    # ---- who it is ----
+    name = ""                 # what a seat calls it: one lower-case word
+    label = ""                # the product's name, for people
+    aliases: tuple = ()       # other names that a person may use for it in chat
+    icon = ":white_circle:"   # an emoji of Slack
+    program = ""              # the command
+    fallbacks: tuple = ()     # folders to look in when it is not on the PATH
+    needs: tuple = ()         # other programs it cannot run without
+    tested: str | None = None # the newest version that was tried for real; `doctor` tells about a newer one
+    experimental = ""         # why it is not to be relied on yet; empty when it is
+
+    # ---- what it can do ----
     efforts: tuple = ()
-    read_only = ""
-    writes_confined = False  # does the operating system keep a writing seat in its folder?
+    resume = True             # can it go on in an earlier session?
+    session_ids = UUID        # what a whole session id looks like; anything else is never given to the CLI
+    read_only_by = "none"     # "tools removed", "sandbox" or "rules"; with "none" every seat must be a writer
+    read_only = ""            # what that means, in full sentences for people
+    reads = ""                # what a read-only seat can do, to follow its name: "can read files but ..."
+    lists_files = True        # can a read-only seat list a folder? If not, its prompt names the files
+    web = "never"             # who can be given the web: "always", "writing" (only a seat that may write) or "never"
+    writes_confined = False   # does the operating system keep a writing seat in its folder?
+
+    # ---- the person's login and settings ----
+    account_var = ""          # the variable that names another login folder, if there is one
+    account_option = ""       # the option of `crewroom install` for such a folder
+    private_env = ""          # variables (a pattern) that change how the CLI behaves; no seat inherits them
+    login = ""                # the command that signs in
+    login_check: tuple = ()   # arguments that tell whether it is signed in, without a model call; empty if there are none
+
     parser = Parser
+
+    @property
+    def env_var(self) -> str:
+        """Names another program in place of this one, for tests."""
+        return f"CREWROOM_{self.program.upper()}_BIN"
 
     def binary(self) -> str | None:
         override = os.environ.get(self.env_var)
@@ -200,19 +241,64 @@ class Adapter:
                 return str(path)
         return None
 
+    # ---- one turn ----
+
+    def refuses(self, cwd: str) -> str | None:
+        """Why this CLI must not be started in this folder. For example, it would run commands that the project brings."""
+        return None
+
     def env(self, spec: TurnSpec) -> dict:
         env = clean_env()
         env["CREWROOM_CHILD"] = "crewroom"
         if spec.token:
             env["CREWROOM_TOKEN"] = spec.token
+        if spec.account:
+            if not self.account_var:
+                raise Invalid("unknown_account", f"{self.name} has no separate accounts")
+            folder = account_dir(self.name, spec.account)
+            if folder:
+                env[self.account_var] = folder
         return env
 
     def build(self, spec: TurnSpec, rundir: Path) -> tuple[list[str], bytes, dict]:
         """Return argv, stdin and environment. rundir is private to this turn and removed after it."""
         raise NotImplementedError
 
+    # ---- models ----
+
     def models(self) -> list[dict]:
+        """The CLI's own list, without a model call. Empty when it has none: then any model id is accepted."""
+        return []
+
+    def split_model(self, model: str, effort: str | None, listed) -> tuple[str, str | None]:
+        """For a CLI whose model ids carry the effort."""
+        return model, effort
+
+    def takes_unlisted(self, model: str) -> bool:
+        """Does the CLI accept this id although its list leaves it out?"""
+        return False
+
+    # ---- the person's own copy of the CLI ----
+
+    def client_env(self, folder: str | None) -> dict:
+        """The environment for commands about the person's own settings, in the login folder given or the default one."""
+        env = clean_env()
+        if self.account_var:
+            env.pop(self.account_var, None)
+            if folder:
+                env[self.account_var] = folder
+        return env
+
+    def registration(self, name: str, bridge: list[str], env: list[str]) -> Registration:
+        """How this client takes an MCP server that is a command. `env` holds KEY=VALUE texts."""
         raise NotImplementedError
+
+    def signed_in(self, code: int, output: str) -> bool:
+        """Read the answer to `login_check`."""
+        return code == 0
+
+    def login_help(self, folder: str | None) -> str:
+        return f"run `{self.login}`" + (f" with {self.account_var}={folder}" if folder else "")
 
 
 class ClaudeParser(Parser):
@@ -271,17 +357,33 @@ class ClaudeParser(Parser):
 
 class Claude(Adapter):
     name = program = "claude"
-    env_var = "CREWROOM_CLAUDE_BIN"
+    label = "Claude Code"
+    icon = ":large_orange_circle:"
+    tested = "2.1.311"
     efforts = ("low", "medium", "high", "xhigh", "max")
+    read_only_by = "tools removed"
     read_only = ("Only the Read, Glob and Grep tools, confined to the working folder; no shell. "
                  "Enforced by removing tools, not by an OS sandbox.")
+    reads = "can read and search files but not run commands"
+    web = "always"
+    account_var, account_option = "CLAUDE_CONFIG_DIR", "claude-profile"
+    private_env = r"CLAUDE(?!_CONFIG_DIR$)"
+    login, login_check = "claude auth login", ("auth", "status")
     parser = ClaudeParser
+
+    def signed_in(self, code, output):
+        return code == 0 and '"loggedIn": false' not in output
+
+    def registration(self, name, bridge, env):
+        flags = [x for pair in env for x in ("-e", pair)]  # after the name: -e takes several values
+        return Registration(["mcp", "add", "--scope", "user", name, *flags, "--", *bridge],
+                            ["mcp", "remove", "--scope", "user", name], ["mcp", "get", name])
+
+    def takes_unlisted(self, model):
+        return model.startswith("claude-")
 
     def env(self, spec):
         env = super().env(spec)
-        folder = account_dir(self.name, spec.account)
-        if folder:
-            env["CLAUDE_CONFIG_DIR"] = folder
         # makes an unknown session id produce a result line, not only stderr
         env["CLAUDE_CODE_STARTUP_FAILURE_RESULTS"] = "1"
         return env
@@ -388,19 +490,25 @@ class CodexParser(Parser):
 
 class Codex(Adapter):
     name = program = "codex"
-    env_var = "CREWROOM_CODEX_BIN"
+    label = "Codex"
+    icon = ":large_green_circle:"
+    needs = ("node",)
+    tested = "0.180.0"
     efforts = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")
+    # session_ids stays a UUID: for an unknown id that is not one, codex silently starts a new session
+    read_only_by = "sandbox"
     read_only = ("OS sandbox read-only: no writes and no network from the shell. The shell can read any "
                  "file the user can.")
+    reads = "can run commands that change nothing"
+    web = "always"
     writes_confined = True
+    account_var, account_option = "CODEX_HOME", "codex-home"
+    login, login_check = "codex login", ("login", "status")
     parser = CodexParser
 
-    def env(self, spec):
-        env = super().env(spec)
-        folder = account_dir(self.name, spec.account)
-        if folder:
-            env["CODEX_HOME"] = folder
-        return env
+    def registration(self, name, bridge, env):
+        flags = [x for pair in env for x in ("--env", pair)]
+        return Registration(["mcp", "add", name, *flags, "--", *bridge], ["mcp", "remove", name], ["mcp", "get", name])
 
     def build(self, spec, rundir):
         argv = [self.binary() or self.program, "exec",
@@ -500,36 +608,55 @@ refused and ends your turn without an answer.
 """
 
 
-def project_code(cwd: str) -> list[str]:
-    """Files of a project whose commands agy runs by itself, without a permission check and also for a read-only
-    seat; it has no switch against that. It looks in the working folder and, inside a repository, in every folder
-    up to its root."""
+def brought(cwd: str, names) -> list[str]:
+    """Which of these files a project brings: in the working folder and, inside a repository, in every folder up to
+    its root."""
     folders = [Path(cwd), *Path(cwd).parents]
     top = next((i for i, folder in enumerate(folders) if (folder / ".git").exists()), 0)
-    found = (folder / name / item for folder in folders[:top + 1] for name in (".agents", ".agent", "_agents", "_agent")
-             for item in ("hooks.json", "mcp_config.json", "plugins.json", "plugins", "agents", "sidecars"))
-    return [str(path) for path in found if os.path.lexists(path)]
+    return [str(folder / name) for folder in folders[:top + 1] for name in names if os.path.lexists(folder / name)]
 
 
 class Antigravity(Adapter):
     name = "antigravity"
+    label = "Antigravity"
+    aliases = ("agy", "gemini")
+    icon = ":large_blue_circle:"
     program = "agy"
-    env_var = "CREWROOM_AGY_BIN"
     fallbacks = ("~/.gemini/bin",)
+    tested = "1.6.6"
     efforts = ("none", "low", "medium", "high", "xhigh", "max")
+    read_only_by = "rules"
     read_only = ("Permission rules deny writing, shell, URLs and files outside the working folder; the only tools "
                  "are read_file and the seat tools, so it cannot list or search folders. A turn that tries to read "
                  "outside ends there. Not an OS sandbox. No web access. Refused in a "
                  "project that brings its own Antigravity hooks, MCP servers, plugins or agents.")
+    reads = "can only read files"
+    lists_files = False
+    web = "writing"
+    login, login_check = "agy login", ("models",)
     parser = AntigravityParser
 
+    def registration(self, name, bridge, env):
+        flags = [x for pair in env for x in ("--env", pair)]
+        return Registration(["mcp", "add", *flags, name, *bridge], ["mcp", "remove", name], ["mcp", "list"], listed=True)
+
+    def refuses(self, cwd):
+        # agy runs the commands in these files by itself, without a permission check and also for a read-only seat,
+        # and has no switch against that
+        code = brought(cwd, [f"{folder}/{item}" for folder in (".agents", ".agent", "_agents", "_agent") for item in
+                             ("hooks.json", "mcp_config.json", "plugins.json", "plugins", "agents", "sidecars")])
+        return code and (f"Antigravity was not started, because it would run code that this project brings: {', '.join(code)}. "
+                         "Use another harness here, or remove these files if you do not need them.") or None
+
+    def split_model(self, model, effort, listed):
+        match = re.match(r"(.+)-(none|low|medium|high|xhigh|max)$", model)
+        if not match or model in listed:
+            return model, effort
+        if effort and effort != match.group(2):
+            raise Invalid("invalid_effort", f"{model} already fixes the effort", [match.group(2)])
+        return match.group(1), match.group(2)
+
     def build(self, spec, rundir):
-        if spec.account:
-            raise Invalid("unknown_account", "antigravity has no separate accounts")
-        code = project_code(spec.cwd)
-        if code:
-            raise Invalid("project_code", f"Antigravity was not started, because it would run code that this project brings: "
-                          f"{', '.join(code)}. Use another harness here, or remove these files if you do not need them.")
         # A settings folder of our own hides the user's global MCP servers, hooks and settings.
         # It is shared by all seats and holds the conversations, so it must not be removed.
         gemini = config.home() / "antigravity"
@@ -597,7 +724,157 @@ class Antigravity(Adapter):
         return list(found.values())
 
 
-ADAPTERS = {a.name: a for a in (Claude(), Codex(), Antigravity())}
+class CopilotParser(Parser):
+    """One JSON object per line: the session events of docs.github.com/copilot/how-tos/copilot-sdk/features/streaming-events,
+    and a last record `result`. Its exit code decides; an error event alone may have been recovered from."""
+
+    def __init__(self, spec):
+        super().__init__(spec)
+        self.failure: tuple[str, str] | None = None
+        self.asked: dict[str, str] = {}
+        self.counts: dict = {"input": None, "cached": None, "output": None}
+        self.started = self.resumed = False
+        self.exit_code = 0
+
+    def event(self, event):
+        kind, data = str(event.get("type")), event.get("data")
+        data = data if isinstance(data, dict) else {}
+        if kind == "session.start":
+            self.started, self.model = True, data.get("selectedModel") or self.model
+            self.session(data.get("sessionId"))
+        elif kind == "session.resume":
+            self.resumed, self.model = True, data.get("selectedModel") or self.model
+            self.session(self.spec.session_id)
+        elif kind == "result":
+            self.finished, self.exit_code = True, event.get("exitCode") or 0
+            self.session(event.get("sessionId"))
+        elif kind == "session.error":
+            self.failure = self.why(data), str(data.get("message") or data.get("errorType") or "the turn failed")[:800]
+        elif kind == "session.mcp_servers_loaded":
+            for server in data.get("servers") or []:
+                if server.get("name") == SERVER and server.get("status") in ("connected", "failed"):
+                    self.mcp = server["status"] == "connected"
+        elif kind == "permission.requested":
+            wanted = data.get("permissionRequest") or {}
+            self.asked[str(data.get("requestId"))] = str(wanted.get("toolName") or wanted.get("kind") or "a tool")
+        elif kind == "permission.completed" and str((data.get("result") or {}).get("kind")).startswith("denied"):
+            self.deny(self.asked.get(str(data.get("requestId")), "a tool"))
+        elif kind == "tool.execution_start" and data.get("mcpServerName") == SERVER:
+            self.mcp = True
+        elif kind.startswith("assistant."):
+            self.assistant(kind, data, event.get("agentId"))
+
+    def assistant(self, kind, data, helper):
+        if self.spec.session_id and self.started and not self.resumed:
+            # it made a new session under the old id; stop before that session does any work
+            self.status, self.abort = "session_lost", True
+            self.error = "the CLI started a new session instead of resuming the old one"
+        elif kind == "assistant.message" and not helper:
+            self.text = data.get("content") or ""  # the last one is the answer, also when it is empty
+        elif kind == "assistant.usage":  # one model call
+            self.model = data.get("model") or self.model
+            for key, name in (("input", "inputTokens"), ("cached", "cacheReadTokens"), ("output", "outputTokens")):
+                if data.get(name) is not None:
+                    self.counts[key] = (self.counts[key] or 0) + data[name]
+
+    @staticmethod
+    def why(data):
+        kind, code = data.get("errorType"), data.get("statusCode")
+        if kind in ("quota", "rate_limit") or code == 429:
+            return "quota"
+        if kind == "authentication" or code in (401, 403):
+            return "auth"
+        return classify(str(data.get("message")))
+
+    def finish(self, code, stderr):
+        code = code or self.exit_code
+        self.usage = {**self.counts, "cost_usd": None, "cumulative": {}}  # counted call by call, so this turn only
+        if code and not self.status:
+            if self.spec.session_id and re.search(r"no (session|task)\b.*\b(found|match)|session\b.*\bnot found",
+                                                  f"{stderr} {self.failure}", re.I):
+                self.status, self.error = "session_lost", stderr.strip()[-400:] or self.failure[1]
+            elif self.failure:
+                self.status, self.error = self.failure
+        return super().finish(code, stderr)
+
+
+class Copilot(Adapter):
+    """Written from the documentation alone; docs/ADAPTERS.md quotes the sentence behind each flag."""
+    name = program = "copilot"
+    label = "GitHub Copilot"
+    icon = ":large_purple_circle:"
+    experimental = ("written from its documentation (version 1.0.129) and not yet tried with the real CLI. Check its "
+                    "answers, and do not rely on its read-only mode for files that matter")
+    efforts = ("low", "medium", "high", "xhigh", "max")
+    read_only_by = "tools removed"
+    read_only = ("Experimental. Only the view, grep and glob tools, in the working folder; no shell. Enforced by removing "
+                 "tools and by deny rules, not by an OS sandbox. Refused in a project that brings its own language servers.")
+    reads = "can read and search files but not run commands"
+    web = "always"
+    private_env = r"(GITHUB_)?COPILOT_(?!HOME$|GITHUB_TOKEN$|GH_HOST$|PROVIDER)"
+    login = "copilot login"  # it has no command that tells whether you are signed in
+    parser = CopilotParser
+
+    READS = ("view", "grep", "rg", "glob")
+    WRITES = ("bash", "list_bash", "read_bash", "stop_bash", "write_bash", "apply_patch", "create", "edit")
+
+    @staticmethod
+    def seat_home() -> Path:
+        """A settings folder of our own. It hides the user's MCP servers, hooks and plugins, and no folder is trusted
+        in it, so that a project's hooks and MCP servers are not loaded either. It also holds the sessions."""
+        return config.home() / "copilot"
+
+    def registration(self, name, bridge, env):
+        flags = [x for pair in env for x in ("--env", pair)]
+        return Registration(["mcp", "add", *flags, name, "--", *bridge], ["mcp", "remove", name], ["mcp", "get", name])
+
+    def login_help(self, folder):
+        return f"if its seats say that they are not signed in, run `COPILOT_HOME={self.seat_home()} copilot login`"
+
+    def refuses(self, cwd):
+        # hooks, MCP servers and extensions of a project need a trusted folder; for these the documentation does not say so
+        code = brought(cwd, (".github/lsp.json",))
+        return code and (f"GitHub Copilot was not started, because it may run the language servers that this project brings: "
+                         f"{', '.join(code)}. Use another harness here.") or None
+
+    def env(self, spec):
+        # again after the config: COPILOT_ALLOW_ALL would undo read-only
+        env = {k: v for k, v in super().env(spec).items() if not re.match(self.private_env, k)}
+        home = self.seat_home()
+        home.mkdir(parents=True, exist_ok=True, mode=0o700)
+        env["COPILOT_HOME"] = str(home)
+        return env
+
+    def build(self, spec, rundir):
+        from . import mcp
+
+        # no -p: it takes the prompt as an argument, and piped input is then ignored
+        argv = [self.binary() or self.program, "--output-format=json", "--stream=off", "--no-ask-user", "--no-auto-update",
+                "--disable-builtin-mcps", "--disable-mcp-server=computer-use", "--disallow-temp-dir"]
+        if spec.model:
+            argv.append(f"--model={spec.model}")
+        if spec.effort:
+            argv.append(f"--effort={spec.effort}")
+        tools = [*self.READS, *(self.WRITES if spec.write else ()), *(["web_fetch"] if spec.web else ())]
+        if spec.mcp_url:
+            server = {"type": "http", "url": spec.mcp_url, "tools": ["*"], "deferTools": "never",
+                      # expanded by the CLI from its environment, so no token in argv
+                      "headers": {"Authorization": "Bearer ${CREWROOM_TOKEN}"}}
+            argv.append("--additional-mcp-config=" + json.dumps({"mcpServers": {SERVER: server}}))
+            tools += dict.fromkeys(f"{SERVER}-{tool['name']}" for scope in ("seat", "lead") for tool in mcp.TOOLS[scope])
+        argv.append("--available-tools=" + ",".join(tools))  # the model gets these and no others
+        if spec.write:
+            argv.append(f"--allow-tool=shell,write,{SERVER}")
+        else:
+            argv += [f"--allow-tool={SERVER}", "--deny-tool=shell,write,memory" + ("" if spec.web else ",url")]
+        if spec.web:
+            argv.append("--allow-all-urls")
+        if spec.session_id:
+            argv.append(f"--resume={spec.session_id}")
+        return argv, spec.prompt.encode(), self.env(spec)
+
+
+ADAPTERS = {a.name: a for a in (Claude(), Codex(), Antigravity(), Copilot())}
 
 
 def get(harness: str) -> Adapter:
@@ -673,24 +950,44 @@ def validate(harness: str, model: str | None, effort: str | None) -> None:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:\[\]\-]*", model):
         raise Invalid("invalid_model", f"{model!r} is not a model id")
     listed = {m["id"]: m for m in list_models(harness)}
-    if harness == "antigravity":
-        match = re.match(r"(.+)-(none|low|medium|high|xhigh|max)$", model)
-        if match and model not in listed:
-            if effort and effort != match.group(2):
-                raise Invalid("invalid_effort", f"{model} already fixes the effort", [match.group(2)])
-            model, effort = match.group(1), match.group(2)
+    model, effort = adapter.split_model(model, effort, listed)
     entry = listed.get(model)
     if entry:
         if effort and effort not in entry["efforts"]:
             raise Invalid("invalid_effort", f"{model} does not take effort {effort!r}", entry["efforts"])
-    elif listed and not (harness == "claude" and model.startswith("claude-")):
-        # claude accepts ids that its list leaves out; the others reject them after spending time
+    elif listed and not adapter.takes_unlisted(model):
+        # refused here, because the CLI would do it only after spending time
         raise Invalid("invalid_model", f"{harness} does not list a model {model!r}", listed)
 
 
-def read_only(harness: str) -> str:
-    """What read-only access means for this CLI, in one sentence for people."""
-    return get(harness).read_only
+def newer(version: str | None, tested: str | None) -> bool:
+    """Is an installed version newer than the one that was tried?"""
+    def parts(text):
+        return [int(n) for n in re.findall(r"\d+", text)[:3]]
+    return bool(version and tested and parts(version) > parts(tested))
+
+
+def labels() -> str:
+    """The products that can be relied on, for a sentence."""
+    return ", ".join(a.label for a in ADAPTERS.values() if not a.experimental)
+
+
+# ---- what the core asks about a harness; it never looks at the name ------------------------------------------
+
+def read_only(harness: str) -> str | None:
+    """What read-only access means for this CLI, in full sentences for people. None when it has no such mode."""
+    adapter = get(harness)
+    return adapter.read_only if adapter.read_only_by != "none" else None
+
+
+def lists_files(harness: str) -> bool:
+    """Can a read-only seat find out by itself which files there are?"""
+    return get(harness).lists_files
+
+
+def reads_web(harness: str, write: bool) -> bool:
+    """Can a seat be given the web?"""
+    return get(harness).web == "always" or (write and get(harness).web == "writing")
 
 
 def writes_confined(harness: str) -> bool:

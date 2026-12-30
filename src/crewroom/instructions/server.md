@@ -1,4 +1,4 @@
-Crewroom gives you a team of other coding agents (Claude Code, Codex, Antigravity) that work on one task in a saved room.
+Crewroom gives you a team of other coding agents ({agents}) that work on one task in a saved room.
 
 Use it when the user asks for another agent or a second opinion, or when a wrong answer would be costly. Do it yourself when you can; a team costs minutes and quota on every seat.
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
@@ -135,13 +136,6 @@ def _read_lines(pipe, put) -> None:
     put(None)
 
 
-def _is_uuid(value: str) -> bool:
-    try:
-        return str(uuid.UUID(value)) == value.lower()
-    except ValueError:
-        return False
-
-
 def run_turn(spec: TurnSpec, *, on_start=None, on_session=None,
              cancel: threading.Event | None = None) -> TurnResult:
     """Run one turn to its end. The callbacks are called on the calling thread.
@@ -152,9 +146,6 @@ def run_turn(spec: TurnSpec, *, on_start=None, on_session=None,
     cancel = cancel or threading.Event()
     if cancel.is_set():
         return TurnResult("cancelled", session_id=spec.session_id, error="cancelled before it started")
-    # codex silently starts a new session for an unknown id that is not a UUID
-    if spec.session_id and not _is_uuid(spec.session_id):
-        return TurnResult("session_lost", error="the saved session id is not a UUID")
     rundir = home() / "run" / uuid.uuid4().hex
     try:
         rundir.mkdir(parents=True, mode=0o700)
@@ -167,6 +158,14 @@ def run_turn(spec: TurnSpec, *, on_start=None, on_session=None,
 
 def _run(spec, rundir, on_start, on_session, cancel) -> TurnResult:
     adapter = get(spec.harness)
+    if spec.session_id and not (adapter.resume and re.fullmatch(adapter.session_ids, spec.session_id)):
+        return TurnResult("session_lost", error="the saved session id has the wrong form" if adapter.resume
+                          else f"{adapter.name} cannot resume a session")
+    refused = adapter.refuses(spec.cwd)
+    if not spec.write and adapter.read_only_by == "none":
+        refused = f"{adapter.name} has no read-only mode that is enforced"
+    if refused:
+        return TurnResult("failed", error=refused)
     argv, stdin, env = adapter.build(spec, rundir)
     parser = adapter.parser(spec)
     try:

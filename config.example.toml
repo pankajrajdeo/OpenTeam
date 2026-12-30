@@ -16,7 +16,7 @@ port = 8790
 
 # The coordinator for tasks from the web page and Slack.
 [lead]
-# harness = "claude"    # claude, codex or antigravity; default: the first of these that is installed
+# harness = "claude"    # claude, codex, antigravity or copilot; default: the first of these that is installed
 # model = "opus"        # default: the CLI's own
 # effort = "medium"
 # account = "work"

@@ -5,6 +5,7 @@ import threading
 import time
 import uuid
 
+from crewroom import adapters
 from crewroom.adapters import Invalid, TurnResult
 from crewroom.core import OWNER, Core, Principal, Refused
 from crewroom.db import DB
@@ -30,12 +31,12 @@ class FakeAdapters:
             raise Invalid("invalid_model", f"no model {model}", ["small", "big"])
 
     @staticmethod
-    def read_only(harness):
-        return "reads"
-
-    @staticmethod
     def writes_confined(harness):
         return harness == "codex"
+
+    read_only = staticmethod(adapters.read_only)
+    lists_files = staticmethod(adapters.lists_files)
+    reads_web = staticmethod(adapters.reads_web)
 
 
 class Tools:

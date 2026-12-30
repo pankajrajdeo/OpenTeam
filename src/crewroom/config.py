@@ -1,16 +1,10 @@
 """Paths, defaults and config.toml. A missing file means the defaults."""
 from __future__ import annotations
 
-import ast
 import copy
 import os
-import re
+import tomllib
 from pathlib import Path
-
-try:
-    import tomllib
-except ImportError:  # Python 3.10
-    tomllib = None
 
 DEFAULTS = {
     "port": 8790,
@@ -38,30 +32,6 @@ def path() -> Path:
     return home() / "config.toml"
 
 
-def _small_toml(text: str) -> dict:
-    """The part of TOML this file needs, for Python 3.10: tables and one-line values."""
-    out: dict = {}
-    table = out
-    for number, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        head = re.fullmatch(r"\[([\w.\-]+)\]\s*(#.*)?", line)
-        if head:
-            table = out
-            for part in head.group(1).split("."):
-                table = table.setdefault(part, {})
-            continue
-        pair = re.fullmatch(r"\"?([\w\-]+)\"?\s*=\s*(.+)", line)
-        try:
-            value = pair.group(2)
-            word = re.fullmatch(r"(true|false)\s*(#.*)?", value)
-            table[pair.group(1)] = word.group(1) == "true" if word else ast.literal_eval(value)
-        except (AttributeError, ValueError, SyntaxError):
-            raise ConfigError(f"config.toml line {number} is not understood: {line}") from None
-    return out
-
-
 def load() -> dict:
     """Read on every call, so a change in the file applies without a restart."""
     result = copy.deepcopy(DEFAULTS)
@@ -70,7 +40,7 @@ def load() -> dict:
     except FileNotFoundError:
         text = ""
     try:
-        found = tomllib.loads(text) if tomllib else _small_toml(text)
+        found = tomllib.loads(text)
     except ValueError as error:
         raise ConfigError(f"config.toml is not valid: {error}") from None
     for key, value in found.items():

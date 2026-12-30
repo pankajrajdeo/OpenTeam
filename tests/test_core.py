@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from crewroom import config, core, db
+from crewroom import adapters
 from crewroom.adapters import TurnResult
 from crewroom.core import OWNER, Refused
 from stage import AGENT, SLACK, WEB, Stage, Tools, git, history, until
@@ -1021,23 +1022,32 @@ def test_the_database_is_copied_before_it_is_migrated(tmp_path):
     assert copy.stat().st_mode & 0o777 == 0o600
 
 
+def test_the_core_asks_what_a_harness_can_do_and_never_its_name(stage, repo, monkeypatch):
+    claude = adapters.get("claude")
+    monkeypatch.setattr(claude, "web", "writing")
+    refused("web_not_available", stage.team, repo, {"harness": "claude", "web": True})
+    monkeypatch.setattr(claude, "lists_files", False)
+    room = stage.start().team(repo, {"name": "a", "harness": "claude"}, {"name": "w", "harness": "claude", "write": True, "web": True})
+    stage.finish(room["room"])
+    assert "You cannot list or search folders" in stage.prompts("a")[0] and "You cannot list" not in stage.prompts("w")[0]
+    monkeypatch.setattr(claude, "read_only_by", "none")
+    refused("no_read_only", stage.team, repo, {"harness": "claude"})
+    assert stage.core.models(OWNER)["claude"]["read_only"] is None
+
+
 def test_config(home, monkeypatch):
     home.mkdir()
     text = '# note\nport = 9000\n[projects]\nsite = "/srv/site" # here\n[limits]\nturns = 2\n[lead]\nmodels = ["a", "b"]\n'
     (home / "config.toml").write_text(text)
     loaded = config.load()
     assert loaded["port"] == 9000 and loaded["limits"]["turns"] == 2 and loaded["limits"]["seats"] == 6
-    monkeypatch.setattr(config, "tomllib", None)  # Python 3.10
-    assert config.load() == loaded
     (home / "config.toml").write_text("[limits]\nturns = 0\n")
     with pytest.raises(config.ConfigError):
         config.load()
 
 
-def test_the_example_config_shows_the_defaults(home, monkeypatch):
+def test_the_example_config_shows_the_defaults(home):
     home.mkdir()
     (home / "config.toml").write_text((Path(__file__).parent.parent / "config.example.toml").read_text())
     expected = {**config.DEFAULTS, "accounts": {"claude": {}, "codex": {}}}
-    assert config.load() == expected
-    monkeypatch.setattr(config, "tomllib", None)
     assert config.load() == expected

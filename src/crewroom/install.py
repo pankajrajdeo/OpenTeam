@@ -76,8 +76,6 @@ def install_package(dry: bool = False) -> None:
     _say(dry, f"copy crewroom {__version__} into {venv()}")
     if dry:
         return
-    if sys.version_info < (3, 10):
-        raise InstallError("Python 3.10 or later is needed")
     home = config.home()
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     home.chmod(0o700)
@@ -131,13 +129,13 @@ def ensure_slack_sdk(dry: bool = False) -> None:
 # ---- launchd -------------------------------------------------------------------------------------------------
 
 def search_path() -> str:
-    """launchd gives a job almost no PATH. Codex needs node, and seats need the usual tools."""
-    folders = []
-    for name in ("node", "claude", "codex", "agy", "git"):
+    """launchd gives a job almost no PATH. Some CLIs need another program, and seats need the usual tools."""
+    folders, known = [], adapters.ADAPTERS.values()
+    for name in (*(n for a in known for n in a.needs), *(a.program for a in known), "git"):
         found = shutil.which(name)
         if found:
             folders.append(str(Path(found).parent))
-    folders += [str(Path.home() / ".local" / "bin"), str(Path.home() / ".gemini" / "bin"),
+    folders += [str(Path.home() / ".local" / "bin"), *(str(Path(f).expanduser()) for a in known for f in a.fallbacks),
                 "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
     return ":".join(dict.fromkeys(folders))
 
@@ -154,6 +152,10 @@ def job(label: str) -> dict:
             "StandardOutPath": log, "StandardErrorPath": log}
 
 
+def has_launchd() -> bool:
+    return sys.platform == "darwin" or bool(os.environ.get("CREWROOM_LAUNCHCTL"))
+
+
 def _launchctl(*args: str):
     """None when launchd must not be touched: not macOS, or HOME is not this user's real home
     (a test or a trial run would otherwise replace the real job)."""
@@ -166,6 +168,11 @@ def _launchctl(*args: str):
 
 
 def load_job(label: str, dry: bool = False) -> None:
+    if not has_launchd():
+        args = " ".join(job(label)["ProgramArguments"][-2:] if label == SLACK else ["serve"])
+        print(f"Nothing starts {label} on this system. Keep this running, for example as a user service, and start it "
+              f"again after an update:\n  {script()} {args}")
+        return
     path = plist_path(label)
     data = plistlib.dumps(job(label))
     _say(dry, f"write {path} and start {label}")
@@ -211,30 +218,26 @@ def _record() -> dict:
         return {}
 
 
-def targets(claude_profiles=(), codex_homes=()) -> list[tuple[str, str | None]]:
-    """(harness, login folder or None for the default) for each client that is installed, including
-    the folders given now or at an earlier install."""
+def _record_key(adapter) -> str:
+    return adapter.account_option.replace("-", "_") + "s"  # such as claude_profiles
+
+
+def targets(folders: dict | None = None) -> list[tuple[str, str | None]]:
+    """(harness, login folder or None for the default) for each client that is installed. `folders` holds more login
+    folders by harness; those given at an earlier install are remembered."""
     saved = _record()
     out = []
     for harness, adapter in adapters.ADAPTERS.items():
         if not adapter.binary():
             continue
-        extra = {"claude": [*saved.get("claude_profiles", []), *claude_profiles],
-                 "codex": [*saved.get("codex_homes", []), *codex_homes]}.get(harness, [])
-        folders = dict.fromkeys(str(Path(f).expanduser().resolve()) for f in extra)
-        out += [(harness, folder) for folder in (None, *folders)]
+        extra = [*saved.get(_record_key(adapter), []), *(folders or {}).get(harness, [])] if adapter.account_option else []
+        out += [(harness, folder) for folder in (None, *dict.fromkeys(str(Path(f).expanduser().resolve()) for f in extra))]
     return out
 
 
 def _client(harness: str, folder: str | None):
-    variable = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}.get(harness)
-    env = adapters.clean_env()
-    if variable:
-        env.pop(variable, None)
-        if folder:
-            env[variable] = folder
-    label = harness + (f" ({folder})" if folder else "")
-    return adapters.ADAPTERS[harness].binary(), env, label
+    adapter = adapters.ADAPTERS[harness]
+    return adapter, adapter.client_env(folder), harness + (f" ({folder})" if folder else "")
 
 
 def _ours() -> list[str]:
@@ -247,31 +250,21 @@ def _ours() -> list[str]:
     return out
 
 
-def register_argv(harness: str, binary: str) -> tuple[list[str], list[str]]:
-    """The client's own commands to add and to remove the bridge."""
-    bridge = command("stdio")
-    env = _ours()
-    if harness == "claude":
-        flags = [x for pair in env for x in ("-e", pair)]  # after the name: -e takes several values
-        return ([binary, "mcp", "add", "--scope", "user", NAME, *flags, "--", *bridge],
-                [binary, "mcp", "remove", "--scope", "user", NAME])
-    flags = [x for pair in env for x in ("--env", pair)]
-    if harness == "codex":
-        return [binary, "mcp", "add", NAME, *flags, "--", *bridge], [binary, "mcp", "remove", NAME]
-    return [binary, "mcp", "add", *flags, NAME, *bridge], [binary, "mcp", "remove", NAME]
+def registration(adapter) -> adapters.Registration:
+    return adapter.registration(NAME, command("stdio"), _ours())
 
 
 def register(found, dry: bool = False) -> list[str]:
     problems = []
     for harness, folder in found:
-        binary, env, label = _client(harness, folder)
-        add, remove = register_argv(harness, binary)
+        adapter, env, label = _client(harness, folder)
+        ours, binary = registration(adapter), adapter.binary()
         _say(dry, f"register the bridge with {label}")
         if dry:
-            print("  " + " ".join(add))
+            print("  " + " ".join([binary, *ours.add]))
             continue
-        _run(remove, env)  # makes a second install replace the first; fails harmlessly if absent
-        done = _run(add, env)
+        _run([binary, *ours.remove], env)  # makes a second install replace the first; fails harmlessly if absent
+        done = _run([binary, *ours.add], env)
         if done.returncode:
             problems.append(f"{label}: {(done.stderr or done.stdout).strip()[-300:]}")
     return problems
@@ -291,15 +284,15 @@ def busy() -> int:
         db.close()
 
 
-def install(claude_profiles=(), codex_homes=(), dry: bool = False, now: bool = False) -> int:
-    for folder in (*claude_profiles, *codex_homes):
+def install(folders: dict | None = None, dry: bool = False, now: bool = False) -> int:
+    for folder in (f for given in (folders or {}).values() for f in given):
         if not Path(folder).expanduser().is_dir():
             raise InstallError(f"not a folder: {folder}")
     working = 0 if now or dry else busy()
     if working:
         raise InstallError(f"{working} agent(s) at work. A restart would stop them, and one that changes files is not "
                            "started again. Wait until they are done, or use --now.")
-    found = targets(claude_profiles, codex_homes)
+    found = targets(folders)
     install_package(dry)
     load_job(DAEMON, dry)
     if plist_path(SLACK).exists():
@@ -307,31 +300,29 @@ def install(claude_profiles=(), codex_homes=(), dry: bool = False, now: bool = F
         load_job(SLACK, dry)  # restart it on the new copy
     problems = register(found, dry)
     if not dry:
-        folders = lambda harness: [f for h, f in found if h == harness and f]  # noqa: E731
         saved = _record()
         config.write_private(config.home() / "install.json", json.dumps({
-            "claude_profiles": folders("claude") or saved.get("claude_profiles", []),
-            "codex_homes": folders("codex") or saved.get("codex_homes", [])}))
+            _record_key(a): [f for h, f in found if h == a.name and f] or saved.get(_record_key(a), [])
+            for a in adapters.ADAPTERS.values() if a.account_option}))
         for reason in blocked_projects(wait=10) if plist_path(DAEMON).exists() and _launchctl("version") is not None else ():
             print(f"\n{reason}\n  To let your teams work there: {ALLOW}")
-        if sys.platform != "darwin":
-            print(f"\nNothing starts the daemon on this system yet: keep `{script()} serve` running, for example as a user service.")
         print(f"\nInstalled. The command is {script()}\nCheck it with: {script()} doctor")
     if not found:
-        print("No coding CLI was found (claude, codex, agy). Install one and run this again.")
+        print(f"No coding CLI was found ({', '.join(a.program for a in adapters.ADAPTERS.values())}). Install one and run "
+              "this again.")
     for problem in problems:
         print(f"could not register with {problem}", file=sys.stderr)
     return 1 if problems else 0
 
 
-def uninstall(claude_profiles=(), codex_homes=(), dry: bool = False) -> int:
+def uninstall(folders: dict | None = None, dry: bool = False) -> int:
     unload_job(SLACK, dry)
     unload_job(DAEMON, dry)
-    for harness, folder in targets(claude_profiles, codex_homes):
-        binary, env, label = _client(harness, folder)
+    for harness, folder in targets(folders):
+        adapter, env, label = _client(harness, folder)
         _say(dry, f"remove the bridge from {label}")
         if not dry:
-            _run(register_argv(harness, binary)[1], env)
+            _run([adapter.binary(), *registration(adapter).remove], env)
     _say(dry, f"remove {venv()}")
     if not dry:
         shutil.rmtree(venv(), ignore_errors=True)
@@ -389,33 +380,27 @@ ALLOW = ("click Allow in the prompt that names crewroomd, or switch the folder o
 
 
 def _signed_in(harness: str, folder: str | None):
-    binary, env, label = _client(harness, folder)
-    ask, fix = {
-        "claude": (["auth", "status"], "run `claude auth login`"),
-        "codex": (["login", "status"], "run `codex login`"),
-        "antigravity": (["models"], "run `agy login`"),
-    }[harness]
+    adapter, env, label = _client(harness, folder)
+    if not adapter.login_check:
+        return None, f"{label}: it has no command that tells whether it is signed in", adapter.login_help(folder)
     try:
-        done = _run([binary, *ask], env, timeout=40)
-        good = done.returncode == 0 and '"loggedIn": false' not in done.stdout
+        done = _run([adapter.binary(), *adapter.login_check], env, timeout=40)
+        good = adapter.signed_in(done.returncode, done.stdout)
     except (OSError, subprocess.SubprocessError):
         good = False
-    if folder:
-        fix += f" with {'CLAUDE_CONFIG_DIR' if harness == 'claude' else 'CODEX_HOME'}={folder}"
-    return good, f"{label} is signed in" if good else f"{label}: sign-in check failed", fix
+    return good, f"{label} is signed in" if good else f"{label}: sign-in check failed", adapter.login_help(folder)
 
 
 def _registered(harness: str, folder: str | None):
-    binary, env, label = _client(harness, folder)
-    ask = ["mcp", "list"] if harness == "antigravity" else ["mcp", "get", NAME]
+    adapter, env, label = _client(harness, folder)
+    ours = registration(adapter)
     try:
-        done = _run([binary, *ask], env, timeout=60)
-        good = done.returncode == 0 and (harness != "antigravity" or NAME in done.stdout)
+        done = _run([adapter.binary(), *ours.check], env, timeout=60)
+        good = done.returncode == 0 and (not ours.listed or NAME in done.stdout)
     except (OSError, subprocess.SubprocessError):
         good = False
     return (good, f"{label} has the crewroom tools" if good else f"{label} does not have the crewroom tools",
-            "run `crewroom install`" + (f" --{'claude-profile' if harness == 'claude' else 'codex-home'} {folder}"
-                                        if folder else ""))
+            "run `crewroom install" + (f" --{adapter.account_option} {folder}" if folder else "") + "`")
 
 
 def checks():
@@ -428,14 +413,22 @@ def checks():
         return
     available = adapters.available(refresh=True)
     for name, found in available.items():
+        adapter = adapters.ADAPTERS[name]
         if found["ok"]:
             yield True, f"{name} {found['version']} at {found['path']}", ""
+            if adapter.experimental:
+                yield None, f"{name} is experimental", f"{adapter.experimental}."
+            elif adapters.newer(found["version"], adapter.tested):
+                yield (None, f"{name} {found['version']} is newer than {adapter.tested}, the last version tried with Crewroom",
+                       "it will probably work. If a turn fails at once or reads what it should not, please report it: the "
+                       "program may have changed its options")
+            for program in adapter.needs:
+                if not shutil.which(program, path=search_path()):
+                    yield False, f"{program} was not found, and {name} needs it", f"install {program}"
         else:
             yield None, f"{name}: {found['reason']}", "install it, or leave this member out of your teams"
     if not any(f["ok"] for f in available.values()):
-        yield False, "no coding CLI works", "install Claude Code, Codex or Antigravity"
-    if available["codex"]["path"] and not shutil.which("node", path=search_path()):
-        yield False, "node was not found, and codex needs it", "install Node.js"
+        yield False, "no coding CLI works", f"install one of these: {adapters.labels()}"
     bad = [v for v in adapters.CERT_VARS if os.environ.get(v)]
     if bad:
         yield (None, f"this shell sets {' and '.join(bad)}, which can stop codex and uv from connecting",
@@ -445,7 +438,8 @@ def checks():
     state = health()
     yield ((True, f"the daemon answers at {config.url()}", "") if state is not None
            else (False, f"the daemon does not answer at {config.url()}",
-                 f"run `crewroom install`, then look in {config.home() / 'logs'}"))
+                 f"run `crewroom install`, then look in {config.home() / 'logs'}" if has_launchd()
+                 else f"start it: `{script()} serve`"))
     for reason in blocked_projects() if state is not None else ():
         yield False, reason, ALLOW
     if plist_path(DAEMON).exists():
@@ -453,7 +447,7 @@ def checks():
         if done is not None:
             yield done.returncode == 0, f"launchd {'runs' if done.returncode == 0 else 'does not know'} {DAEMON}", \
                 "run `crewroom install`"
-    else:
+    elif has_launchd():
         yield False, f"{plist_path(DAEMON)} is missing", "run `crewroom install`"
     found = [(h, f) for h, f in targets() if available[h]["ok"]]
     with ThreadPoolExecutor(4) as pool:
