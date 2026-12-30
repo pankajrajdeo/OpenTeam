@@ -561,10 +561,11 @@ class SavedTeams:
         """What the prompt of a turn says about the way the team works. Reads git, so it is called outside the transaction."""
         if not run["flow"]:
             return None
-        flow, phase = run["flow"], self.phase(run, seat)
+        flow, phase, works = run["flow"], self.phase(run, seat), self._part(run["flow"], "works")
+        proposes = bool(works) and not (run["policy"]["write"] and self.db.value("SELECT write FROM seats WHERE room=? AND name=?", run["room"], works[0]))
         return {"phase": phase, "way": flow["way"], "planned": flow["ask_me"]["plan"], "repairs": flow["repairs"], "alone": len(run["seats"]) < 2,
-                "works": self._part(flow, "works"), "again": bool(flow["wishes"]),
-                "changes": self._changes(run, cwd) if phase == "check" and self._part(flow, "works") else None}
+                "works": works, "again": bool(flow["wishes"]),
+                "proposes": proposes, "changes": self._changes(run, cwd) if phase == "check" and works and not proposes else None}
 
     @staticmethod
     def _changes(run: dict, cwd: str) -> str:

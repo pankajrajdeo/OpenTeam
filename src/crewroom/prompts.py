@@ -90,7 +90,7 @@ def _reach(run: dict, web: bool, tools: dict, withheld) -> str:
             lines.append("Calls to " + ", ".join(n for n, e in tools.items() if e["ask"]) + " wait until the person allows them.")
     lines.append("A picture, plot or report that belongs to your answer reaches the person only with `share_file`; a path in the text is only a path.")
     if withheld:
-        lines.append(f"Not in reach now, because you may only read here: {', '.join(withheld)}.")
+        lines.append("Not in reach now: " + "; ".join(f"{name}, because {why}" for name, why in withheld.items()) + ". Say so if the task needs it.")
     return "\n".join(lines)
 
 
@@ -146,6 +146,11 @@ def _phase(stage: dict, write: bool) -> str:
                 "you did not and why, and how you checked it." + ("" if write else " You cannot change files in this run, so give the exact change that you propose."))
     if phase == "check":
         again = " You checked an earlier state: say for each of your findings whether it is repaired, and whether the repair broke something else." if stage["repairs"] else ""
+        if builder and stage["proposes"]:
+            return (f"Check what {builder} proposes. In this run {builder} may not change files, so the files are as they were: that is no finding. Read the "
+                    "proposal in the history as if it were applied, open the files it touches, and compare it with the objective. For each finding say what goes "
+                    "wrong and how you know, and the smallest repair of the proposal. No matters of taste, and no praise."
+                    + again.replace("repaired", "answered") + " " + CHECKED)
         return (f"Check {f'the work of {builder}' if builder else 'what the others wrote'}. The history holds the answer" + (", and the changed files are above" if builder else "") +
                 ". Open the files and compare them with the objective. Look for what is wrong, missing or broken. For each finding give the file and line, what goes "
                 "wrong and how you know, and the smallest repair. No matters of taste, and no praise." + again + " You change nothing yourself. " + CHECKED)

@@ -46,8 +46,8 @@ class Call:
 
 def test_only_a_free_one_is_there_for_who_may_only_read():
     assert list(tools.known()) == ["wiki", "tracker"], "a slip in one entry does not take the others away"
-    for write, asks, expected, left in ((False, False, {"wiki": False}, ["tracker"]), (True, True, {"wiki": False, "tracker": True}, []),
-                                        (True, False, {"wiki": False, "tracker": False}, [])):
+    for write, asks, expected, left in ((False, False, {"wiki": False}, {"tracker": "you may only read here"}), (True, True, {"wiki": False, "tracker": True}, {}),
+                                        (True, False, {"wiki": False, "tracker": False}, {})):
         given, withheld = tools.of_seat(["wiki", "tracker", "gone"], write=write, asks=asks)
         assert ({n: e["ask"] for n, e in given.items()}, withheld) == (expected, left)
 

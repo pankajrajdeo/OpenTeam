@@ -49,8 +49,8 @@ body.on-phone .settings-nav li:has(> a[href="#settings=phone"]) { display: none;
   .settings-nav a { flex: none; }
   .member { grid-template-columns: auto minmax(0, 1fr); }
   .member .acts { grid-column: 2; justify-self: start; margin-left: -12px; }
-  .member.phone { grid-template-columns: minmax(0, 1fr); }
-  .member.phone .acts { grid-column: 1; }
+  .member.phone, .member.plain { grid-template-columns: minmax(0, 1fr); }
+  .member.phone .acts, .member.plain .acts { grid-column: 1; }
   .pairing { justify-content: center; }
   /* The list of conversations says it in its foot; inside a conversation it is said above the message box. */
   body.offline:not([data-view="list"]) .dock::before { content: "Connection lost. Trying again…"; display: block; padding: 6px 16px; color: var(--bad); font-size: .8125rem; }

@@ -233,7 +233,7 @@ label.field > * { font-weight: 400; font-size: 1rem; width: 100%; }
 .settings-nav a[aria-current] { background: var(--hover); font-weight: 550; }
 @media (hover: hover) { .settings-nav a:hover { background: var(--hover); } }
 .section h2 { margin: 36px 0 4px; font-size: 1.125rem; }
-.section > h2:first-child { margin-top: 0; }
+.section > h2:first-child, .section > div:first-child > h2:first-child { margin-top: 0; }
 .section h3 { margin: 24px 0 4px; font-size: .9375rem; }
 .section > p { max-width: 62ch; color: var(--muted); }
 .section > p.error { color: var(--bad); }

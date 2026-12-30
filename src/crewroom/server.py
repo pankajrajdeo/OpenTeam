@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import __version__, accounts, approvals, channels, config, desk, files, mcp, memory, preview, projects, routes, routines, saved_teams, search, skills, steps, voice  # noqa: F401  the last ones add routes
+from . import __version__, accounts, approvals, channels, config, desk, files, mcp, memory, preview, projects, routes, routines, saved_teams, search, signin, skills, steps, voice  # noqa: F401  the last ones add routes
 from .core import WEB_SESSION_S, Core, Principal, Refused, open_core
 from .scheduler import Scheduler
 
@@ -209,6 +209,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200 if state["ok"] else 503, state)
         if path == "/mcp":
             return self._send(405, {"error": {"code": "method", "message": "Use POST."}})
+        if path == signin.BACK:          # from the page of another service, so without the cookie of ours; the state proves it
+            try:
+                name = signin.finish(query)
+                done, said = 200, signin.page("Signed in", f"Crewroom can now use {name}. You can close this window and go back to it.")
+            except signin.Trouble as error:
+                done, said = 400, signin.page("Not signed in", str(error))
+            return self._send(done, said, "text/html")
         if not path.startswith("/api/"):
             return self._static(path)
         p = self._principal()

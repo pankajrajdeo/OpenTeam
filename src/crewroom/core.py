@@ -1894,7 +1894,7 @@ class Core:
                            tree=json.dumps(before) if before is not None else None)
         timeout_s = max(5.0, min(config.load()["limits"]["turn_minutes"] * 60, run["deadline"] - time.time()))
         web = run["policy"]["door"] not in CHATS and self.adapters.reads_web(seat["harness"], write) and (bool(seat["web"]) or self._web(room["id"]))
-        tools, withheld = toolbox.of_seat(json.loads(seat["tools"] or "[]"), write=write, asks=asks) if self.adapters.tools(seat["harness"]) else ({}, [])
+        tools, withheld = toolbox.of_seat(json.loads(seat["tools"] or "[]"), write=write, asks=asks, lasts=timeout_s) if self.adapters.tools(seat["harness"]) else ({}, {})
         skills, sub = self.skills.of_seat(seat, room), json.loads(seat["sub"] or "null")
         prompt = prompts.build(
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,

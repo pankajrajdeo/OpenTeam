@@ -236,6 +236,8 @@ def test_a_team_brings_no_rights(stage, repo, home):
     room, team = start(core, access="read")
     ended(core, room)
     assert not any(w for _, w in log) and "give the exact change that you propose" in stage.prompts("builder")[0]
+    check = stage.prompts("reviewer")[0]
+    assert "Check what builder proposes" in check and "What changed in the files" not in check
     core.set_access(WEB, room, "ask")                       # the conversation gets it later, and only the one who works
     assert {s["name"]: s["write"] for s in core.room(OWNER, team)["seats"]} == {"builder": True, "reviewer": False}
     log.clear()

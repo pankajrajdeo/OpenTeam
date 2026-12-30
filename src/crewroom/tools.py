@@ -14,7 +14,7 @@ import threading
 import urllib.error
 import urllib.request
 
-from . import __version__, config
+from . import __version__, config, signin
 from .routes import route
 
 PER_MEMBER = 12
@@ -78,12 +78,20 @@ def check(names) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def of_seat(names, *, write: bool, asks: bool) -> tuple[dict[str, dict], list[str]]:
-    """(those that a member gets in this turn, each with `ask`; those that it does not get because it may only read)."""
-    here = known()
-    names = [n for n in names or [] if n in here]
-    return ({n: {**here[n], "ask": asks and not here[n]["free"]} for n in names if here[n]["free"] or write},
-            [n for n in names if not here[n]["free"] and not write])
+def of_seat(names, *, write: bool, asks: bool, lasts: float = 0) -> tuple[dict[str, dict], dict[str, str]]:
+    """(those that a member gets in a turn of `lasts` seconds, each with `ask`; why it does not get the others)."""
+    here, given, withheld = known(), {}, {}
+    for name in (n for n in names or [] if n in here):
+        entry = here[name]
+        if not entry["free"] and not write:
+            withheld[name] = "you may only read here"
+            continue
+        key = signin.header(name, entry, lasts)
+        if key is None:
+            withheld[name] = "the person must sign in to it again, in Settings, Tools"
+            continue
+        given[name] = {**entry, "ask": asks and not entry["free"], **({"headers": {**entry["headers"], **key}} if key else {})}
+    return given, withheld
 
 
 def as_json(entry: dict) -> dict:
@@ -171,14 +179,20 @@ def _listed(message: dict) -> list[dict]:
             for t in message["result"].get("tools") or [] if isinstance(t, dict)]
 
 
-def attempt(entry: dict) -> list[dict]:
+def attempt(name: str, entry: dict) -> list[dict]:
     """Its tools, after really connecting to it."""
+    key = signin.header(name, entry)
+    if key:
+        entry = {**entry, "headers": {**entry["headers"], **key}}
     try:
         return _over_http(entry) if "url" in entry else _over_pipe(entry)
     except urllib.error.HTTPError as error:
-        raise _refuse("not_reached", "It asks for a sign-in. Crewroom cannot sign in to a tool server in the browser; give a key as a header, "
-                      "such as Authorization with the value Bearer and the key." if error.code in (401, 403) else
-                      f"It answered with the error {error.code}.", 502) from None
+        if error.code == 401 and "Authorization" not in entry["headers"]:
+            raise _refuse("sign_in", "It asks you to sign in.", 409) from None
+        if error.code == 401 and key:
+            signin.refused(name, entry)
+            raise _refuse("sign_in", "It no longer takes the sign-in. Sign in again.", 409) from None
+        raise _refuse("not_reached", "It did not take the key." if error.code in (401, 403) else f"It answered with the error {error.code}.", 502) from None
     except FileNotFoundError:
         raise _refuse("not_reached", f"The command {entry.get('command')!r} was not found.", 502) from None
     except (OSError, ValueError) as error:
@@ -191,7 +205,7 @@ def shown(name: str, entry: dict, own: bool) -> dict:
     """What the page gets: which keys there are, never what they hold."""
     return {"name": name, "free": entry["free"], "about": entry["about"], "own": own, "url": entry.get("url"),
             "command": " ".join([entry["command"], *entry["args"]]) if "command" in entry else None,
-            "keys": sorted(entry.get("headers") or entry.get("env") or {})}
+            "keys": sorted(entry.get("headers") or entry.get("env") or {}), "signed": signin.state(name, entry)}
 
 
 @route("GET", "/api/tools", "owner", "web", here=True)
@@ -216,20 +230,34 @@ def _save(call):
             entry[part] = {k: v or (same and (kept.get(part) or {}).get(k)) or "" for k, v in entry[part].items()}
             if not all(entry[part].values()):
                 raise _refuse("invalid", f"Give the value of {next(k for k, v in entry[part].items() if not v)}.")
-    found = attempt(entry)
+    try:
+        found = attempt(name, entry)
+    except Exception as error:
+        if getattr(error, "code", None) != "sign_in":
+            raise
+        found = None                     # it is kept, and the person signs in next
     config.write_private(config.home() / "tools.json", json.dumps({**own, name: entry}, indent=1))
     return {**shown(name, entry, True), "tools": found}
 
 
-@route("POST", r"/api/tools/([\w-]+)/(try|delete)", "web", here=True)
+@route("POST", r"/api/tools/([\w-]+)/(try|signin|delete)", "web", here=True)
 def _act(call, name, what):
-    if what == "try":
-        if name not in known():
+    if what != "delete":
+        entry = known().get(name)
+        if not entry:
             raise _refuse("not_found", f"There is no tool server {name!r}.", 404)
-        return {"tools": attempt(known()[name])}
+        if what == "try":
+            return {"tools": attempt(name, entry)}
+        if "url" not in entry:
+            raise _refuse("invalid", "A program on this computer has no sign-in here. Give its keys instead.")
+        try:
+            return signin.begin(name, entry)
+        except signin.Trouble as error:
+            raise _refuse("no_sign_in", str(error), 502) from None
     own = config.saved_tools()
     if name not in own:
         raise _refuse("not_found", "Only a tool server that was added here can be removed; the others stand in config.toml.", 404)
     own.pop(name)
+    signin.forget(name)
     config.write_private(config.home() / "tools.json", json.dumps(own, indent=1))
     return {"deleted": name}
