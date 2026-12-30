@@ -11,6 +11,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `adapters.py` | One class per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
 | `runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `redact.py` | Secret patterns, used before storage and before anything is posted out |
+| `accounts.py` | Logins, limits and what was used ([ACCOUNTS.md](ACCOUNTS.md)) |
 | `server.py` | HTTP: `/mcp`, `/api/*`, `/health`, static page. Thin |
 | `mcp.py` | Tool definitions and JSON-RPC, over `core` |
 | `bridge.py` | `crewroom stdio` |
@@ -104,6 +105,14 @@ The `slack`, `teams` and `telegram` scopes (`config.CHATS`) each see only the ro
 `rooms.origin_ref` is a thread in a chat app. `rooms.talk` is the reference the page chose for a conversation that began there. `ref` in a room's summary is the one the page uses: `talk`, else `origin_ref`, else `room:ID`.
 
 The web page is the files in `web/`, served without sign-in: `app.js` (state, drawing, actions), `text.js` (Markdown to elements), `voice.js` (dictation) with `voice-mic.js` (sound to 16 kHz), `voice-worker.js` and `voice-helper.js` (the engine and its threads), and `theme.js`, which runs before the page is drawn. To work on it without spending quota, run `crewroom serve` with a scratch `CREWROOM_HOME`, another `CREWROOM_PORT` and the `CREWROOM_*_BIN` variables set to `tests/fakes/`.
+
+## Logins and limits
+
+`TurnSpec.account` is the login a turn runs under: the seat's, else the crew's default (setting `default_accounts`), else None for the CLI's usual one. `main` in a seat or member means the usual one. A session belongs to the login: `seats.session_key` holds it, and a change starts a new session. Logins added on the page are in `CREWROOM_HOME/logins.json`; `config.load()["accounts"]` merges them with `config.toml`, which wins. An entry is a folder, or `{dir, kind, region, profile, project, base_url, mantle, models, refresh, export, secrets}` with `kind` `bedrock`, `vertex` or `api` (none: the CLI's own sign-in). `secrets` names a file of mode 600.
+
+An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `identity(entry)` and the sign-in attributes beside them. `limits` returns `{plan, windows: [{name, used, resets_at}]}` from a command of the CLI that calls no model. Whoever reads an adapter's event stream calls `accounts.seen(core, harness, spec.account, event)`; `core.finish_turn` calls `accounts.turned`, which marks a limit that was hit, notes the login in the turn's usage (`login`) and reads the limits again after five minutes at the soonest. The newest record of each login is in the settings table as `limits:HARNESS:LOGIN`.
+
+`GET /api/usage` (also from a paired phone) gives limits and use, without folders or addresses. Every route under `/api/logins` is for the page on this computer.
 
 ## Slack process
 

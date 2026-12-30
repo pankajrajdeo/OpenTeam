@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import config, projects, prompts
+from .accounts import Accounts
 from .config import CHATS
 from .approvals import Approvals
 from .db import DB
@@ -216,6 +217,7 @@ class Core:
         self.closing = False                            # ends every wait at shutdown
         self.files, self.steps, self.approvals = Files(self), Steps(self), Approvals(self)
         self.skills, self.memory = Skills(self), Memory(self)
+        self.accounts = Accounts(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
 
     @property
@@ -509,7 +511,7 @@ class Core:
                 raise Refused(error.code, error.message, allowed=getattr(error, "allowed", None) or None,
                               next="`list_models` shows every model and effort.") from None
             accounts = config.load()["accounts"].get(harness) or {}
-            if seat["account"] and seat["account"] not in accounts:
+            if seat["account"] not in (None, "main") and seat["account"] not in accounts:
                 raise Refused("unknown_account", f"No {harness} account {seat['account']!r}.", allowed=accounts)
             taken = {s["name"].lower() for s in out}
             if not seat["name"]:
@@ -1321,7 +1323,7 @@ class Core:
                          "copy": projects.is_copy(room["cwd"]), "copy_gone": projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir()},
                 "seats": [{**{k: s[k] for k in SEAT_FIELDS}, "write": bool(s["write"]), "web": bool(s["web"]),
                            **{k: json.loads(s[k] or "[]") for k in ("skills", "tools")},
-                           **({"resume": self.adapters.resume_command(s["harness"], s["session_id"], room["cwd"], s["account"])}
+                           **({"resume": self.adapters.resume_command(s["harness"], s["session_id"], room["cwd"], json.loads(s["session_key"] or "[0,0,null]")[2])}
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self._seats(room_id)],
                 "runs": [{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
                                             "started", "ended", "error")} for r in runs],
@@ -1456,6 +1458,7 @@ class Core:
                 out[name] = {"ok": state["ok"], "version": state["version"], "reason": state["reason"],
                              "read_only": self.adapters.read_only(name),
                              "efforts": self.adapters.efforts(name), "accounts": sorted(config.load()["accounts"].get(name) or {}),
+                             "logins": self.accounts.choices(name),
                              "models": self.adapters.list_models(name, refresh=bool(refresh)) if state["ok"] else []}
         return out
 
@@ -1657,9 +1660,10 @@ class Core:
                           turn["run"], turn["room"], turn["seat"])
         return bool(row["write"] and json.loads(row["policy"])["write"] and self.writing(row["cwd"]))
 
-    def _session_key(self, room: dict, seat: dict) -> str:
-        account = (config.load()["accounts"].get(seat["harness"]) or {}).get(seat["account"]) if seat["account"] else None
-        return json.dumps([seat["harness"], seat["model"], seat["account"], account, room["cwd"]])
+    def _session_key(self, room: dict, seat: dict, login: str | None) -> str:
+        """A session belongs to the folder of the login it was made under."""
+        entry = (config.load()["accounts"].get(seat["harness"]) or {}).get(login) if login else None
+        return json.dumps([seat["harness"], seat["model"], login, entry, room["cwd"]])
 
     def prepare(self, turn_id: int) -> dict:
         """Everything the runner needs. Saves the input range and the session before launch."""
@@ -1683,7 +1687,8 @@ class Core:
             files = _files(room["cwd"])
         token = "crw_" + secrets.token_urlsafe(32)
         with self.db.tx():
-            key = self._session_key(room, seat)
+            login = self.accounts.take(turn_id, seat["harness"], seat["account"])
+            key = self._session_key(room, seat, login)
             if seat["session_id"] and seat["session_key"] != key:
                 self._lose_session(turn, "its model, account or folder changed")
                 seat = {**seat, "session_id": None}
@@ -1730,7 +1735,7 @@ class Core:
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60),
             messaging=not room["lead"] and self.may_message(turn))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
-                "effort": seat["effort"], "write": write, "web": bool(seat["web"]) and run["policy"]["door"] == "owner", "account": seat["account"],
+                "effort": seat["effort"], "write": write, "web": bool(seat["web"]) and run["policy"]["door"] == "owner", "account": login,
                 "session_id": session, "token": token, "ask": asks,
                 "reads": [*self.files.reads(room["id"]), *(s["folder"] for s in skills)],
                 "timeout_s": timeout_s,
@@ -1781,7 +1786,7 @@ class Core:
             version = (self._agents().get(seat["harness"]) or {}).get("version")
             self.db.update("turns", turn_id, session_id=session_id)
             self.db.run("UPDATE seats SET session_id=?, session_key=?, cli_version=? WHERE room=? AND name=?", session_id,
-                        self._session_key(room, seat), version, turn["room"], turn["seat"])
+                        self._session_key(room, seat, self.accounts.of_turn(turn_id, seat)), version, turn["room"], turn["seat"])
 
     def _changes_of(self, turn: dict, now: dict) -> str:
         cwd = self.db.value("SELECT cwd FROM rooms WHERE id=?", turn["room"])
@@ -1798,6 +1803,7 @@ class Core:
         """Commit what a turn produced, retry it, or record why it failed; then move the run on."""
         with self.db.tx():
             turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
+            self.accounts.turned(turn, result)   # before the usage is saved: it notes the login, and a limit that was hit
             usage = json.dumps(result.usage) if result.usage else None
             self.db.update("turns", turn_id, pid=None)  # the process is gone; see recover
             if turn["state"] != "running":  # cancelled or timed out meanwhile: the answer comes too late

@@ -41,6 +41,7 @@ For work from Slack or the web page only Codex may write, and only during a gran
 
 ## The rest of the program
 
+- A login for a company cloud that was given a key keeps it in `~/.crewroom/logins/claude/NAME/keys.json`, readable by you alone. It is given to Claude Code in the environment of its turns, so an agent that may run commands can read it, and Codex in read-only mode can read the file. A profile with single sign-on leaves no key to read. Variables that decide who is asked and who pays (`ANTHROPIC_*`, `AWS_*`, `CLAUDE_CODE_USE_*`) are not passed on from Crewroom's own environment unless the login asks for them.
 - The daemon listens on 127.0.0.1 only. Every request about your rooms needs a token. The tokens are in `~/.crewroom`, readable by you alone. **Every program that runs as you can read them.**
 - An agent gets a token that works only during its turn and only for its seat. It is in the environment, or for Antigravity in a file that only you can read and that is removed after the turn. It is never in the arguments, and neither is the prompt.
 - Agents do not see your own MCP servers, and cannot start teams. Only a lead can, within its limits.
