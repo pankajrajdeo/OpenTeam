@@ -724,12 +724,18 @@ class CodexAsks(CodexParser):
     each of them is switched off for this thread, and a turn in which another one starts is ended."""
 
     duplex = True
+    # Without this it tries a command in the sandbox, is refused, and gives up without asking.
+    HOW = ("## How to ask here\nYour sandbox is read-only, and the person is there to approve what must leave it. For every command that changes "
+           "something or needs the network, call the shell with `sandbox_permissions` set to `require_escalated` and a short `justification`; "
+           "do not try it in the sandbox first. Commands that only read need no approval. Change files with `apply_patch`; it asks by itself. "
+           "If a command is refused by the sandbox, ask for it in this way once.")
 
     def __init__(self, spec):
         super().__init__(spec)
         self.turn = None
         self.asked: dict = {}      # item id: what it is about to change
         self.live: dict[str, str] = {}
+        self.reminded = False
 
     def call(self, ident, method, **params):
         self.send({"id": ident, "method": method, "params": {k: v for k, v in params.items() if v is not None}})
@@ -757,7 +763,7 @@ class CodexAsks(CodexParser):
             self.session((result.get("thread") or {}).get("id"))
             self.model = result.get("model")
             if not self.abort:
-                self.call("turn", "turn/start", threadId=self.session_id, input=[{"type": "text", "text": self.spec.prompt}],
+                self.call("turn", "turn/start", threadId=self.session_id, input=[{"type": "text", "text": f"{self.spec.prompt}\n\n{self.HOW}"}],
                           model=self.spec.model, effort=self.spec.effort, summary="concise")
         elif ident == "turn":
             self.turn = ((event.get("result") or {}).get("turn") or {}).get("id")
@@ -778,6 +784,10 @@ class CodexAsks(CodexParser):
             if item.get("type") == "fileChange":
                 self.asked[item.get("id")] = item
             self.show(item, ended)
+            if ended and item.get("type") == "commandExecution" and not self.reminded and self.turn and re.search(
+                    r"denied by sandbox|operation not permitted|read-only file system", str(item.get("aggregatedOutput")), re.I):
+                self.reminded = True
+                self.call("remind", "turn/steer", threadId=self.session_id, expectedTurnId=self.turn, input=[{"type": "text", "text": self.HOW}])
             if ended:
                 self.item({**item, "type": re.sub(r"[A-Z]", lambda m: "_" + m[0].lower(), str(item.get("type")))})
         elif method == "item/agentMessage/delta":
