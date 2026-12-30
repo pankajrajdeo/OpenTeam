@@ -84,7 +84,7 @@ class World:
 
     def agent(self, name="Helper", channel=OPEN, on=True, **more):
         made = self.desk.save({"name": name, "channel": channel, "core": CORE, "account": "paid",
-                               "sources": [{"project": "shop", "public": True}], "tell_waiting": False, **more})
+                               "sources": [{"project": "shop", "public": True}], "tell_waiting": False, "second_look": False, **more})
         return self.desk.switch(made["id"], True) if on else made
 
     # what people do
@@ -162,6 +162,28 @@ def test_sure_answer_is_posted_and_the_run_is_confined(world):
     assert sorted(p.name for p in copy.rglob("*") if p.is_file()) == ["faq.md", "settings.py"]     # no .env, no link
     assert SECRET not in (copy / "shop" / "settings.py").read_text()
     assert not world.core.db.all("SELECT * FROM tokens WHERE scope='desk'") and not world.core.rooms(Principal("owner"))
+
+
+@pytest.mark.parametrize("backed", [True, False, None])
+def test_a_second_look_must_find_every_sentence_before_it_answers_alone(world, backed):
+    from crewroom.engine.runner import run_turn
+
+    def run(spec, cancel):
+        if world.runs():
+            world.monkeypatch.setenv("FAKE_CLI", "[[fake quota]]" if backed is None else reply(sure=backed, unsure_why="You can get it in cash."))
+        return run_turn(spec, cancel=cancel)
+
+    world.agent(review="sure", second_look=True)
+    world.desk.run_turn = run
+    world.say("How long can I ask for a refund?")
+    first, second = world.runs()
+    assert REFUND in second["stdin"] and "within 30 days" in second["stdin"] and "--resume" not in second["argv"]
+    assert second["cwd"].endswith("nothing") and "--add-dir" not in second["argv"]      # it judges, it cannot look for more
+    if backed:
+        assert len(world.posted()) == 1 and not world.cards()
+    else:
+        [card] = world.cards()
+        assert not world.posted() and ("in cash" in card["text"] or backed is None) and "Send" in world.fake.buttons(card)
 
 
 def test_a_seat_of_a_channel_has_only_the_one_tool(world):

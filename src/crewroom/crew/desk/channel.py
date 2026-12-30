@@ -105,7 +105,7 @@ class Channel:
         self.retire_card(agent, q, "A follow-up came in, so this draft is replaced.")
         if q["fix"]:                       # what the team said among themselves, also in the session, is not for the one who asks
             self.set(q, fix=None, session=None, widened=1)
-        self.set(q, text=f"{q['text']}\n\nThen: {text}"[-TEXT:], state="queued", why="", turn=q["turn"] + 1, draft_no=q["draft_no"] + 1)
+        self.set(q, text=f"{q['text']}\n\nThen: {text}"[-TEXT:], state="queued", stage=None, why="", turn=q["turn"] + 1, draft_no=q["draft_no"] + 1)
 
     def set(self, q, **values):
         self.db.update("desk_questions", q["id"], **values, updated=self.now())

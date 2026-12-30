@@ -145,7 +145,7 @@ class Team:
         """Show the team the question with the draft. `tell` is what the person who asked hears, once."""
         draft = json.loads(q["draft"] or "{}")
         self.retire_card(agent, q, "Replaced by the message below.")
-        self.set(q, state="waiting", why=why, draft_no=q["draft_no"] + 1, asked=self.now(), reminded=0)
+        self.set(q, state="waiting", stage=None, why=why, draft_no=q["draft_no"] + 1, asked=self.now(), reminded=0)
         if agent["core"]:
             asked = q["text"] if len(q["text"]) <= 700 else q["text"][:700] + "\u2026"
             body = [f"*{agent['name']}* needs you. Question from {q['who'] or 'someone'}:", "\n".join(f"> {x}" for x in asked.splitlines()),

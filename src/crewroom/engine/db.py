@@ -200,6 +200,7 @@ UPDATE approvals SET key=NULL;
 """, """
 ALTER TABLE desk_questions ADD COLUMN answer_ref TEXT;
 ALTER TABLE desk_questions ADD COLUMN taken_back REAL;
+ALTER TABLE desk_questions ADD COLUMN stage TEXT;
 """]
 
 
