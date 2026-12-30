@@ -29,7 +29,7 @@ button, input, select, textarea { font: inherit; font-feature-settings: inherit;
 button { touch-action: manipulation; }
 :where(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) { max-width: 100%; min-height: var(--control); padding: 6px 10px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); font-size: var(--t14); }
 :where(textarea) { padding: var(--s8) 10px; line-height: 1.5; resize: vertical; }
-:where(select) { appearance: none; padding-right: 32px; background: var(--raised) url("/assets/chevron.svg") right 8px center / 20px no-repeat; text-overflow: ellipsis; cursor: pointer; }
+:where(select) { appearance: none; padding-right: 40px; background: var(--raised) url("/assets/chevron.svg") right 12px center / 20px no-repeat; text-overflow: ellipsis; cursor: pointer; }
 ::placeholder { color: var(--quiet); opacity: 1; }
 [aria-invalid="true"] { border-color: var(--bad) !important; outline: 1px solid var(--bad); }
 :is(input, select, textarea):disabled { border-color: var(--line); background-color: var(--side); color: var(--quiet); cursor: default; }
