@@ -1,6 +1,6 @@
 // The message box: what is written, files that go with it, where and how the crew works on it, and what waits for the person.
 import { h, markdown } from './text.js';
-import { $, api, app, cancel, clock, close, dialog, face, form, hooks, icon, label, list, pick, ready, store } from './ui.js';
+import { $, api, app, cancel, clock, close, dialog, face, form, hooks, icon, label, list, pick, ready, store, unread } from './ui.js';
 import { approvals, leadRoom, mentioned, people, projectRoom, questions, rooms, seatOf } from './talk.js';
 import { addProject, allowChanges, branches, branchesNow, endChanges } from './projects.js';
 import { remember, toRemember } from './memory.js';
@@ -236,8 +236,9 @@ function drawAsked(question, count) {
   const box = $('question');
   box.hidden = !question;
   if (question && box.dataset.seq !== String(question.seq)) {
+    const early = unread();
     $('question-text').replaceChildren(h('div', { class: 'prose' }, markdown(question.text, fileContext(question.room.room.id, question.files, { root: question.room.room.cwd }))),
-      question.options?.length ? h('div', { class: 'options' }, question.options.map((o) => h('button', { type: 'button', onclick: () => send(o) }, o))) : '');
+      question.options?.length ? h('div', { class: 'options' }, question.options.map((o) => h('button', { type: 'button', onclick: (e) => { if (!early(e)) send(o); } }, o))) : '');
   }
   box.dataset.seq = question?.seq ?? '';
   $('question-title').textContent = question ? `${label(question.sender)} needs your answer${count > 1 ? ` (1 of ${count})` : ''}` : '';

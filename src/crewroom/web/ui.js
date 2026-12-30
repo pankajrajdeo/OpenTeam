@@ -6,6 +6,9 @@ export const $ = (id) => document.getElementById(id);
 export const hooks = { signedOut() {}, async reload() {}, refresh() {}, redraw() {}, sent() {}, showPanel() {}, closePanel() {}, stream() {}, reconnect() {}, choose() {},
   projectParts: [], changesParts: [] };    // projectParts: (project, overview) => an element for the page of a project
 
+// What asks for a decision comes up where the last one was. The second half of a double click must not answer it unread.
+export const unread = () => { const born = performance.now(); return (e) => e.detail > 1 || performance.now() - born < 700; };
+
 export const icon = (name) => { const NS = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(NS, 'svg'); const use = document.createElementNS(NS, 'use'); use.setAttribute('href', `icons.svg#${name}`); svg.setAttribute('aria-hidden', 'true'); svg.append(use); return svg; };
 
 export const store = {

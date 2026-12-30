@@ -152,7 +152,7 @@ export function drawLog() {
   for (const r of rooms()) {
     for (const run of r.runs) if (!ACTIVE.includes(run.state)) {
       const edits = new Set((r.steps ?? []).filter((s) => s.run === run.id && s.kind === 'edit' && s.state === 'done').map((s) => s.title)).size;
-      ends.set(r.messages.findLast((m) => m.run === run.id)?.seq, { ...run, home: r, edits });
+      ends.set(all.findLast((m) => m.home === r && m.run === run.id)?.seq, { ...run, home: r, edits });
     }
     for (const t of r.turns) if (t.ended && !teller.has(t.id) && stepsOf(r, t.id).length) silent.push({ at: t.ended, turn: t, home: r });
   }

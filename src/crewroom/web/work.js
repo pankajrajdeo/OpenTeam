@@ -1,6 +1,6 @@
 // The work of the crew as it happens: steps, the answer while it is written, approvals, and one member's work in the side panel.
 import { h, markdown, update as refill } from './text.js';
-import { api, app, compact, copy, face, hooks, icon, label, lasted, visible, when } from './ui.js';
+import { api, app, compact, copy, face, hooks, icon, label, lasted, unread, visible, when } from './ui.js';
 import { active, homeOf, seatOf, stepsOf } from './talk.js';
 import { fileCards, fileContext } from './viewer.js';
 import { diffView, plusMinus } from './changes.js';
@@ -276,7 +276,9 @@ export function approvalCard(a, count) {
   if (field) field.value = detail.command;
   const shown = detail.command ? h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(detail.command))) : '';
   const buttons = [];
-  const decide = (allow, scope) => async () => {
+  const early = unread();
+  const decide = (allow, scope) => async (e) => {
+    if (early(e)) return;
     buttons.forEach((b) => { b.disabled = true; });
     error.hidden = true;
     try {
