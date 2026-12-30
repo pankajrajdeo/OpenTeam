@@ -20,7 +20,7 @@ function language() {
 function put(words) {
   const d = app.dictating;
   if (!d) return;
-  const names = [...people().map((p) => label(p.name)), ...(app.me?.projects ?? []).map((p) => p.name), 'OpenTeam'];
+  const names = [...people().map((p) => label(p.name)), ...(app.me?.projects ?? []).map((p) => p.name)];
   let text = correct(words, names);
   const first = !d.before.trim() && text.match(/^(?:at|ask) ([\p{L}\d-]+)[,.]?\s+/iu);
   if (first && /^at/i.test(text) && people().some((p) => label(p.name).toLowerCase() === first[1].toLowerCase())) text = `@${first[1].toLowerCase()} ${text.slice(first[0].length)}`;
