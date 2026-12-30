@@ -7,7 +7,7 @@ import { doneSteps, liveTurn, memberPanel, reveal } from './work.js';
 import { changesPanel } from './changes.js';
 import { fileCards, fileContext } from './viewer.js';
 
-const said = (m) => (m.sender === 'human' ? m.text.split(/\n\n## Earlier in this conversation\n/)[0] : m.text);
+const said = (m) => (m.sender === 'human' ? m.text.split(/\n\n## (?:Earlier in this conversation|What GitHub says)\n/)[0] : m.text);
 const lives = new Map();         // turn: its place in the conversation while it runs
 const streamed = new Set();      // turns whose answer was seen while it was written
 

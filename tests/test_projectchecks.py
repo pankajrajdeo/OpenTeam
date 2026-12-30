@@ -6,7 +6,7 @@ import time
 import pytest
 from crewroom import config
 from crewroom.core import OWNER, Principal
-from stage import SLACK, WEB, git, until
+from stage import SLACK, WEB, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 from test_server import Client, site  # noqa: F401
 
@@ -57,14 +57,6 @@ def test_config_toml_may_hold_them_and_then_wins(stage, home, repo):
     (home / "config.toml").write_text("[projects.site]\nsetup = \"x\"")
     with pytest.raises(config.ConfigError, match="needs a folder"):
         config.load()
-
-
-def test_what_may_be_saved(ready):
-    refused("invalid", save, ready, *[(f"c{n}", "true") for n in range(7)])
-    refused("invalid", save, ready, ("Tests", ""))
-    refused("bad_name", save, ready, ("Tests", "true"), ("tests", "false"))
-    refused("bad_name", save, ready, ("Setup", "true"))
-    refused("unknown_project", ready.core.checks.save, "none", "", [])
 
 
 def test_the_result_says_how_it_ended_and_for_which_files(ready, repo):

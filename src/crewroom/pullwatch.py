@@ -348,7 +348,7 @@ def _words(row: dict, data: dict, said: int) -> tuple[list[str], str, str | None
     if row["state"] != "open":
         return ["Merged" if row["state"] == "merged" else "Closed"], "good" if row["state"] == "merged" else "", None
     if (row["checked"] or 0) < row["pushed"]:              # what is known is of the commit before
-        return [], "", "open"
+        return [], "", "review" if row["kind"] == "review" else "open"
     states = [c["state"] for c in data.get("checks", ())]
     failed, running, parts = states.count("failed"), "running" in states, []
     base, decision = data.get("base") or row["base"], data.get("decision")
@@ -368,12 +368,12 @@ def _words(row: dict, data: dict, said: int) -> tuple[list[str], str, str | None
     calm = not parts
     if calm and decision == "REVIEW_REQUIRED" and not data["draft"]:
         parts.append("Waits for a review")
-    elif calm and data and not data["draft"] and data.get("mergeable") == "MERGEABLE":
+    elif calm and data and not data["draft"] and data.get("mergeable") == "MERGEABLE" and row["kind"] == "own":
         parts.append("Ready to merge")
     elif calm and states:
         parts.append("Checks passed" if "passed" in states else "No check ran")
     tone = "bad" if failed or clash or wanted else "good" if parts and parts[0] in ("Ready to merge", "Checks passed") else ""
-    step = "repair" if failed else "read" if said else "ready" if calm and data.get("draft") else "open"
+    step = "review" if row["kind"] == "review" else "repair" if failed else "read" if said else "ready" if calm and data.get("draft") else "open"
     return parts, tone, step
 
 

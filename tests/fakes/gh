@@ -68,6 +68,8 @@ def finish(said):
     end(said)
 
 
+if args[:2] == ["auth", "status"]:
+    end(code=1, error=f"You are not logged into any accounts on {option('--hostname')}")
 if args[:2] == ["api", "user"]:
     finish(state["login"])
 if args[0] == "api":

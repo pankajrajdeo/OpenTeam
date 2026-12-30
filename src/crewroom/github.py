@@ -86,7 +86,7 @@ def _trouble(code: int, said: str) -> Trouble:
     if code == 4 or "gh auth login" in low or "http 401" in low or "bad credentials" in low:
         return Trouble("signed_out", "`gh` is not signed in to GitHub.", "Run `gh auth login` in a terminal on this computer, then try again.")
     if "could not resolve to a" in low or "http 404" in low:
-        return Trouble("not_found", "`gh` cannot see it, or it does not exist.")
+        return Trouble("not_found", "GitHub does not show it to your account, or it does not exist.")
     if any(w in low for w in ("error connecting", "dial tcp", "no such host", "timeout", "timed out", "connection refused", "network is unreachable", "http 502", "http 503")):
         return Trouble("offline", "GitHub cannot be reached.", "Check the connection, then try again.")
     if "rate limit" in low or "http 429" in low:

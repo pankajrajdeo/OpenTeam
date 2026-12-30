@@ -306,6 +306,7 @@ export function approvalCard(a, count) {
     detail.diff ? diffView(detail.diff) : '',
     detail.input ? h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(detail.input))) : '',
     detail.outside ? h('p', { class: 'careful' }, icon('warn'), 'This file is outside the project, hidden, or tells agents what to do. Look twice.') : '',
+    detail.sends ? h('p', { class: 'careful' }, icon('warn'), 'This sends something out of this computer.') : '',
     detail.host ? h('p', { class: 'careful' }, icon('warn'), `It connects to ${visible(detail.host)}.`) : '',
     h('p', { class: 'note' }, [place?.project, place?.copy ? `separate copy, ${place.branch}` : place?.branch, detail.folder && `in ${detail.folder}`].filter(Boolean).join(' · ')),
     why, error,

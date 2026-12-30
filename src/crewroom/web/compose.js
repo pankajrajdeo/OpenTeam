@@ -9,6 +9,7 @@ import { drawTell, interrupting, told } from './interrupt.js';
 import { approvalCard } from './work.js';
 import { changesPanel } from './changes.js';
 import { fileContext, thumb, upload } from './viewer.js';
+import { drawLink, linked, readAgain } from './links.js';
 
 const MOST = 10;      // files of one message
 
@@ -17,7 +18,7 @@ const MOST = 10;      // files of one message
 const saved = (() => { try { return JSON.parse(store.get('choices') || '{}'); } catch { return {}; } })();
 export const choice = { project: saved.project ?? store.get('project') ?? null, access: saved.access ?? 'ask', lead: saved.lead ?? null, web: saved.web === true, copy: false, branch: null };
 
-function choose(change) {
+export function choose(change) {
   if ('project' in change && change.project !== choice.project) Object.assign(choice, { copy: false, branch: null });
   Object.assign(choice, change);
   store.set('choices', JSON.stringify({ project: choice.project, access: choice.access, lead: choice.lead, web: choice.web }));
@@ -26,7 +27,7 @@ function choose(change) {
 hooks.choose = (project) => choose({ project });
 
 // Nothing chosen yet: the first project.
-const projectNow = () => choice.project ?? app.me?.projects[0]?.name ?? '';
+export const projectNow = () => choice.project ?? app.me?.projects[0]?.name ?? '';
 const projectOf = (name) => (app.me?.projects ?? []).find((p) => p.name === name);
 
 // The project and access that count: those of the open conversation, or those chosen for a new one.
@@ -35,6 +36,7 @@ export function setting() {
   const project = projectOf(app.id ? room?.project : projectNow());
   let access = app.id ? room?.access ?? (project?.write ? 'write' : 'read') : choice.access;
   if (access === 'write' && !project?.write) access = app.id ? 'read' : 'ask';
+  if (access === 'write' && linked()?.copy) access = 'ask';        // somebody else's code
   return { room, project, access: project ? access : 'read', web: app.id ? Boolean(rooms().some((r) => r.room.web)) : choice.web };
 }
 
@@ -165,6 +167,7 @@ function drawChips() {
     if (fresh && !git) branches(project.name).then(() => drawChips());
     chip('chip-place', 'branch', fresh ? choice.copy ? `Copy of ${choice.branch ?? git?.current ?? 'it'}` : git?.current ? `This folder (${git.current})` : 'This folder'
       : room.copy ? `Copy (${room.branch.replace(/^crewroom\//, '')})` : 'This folder', pickPlace, 'Work in');
+    if (linked()?.copy) $('chip-place').hidden = true;
     chip('chip-access', ACCESS[access][0], ACCESS[access][1], pickAccess, 'What the crew may do');
     $('chip-access').classList.toggle('on', access === 'write');
   } else for (const id of ['chip-place', 'chip-access']) if ($(id)) $(id).hidden = true;
@@ -265,9 +268,11 @@ export function drawBox() {
   $('text').placeholder = question ? question.options?.length ? 'Choose above, or write your answer' : 'Your answer' : inTalk ? 'Write a message' : 'Write a task, or @ to ask someone';
   const goes = question ? label(question.sender) : to.length ? list(to.map(label)) : leadRoom()?.room.lead || !inTalk ? 'the crew' : list((rooms()[0]?.seats ?? []).map((s) => label(s.name)));
   const busy = files().some((f) => !f.row && !f.failed);
+  const reading = linked()?.reading;
+  drawLink();
   $('chips').hidden = $('clip').hidden = !!app.dictating;
-  $('send').textContent = busy ? 'Uploading…' : question ? 'Send answer' : 'Send';
-  $('send').disabled = !!app.sending || !!app.dictating || busy || !(text.trim() || files().some((f) => f.row)) || !app.online || (inTalk && !app.talk);
+  $('send').textContent = busy ? 'Uploading…' : reading ? 'Reading…' : question ? 'Send answer' : 'Send';
+  $('send').disabled = !!app.sending || !!app.dictating || busy || reading || !(text.trim() || files().some((f) => f.row)) || !app.online || (inTalk && !app.talk);
   $('hint').textContent = drawTell(question, to ?? []) ?? hint(goes, to?.length === 1 ? people().find((p) => p.name.toLowerCase() === to[0])?.team : undefined);
 }
 
@@ -345,9 +350,12 @@ export async function send(option, other) {
   const ids = sent.length ? sent.map((f) => f.row.id) : undefined;
   const { project, access, web } = setting();
   const fresh = id ? {} : { web: web || undefined, project: project?.name, access: project ? access : undefined, place: project && choice.copy ? { branch: choice.branch ?? undefined } : undefined, lead: !to?.length || to[0] === 'crew' ? choice.lead ?? undefined : undefined };
+  const link = id ? null : linked();
+  if (link?.copy) fresh.place = undefined;
+  if (link?.textOnly) fresh.project = fresh.access = fresh.place = undefined;
   // The same message sent again keeps its number, so it cannot start twice.
   const now = !question && interrupting(other) ? true : undefined;
-  const sign = JSON.stringify([id, fresh, text, ids, question?.seq, now]);
+  const sign = JSON.stringify([id, fresh, text, ids, question?.seq, now, link?.id]);
   if (app.sent?.sign !== sign) app.sent = { sign, request_id: crypto.randomUUID(), ref: `web:${crypto.randomUUID()}` };
   const { request_id, ref } = app.sent;
   app.sending = { id, text, files: sent.map((f) => f.row) };
@@ -359,15 +367,17 @@ export async function send(option, other) {
     hooks.redraw();
     done = question
       ? await api(`/api/rooms/${encodeURIComponent(question.room.room.id)}/say`, { text, files: ids, to: seatOf(question.room, question.sender) ? [question.sender] : undefined, request_id })
-      : await api('/api/thread', { origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, request_id, now, ...fresh });
+      : await api(link ? '/api/link/start' : '/api/thread', { link: link?.id, origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, request_id, now, ...fresh });
     app.sent = null;
     told();
   } catch (error) {
     app.sending = null;
+    const old = link && ['link_gone', 'changed'].includes(error.code);
     if (sent.length) waiting.set(id ?? '', [...sent, ...waiting.get(id ?? '') ?? []]);
     if (app.id === id) {
       if (own && !$('text').value) $('text').value = text;
       drawFiles();
+      if (old) readAgain();
       typed();
       fail(error.message);
     } else if (own) app.drafts.set(id ?? '', text);

@@ -42,6 +42,8 @@ class Pulls:
                          next="Start a conversation with \"Separate copy\", below the message box.")
         if not Path(room["cwd"]).is_dir():
             raise refuse("copy_gone", f"The separate copy of this conversation was removed. Its work is on the branch {room['branch']}.", 409)
+        if room["branch"] and room["branch"].startswith("crewroom/review/"):
+            raise refuse("not_yours", "This copy holds somebody else's pull request, so nothing is sent from it.", 409)
         self.core._readable(room["cwd"])
         now = projects.git(room["cwd"], "branch", "--show-current").stdout.strip()
         if not room["branch"] or now != room["branch"]:

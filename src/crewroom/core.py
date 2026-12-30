@@ -24,6 +24,7 @@ from .config import CHATS
 from .approvals import Approvals
 from .db import DB
 from .files import Files
+from .links import Links, strange
 from .memory import TIDY, Memory, rules, rules_told
 from .projectchecks import ProjectChecks
 from .pulls import Pulls
@@ -236,6 +237,7 @@ class Core:
         self.routines, self.search = Routines(self), Search(self)
         self.teams, self.tasks = SavedTeams(self), Tasks(self)
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
+        self.links = Links(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
 
     @property
@@ -884,7 +886,10 @@ class Core:
         if place is not None and project:        # {} is a copy of the branch that is checked out
             if not isinstance(place, dict) or p.scope in CHATS:
                 raise Refused("invalid", "`place` must name the branch for a separate copy.")
-            cwd, branch, base = projects.make_copy(folder, place.get("branch"), title)
+            if place.get("start"):               # a pull request, already fetched; see links.py
+                cwd, branch, base = projects.make_copy(folder, place["base"], title, place["start"], place["branch_name"])
+            else:
+                cwd, branch, base = projects.make_copy(folder, place.get("branch"), title)
             return {"cwd": cwd, "branch": branch, "base": base}
         return {"cwd": folder, "branch": None, "base": None}
 
@@ -1947,7 +1952,7 @@ class Core:
         broken = self._broken_write(run["id"], seat["name"])
         held = seat["write"] and run["policy"]["write"] and turn_id not in self.holding
         write = bool(seat["write"] and run["policy"]["write"] and not held and not broken and self.teams.may_write(run, seat["name"]))
-        asks = write and bool(run["policy"].get("ask"))
+        asks = write and (bool(run["policy"].get("ask")) or strange(room))
         edits = write and not asks and self._asks_beyond(run["policy"]["door"], seat["harness"])
         if asks and not self._can_ask(seat["harness"]):
             write = asks = False

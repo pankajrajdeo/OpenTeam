@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from . import config, interrupt, projects
+from .links import REVIEW, strange
 from .redact import redact
 from .routes import route
 
@@ -512,7 +513,7 @@ class Tasks:
             return there, {k: there[k] for k in ("cwd", "branch", "base")}
         if not apart:
             return None, {k: room[k] for k in ("cwd", "branch", "base")}
-        folder, branch, base = projects.make_copy(room["cwd"], None, task["title"])
+        folder, branch, base = projects.make_copy(room["cwd"], None, task["title"], name=f"{REVIEW}task" if strange(room) else None)   # a stranger's code stays one
         return None, {"cwd": folder, "branch": branch, "base": base}
 
     def _begin(self, room: dict, run: dict, task: dict) -> None:
