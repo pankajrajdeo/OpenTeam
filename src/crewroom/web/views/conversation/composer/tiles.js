@@ -1,0 +1,91 @@
+// The crew behind the box: small tiles, each a member. Who gets the message stands and has its name; the others sit.
+import { $, h, icon } from '../../../parts/element.js';
+
+const made = new Map();
+
+// The first letter, or two where members share it: the first and the next one that nobody before has.
+function letters(members) {
+  const first = (m) => [...m.title][0].toLowerCase();
+  const used = new Set();
+  return new Map(members.map((m) => {
+    if (!members.some((x) => x !== m && x.look !== 'crew' && first(x) === first(m))) return [m, [...m.title][0]];
+    const [one, ...rest] = [...m.title];
+    const two = one + (rest.find((c) => !used.has(first(m) + c.toLowerCase())) ?? rest[0] ?? '').toLowerCase();
+    used.add(two.toLowerCase());
+    return [m, two];
+  }));
+}
+
+function tile(m, press, short) {
+  let el = made.get(m.name);
+  if (!el) {
+    el = h('button', { type: 'button', class: 'tile', tabindex: -1, onclick: (e) => press(el.member, el, e) },
+      h('span', { class: 'one', 'aria-hidden': 'true' }, m.look === 'crew' ? icon('crew', 's') : ''), h('span', { class: 'full cut' }, m.title));
+    made.set(m.name, el);
+  }
+  el.member = m;
+  if (m.look !== 'crew') el.firstChild.textContent = short.get(m);
+  el.className = `tile ${m.look}${m.away ? ' away' : ''}`;
+  el.setAttribute('aria-pressed', String(m.on));
+  el.setAttribute('aria-disabled', String(!!m.away));
+  const busy = m.asks || m.work;
+  if (busy) el.setAttribute('aria-haspopup', 'menu'); else { el.removeAttribute('aria-haspopup'); el.removeAttribute('aria-expanded'); }
+  const about = m.away ? `cannot work now: ${m.away}` : m.asks ? 'waits for you' : m.work ? 'at work' : m.about;
+  el.setAttribute('aria-label', [m.title, about].filter(Boolean).join(', '));
+  el.dataset.tip = [m.title, m.away || m.asks || m.work ? about : ''].filter(Boolean).join(', ');
+  const job = m.asks ? 'asks' : m.work ? 'works' : '';
+  if ((el.dataset.job ?? '') !== job) {
+    el.dataset.job = job;
+    el.querySelector('.job')?.remove();
+    if (job) el.append(h('span', { class: 'job', 'aria-hidden': 'true' }, job === 'asks' ? icon('hand', 's') : h('span', { class: 'ring' })));
+  }
+  return el;
+}
+
+const buttons = () => [...$('tiles').querySelectorAll('button:not([hidden])')];
+const stopAt = (all, one) => { for (const b of all) b.tabIndex = b === one ? 0 : -1; };
+
+// `members`: { name, title, look, about, on, work, asks, away }. As many as there is room for: who gets it or works comes first, the others are counted.
+export function drawTiles(members, press, more) {
+  const box = $('tiles');
+  box.hidden = !members.length;
+  if (!members.length) { box.replaceChildren(); return; }
+  const short = letters(members);
+  const wanted = members.map((m) => tile(m, press, short));
+  const rest = made.get('+') ?? h('button', { type: 'button', class: 'tile rest', tabindex: -1, onclick: more });
+  made.set('+', rest);
+  const row = [...wanted, rest];
+  if (row.length !== box.children.length || row.some((el, i) => el !== box.children[i])) {
+    const had = document.activeElement;
+    box.replaceChildren(...row);
+    if (row.includes(had)) had.focus({ preventScroll: true });
+  }
+  for (const el of wanted) el.hidden = false;
+  rest.hidden = true;
+  const room = box.parentElement.clientWidth - 24;
+  const wide = (el) => el.offsetWidth + 4;
+  if (wanted.reduce((sum, el) => sum + wide(el), 0) > room) {
+    rest.hidden = false;
+    let left = room - 48;
+    const rank = (el) => (el.member.on ? 0 : el.member.work || el.member.asks ? 1 : 2);
+    let gone = 0;
+    for (const [el, w] of [...wanted].sort((a, b) => rank(a) - rank(b)).map((el) => [el, wide(el)])) { left -= w; if (left < 0) { el.hidden = true; gone++; } }
+    rest.textContent = `+${gone}`;
+    rest.setAttribute('aria-label', `${gone} more members`);
+  }
+  const all = buttons();
+  stopAt(all, all.find((b) => b === document.activeElement) ?? all.find((b) => b.getAttribute('aria-pressed') === 'true') ?? all[0]);
+}
+
+export const intoTiles = () => { const one = buttons().find((b) => b.tabIndex === 0); one?.focus(); return !!one; };
+
+$('tiles').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'Escape') { e.preventDefault(); $('text').focus(); return; }
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const all = buttons();
+  const next = all[(all.indexOf(document.activeElement) + step + all.length) % all.length];
+  stopAt(all, next);
+  next.focus();
+});

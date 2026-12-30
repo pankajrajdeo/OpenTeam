@@ -2,16 +2,22 @@
 import { $ } from '../../parts/element.js';
 import { app } from '../../app/state.js';
 import { dictate, dropDictation, endDictation } from '../../voice/dictate.js';
-import { attach, menu, send, suggest, take, typed } from './compose.js';
+import { attach, pressSend, send, typed } from './compose.js';
+import { pickAccess, pickBranch, pickMore, pickPlace } from './composer/choosers.js';
+import { listKey, shutList, suggest } from './composer/lists.js';
+import { intoTiles } from './composer/tiles.js';
 import { bottom } from './log.js';
+import { mentioned } from './talk.js';
 
 const touch = matchMedia('(pointer: coarse)');
 const text = $('text');
 
-$('composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
-text.addEventListener('input', () => { menu.closed = undefined; typed(); suggest(); });
+$('composer').addEventListener('submit', (e) => { e.preventDefault(); });
+$('send').addEventListener('click', (e) => { if (app.dictating) endDictation(); else { pressSend(e); if (!touch.matches) text.focus(); } });
+text.addEventListener('input', () => { typed(); suggest(); });
+text.addEventListener('scroll', () => { $('mirror').scrollTop = text.scrollTop; }, { passive: true });
 text.addEventListener('click', suggest);
-text.addEventListener('blur', () => { $('mentions').hidden = true; menu.found = []; });
+text.addEventListener('blur', shutList);
 text.addEventListener('keydown', (e) => {
   if (e.isComposing || e.keyCode === 229) return;
   if (app.dictating) {
@@ -19,17 +25,21 @@ text.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dropDictation(); }
     return;
   }
-  if (menu.found.length && !$('mentions').hidden) {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (step) { e.preventDefault(); menu.at = (menu.at + step + menu.found.length) % menu.found.length; suggest(); return; }
-    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); take(menu.at); return; }
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); menu.closed = menu.from; suggest(); return; }
+  if (listKey(e)) return;
+  if (e.key === 'ArrowUp' && !text.selectionEnd && !e.shiftKey && intoTiles()) { e.preventDefault(); return; }
+  // A name goes as a whole.
+  if (e.key === 'Backspace' && text.selectionStart === text.selectionEnd && !e.metaKey && !e.altKey && !e.ctrlKey) {
+    const named = text.value.slice(0, text.selectionStart).match(/(?:^|\s)(@([\w-]+) )$/);
+    if (named && mentioned(named[1]).length) { e.preventDefault(); text.setRangeText('', text.selectionStart - named[1].length, text.selectionStart, 'end'); typed(); return; }
   }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && !touch.matches))) { e.preventDefault(); send(undefined, e.ctrlKey || e.metaKey); }
 });
 $('mic').addEventListener('click', dictate);
 $('voice-cancel').addEventListener('click', dropDictation);
-$('clip').addEventListener('click', () => $('file').click());
+$('plus').addEventListener('click', pickMore);
+$('place').addEventListener('click', () => pickPlace($('place')));
+$('branch').addEventListener('click', () => pickBranch($('branch')));
+$('access').addEventListener('click', () => pickAccess($('access')));
 $('file').addEventListener('change', (e) => { attach([...e.target.files]); e.target.value = ''; text.focus(); });
 text.addEventListener('paste', (e) => {
   const brought = [...e.clipboardData?.files ?? []];

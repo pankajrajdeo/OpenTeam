@@ -116,7 +116,7 @@ Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and o
 | `GET /api/voice?language=`, `POST /api/voice` `{language}` | Dictation: `{ready, downloading, error, bytes, done, pack, languages}`; begin the download |
 | `GET /api/voice/NAME` | One of the files listed in `server/voice.py` |
 | `GET /api/thread?origin_ref=` | `{rooms, waiting, members}` of a conversation. A chat app finds only its own threads; the page also knows `web:...` and `room:ID` |
-| `POST /api/thread` `{origin_ref, text, to?, project?, request_id}` | Say something in it; `core.say_in_thread` chooses who gets it. Returns `{room, run}` |
+| `POST /api/thread` `{origin_ref, text, to?, way?, lead?, now?, web?, access?, place?, files?, project?, request_id}` | Say something in it; `core.say_in_thread` chooses who gets it. `way` (`relay`, `review`, `deliberation`) with at least two names in `to` lets them work together like a saved team. `lead` for a new conversation: the name of a member, or `{harness, model?, effort?}`. Returns `{room, run}` |
 | `GET /api/events?after=&room=` | Server-sent events; `id:` is the event id, `Last-Event-ID` resumes, a comment line every 15 s |
 | `GET /api/deliveries`, `POST /api/deliveries/ID` `{state, remote_id?, error?}` | A chat app takes and settles its own outgoing posts. The owner sees all |
 
@@ -170,6 +170,8 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 Teams, members and coding agents share one set of names: `core.crew.name_free`. A member that is renamed is renamed in the teams. A team gives no rights: `ready(name, write)` returns the seats, of which only the one that `works` may write, and only if the caller may let it.
 
 **Starting.** `start_team(team=NAME, write=False)` on MCP and in the core, `@NAME` in `say_in_thread` (page, chat apps and `crewroom team run`). With several members, `@NAME` makes a lead room whose run waits and a team room under it; the lead's only turn is the summing up. `rooms.team` is the copy the room was made with. The same team called again in a conversation goes on in its room, unless its `version` is another one by then.
+
+**Without saving.** `way` in a message makes a team of the members in `to` for this conversation (`unsaved`), with the rights and limits of a saved one. The order of the names gives the parts: `relay` with two works, checks; with more plans, works, checks; `review` works, then checks; `deliberation` all check. Its `version` comes from the members and the way, so the same members go on in the same room.
 
 **The run.** `runs.flow` holds the copy and how far the run has come: `todo` (`[[phase, [seat]]]`), `now`, `repairs`, `open`, `turns`, `minutes`, `ask`, `paused`, `wishes`. The phases are `plan`, `work`, `check`, `repair`, `open` (each answers alone) and `settle` (the checking round). A phase is a round. `core.advance` calls `step` when no turn is left in a round; `step` queues the next phase, asks the person or ends the run, in the same transaction. A run without `flow` works as before.
 

@@ -7,7 +7,8 @@ import { store } from '../app/store.js';
 import { app } from '../app/state.js';
 import { api } from '../app/server.js';
 import { people } from '../views/conversation/talk.js';
-import { drawBox, fail, suggest, typed } from '../views/conversation/compose.js';
+import { drawBox, fail, typed } from '../views/conversation/compose.js';
+import { suggest } from '../views/conversation/composer/lists.js';
 import { Dictation, correct, supported } from './voice.js';
 
 const voice = new Dictation();
@@ -33,14 +34,8 @@ function put(words) {
 
 function dictating(on) {
   const box = $('text');
-  app.dictating = on ? { before: box.value.slice(0, box.selectionStart), after: box.value.slice(box.selectionEnd), was: box.value, at: box.selectionStart, end: box.selectionStart } : null;
+  app.dictating = on ? { before: box.value.slice(0, box.selectionStart), after: box.value.slice(box.selectionEnd), was: box.value, at: box.selectionStart, end: box.selectionStart, state: 'wait' } : null;
   box.readOnly = !!on;
-  $('meter').hidden = $('voice-cancel').hidden = !on;
-  $('mic').classList.toggle('on', !!on);
-  $('mic').setAttribute('aria-label', on ? 'Finish dictation' : 'Dictate');
-  $('mic').title = on ? 'Finish dictation' : 'Dictate';
-  $('mic').querySelector('use').setAttribute('href', `/assets/icons.svg#${on ? 'done' : 'mic'}`);
-  $('meter-word').textContent = 'Getting ready';
   $('announce').textContent = on ? 'Dictation started.' : 'Dictation ended.';
   suggest();
   drawBox();
@@ -60,7 +55,7 @@ export async function dictate() {
   dictating(true);
   const mine = app.dictating;
   try {
-    if (await voice.start(state.pack, state.language) && app.dictating === mine) $('meter-word').textContent = 'Listening';
+    if (await voice.start(state.pack, state.language) && app.dictating === mine) { mine.state = 'on'; drawBox(); }
   } catch (error) {
     if (app.dictating !== mine) return;
     dictating(false);
@@ -72,7 +67,8 @@ export async function endDictation() {
   const mine = app.dictating;
   if (!mine || mine.ending) return;
   mine.ending = true;
-  $('meter-word').textContent = 'Finishing';
+  mine.state = 'end';
+  drawBox();
   const words = await voice.finish();
   if (app.dictating !== mine) return;
   if (words !== null) put(words);
