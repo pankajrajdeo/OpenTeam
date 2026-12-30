@@ -603,7 +603,7 @@ class Tasks:
                 if saved:
                     return self._settle(task, "failed", f"git could not save the work: {saved}")
                 before = head(room["cwd"])
-                done = projects.git(room["cwd"], *signed(), "merge", "--no-ff", "-m", f"Task {task['number']}: {task['title']} ({task['who']})", child["branch"], timeout=120)
+                done = projects.git(room["cwd"], "merge", "--no-ff", "-m", f"Task {task['number']}: {task['title']} ({task['who']})", child["branch"], timeout=120)
                 if not done.returncode:
                     changed = projects.git(room["cwd"], "diff", "--name-only", "-z", before, "HEAD").stdout.split("\0")
                     return self._settle(task, "done", None, [n for n in changed if n])
@@ -611,7 +611,7 @@ class Tasks:
                 projects.git(room["cwd"], "merge", "--abort")
                 if names == [""]:
                     return self._settle(task, "failed", f"git could not join the work: {(done.stderr or done.stdout).strip()[-300:]}")
-                projects.git(child["cwd"], *signed(), "merge", "--no-ff", "-m", "Bring in the work of the others", room["branch"], timeout=120)
+                projects.git(child["cwd"], "merge", "--no-ff", "-m", "Bring in the work of the others", room["branch"], timeout=120)
             if task["repairs"] >= REPAIRS:
                 return self._settle(task, "failed", f"It changes the same lines as the work of others, and that was not settled: {', '.join(names[:6])}.")
             return self._repair(task, child, names)
@@ -688,22 +688,19 @@ class Tasks:
 
 # ---- git -------------------------------------------------------------------------------------------------------------------
 
-def signed() -> list[str]:
-    """No signature: a program that asks for a password would wait for ever."""
-    return ["-c", "commit.gpgsign=false"]
-
-
 def head(folder: str) -> str:
     return projects.git(folder, "rev-parse", "HEAD").stdout.strip()
 
 
 def commit(folder: str, message: str) -> str | None:
     """Save everything in a separate copy on its branch. Returns what went wrong."""
-    projects.git(folder, "add", "-A", ":/", timeout=120)
+    added = projects.add(folder)
+    if added.returncode:
+        return added.stderr.strip()[-300:]
     if not projects.git(folder, "diff", "--cached", "--quiet").returncode and projects.git(folder, "rev-parse", "--verify", "-q", "MERGE_HEAD").returncode:
         return None
     who = [] if projects.git(folder, "config", "user.email").stdout.strip() else ["-c", "user.name=Crewroom", "-c", "user.email=crewroom@localhost"]
-    done = projects.git(folder, *who, *signed(), "commit", "-q", "-m", message[:500], timeout=120)
+    done = projects.git(folder, *who, "commit", "-q", "-m", message[:500], timeout=120)
     return (done.stderr or done.stdout).strip()[-300:] if done.returncode else None
 
 
@@ -727,7 +724,7 @@ def marked(folder: str) -> list[str]:
 def update(folder: str, branch: str) -> None:
     """Before a member's next task: the work of the others comes into its copy. What does not fit is settled when its work is joined."""
     commit(folder, "Work in between")
-    if projects.git(folder, *signed(), "merge", "--no-edit", branch, timeout=120).returncode:
+    if projects.git(folder, "merge", "--no-edit", branch, timeout=120).returncode:
         projects.git(folder, "merge", "--abort")
 
 
@@ -756,7 +753,7 @@ def bring(core, p, room_id: str) -> dict:
             raise refuse("not_saved", saved, 409)
         before = head(folder)
         who = [] if projects.git(folder, "config", "user.email").stdout.strip() else ["-c", "user.name=Crewroom", "-c", "user.email=crewroom@localhost"]
-        done = projects.git(folder, *who, *signed(), "merge", "--no-ff", "-m", room["name"], room["branch"], timeout=120)
+        done = projects.git(folder, *who, "merge", "--no-ff", "-m", room["name"], room["branch"], timeout=120)
         if done.returncode:
             both = [n for n in projects.git(folder, "diff", "--name-only", "--diff-filter=U", "-z").stdout.split("\0") if n]
             if both or not projects.git(folder, "rev-parse", "--verify", "-q", "MERGE_HEAD").returncode:
@@ -781,7 +778,7 @@ def settle(core, p, room_id: str) -> dict:
     if not projects.is_copy(room["cwd"]) or any(core._active(one) for one in core.family(room_id)):
         raise refuse("busy", "This is possible only in a separate copy, when nobody is at work in it.", 409)
     commit(room["cwd"], room["name"])
-    done = projects.git(room["cwd"], *signed(), "merge", "--no-edit", room["base"], timeout=120)
+    done = projects.git(room["cwd"], "merge", "--no-edit", room["base"], timeout=120)
     names = marked(room["cwd"])
     if not done.returncode or not names:
         return {"settled": True}
