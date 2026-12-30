@@ -67,7 +67,8 @@ export function drawLog() {
     for (const t of r.turns) if (t.ended && !teller.has(t.id) && stepsOf(r, t.id).length) silent.push({ at: t.ended, turn: t, home: r });
   }
   silent.sort((a, b) => a.at - b.at);
-  const quiet = (until) => { while (silent.length && silent[0].at < until) { const s = silent.shift(); put(`t${s.turn.id}`, 'done', () => h('li', { class: 'line' }, doneSteps(s.home, s.turn, label(s.turn.seat))), s.turn.run); } };
+  const tell = (s) => put(`t${s.turn.id}`, 'done', () => h('li', { class: 'line' }, doneSteps(s.home, s.turn, label(s.turn.seat))), s.turn.run);
+  const quiet = (until) => { while (silent.length && silent[0].at < until) tell(silent.shift()); };
   const waiting = questions();
   let before = null;
   for (const m of all) {
@@ -81,6 +82,7 @@ export function drawLog() {
     put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(held)}`, () => entry(m, { same, last, open, held, turn: count ? turn : null }), m.run);
     before = m;
     for (const run of ends.get(m.seq) ?? []) {
+      for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) { silent.splice(silent.indexOf(s), 1); tell(s); }
       const long = run.started && run.ended - run.started >= 10;
       if (run.state !== 'done' || run.edits || run.findings || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}/${run.findings}`, () => endRow(run), run.id); before = null; }
     }

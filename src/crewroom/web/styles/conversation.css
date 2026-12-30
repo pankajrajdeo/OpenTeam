@@ -7,7 +7,7 @@
 .msg > header .who { flex: none; max-width: 60%; }
 .msg > header .about { min-width: 0; color: var(--quiet); font-size: var(--t13); }
 .msg > header time { margin-left: auto; color: var(--quiet); font-size: var(--t13); white-space: nowrap; }
-.who { position: relative; padding: 0; border: 0; background: none; font-weight: 600; text-align: start; cursor: pointer; } .who::after { content: ""; position: absolute; inset: -10px -8px -10px -40px; }
+.who { position: relative; padding: 0; border: 0; background: none; font-weight: 600; text-align: start; cursor: pointer; } .who::after { content: ""; position: absolute; inset: -12px -8px -12px -40px; }
 .msg > .body { grid-column: 2; min-width: 0; font-size: var(--t16); line-height: 1.55; }
 .msg > .body > * + * { margin-top: var(--s12); }
 .msg.same { margin-top: calc(-1 * var(--s12)); } .msg.same > :is(header, .face) { display: none; }

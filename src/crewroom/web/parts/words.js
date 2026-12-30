@@ -47,5 +47,7 @@ export const tokens = (u) => [u.input != null && `${compact.format(u.input)} rea
 
 // Characters that are not seen, or that turn the order of a line around, are written out: what is approved must be what is read.
 export const visible = (text) => String(text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, (c) => `\u27e8U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}\u27e9`);
+// In a text for reading only what turns letters around by force: Arabic, Hebrew and joined emoji need the others.
+export const straight = (text) => String(text ?? '').replace(/[\u202d\u202e]/g, visible);
 // The colours a program puts into its output for a terminal say nothing here.
 export const output = (text) => visible(String(text ?? '').replace(/\u001b\[[0-9;:?]*[A-Za-z]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, ''));

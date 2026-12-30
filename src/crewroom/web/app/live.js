@@ -3,7 +3,7 @@ import { app } from './state.js';
 import { hooks } from './hooks.js';
 import { api } from './server.js';
 
-const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'step', 'approval', 'text'];
+const EVENTS = ['message', 'turn', 'run', 'room', 'notice', 'task', 'step', 'approval', 'text'];
 
 let source = null;
 let last = null;         // the event after which it goes on

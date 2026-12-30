@@ -39,8 +39,7 @@
 .table-tools { display: flex; gap: var(--s4); margin: 2px 0 0 -10px; }
 
 /* formulas */
-.math.display { position: relative; display: block; max-width: 100%; padding: 6px 2px; overflow-x: auto; overflow-y: hidden; cursor: copy; } .math.display math { min-width: min-content; }
-.math[data-said]::after { content: attr(data-said); position: absolute; top: 0; right: 0; padding: 1px var(--s8); border-radius: var(--r-in); background: var(--text); color: var(--ground); font: 500 var(--t12)/1.5 var(--sans); }
+.math-box { display: flex; align-items: center; gap: var(--s8); } .math-box > .math { flex: 1; min-width: 0; padding: 6px 2px; overflow-x: auto; overflow-y: hidden; } .math-box math { min-width: min-content; }
 .math-source { color: var(--quiet); } pre.math-source { overflow-x: auto; }
 
 /* diagrams and previews */

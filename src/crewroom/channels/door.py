@@ -28,7 +28,6 @@ ACTIVE = ("queued", "running", "needs_input")
 ALIASES = {alias: a.name for a in adapters.ADAPTERS.values() for alias in a.aliases}
 CODE, CODE_LINES = 2500, 40     # of an action in a card; what is longer is allowed on the page only
 STEPS_SHOWN, PLAN_SHOWN = 3, 15
-TASK_WORDS = {"doing": "at work", "joining": "at work", "done": "done", "failed": "failed", "stopped": "stopped", "dropped": "left out", "planned": "planned"}
 VERBS = {"command": "Ran", "read": "Read", "edit": "Changed", "search": "Searched", "web": "Looked up", "agent": "Asked",
          "image": "Looked at"}
 SAID = {"Read", "Ran", "Edited", "Changed", "Searched", "Looked", "Used", "Wrote", "Created", "Fetched", "Asked", "Deleted"}
@@ -509,7 +508,7 @@ class Bot:
             helped = sum(s["kind"] == "agent" for s in steps)
             words = [_count(len(steps) - helped, "step"), *([_count(helped, "sub-agent")] if helped else []), *([f"{_count(len(changed), 'file')} changed"] if changed else []),
                      lasted((run.get("ended") or time.time()) - (run.get("started") or began or time.time()))]
-            return f"{head.replace(took, '') if took else head}\n{' \u00b7 '.join(words)}", True
+            return f"{head.replace(took, '') if took else head}\n{' · '.join(words)}", True
         lines = [head]
         for team in shown:
             if team is not data and team["room"]["id"] not in {c["id"] for c in teams}:
@@ -525,7 +524,7 @@ class Bot:
                     lines.append(f"• {seat['name']}{f' ({what})' if what else ''}: {turns[seat['name']]}{more}")
         if listed and not finished:
             for t in listed[:PLAN_SHOWN]:
-                word = "for you" if t["yours"] else f"waits for {', '.join(map(str, t['waits_for']))}" if t["waits_for"] else TASK_WORDS.get(t["state"], "not begun")
+                word = "for you" if t["yours"] else t["word"]
                 lines.append(f"{chr(0x2611) if t['state'] == 'done' else chr(0x2610)} {t['number']}. {_line(t['title'], 90)} ({t['who'] or 'a person'}, {word})")
             if len(listed) > PLAN_SHOWN:
                 lines.append(f"+{len(listed) - PLAN_SHOWN} more tasks")

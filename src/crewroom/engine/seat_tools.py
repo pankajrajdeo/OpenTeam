@@ -85,7 +85,7 @@ class SeatTools:
             seq = self.core._ask(self.core._run(turn["run"]), p.seat, question, turn=turn["id"], options=options or None)
         return {"asked": True, "seq": seq, "next": "End your turn now. The answer comes in a later turn of yours."}
 
-    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None, points=None, settled=None) -> dict:
+    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None, points=None, settled=None, goal=None) -> dict:
         self.core._allow(p, "seat", "lead")
         answer, summary = _unwrap(_text(answer, "answer"), summary)
         handed = {}
@@ -104,7 +104,8 @@ class SeatTools:
                               next="Call submit_result again with your whole answer and `findings`.")
             self.db.update("turns", turn["id"], submitted=json.dumps({
                 "answer": redact(answer), "summary": redact(str(summary))[:1000] if summary else None, "findings": findings,
-                **({"quiet": True} if quiet is True and self.unasked(turn["run"]) else {}), **handed}))
+                **({"quiet": True} if quiet is True and self.unasked(turn["run"]) else {}), **handed,
+                **({"goal": goal} if goal in ("going", "reached", "blocked") and self.core._run(turn["run"])["policy"].get("goal") else {})}))
         return {"accepted": True, "next": "End your turn now with one short sentence."}
 
     def unasked(self, run_id: int) -> bool:

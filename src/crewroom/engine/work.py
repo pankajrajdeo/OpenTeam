@@ -286,7 +286,7 @@ class Work:
                     policy = self.core._policy(door, project, "ask" if ask else room["access"])
                 if not policy.get("ask") and self.core._loose(door, [seat]):
                     policy["write"] = False
-            run = self.core._begin(room["id"], "crewroom", ask_text, [seat["name"]], "parallel", policy, now_tree,
+            run = self.core._begin(room["id"], "crewroom", ask_text, [seat["name"]], "parallel", {**policy, "auto": True}, now_tree,
                                    notices=self._change_notice(room, now_tree))
             self.db.update("checks", check["id"], state="done")
             if about:

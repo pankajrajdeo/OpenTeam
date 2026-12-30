@@ -26,6 +26,7 @@ const whole = new Set();        // projects of which all are shown
 function says(t) {
   if (t.asks) return state('yours', t.asks > 1 ? `${t.asks} things to allow` : 'Waits for your yes');
   if (t.state === 'needs_input') return state('yours', 'Waits for your answer');
+  if (t.yours) return state('yours', t.yours > 1 ? `${t.yours} tasks wait for you` : 'A task waits for you');
   if (t.state === 'running') return state('doing', t.busy.length > 2 ? `${t.busy.length} at work` : `${list(t.busy.map(label))} ${t.busy.length === 1 ? 'works' : 'work'}`);
   if (STATES[t.state]) return state(...STATES[t.state]);
   return fresh(t) ? h('span', { class: 'st' }, 'New answer') : null;
@@ -66,7 +67,7 @@ function proposals() {
     ...one(me?.proposals, '#settings=memory', 'Something to remember', 'things to remember', 'Proposed by the crew'),
     ...one(me?.questions, '#settings=agents', 'A question to decide', 'questions to decide', 'Asked by a channel agent'),
     ...one(me?.check_proposals?.length, '#settings=projects', 'A check to keep', 'checks to keep', 'Proposed by the crew'),
-    ...one(me?.routines_stuck, '#settings=routines', 'A routine paused itself', 'routines paused themselves', 'Failed 3 times in a row'),
+    ...one(me?.routines_stuck, '#settings=routines', 'A routine waits for you', 'routines wait for you', 'Paused until you look at it'),
   ];
 }
 
