@@ -39,6 +39,7 @@ from ..system.redact import redact
 from . import interrupt, prompts
 from .approvals import Approvals
 from .db import DB
+from .shelf import Shelf
 from .steps import Steps
 
 log = logging.getLogger("crewroom")
@@ -243,7 +244,7 @@ class Core:
         self.routines, self.search = Routines(self), Search(self)
         self.teams, self.tasks = SavedTeams(self), Tasks(self)
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
-        self.links = Links(self)
+        self.links, self.shelf = Links(self), Shelf(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
 
     @property
@@ -365,7 +366,7 @@ class Core:
     def prune(self, days: float) -> int:
         old = time.time() - days * 86400
         gone = 0
-        for row in self.db.all("SELECT id FROM rooms WHERE updated<? AND parent_room IS NULL", old):
+        for row in self.db.all("SELECT id FROM rooms WHERE updated<? AND parent_room IS NULL AND pinned IS NULL", old):
             family = "SELECT id FROM rooms WHERE id=? OR parent_room=?"
             if self.db.value(f"SELECT max(updated) FROM rooms WHERE id IN ({family})", row["id"], row["id"]) < old:
                 try:
@@ -1538,13 +1539,13 @@ class Core:
                 "state": run["state"] if run else "idle", "ask": run["ask"][:300] if run else None,
                 "seats": [s["name"] for s in self._seats(room["id"])], "parent_room": room["parent_room"], "ref": self._ref(room),
                 "harnesses": {s["name"]: s["harness"] for s in self._seats(room["id"])},
-                "in_chat": self._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
+                "in_chat": self._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"], "archived": room["archived"], "pinned": room["pinned"],
                 "access": room["access"], "web": bool(room["web"]), "tasks": self.tasks.count(room["id"]), "pull": self.pull_watch.brief(room["id"]),
                 "approvals": self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])}
 
-    def rooms(self, p: Principal, limit: int = 50) -> list[dict]:
+    def rooms(self, p: Principal, limit: int = 50, archived: bool = False) -> list[dict]:
         self._allow(p, "owner", "lead", "web", *CHATS)
-        rows = self.db.all("SELECT * FROM rooms ORDER BY updated DESC")
+        rows = self.shelf.listed(self.db.all("SELECT * FROM rooms ORDER BY updated DESC"), archived)
         seen = [r for r in rows if self._visible(p, r) and r["id"] != p.room]
         return [self._summary(r) for r in seen[:_int(limit, "limit", 1, 500)]]
 

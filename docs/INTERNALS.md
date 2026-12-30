@@ -92,6 +92,8 @@ Bearer token, or the `crewroom` cookie set by `POST /api/session`. JSON in and o
 | `POST /api/rooms/ID/cancel` `{run?, request_id}` | Stop the active run; with `run`, only that one (else `not_active`) |
 | `GET /api/conversations/ID` | `{ref, rooms: [room in full]}`: everything of the conversation that a room belongs to. Owner and page only, like the next two |
 | `POST /api/conversations/ID/rename` `{name}`, `/delete` | Rename its room; delete all of it |
+| `POST /api/conversations/ID/shelf` `{archived?, pinned?}` | Archive (`busy` while the crew is at work) or pin. `GET /api/rooms` leaves archived ones out, `?archived=1` gives only those. The next message in one brings it back (trigger `unarchive`). Pinned ones are never deleted for age |
+| `GET /api/conversations/ID/export` | `{name, text}`: the whole conversation as Markdown |
 | `GET /api/models?harness=` | The catalogue of each harness, or of one |
 | `POST /api/members` `{name, harness, model?, effort?, role?, account?, was?}` | Add a named member, or change the one named `was` |
 | `POST /api/members/NAME/delete`, `POST /api/crew` `{lead?, off?}` | Remove one; choose who leads and which harnesses are off |
