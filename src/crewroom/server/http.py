@@ -281,7 +281,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/thread":
             return self._send(200, core.say_in_thread(p, origin_ref=body.get("origin_ref"), text=body.get("text"), to=body.get("to"),
                                                       project=body.get("project"), request_id=request_id, place=body.get("place"),
-                                                      lead=body.get("lead"), now=body.get("now") is True, web=body.get("web") is True, **more))
+                                                      lead=body.get("lead"), now=body.get("now") is True, web=body.get("web") is True,
+                                                      way=body.get("way"), **more))
         if path == "/api/voice":
             if p.scope not in ("owner", "web"):
                 raise Refused("not_allowed", "Only the page can ask for this.", 403)

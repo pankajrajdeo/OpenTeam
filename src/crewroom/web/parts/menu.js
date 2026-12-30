@@ -13,7 +13,7 @@ function entry(i, shut) {
 // `spot` is where the pointer is, when a right click opens it: { x, y }.
 // `items` may be a promise: the menu opens at once and says that it loads, so it never appears later under somebody's hands.
 export async function pick(anchor, name, items, spot) {
-  const open = document.querySelector('.menu.at-button');
+  const open = document.querySelector('.menu.at-button:popover-open');
   open?.hidePopover();
   if (open?.anchor === anchor && !spot) return;
   const box = h('div', { class: 'menu at-button', popover: 'auto', role: 'menu', 'aria-label': name });
@@ -33,8 +33,9 @@ export async function pick(anchor, name, items, spot) {
   box.addEventListener('toggle', (e) => {
     if (e.newState !== 'closed') return;
     const mine = !document.activeElement || document.activeElement === document.body || box.contains(document.activeElement);
-    anchor.setAttribute('aria-expanded', 'false');
     box.remove();
+    if (document.querySelector('.menu.at-button:popover-open')?.anchor === anchor) return;      // one of its items opened the next menu here
+    anchor.setAttribute('aria-expanded', 'false');
     if (mine) anchor.focus();
   });
   box.addEventListener('keydown', (e) => {

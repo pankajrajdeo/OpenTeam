@@ -97,8 +97,9 @@ export function people() {
   for (const m of named()) out.set(m.name, { ...m, about: [label(m.harness), m.role].filter(Boolean).join(' · ') });
   for (const t of app.me?.teams ?? []) out.set(t.name, { name: t.name, harness: 'team', team: t, about: ['Team', t.about ?? list(t.members.map((m) => label(m.name)))].join(' · ') });
   for (const name of ready()) if (!out.has(name)) out.set(name, { name, harness: name, about: 'Answers directly' });
-  for (const room of rooms()) for (const s of room.seats) if (!room.room.lead && !out.has(s.name)) out.set(s.name, { name: s.name, harness: s.harness, about: [label(s.harness), s.role].filter(Boolean).join(' · ') });
+  for (const room of rooms()) for (const s of room.seats) if (!room.room.lead && !out.has(s.name)) out.set(s.name, { name: s.name, harness: s.harness, seat: true, about: [label(s.harness), s.role].filter(Boolean).join(' · ') });
   return [...out.values()];
 }
 
-export const mentioned = (text) => [...new Set([...text.matchAll(/(?<![\w@./-])@([A-Za-z][\w-]*)(?![\w/@-]|\.\w)/g)].map((m) => m[1].toLowerCase()))].filter((n) => people().some((p) => p.name.toLowerCase() === n));
+export const NAMED = /(?<![\w@./-])@([A-Za-z][\w-]*)(?![\w/@-]|\.\w)/g;
+export const mentioned = (text) => [...new Set([...text.matchAll(NAMED)].map((m) => m[1].toLowerCase()))].filter((n) => people().some((p) => p.name.toLowerCase() === n));

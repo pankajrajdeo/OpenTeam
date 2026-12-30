@@ -108,8 +108,9 @@ class Crew:
 
     def lead_seat(self, chosen=None, project=None) -> dict:
         lead, agents = config.load()["lead"], self._agents()
-        if isinstance(chosen, dict):               # for this conversation only
-            [seat] = self._roster(OWNER, [{k: chosen.get(k) for k in ("harness", "model", "effort", "account", "sub")}], config.load()["limits"])
+        if chosen and isinstance(chosen, (dict, str)):               # for this conversation only: a member by its name, or a program and its model
+            raw = {k: chosen.get(k) for k in ("harness", "model", "effort", "account", "sub")} if isinstance(chosen, dict) else {"harness": chosen}
+            [seat] = self._roster(OWNER, [raw], config.load()["limits"])
             return {**seat, "name": "lead"}
         chosen = self.core.tasks.crew(project)["lead"] or self.core._setting("lead")
         member = self._member(chosen)
