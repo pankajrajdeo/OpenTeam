@@ -1,6 +1,6 @@
 # Working on OpenTeam
 
-OpenTeam is a team environment in which people and agents work together on a project. The agents are the coding CLIs that are installed on the computer, with the person's own logins. It is one local daemon (Python, standard library only) and one page (plain HTML, CSS and JavaScript, no build step).
+In OpenTeam, people and coding agents work together as a team on a project. The agents are the coding CLIs that are installed on the computer, with the person's own logins. It is one local daemon (Python, standard library only) and one page (plain HTML, CSS and JavaScript, no build step).
 
 Read before you change something:
 

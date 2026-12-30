@@ -1,0 +1,44 @@
+/* Routines, check-backs and the choice next to Send. */
+.routine { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.routine h3 { margin: 0 0 2px; font-size: var(--t14); overflow-wrap: anywhere; }
+.routine > p { color: var(--quiet); font-size: var(--t14); overflow-wrap: anywhere; }
+.routine > p.next { color: var(--text); }
+.routine > p.needs-you { color: var(--you-text); }
+.routine .acts { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0 -12px; }
+.history { margin-top: 4px; font-size: var(--t14); }
+.history summary { width: fit-content; min-height: 28px; cursor: pointer; color: var(--quiet); border-radius: var(--r-in); line-height: 28px; }
+.history ul { display: grid; margin-top: 4px; }
+.history li { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--line); }
+.history small { grid-column: 1 / -1; color: var(--quiet); overflow-wrap: anywhere; }
+.waiting-checks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.waiting-checks p { color: var(--quiet); font-size: var(--t14); overflow-wrap: anywhere; }
+.waiting-checks strong { font-size: var(--t14); }
+.waiting-checks a { font-size: var(--t14); }
+.routine-choices { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.routine-choices[hidden], .routine-choices .more[hidden] { display: none; }
+.routine-choices legend { margin-bottom: 4px; padding: 0; font-size: var(--t14); font-weight: 500; }
+.routine-choices label:not(.f) { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--t14); }
+.routine-choices input[type="radio"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.routine-choices small { display: block; margin-left: 24px; color: var(--quiet); font-size: var(--t13); }
+.routine-choices .more { display: grid; gap: 8px; margin: 8px 0 4px 24px; }
+.routine .decision { display: grid; justify-items: start; gap: 8px; margin: 8px 0; font-size: var(--t14); }
+.routine .said { overflow-wrap: anywhere; white-space: pre-wrap; }
+.routine-pair { display: flex; flex-wrap: wrap; gap: 12px; }
+.routine-pair[hidden] { display: none; }
+.routine-pair > .f { flex: 1 1 150px; min-width: 0; }
+.routine-pair > .f[hidden] { display: none; }
+.routine-pair select, .routine-pair input { width: 100%; }
+#dialog textarea[name="text"] { min-height: 80px; }
+.checks { padding: 4px 0; }
+.checks li { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--quiet); font-size: var(--t14); }
+.checks li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.checks button { min-height: 32px; }
+#tell { flex: none; }
+#tell[hidden] { display: none; }
+@media (pointer: coarse) {
+  .routine-choices label:not(.f) { min-height: 44px; }
+  .routine .decision > a { display: inline-flex; align-items: center; min-height: 44px; }
+  .history summary { min-height: 44px; line-height: 44px; }
+  .history li a, .waiting-checks a { display: inline-flex; align-items: center; min-height: 44px; }
+  .checks button, #tell { min-height: 44px; }
+}

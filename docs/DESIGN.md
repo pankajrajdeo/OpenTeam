@@ -1,6 +1,6 @@
 # OpenTeam design
 
-OpenTeam puts the coding CLIs installed on one machine (Claude Code, Codex, Antigravity) into a shared room. They work on a task, message each other, and return attributed answers with their disagreements kept. A room is saved and can be continued days later. You reach it from any MCP client, a local web page, Slack, or (as a preview) Microsoft Teams.
+In OpenTeam, people and coding agents work together as a team on a project. The agents are the coding CLIs installed on one machine (Claude Code, Codex, Antigravity), and they share a room. They work on a task, message each other, and return attributed answers with their disagreements kept. A room is saved and can be continued days later. You reach it from any MCP client, a local web page, Slack, or (as a preview) Microsoft Teams.
 
 What differs between the CLIs is declared on one class per CLI ([ADAPTERS.md](ADAPTERS.md)). The core asks what a harness can do and never looks at its name. A harness without an enforced read-only mode can only be a seat that may write.
 

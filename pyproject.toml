@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "openteam"
 version = "0.1.0"
-description = "A shared room where your installed coding CLIs work together: Claude Code, Codex and Antigravity."
+description = "People and coding agents working together as a team on a project: Claude Code, Codex and Antigravity."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

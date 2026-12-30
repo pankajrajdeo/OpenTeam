@@ -1,6 +1,6 @@
 # OpenTeam
 
-OpenTeam puts the coding agents installed on your computer into one room: Claude Code, Codex and Antigravity. They work on the same task, message each other, and return their answers under their own names, with their disagreements kept. A room is saved, so you can continue it with the same team days later.
+In OpenTeam, people and coding agents work together as a team on a project. The agents are those installed on your computer: Claude Code, Codex and Antigravity. They work on the same task, message each other, and return their answers under their own names, with their disagreements kept. Their conversation is kept in a room, so you can continue it with the same agents days later.
 
 GitHub Copilot can join as an [experiment](docs/ADAPTERS.md#github-copilot-cli-what-its-documentation-says): that part was written from its documentation and never tried with the real program.
 
