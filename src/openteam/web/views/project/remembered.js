@@ -1,14 +1,15 @@
 // The tab "Remembered": what every member knows about the project. Members add to it by themselves and the person can undo that;
 // what came in with text of others waits here for their yes. Below the lines stand the longer notes.
 import { h, icon } from '../../parts/element.js';
-import { busy, button, linkButton, submit, unread } from '../../parts/button.js';
+import { busy, button, iconButton, linkButton, submit, unread } from '../../parts/button.js';
 import { field, form } from '../../parts/field.js';
 import { keyed } from '../../parts/keyed.js';
+import { pick } from '../../parts/menu.js';
 import { YEAR, label, visible } from '../../parts/words.js';
 import { api } from '../../app/server.js';
 import { hrefOf } from '../../app/address.js';
 import { hooks } from '../../app/hooks.js';
-import { openMemory, whyWaits } from '../settings/memory.js';
+import { forWhom, openMemory, whyWaits } from '../settings/memory.js';
 import { say, sayBad } from '../said.js';
 
 const DAY = /\s*\((\d{4}-\d\d-\d\d)(?:, ([^()]{1,60}))?\)$/;
@@ -19,7 +20,8 @@ const member = (name) => (name === 'your own agent' ? name : label(name));
 
 let looked = { project: null, fresh: new Set() }; // what was new when the person came here; it stays marked while they look
 
-export const waitsHere = (proposals, project) => proposals.filter((p) => !p.project || p.project === project);
+export const waitsHere = (proposals, project) =>
+  proposals.filter((p) => (!p.project && !p.level) || p.project === project);
 
 export async function load(project) {
   const found = await api(`/api/memory?project=${encodeURIComponent(project)}`);
@@ -87,7 +89,7 @@ function card(p, after, project) {
         { class: 'quiet small', dir: 'auto' },
         [
           `From ${member(p.by)}`,
-          p.project ? '' : ', for every project',
+          p.project ? '' : `, ${forWhom(p)}`,
           whyWaits(p),
           p.why ? `. Why: ${p.why}` : '',
           '.',
@@ -241,6 +243,35 @@ function note(n, project, after) {
   );
 }
 
+// What holds for all projects of the organization: read here, changed where it is kept.
+function wider(org) {
+  const lines = org.text.split('\n').filter((l) => l.trim());
+  return h(
+    'details',
+    { class: 'more wider', 'data-key': 'org' },
+    h('summary', {}, `For all of ${org.name}`),
+    org.goal ? h('p', { dir: 'auto' }, h('strong', {}, 'Goal: '), org.goal) : '',
+    lines.length
+      ? h(
+          'ul',
+          { class: 'rows' },
+          lines.map((l) =>
+            h('li', {}, h('div', { class: 'r bare' }, h('span', { class: 'what', dir: 'auto' }, plain(l)))),
+          ),
+        )
+      : h(
+          'p',
+          { class: 'quiet' },
+          `Nothing is remembered for all of ${org.name} yet. Lines a member proposes, or that you move up from a project, appear here.`,
+        ),
+    h(
+      'p',
+      {},
+      linkButton(`Open what is remembered for ${org.name}`, () => openMemory(`o:${org.name}`)),
+    ),
+  );
+}
+
 export function draw(box, found, again, project) {
   const after = async () => {
     await hooks.reload();
@@ -256,6 +287,42 @@ export function draw(box, found, again, project) {
       }
       await after();
     });
+  const org = found.organization;
+  const moveUp = (text) => async () => {
+    try {
+      const { changes } = await api('/api/memory/move', { project, line: text, to: 'organization' });
+      say(`It now holds for all of ${org.name}.`, async () => {
+        try {
+          for (const change of changes) await api(`/api/memory/history/${change}`, {});
+        } catch (error) {
+          sayBad(error.message);
+        }
+        await after();
+      });
+    } catch (error) {
+      sayBad(error.message);
+    }
+    await after();
+  };
+  // With an organization a line can also go up to it; without one the line keeps its one button.
+  const acts = (text) => {
+    if (!org)
+      return button('Remove', remove(text), {
+        class: 'plain low',
+        'aria-label': `Remove “${plain(text).slice(0, 60)}”`,
+      });
+    const more = iconButton(
+      'more',
+      `More for “${plain(text).slice(0, 60)}”`,
+      () =>
+        pick(more, 'More for this line', [
+          { title: `Applies to all of ${org.name}`, act: moveUp(text) },
+          { title: 'Remove', act: () => remove(text)({ currentTarget: more }) },
+        ]),
+      { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+    );
+    return more;
+  };
   const line = ({ line: text, from, new: isNew }) => {
     const [, day, by] = text.match(DAY) ?? [];
     const at = day && new Date(`${day}T12:00`);
@@ -277,7 +344,7 @@ export function draw(box, found, again, project) {
             words: at && Date.now() - at > OLD ? ['is it still true?'] : [],
           }),
         ),
-        button('Remove', remove(text), { class: 'plain low', 'aria-label': `Remove “${plain(text).slice(0, 60)}”` }),
+        acts(text),
       ),
     );
   };
@@ -344,6 +411,12 @@ export function draw(box, found, again, project) {
         ),
     },
     ...found.proposals.map((p) => ({ key: `p${p.id}`, sign: '', make: () => card(p, after, project) })),
+    ...(org
+      ? [
+          { key: 'org', sign: JSON.stringify(org), make: () => wider(org) },
+          { key: 'own', sign: project, make: () => h('h2', { class: 'own' }, `For ${project}`) },
+        ]
+      : []),
     found.lines.length
       ? { key: 'lines', sign: '', make: list }
       : { key: 'none', sign: '', make: () => h('p', {}, 'Nothing is remembered yet.') },

@@ -22,6 +22,7 @@ from ..crew.giving import Giving
 from ..crew.groups import Groups
 from ..crew.members import Crew
 from ..crew.memory import Memory
+from ..crew.organizations import Organizations
 from ..crew.peers import Peers
 from ..crew.pictures import Pictures
 from ..crew.proposals import Proposals
@@ -101,6 +102,7 @@ class Core:
         self.programs = Programs(self)
         self.routines, self.search, self.states = Routines(self), Search(self), States(self)
         self.groups, self.tasks, self.peers = Groups(self), Tasks(self), Peers(self)
+        self.organizations = Organizations(self)
         self.reviews = Reviews(self)
         self.proposals, self.terminal = Proposals(self), Terminal(self)
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)

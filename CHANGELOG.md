@@ -13,6 +13,7 @@ The first version.
 - Second opinion: two members answer on their own and check each other, side by side.
 - Have it checked: an agent of another maker checks a change, read-only and with what was really run, before it counts as done; you decide.
 - Shared work with a plan and a board; groups; routines; memory of each project; skills and tool servers (MCP).
+- Organizations: projects with one goal, and what the team remembers for all of them and for each group; nothing crosses between two of them.
 - "Waits for you": everything that wants an answer as cards in one list, on the computer and on the phone.
 
 **Files and pages**

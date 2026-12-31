@@ -24,20 +24,28 @@ const DID = {
   tidied: 'Tidied',
   'put back': 'Put back',
   'taken from the project': 'Taken over from the folder of the project',
+  'moved here': 'Moved here',
+  'moved away': 'Moved to hold more widely',
 };
 
-let about = ''; // the project it is about, '' for all
+// What it is about: '' for every project, 'p:NAME' a project, 'o:NAME' an organization, 'g:NAME' a group.
+let about = '';
 let written = null; // what is written while the whole is edited as text: { seen, text }
-const query = () => (about ? `?project=${encodeURIComponent(about)}` : '');
+const LEVELS = { p: 'project', o: 'organization', g: 'group' };
+const where = () => (about ? { [LEVELS[about[0]]]: about.slice(2) } : { project: null });
+const project = () => (about.startsWith('p:') ? about.slice(2) : '');
+const query = () => (about ? `?${new URLSearchParams(where())}` : '');
+// Where a line goes up to: the organization of the project that is open.
+const above = () => app.me.projects.find((p) => p.name === project())?.organization;
 const memory = source(() => `/api/memory${query()}`);
 
-export const openMemory = (project) => {
-  turnTo(project ?? '');
+export const openMemory = (place) => {
+  turnTo(!place || /^[pog]:/.test(place) ? (place ?? '') : `p:${place}`);
   location.hash = address('memory');
 };
-function turnTo(project) {
-  if (project === about) return;
-  about = project;
+function turnTo(place) {
+  if (place === about) return;
+  about = place;
   written = null;
   memory.data = null;
   memory.load();
@@ -72,7 +80,7 @@ function kept(words, project, takeBack) {
   box.replaceChildren(
     h('span', {}, words),
     undo,
-    h('a', { href: '#settings=memory', onclick: () => turnTo(project ?? '') }, 'See the memory'),
+    h('a', { href: '#settings=memory', onclick: () => turnTo(project ? `p:${project}` : '') }, 'See the memory'),
   );
   box.hidden = false;
   clearTimeout(gone);
@@ -102,7 +110,17 @@ const WHY = {
   'own agent': 'after your own coding agent had a part',
   many: 'after it had saved five things already',
   asked: 'as you chose to be asked each time',
+  wide: 'as it reaches more than one project',
 };
+// For whom it would hold.
+export const forWhom = (p) =>
+  p.level === 'organization'
+    ? `for all of ${p.place}`
+    : p.level === 'group'
+      ? `for the group ${label(p.place)}`
+      : p.project
+        ? `for ${p.project}`
+        : 'for every project';
 export const whyWaits = (p) =>
   [
     p.by === 'your own agent' && p.reason === 'own agent'
@@ -121,7 +139,8 @@ export const whyWaits = (p) =>
 
 export const live = true;
 export function enter() {
-  if (about && !app.me.projects.some((p) => p.name === about)) turnTo('');
+  const there = { p: app.me.projects, o: app.me.organizations ?? [], g: app.me.teams ?? [] }[about[0]];
+  if (about && !there?.some((x) => x.name === about.slice(2))) turnTo('');
   memory.load();
 }
 
@@ -167,8 +186,8 @@ export function proposal(p, { answer = null, elsewhere = null } = {}) {
   // Under "Waits for you" the project and the conversation are said over the card.
   const who = p.by === 'your own agent' ? p.by : label(p.by);
   const from = answer
-    ? `From ${who}${p.project ? '' : ', for every project'}${whyWaits(p)}`
-    : `From ${who}, ${p.project ? `for ${p.project}` : 'for every project'}${whyWaits(p)}`;
+    ? `From ${who}${p.project ? '' : `, ${forWhom(p)}`}${whyWaits(p)}`
+    : `From ${who}, ${forWhom(p)}${whyWaits(p)}`;
   return h(
     'li',
     { class: 'awaits' },
@@ -218,8 +237,7 @@ async function refuse(key, p) {
 }
 
 async function takeOut(row) {
-  const project = about || null;
-  if (!(await send(row, '/api/memory/take-out', { project, line: row }))) return;
+  if (!(await send(row, '/api/memory/take-out', { ...where(), line: row }))) return;
   const [last] = memory.data?.history ?? [];
   if (last?.action === 'removed')
     undo('Taken out. It stays under “Earlier changes”.', async () => {
@@ -232,7 +250,7 @@ const forGood = (words, what) =>
     'Delete this for good?',
     form(
       async () => {
-        await api('/api/memory/erase', { project: about || null, ...what });
+        await api('/api/memory/erase', { ...where(), ...what });
         close();
         dropUndo();
         await read();
@@ -254,6 +272,7 @@ function entry(row) {
     `More for: ${text.slice(0, 60)}`,
     () =>
       pick(more, 'More for this', [
+        above() && { title: `Applies to all of ${above()}`, act: () => moveUp(row, above()) },
         { title: 'Take out', act: () => takeOut(row) },
         { title: 'Delete for good…', bad: true, act: () => forGood(text, { line: row }) },
       ]),
@@ -320,10 +339,7 @@ function asText({ text: seen, most }) {
       button(
         'Save',
         async () => {
-          if (
-            await send('text', '/api/memory', { project: about || null, text: text.value, seen: written.seen ?? seen })
-          )
-            leave();
+          if (await send('text', '/api/memory', { ...where(), text: text.value, seen: written.seen ?? seen })) leave();
         },
         { class: 'main' },
       ),
@@ -340,14 +356,14 @@ async function bring() {
     form(
       async () => {
         for (const box of list.querySelectorAll('input:checked'))
-          await api('/api/memory/add', { project: about, text: box.value });
+          await api('/api/memory/add', { project: project(), text: box.value });
         close();
         await read();
       },
       h(
         'p',
         {},
-        `Claude Code keeps a memory of its own for the folder of ${about}. It stays as it is. What you choose here is then known to every member.`,
+        `Claude Code keeps a memory of its own for the folder of ${project()}. It stays as it is. What you choose here is then known to every member.`,
       ),
       list,
       h('div', { class: 'acts' }, cancel(), add),
@@ -377,7 +393,7 @@ async function bring() {
 
 const tidy = () =>
   act('memory', async () => {
-    location.hash = `room=${encodeURIComponent((await api('/api/memory/tidy', { project: about })).room)}`;
+    location.hash = `room=${encodeURIComponent((await api('/api/memory/tidy', { project: project() })).room)}`;
   });
 
 // Why a line is there, and where it came from.
@@ -407,7 +423,7 @@ function lineList(found) {
   return [
     long(found.text) > found.most
       ? note(
-          `This is longer than the ${letters.format(found.most)} characters that members read, so its end is cut off. Take something out${about ? ', or let a member shorten it' : ''}.`,
+          `This is longer than the ${letters.format(found.most)} characters that members read, so its end is cut off. Take something out${project() ? ', or let a member shorten it' : ''}.`,
         )
       : '',
     rows.length
@@ -424,7 +440,7 @@ function lineList(found) {
         onsubmit: async (e) => {
           e.preventDefault();
           const text = fresh.value.trim();
-          if (text && (await send('fresh', '/api/memory/add', { project: about || null, text }))) {
+          if (text && (await send('fresh', '/api/memory/add', { ...where(), text }))) {
             const now = $('settings-body').querySelector('[name=fresh]');
             if (now) {
               now.value = '';
@@ -486,7 +502,7 @@ function copyInFolder(found) {
         'Keep a copy there',
         'In .openteam/memory, for others who use the same repository. Put nothing private in it.',
         toggle('Keep a copy in the folder of the project', on, () =>
-          send('inside', '/api/memory/inside', { project: about, on: !on }),
+          send('inside', '/api/memory/inside', { project: project(), on: !on }),
         ),
       ),
       wrongAt('inside'),
@@ -506,15 +522,58 @@ function copyInFolder(found) {
 
 const earlier = (c) => [DID[c.action] ?? c.action, c.note && `note ${c.note}`].filter(Boolean).join(', ');
 
+// With organizations the projects stand under theirs, so that lines of two organizations are never in one list.
+function options() {
+  const orgs = app.me.organizations ?? [];
+  const of = (name) => app.me.projects.filter((p) => (p.organization ?? '') === name);
+  const one = (p) => h('option', { value: `p:${p.name}` }, p.name);
+  if (!orgs.length) return [h('option', { value: '' }, 'Every project'), app.me.projects.map(one)];
+  return [
+    h('option', { value: '' }, 'Everywhere: about you, in every organization'),
+    orgs.map((o) =>
+      h('optgroup', { label: o.name }, h('option', { value: `o:${o.name}` }, `All of ${o.name}`), of(o.name).map(one)),
+    ),
+    app.me.teams?.length
+      ? h(
+          'optgroup',
+          { label: 'Groups' },
+          app.me.teams.map((t) => h('option', { value: `g:${t.name}` }, `The group ${label(t.name)}`)),
+        )
+      : '',
+    of('').length ? h('optgroup', { label: 'In no organization' }, of('').map(one)) : '',
+  ];
+}
+
+const SAID = {
+  o: (name) => `What every member knows when it begins in a project of ${name}.`,
+  g: (name) => `What the members of the group ${label(name)} know, wherever it works.`,
+};
+
+async function moveUp(row, org) {
+  const done = await act(
+    row,
+    async () => {
+      moved = (await api('/api/memory/move', { project: project(), line: row, to: 'organization' })).changes;
+    },
+    read,
+  );
+  if (done)
+    undo(`It now holds for all of ${org}.`, async () => {
+      for (const change of moved) await api(`/api/memory/history/${change}`, {});
+      await read();
+    });
+}
+let moved = [];
+// With organizations only what would be kept in the place that is open: lines of two of them never stand in one list.
+const waits = (found) =>
+  app.me.organizations?.length
+    ? found.proposals.filter((p) => (p.key ?? null) === (found.key ?? null))
+    : found.proposals;
+
 export function draw() {
   const found = memory.data;
-  const here = !app.me.device && about;
-  const from = h(
-    'select',
-    { id: 'memory-about', onchange: (e) => turnTo(e.target.value) },
-    h('option', { value: '' }, 'Every project'),
-    app.me.projects.map((p) => h('option', { value: p.name }, p.name)),
-  );
+  const here = !app.me.device && project();
+  const from = h('select', { id: 'memory-about', onchange: (e) => turnTo(e.target.value) }, options());
   from.value = about;
   const more =
     found && !written
@@ -536,7 +595,7 @@ export function draw() {
                 about: 'What it remembers about this project',
                 act: bring,
               },
-              about &&
+              project() &&
                 found.text && {
                   title: 'Tidy now',
                   about: 'A member proposes a shorter text, and you decide',
@@ -551,14 +610,13 @@ export function draw() {
     h(
       'p',
       { class: 'quiet' },
-      'What every member knows when it begins. In a conversation you can also write “remember: …”.',
+      SAID[about[0]]?.(about.slice(2)) ??
+        'What every member knows when it begins. In a conversation you can also write “remember: …”.',
     ),
     h('div', { class: 'f narrow' }, h('label', { for: 'memory-about' }, 'About'), from),
     wrongAt('memory'),
     notYet(memory, 'Reading the memory') ?? [
-      found.proposals.length
-        ? part('Waits for you', null, h('ul', { class: 'rows' }, found.proposals.map(proposal)))
-        : '',
+      waits(found).length ? part('Waits for you', null, h('ul', { class: 'rows' }, waits(found).map(proposal))) : '',
       found.changed_inside
         ? h(
             'div',
@@ -569,9 +627,11 @@ export function draw() {
               ? h(
                   'div',
                   { class: 'acts' },
-                  button('Take it over', () => send('changed', '/api/memory/inside', { project: about, take: true })),
+                  button('Take it over', () =>
+                    send('changed', '/api/memory/inside', { project: project(), take: true }),
+                  ),
                   plainButton('Keep mine', () =>
-                    send('changed', '/api/memory/inside', { project: about, take: false }),
+                    send('changed', '/api/memory/inside', { project: project(), take: false }),
                   ),
                 )
               : h('p', { class: 'quiet small' }, 'This is decided on the computer that OpenTeam runs on.'),
@@ -580,7 +640,7 @@ export function draw() {
         : '',
       written ? asText(found) : lineList(found),
       written ? '' : howTheyDo(found),
-      about && !written && !app.me.device ? copyInFolder(found) : '',
+      project() && !written && !app.me.device ? copyInFolder(found) : '',
       found.history.length
         ? h(
             'details',

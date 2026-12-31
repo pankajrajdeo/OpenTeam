@@ -170,11 +170,15 @@ REMEMBER = _tool("remember", "Save one lasting fact for later conversations, so 
                  "and do not add a second one. For what needs more than a line, such as a decision with what was rejected, or how a part works, give "
                  "`note`, `title` and `about`; `text` is then the whole note. It is kept at once, and the person sees it and can undo it. Where this "
                  "conversation read the web, used other services or carries other people's words, it waits for the person's yes. Either way, go on "
-                 "with your work.", ["text"], IN_ROOM,
+                 "with your work. `where` says for whom it holds: `project` (default), a fact about this project; `organization`, true in every "
+                 "project of the organization, such as a standard or a decision above one project; `group`, how this group works together, not a "
+                 "fact about any project; `everywhere`, how the person wants work done, in every organization. What is saved for the organization "
+                 "or the group waits for the person's yes, because it reaches every project; go on with your work.", ["text"], IN_ROOM,
                  text=_s("One sentence that can be understood alone. For a note: the whole note in Markdown, at most 12,000 characters."),
                  why=_s("For a decision: its reason, in a few words."),
                  replaces=_s("The line of the memory that this corrects, copied as it stands. For a note: the name of the note that this one replaces."),
                  everywhere=_b("True only for how the person wants work done in every project. Default: this project."),
+                 where=_s("For whom it holds. Default: project.", enum=["project", "organization", "group", "everywhere"]),
                  note=_s("For a note: its name, in small letters with hyphens, such as release-steps. An existing name replaces that note."),
                  title=_s("For a note: its title."), about=_s("For a note: one sentence saying what it holds. Members choose it by that."),
                  kind=_s("For a note: decision, or reference (default).", enum=["decision", "reference"]), project=PROJECT)

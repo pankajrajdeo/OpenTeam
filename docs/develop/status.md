@@ -29,6 +29,7 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 - Pausing with real programs in the middle of a turn, the wake-up of a stalled lead with a real model, the pause in the Mac menu bar (only compiled), and "pause" from a real chat app.
 - A real phone, Safari, Firefox, a screen reader, a printed page.
 - The list "Waits for you" on a real paired phone: tried only as a narrow window that is told it is one.
+- Organizations and group memory with real agents: only with stand-ins. Saying "remember for …" in a chat app is not built.
 - Opening a file in a real text editor or in the Finder from the page.
 - Sleep, a closed lid, a power cut.
 - The Mac app on Apple silicon, its menu bar, notices, dictation and start at login, and the one-line install from GitHub.

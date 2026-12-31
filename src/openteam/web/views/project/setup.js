@@ -104,6 +104,41 @@ const line = (glyph, title, about, ...acts) =>
     h('div', { class: 'acts' }, acts),
   );
 
+// Which organization the project belongs to: what is remembered for all of it, and its goal, reach every member here.
+function belongs(p, here, after) {
+  const pick = h(
+    'select',
+    {
+      'aria-label': `Organization of ${p.name}`,
+      disabled: !here,
+      onchange: async (e) => {
+        const el = e.currentTarget; // it keeps the focus while it is saved
+        try {
+          await api('/api/organizations/link', { project: p.name, organization: el.value || null });
+        } catch (error) {
+          el.value = p.organization ?? '';
+          sayBad(error.message);
+        }
+        await after();
+      },
+    },
+    h('option', { value: '' }, 'None'),
+    app.me.organizations.map((o) => h('option', { value: o.name }, o.name)),
+  );
+  pick.value = p.organization ?? '';
+  const goal = app.me.organizations.find((o) => o.name === p.organization)?.goal;
+  return line(
+    'goal',
+    'Organization',
+    p.organization
+      ? goal
+        ? h('span', { dir: 'auto' }, goal)
+        : `Its goal is not written yet.`
+      : 'It belongs to no organization.',
+    pick,
+  );
+}
+
 export function draw(box, { crew, git, inside, fromGitHub }, again, project) {
   const p = app.me.projects.find((x) => x.name === project);
   const here = !app.me.device; // a phone looks at these, the computer changes them
@@ -144,6 +179,13 @@ export function draw(box, { crew, git, inside, fromGitHub }, again, project) {
       item('folder', p.folder, () =>
         line('folder', 'Folder', h('span', { class: 'mono', dir: 'ltr' }, p.folder), copyButton(p.folder)),
       ),
+      ...(app.me.organizations?.length
+        ? [
+            item('organization', [p.organization, app.me.organizations.map((o) => o.name)], () =>
+              belongs(p, here, after),
+            ),
+          ]
+        : []),
       item('branch', git, () =>
         line(
           'branch',

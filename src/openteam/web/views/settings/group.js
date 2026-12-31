@@ -1,7 +1,7 @@
 // The form of a group: who takes part, how they work together and where they ask the person.
 import { h } from '../../parts/element.js';
 import { label } from '../../parts/words.js';
-import { button, iconButton, submit } from '../../parts/button.js';
+import { button, iconButton, linkButton, submit } from '../../parts/button.js';
 import { pick } from '../../parts/menu.js';
 import { choices, toggle } from '../../parts/choice.js';
 import { field, form } from '../../parts/field.js';
@@ -9,6 +9,7 @@ import { app, named, ready } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { accountField, engine, extras, helpers, models, skills } from './fields.js';
+import { openMemory } from './memory.js';
 import { backTo, go, line, titled } from './page.js';
 
 export const WAYS = {
@@ -538,6 +539,19 @@ function build(given, key) {
     starts.querySelector('button').setAttribute('aria-pressed', 'true');
     begin(STARTS[0][1]);
   }
+  // Tied to an organization, a group works only in its projects, and what it learns stays there.
+  const orgs = app.me.organizations ?? [];
+  const tied = h('select', { name: 'organization' }, h('option', { value: '' }, 'None, it works in every project'));
+  tied.append(...orgs.map((o) => h('option', { value: o.name }, o.name)));
+  tied.value = orgs.some((o) => o.name === team.organization) ? team.organization : '';
+  const belongs = field('Belongs to', tied, 'Then it is started only in the projects of that organization.');
+  const kept = old
+    ? h(
+        'p',
+        {},
+        linkButton('What the group remembers', () => openMemory(`g:${old}`)),
+      )
+    : '';
   const send = async () => {
     const members = rows.map((r) =>
       r.member
@@ -557,6 +571,7 @@ function build(given, key) {
       ask_me: team.ask_me,
       limits: team.limits,
       was: old ?? undefined,
+      ...(orgs.length && { organization: tied.value }),
     });
     await hooks.reload();
     leave();
@@ -592,6 +607,7 @@ function build(given, key) {
         ),
       ),
       h('section', {}, titled('How they work'), ways),
+      orgs.length ? h('section', {}, titled('Organization'), belongs, kept) : '',
       h('section', {}, titled('When they ask you'), asks),
       h('details', { class: 'more' }, h('summary', {}, 'Limits'), more),
       h('p', { class: 'quiet small' }, 'Members change files only as far as the conversation allows it.'),

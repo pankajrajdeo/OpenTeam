@@ -81,6 +81,12 @@ def project(name: str) -> dict:
             "after_join": entry.get("after_join") is True}       # the person lets the checks run by themselves, see projects/checks.py
 
 
+def in_config(name: str) -> dict:
+    """A project's entry in config.toml as it is written there, which the page does not change."""
+    own = (_toml().get("projects") or {}).get(name)
+    return own if isinstance(own, dict) else {}
+
+
 def saved_accounts() -> dict:
     """The logins that were added on the page."""
     try:

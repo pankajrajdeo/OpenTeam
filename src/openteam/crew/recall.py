@@ -15,6 +15,7 @@ from ..projects import search
 from ..system import config
 from ..system.callers import Refused, check_int, shown_name
 from ..system.routes import route
+from .memory import key
 
 MOST = 8             # hits
 AROUND = 400         # characters of each
@@ -79,22 +80,28 @@ class Recall:
         return project is None or self.core._project(room) == project
 
     def _memory(self, p, project: str | None, wanted: list[str]) -> list[dict]:
-        """Lines and notes with one of the words. A member gets those of its project, and what holds everywhere only where nobody else
-        reads the answers."""
+        """Lines and notes with one of the words. A member gets those of its project, of the project's organization and of its group,
+        and what holds everywhere only where nobody else reads the answers. Never anything of another organization: which keys are read
+        is decided here, before any text is compared."""
+        orgs = self.core.organizations
         if p.scope in ("seat", "lead"):
-            private = not self.core.read_by_others(self.db.one("SELECT * FROM rooms WHERE id=?", self.core._turn(p)["room"]))
-            names = [*([None] if private else []), *([project] if project else [])]
+            room = self.db.one("SELECT * FROM rooms WHERE id=?", self.core._turn(p)["room"])
+            names = [*([None] if not self.core.read_by_others(room) else []), *([project, *orgs.around(project, room)] if project else [])]
+        elif project:
+            names = [project, *orgs.around(project)]
         else:
-            names = [project] if project else [None, *config.load()["projects"]]
+            names = [None, *config.load()["projects"], *(key("organization", o["id"]) for o in orgs._rows())]
         fits = lambda text: any(search.fold(w) in search.fold(text) for w in wanted)
         hits = []
         for name in names:
-            hits += [{"project": name, "line": line} for line in self.core.memory.read(name).splitlines() if fits(line)]
+            place = orgs.place(name)
+            where = {"project": name} if place["level"] in ("project", "everywhere") else {place["level"]: place["name"]}
+            hits += [{**where, "line": line} for line in self.core.memory.read(name).splitlines() if fits(line)]
             for one in self.core.memory.notes(name):
                 note = self.core.memory.note(name, one["name"])
                 if fits(f"{note['title']} {note['about']} {note['text']}"):
-                    hits.append({"project": name, "note": one["name"], "title": note["title"], "text": cut(note["text"], wanted),
-                                 **({"replaced_by": note["replaced_by"]} if note["status"] == "deprecated" else {})})
+                    hits.append({**where, "note": f"{place['name']}/{one['name']}" if place["level"] == "organization" else one["name"], "title": note["title"],
+                                 "text": cut(note["text"], wanted), **({"replaced_by": note["replaced_by"]} if note["status"] == "deprecated" else {})})
         return hits[:20]
 
     def recall(self, p, *, query=None, room=None, seq=None, note=None, project=None, folder=None) -> dict:
@@ -103,8 +110,12 @@ class Recall:
         if note:
             if not project:
                 raise Refused("project_required", "Name the project of the note.", allowed=config.load()["projects"])
-            found = self.core.memory.note(project, note)
-            return {**found, "text": found["text"][:FULL], "warning": prompts.UNTRUSTED}
+            org, _, name = str(note).rpartition("/")
+            mine = self.core.organizations.of_project(project)
+            if org and (not mine or mine["name"].lower() != org.lower()):          # another organization's note looks like one that is not there
+                raise Refused("not_found", f"There is no note {note!r}.", 404)
+            found = self.core.memory.note(key("organization", mine["id"]) if org else project, name)
+            return {**found, "project": project, "name": note, "text": found["text"][:FULL], "warning": prompts.UNTRUSTED}
         if room or seq:
             found = self.db.one("SELECT * FROM rooms WHERE id=?", room)
             entry = found and self._sees(p, door, project, own, found) and next(
@@ -179,8 +190,8 @@ class Recall:
                 work.append(self._stands(room, run))
             elif len(lately) < 10:
                 lately.append({**self._line(room, run), "at": run["ended"] or run["started"], "result": self._result(run)})
-        private = p.scope in ("owner", "web")
-        return {"project": project, "at_work": work, "finished_lately": lately, "remembered": self.core.memory.read(project),
+        private, org = p.scope in ("owner", "web"), self.core.organizations.of_project(project)
+        return {"project": project, **({"organization": {"name": org["name"], "goal": org["goal"]}} if org else {}), "at_work": work, "finished_lately": lately, "remembered": self.core.memory.read(project),
                 **({"proposals": sum(w["project"] == project for w in self.core.memory.proposals())} if private else {})}
 
     def _line(self, room: dict, run: dict) -> dict:

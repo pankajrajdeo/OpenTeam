@@ -16,6 +16,7 @@ port = 8791              # where a paired phone is served, behind `tailscale ser
 # setup = "npm install"
 # checks = [{name = "Tests", command = "npm test"}]
 # after_join = true      # run the checks by themselves when the team joins its work, without asking; off by default
+# organization = "Lung atlas"   # it belongs to this organization (Settings > Organizations); then the page cannot change it
 
 # More logins of one CLI: a name, and the folder that holds the login. A member picks one with `account`.
 [accounts.claude]
