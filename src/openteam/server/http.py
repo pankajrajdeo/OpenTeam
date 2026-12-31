@@ -27,7 +27,7 @@ from ..engine import allowances, approvals, awake, backup, earlier, steps, toola
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S
-from ..projects import begin, editing, files, github_in, links, listing, opening, preview, pulls, pullwatch, removal, search  # noqa: F401
+from ..projects import begin, editing, files, github_in, links, listing, opening, preview, pulls, pullwatch, removal, search, terminal  # noqa: F401
 from ..system import checkup, config, keys, routes, trust  # noqa: F401
 from ..system.callers import Principal, Refused
 from . import api, mcp, voice  # noqa: F401  api adds routes
@@ -267,6 +267,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/events":
             last = self.headers.get("Last-Event-ID") or ""
             return self._stream(p, int(last) if last.isdigit() else number("after", None), query.get("room"))
+        if path == "/api/terminals/out":  # the output of the page's terminals, as it comes
+            return terminal.stream(self, p, query)
         if path == "/api/voice":
             return self._send(200, self.server.voice.state(query.get("language") or "en"))
         if path.startswith("/api/voice/"):

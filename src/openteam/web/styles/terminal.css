@@ -1,0 +1,338 @@
+/* The terminal: in the panel of a conversation and floating over the page. Loaded with it (views/terminal/screen.js). */
+#panel-body:has(> .term-view) {
+  overflow: hidden;
+}
+.panel-view.term-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.term-loading {
+  padding: var(--s16);
+}
+.term-deck {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--term-ground);
+}
+
+/* the tabs of the terminals, and what acts on the one in front */
+.term-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-height: 44px;
+  padding: var(--s4) var(--s8);
+  border-bottom: 1px solid var(--line);
+  background: var(--ground);
+}
+.term-tabs {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.term-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-width: 220px;
+  border-radius: var(--r);
+  color: var(--quiet);
+}
+.term-tab.on {
+  background: var(--chosen);
+  color: var(--text);
+}
+.term-tab > [role='tab'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--small);
+  padding: 0 4px 0 10px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--t13);
+  cursor: pointer;
+}
+.term-tab .ring {
+  width: 12px;
+  height: 12px;
+  color: var(--work);
+}
+.term-x {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  border-radius: var(--r-in);
+  cursor: pointer;
+}
+.term-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s4);
+  margin-left: auto;
+}
+
+/* saved commands: one row of small buttons, scrolled sideways when there are many */
+.term-saved {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-height: 40px;
+  padding: var(--s4) var(--s8);
+  border-bottom: 1px solid var(--line);
+  background: var(--ground);
+}
+.term-saved-row {
+  display: flex;
+  flex: 0 1 auto;
+  gap: var(--s4);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.term-saved .b {
+  flex: none;
+  max-width: 220px;
+}
+.term-run kbd {
+  margin-left: 2px;
+  color: var(--quiet);
+}
+
+.term-find {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s4) var(--s8);
+  border-bottom: 1px solid var(--line);
+  background: var(--ground);
+}
+.term-find > .with-i {
+  flex: 1;
+  min-width: 0;
+}
+.term-find input {
+  width: 100%;
+}
+.term-count {
+  flex: none;
+  min-width: 7ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* the terminals of the tab in front: side by side where there is room, else one over the other */
+.term-panes {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.term-panes.n2,
+.term-panes.n3,
+.term-panes.n4 {
+  gap: 1px;
+  background: var(--line);
+}
+@container panel (min-width: 720px) {
+  .term-panes.n2,
+  .term-panes.n3 {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .term-panes.n4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.term-float .term-panes.n2,
+.term-float .term-panes.n3 {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.term-float .term-panes.n4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.term-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--term-ground);
+}
+.term-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s8);
+  min-height: 32px;
+  padding: 0 var(--s4) 0 var(--s12);
+  color: var(--quiet);
+}
+.term-box {
+  flex: 1;
+  min-height: 0;
+  padding: var(--s8) 0 0 var(--s12);
+}
+.term-screen,
+.term-screen .xterm {
+  height: 100%;
+}
+.term-screen .xterm .xterm-viewport {
+  background-color: var(--term-ground);
+}
+.term-screen .xterm:focus-within {
+  outline: none;
+}
+/* Over the screen, which would cover an inner shadow of the pane. */
+.term-pane:has(.xterm-helper-textarea:focus-visible)::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+}
+.term-ended {
+  position: absolute;
+  inset: auto var(--s12) var(--s12);
+  display: grid;
+  gap: var(--s8);
+  padding: var(--s12) var(--s16);
+  border-radius: var(--r-out);
+  background: var(--raised);
+  box-shadow: var(--float);
+}
+.term-ended p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.term-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s12);
+  min-height: 28px;
+  margin: 0;
+  padding: var(--s4) var(--s12) calc(var(--s4) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--ground);
+}
+.term-foot > .mono {
+  direction: rtl; /* a long folder gives way at its start, so its own name stays */
+  text-align: left;
+}
+.term-problem {
+  margin: var(--s8);
+}
+.term-blank {
+  display: grid;
+  flex: 1;
+  justify-items: center;
+  align-content: center;
+  gap: var(--s8);
+  padding: var(--s32) var(--s16);
+  text-align: center;
+}
+.term-blank > svg {
+  width: 24px;
+  height: 24px;
+  color: var(--quiet);
+}
+.term-blank h2 {
+  margin: 0;
+  text-wrap: balance;
+  font-size: var(--t14);
+  font-weight: 600;
+}
+.term-blank p {
+  max-width: 40ch;
+  margin: 0 0 var(--s8);
+  color: var(--quiet);
+  text-wrap: pretty;
+}
+
+/* floating over the page, at the lower right; the whole width on a narrow window */
+.term-float {
+  position: fixed;
+  z-index: var(--z-float);
+  right: var(--s16);
+  bottom: calc(var(--s16) + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 2 * var(--s16)));
+  height: min(460px, calc(100dvh - 2 * var(--s48)));
+  overflow: hidden;
+  border-radius: var(--r-out);
+  background: var(--ground);
+  box-shadow: var(--float);
+  container: panel / inline-size;
+}
+.term-float[hidden] {
+  display: none;
+}
+.term-float-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  min-height: 48px;
+  padding: var(--s4) var(--s8) var(--s4) var(--s16);
+  border-bottom: 1px solid var(--line);
+}
+.term-float-head h2 {
+  margin: 0;
+  font-size: var(--t14);
+  font-weight: 600;
+}
+.term-float-head select {
+  min-width: 0;
+  max-width: 240px;
+  min-height: var(--small);
+  font-size: var(--t13);
+}
+.term-float-head > .b {
+  margin-left: auto;
+}
+.term-float-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+@container panel (max-width: 560px) {
+  .term-words {
+    display: none;
+  }
+}
+@media (hover: hover) {
+  .term-x:hover {
+    background: var(--hover);
+  }
+  .term-tab:not(.on):hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+@media (max-width: 520px) {
+  .term-float {
+    right: var(--s8);
+    bottom: var(--s8);
+    width: calc(100vw - 2 * var(--s8));
+    height: min(460px, calc(100dvh - var(--s48)));
+  }
+}

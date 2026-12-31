@@ -190,6 +190,27 @@
   --code-text: light-dark(#8a3d12, #f0b591);
   --code-number: light-dark(#7a2f69, #ecb3dd);
   --code-name: light-dark(#0d5c66, #92d9e1);
+  /* the terminal: its ground and the 16 colours programs use (0-7, then bright 8-15); xterm keeps them readable on the ground */
+  --term-ground: light-dark(#fbfbfc, #131417);
+  --term-selected: light-dark(#cfdcfb, #2c3d66);
+  --term-found: light-dark(#fde7a8, #5c4a1c);
+  --term-bar: light-dark(rgb(17 20 26 / 0.18), rgb(255 255 255 / 0.18));
+  --term-0: light-dark(#15171c, #3a3d44);
+  --term-1: light-dark(#b3291b, #ff9d91);
+  --term-2: light-dark(#1a7048, #72cb9c);
+  --term-3: light-dark(#7f6612, #f2c766);
+  --term-4: light-dark(#2354c7, #93b4ff);
+  --term-5: light-dark(#a8447f, #ecb3dd);
+  --term-6: light-dark(#0f7b83, #92d9e1);
+  --term-7: light-dark(#5b606a, #d5d8dd);
+  --term-8: light-dark(#5b606a, #7b818c);
+  --term-9: light-dark(#c03a52, #ffb8ae);
+  --term-10: light-dark(#35793f, #98dbb6);
+  --term-11: light-dark(#98400f, #f7d68a);
+  --term-12: light-dark(#3a6d9e, #b5cbff);
+  --term-13: light-dark(#6052c4, #f3cbe8);
+  --term-14: light-dark(#0d5c66, #b4e6ec);
+  --term-15: light-dark(#15171c, #f1f2f4);
   --lift: 0 0 0 1px var(--rim), 0 1px 2px rgb(12 13 16 / 0.06);
   /* type */
   --sans: Inter, system-ui, sans-serif;

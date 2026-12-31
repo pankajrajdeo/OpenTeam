@@ -56,6 +56,9 @@ function frame(project, tab) {
             },
             { class: 'low' },
           ),
+          app.me && !app.me.device
+            ? button([icon('command', 's'), 'Terminal'], () => hooks.floatTerminal?.(project), { class: 'low' })
+            : '',
         ),
     },
   ];

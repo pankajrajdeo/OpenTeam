@@ -34,6 +34,7 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 - The list "Waits for you" on a real paired phone: tried only as a narrow window that is told it is one.
 - Organizations and group memory with real agents: only with stand-ins. Saying "remember for …" in a chat app is not built.
 - Opening a file in a real text editor or in the Finder from the page.
+- The terminal was tried in Chromium (Playwright) at 1440 and 390 px, light and dark, with zsh and `/bin/sh`: typing, colours, reload, split, find, saved commands, quoting, the floating one, and that closing, archiving and a page that went away stop the whole tree. 200,000 lines at once came through. In Apple's WebKit, which the Mac app uses, it opened, took single keys and showed the output, without an error. Not tried: the Mac app itself, Firefox, a screen reader with xterm.js's reading mode, fish and other shells, programs that draw the whole screen for a long time (vim, htop).
 - Sleep, a closed lid, a power cut.
 - The Mac app on Apple silicon, its menu bar, notices, dictation and start at login, and the one-line install from GitHub.
 - A new Mac: the install line with no coding program, the installers of Anthropic, OpenAI and Google (by it or from the page), a first sign-in from the page, the macOS folder question's name, "Open System Settings". Tried with stand-ins only.
