@@ -3,7 +3,7 @@
 <p align="center"><b>Build your human and AI team with the subscriptions you already have.</b><br>
 Claude Code, Codex, Antigravity, OpenCode and more work with you on your projects, on your own computer.</p>
 
-![A tea shop asks whether to open on Sundays. Two agents answer side by side, then check each other. After that the team asks before it changes a file, and the change is taken back](docs/images/demo.gif)
+![A tea shop asks whether to open on Sundays: two agents answer side by side, then check each other. Then one agent changes the prices after asking, an agent of another company finds a price that was not rounded, and the change is taken back](docs/images/demo.gif)
 
 <p align="center"><sub>Claude Code and Codex really gave these answers; only the waiting is cut out. Any two different agents can do this.</sub></p>
 
@@ -15,7 +15,7 @@ You need a Mac and a Claude, ChatGPT or Google AI subscription. One is enough to
 curl -LsSf https://raw.githubusercontent.com/pankajrajdeo/OpenTeam/main/install.sh | sh
 ```
 
-It asks for no administrator password and no API key. You can [read the script](install.sh) first. For uv, pipx, Linux, updating and uninstalling, see the [guide](docs/guide.md#install-update-uninstall).
+It asks for no administrator password and no API key. You can [read the script](install.sh) first. If you have uv or pipx, `uv tool install openteam` and then `openteam` do the same. For Linux, updating and uninstalling, see the [guide](docs/guide.md#install-update-uninstall).
 
 ## Start
 

@@ -94,6 +94,9 @@ export function fileView(file, i, all, view) {
   let late = null; // what came while a remark was being written
   const found = () => view.findings.filter((x) => x.path === f.name && isOpen(x)).length;
   const flag = h('span', { class: 'flag' });
+  // What is said of its lines: it can come later than the lines, when a check ends.
+  const said = () => JSON.stringify(view.findings.filter((x) => x.path === f.name));
+  let shown = said();
   const drawFlag = () => flag.replaceChildren(...(found() ? [state('failed', count(found(), 'finding'))] : []));
   const at = { room: view.roomId, path: file.name };
   const fill = () => {
@@ -149,7 +152,15 @@ export function fileView(file, i, all, view) {
     const same = next.patch === f.patch && next.gone === f.gone;
     f = next;
     seen.firstChild.checked = f.seen;
-    if (same) return;
+    if (same) {
+      drawFlag();
+      if (shown !== said() && !lines?.holds()) {
+        shown = said();
+        lines?.redraw();
+      }
+      return;
+    }
+    shown = said();
     head();
     late = null;
     lines = null;

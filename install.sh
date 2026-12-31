@@ -4,7 +4,7 @@
 # It needs no administrator password. `sh install.sh --dry-run` only says what it would do; `--verbose` shows every step.
 set -eu
 
-FROM="${OPENTEAM_FROM:-https://github.com/pankajrajdeo/OpenTeam/archive/refs/heads/main.tar.gz}"
+WHAT="openteam${OPENTEAM_FROM:+ @ $OPENTEAM_FROM}"      # the newest release on PyPI, or what the variable names
 DRY=""
 VERBOSE=""
 
@@ -134,7 +134,9 @@ main() {
     fi
     # Always the Python of uv: a program in our own name can be made from it, and that is the name in the questions of macOS.
     export UV_PYTHON_PREFERENCE=only-managed
-    run uv tool install --force --python ">=3.11" "openteam @ $FROM"
+    # Some networks put a certificate of their own in between. The system knows it, uv by itself does not (two names, for older and newer uv).
+    export UV_NATIVE_TLS=true UV_SYSTEM_CERTS=true
+    run uv tool install --force --python ">=3.11" "$WHAT"
     [ -n "$DRY" ] || PATH="$(uv tool dir --bin):$PATH"
     if [ -n "$DRY" ]; then say "would run: openteam install --open"; return; fi
     openteam install --open ${VERBOSE:+--verbose} </dev/null

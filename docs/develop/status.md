@@ -1,6 +1,6 @@
 # Where OpenTeam stands
 
-State on 2026-12-31. The first version, 0.1.0, is about to be released. See the [changelog](../../CHANGELOG.md) for what an update changes and [the design](design.md) for what OpenTeam does and why.
+State on 2026-12-31. The first version, 0.1.0, was released on this day. See the [changelog](../../CHANGELOG.md) for what an update changes and [the design](design.md) for what OpenTeam does and why.
 
 ## What works
 

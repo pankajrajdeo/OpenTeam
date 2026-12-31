@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from openteam import __version__
 from openteam.system import app, install
 
 
@@ -48,7 +49,7 @@ def test_install_twice_then_uninstall(home, tmp_path):
     (trap / "__init__.py").write_text("raise SystemExit('imported the wrong openteam')")
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     done = subprocess.run(install.command("--version"), cwd=trap.parent, env=env, capture_output=True, text=True)
-    assert done.stdout.strip() == "0.1.0", done.stderr
+    assert done.stdout.strip() == __version__, done.stderr
     assert not list(install.venv().rglob("__editable__*"))
 
     added = [c for c in calls(tmp_path) if c["argv"][:2] == ["mcp", "add"]]

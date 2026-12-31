@@ -2,6 +2,11 @@
 
 Versions before 1.0 may change anything, and say so here.
 
+## 0.1.1
+
+- What another agent finds in a check now stands at its line as soon as the check ends. Before, it did so only when the changes were opened again.
+- The install line takes the newest release from PyPI, and works in networks that use a certificate of their own.
+
 ## 0.1.0
 
 The first version.

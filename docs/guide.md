@@ -23,16 +23,16 @@ To see what it would do first, add `-s -- --dry-run` after `sh`. `--verbose` sho
 **With uv or pipx instead** (pipx needs Python 3.11 or later):
 
 ```sh
-uv tool install git+https://github.com/pankajrajdeo/OpenTeam    # or: pipx install git+https://github.com/pankajrajdeo/OpenTeam
+uv tool install openteam      # or: pipx install openteam
 openteam                      # asks once, sets everything up and opens the page
 openteam app install          # the Mac app, if you want it
 ```
 
-`openteam install --dry-run` shows each setup step without doing it.
+`openteam install --dry-run` shows each setup step without doing it. If uv says `invalid peer certificate`, your network uses a certificate of its own: add `--native-tls` after `uv`.
 
 **Folder permission on a Mac.** The first time OpenTeam needs a folder such as Desktop, Documents or Downloads, macOS asks whether OpenTeam may read it. Click **Allow**. Until then nothing can work there. The page says so at the project and has a button that opens the right place in System Settings (Privacy & Security, Files and Folders).
 
-**Update.** Run the install line again. With uv or pipx, repeat the install command with `--force`, then run `openteam install`, which refuses while an agent is at work.
+**Update.** Run the install line again. With `uv tool upgrade openteam` or `pipx upgrade openteam`, then run `openteam install`, which refuses while an agent is at work.
 
 **Uninstall.**
 
