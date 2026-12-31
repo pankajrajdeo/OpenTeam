@@ -59,7 +59,7 @@ export function addProject(done = () => {}) {
   const where = (words) => [h('div', { class: 'folder-line' }, field(words, path), choose), list.box];
   const draw = () => {
     spot.replaceChildren(...{
-      have: () => [...where('Folder'), field('Name', name), ],
+      have: () => [...where('Folder'), field('Name', name)],
       empty: () => [field('Name', name), ...where('Make it in'), h('p', { class: 'quiet small' }, 'It begins with git, so that members can work at the same time and you can take changes back.')],
       github: () => [field('Address', address), field('Name', name), ...where('Put it in'), h('p', { class: 'quiet small' }, 'It is copied to this computer. A private one needs GitHub’s program gh, signed in as you.')],
     }[kind]());
