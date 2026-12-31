@@ -27,7 +27,7 @@ const remember = (box, key) => { box.addEventListener('toggle', () => (box.open 
 export const fold = (key, words, ...inside) => remember(h('details', { open: app.open.has(key) }, h('summary', {}, icon('right', 's chev'), h('span', {}, words)), inside), key);
 
 // The same, with an inside that is only made once somebody looks.
-function opened(key, words, make) {
+export function opened(key, words, make) {
   const box = fold(key, words);
   const fill = () => { if (box.open && box.children.length === 1) box.append(make()); };
   box.addEventListener('toggle', fill);
@@ -36,7 +36,7 @@ function opened(key, words, make) {
 }
 
 // Long text shows its beginning until it is opened.
-function prose(key, text, lines, context) {
+export function prose(key, text, lines, context) {
   const box = h('div', { class: 'prose', dir: 'auto' });
   const rows = text.split('\n');
   if (!lines || (rows.length <= lines * 1.5 && text.length <= lines * 130)) { box.append(...markdown(text, context)); return box; }

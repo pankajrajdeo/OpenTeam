@@ -4,9 +4,11 @@ A trigger of the database brings an archived conversation back with the next mes
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 
+from ..crew import comparing
 from ..system.callers import Refused
 from ..system.routes import route
 
@@ -40,6 +42,15 @@ class Shelf:
             room = self.db.one("SELECT archived, pinned FROM rooms WHERE id=?", room_id)
         return {"room": room_id, **room}
 
+    def _lists(self, room_id: str) -> dict[int, list[str]]:
+        """Where two answers agree and differ, by the last message of their run."""
+        found = {}
+        for run in self.db.all("SELECT * FROM runs WHERE room=? AND flow IS NOT NULL", room_id):
+            two = comparing.of_run(self.core, run, json.loads(run["flow"]))
+            if two and two["read"]:
+                found[self.db.value("SELECT max(seq) FROM messages WHERE run=? AND kind='answer'", run["id"])] = [comparing.lines(two)]
+        return found
+
     def export(self, p, room_id: str) -> dict:
         """The whole conversation as Markdown, word for word: what was said in it first, then in each of its teams."""
         self.core._allow(p, "owner", "web")
@@ -50,9 +61,11 @@ class Shelf:
         out = [f"# {rooms[0]['name']}", " · ".join(filter(None, [rooms[0]["project"], day(rooms[0]["created"])]))]
         for n, room in enumerate(rooms):
             out += [f"## {room['name']}"] if n else []
+            lists = self._lists(room["id"])
             for m in self.db.all("SELECT * FROM messages WHERE room=? ORDER BY seq", room["id"]):
                 who = {"human": m["who"] or "You", "openteam": "OpenTeam"}.get(m["sender"], m["sender"])
                 out += [f"**{who}**, {day(m['at'])}", m["text"]]
+                out += lists.pop(m["seq"], [])
         back = self.core.backs.told(room_id)
         out += ["*The person went back in this conversation. What was set aside then is not in this file.*"] if back else []
         name = re.sub(r"[^\w -]+", "", rooms[0]["name"]).strip()[:60] or "Conversation"

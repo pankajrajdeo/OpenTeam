@@ -18,6 +18,11 @@ from .db import ACTIVE, LIVE, TEAM_RUNS
 from .runs import MODES, ROUNDS
 
 
+def _title(text: str, most: int = 80) -> str:
+    """The first words of a request as a name, cut between two words."""
+    return text if len(text) <= most else (text[:most - 1].rpartition(" ")[0].rstrip(" ,;:.-") or text[:most - 1]) + "…"
+
+
 class Work:
     def __init__(self, core):
         self.core, self.db = core, core.db
@@ -302,7 +307,7 @@ class Work:
     def _new_room(self, name: str, cwd: str, project, origin: str, origin_ref, policy: dict, seats: list[dict],
                   parent_room=None, lead=False, talk=None, access=None, branch=None, base=None, web=False, team=None) -> str:
         room, now = "r-" + secrets.token_hex(4), time.time()
-        title = redact(str(name)).strip().split("\n")[0][:80] or room
+        title = _title(redact(str(name)).strip().split("\n")[0]) or room
         self.db.insert("rooms", id=room, name=title, cwd=cwd, project=project, parent_room=parent_room, lead=int(lead),
                        origin=origin, origin_ref=origin_ref, talk=talk, policy=json.dumps(policy), access=access, branch=branch, base=base,
                        web=int(bool(web)), team=json.dumps(team) if team else None, created=now, updated=now)

@@ -19,7 +19,7 @@ OpenTeam is an independent project. It is not affiliated with or endorsed by Ant
 
 ## Install
 
-You need a Mac and a Claude, ChatGPT or Google AI subscription. One is enough; two different ones make a better team than two copies of one. Open Terminal (Command and Space, then type Terminal), paste this and press Return:
+You need a Mac and a Claude, ChatGPT or Google AI subscription. One is enough. With two different ones, they can check each other. Open Terminal (Command and Space, then type Terminal), paste this and press Return:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/pankajrajdeo/OpenTeam/main/install.sh | sh
@@ -59,6 +59,7 @@ If something does not work, `openteam doctor` checks the agents, their sign-in, 
 `openteam open` opens `http://127.0.0.1:8790`, signed in by a link that works once.
 
 - **Ask the team, or one of them.** Without a name your message goes to the lead, who answers it or calls the others. `@team` also goes to the lead. `@ada` or `@codex` goes straight to that member.
+- **Get a second opinion.** Press "Second opinion" under the message box, or choose it as the first task. Two members with different programs answer the same question on their own and then check each other. You see both answers side by side, and below them what they agree on and where they differ. It uses about twice as much of each limit, and two can still be wrong in the same way.
 - **Share the work.** For something larger the team makes a plan, and a board shows who does what, what comes next and what waits for you. You can add a task, take one yourself, or stop one member.
 - **Choose where they work.** Pick the project, and whether they look only, ask first, or change files. A separate copy of the project keeps your own files undisturbed until you take the changes over.
 - **See everything they do.** Each step, each changed file with its differences, and each answer in Markdown with tables, formulas and pictures. PDF, Word, Excel, CSV and images open beside the conversation.

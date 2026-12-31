@@ -38,7 +38,8 @@ function browser(input, picked) {
   return { box, show, home: async () => put(input, (await api('/api/folders').catch(() => ({}))).home ?? '') };
 }
 
-export function addProject(done = () => {}) {
+// `asks`: the one folder that a first task needs. Then there is nothing else to choose.
+export function addProject(done = () => {}, asks = '') {
   let kind = 'have';
   const path = h('input', { name: 'folder', required: true, autocomplete: 'off', spellcheck: 'false', class: 'mono' });
   const address = h('input', { name: 'from', required: true, autocomplete: 'off', spellcheck: 'false', placeholder: 'https://github.com/owner/repository', inputmode: 'url' });
@@ -66,10 +67,10 @@ export function addProject(done = () => {}) {
   };
   draw();
   // One button for what most people want; a path, a new folder and GitHub are the other ways.
-  const other = h('details', { class: 'more' }, h('summary', {}, 'Other ways'),
-    h('div', { class: 'stacked' }, segments('What kind of project', [['have', 'My folder'], ['empty', 'New folder'], ['github', 'GitHub']], kind, (value) => { kind = value; own = own && !!name.value; draw(); }), spot));
+  const other = h('details', { class: 'more' }, h('summary', {}, asks ? 'Find it in a list' : 'Other ways'),
+    h('div', { class: 'stacked' }, asks ? '' : segments('What kind of project', [['have', 'My folder'], ['empty', 'New folder'], ['github', 'GitHub']], kind, (value) => { kind = value; own = own && !!name.value; draw(); }), spot));
   const chosen = h('p', { class: 'small', role: 'status' });
-  const add = submit('Add project');
+  const add = submit(asks ? 'Use this folder' : 'Add project');
   add.hidden = true;                  // until a folder is chosen, or the other ways are open
   other.addEventListener('toggle', () => { add.hidden = !other.open; });
   const first = button('Choose a folder…', async () => {
@@ -84,12 +85,12 @@ export function addProject(done = () => {}) {
         list.show(found.folder);
         other.open = true;
         add.hidden = false;
-        chosen.textContent = 'Press “Add project” to let your team work there.';
+        if (asks) add.form.requestSubmit(); else chosen.textContent = 'Press “Add project” to let your team work there.';
       }
     } catch (error) { chosen.textContent = error.message; other.open = true; }
     first.disabled = false;
   }, { class: 'main' });
-  dialog('Add a project',
+  dialog(asks || 'Add a project',
     form(async (data) => {
       const folder = data.get('folder').trim();
       if (!folder) throw wrong('folder', 'Choose a folder.');
@@ -100,6 +101,6 @@ export function addProject(done = () => {}) {
         await hooks.reload();
         done(made.name);
       } finally { said.textContent = ''; }
-    }, h('p', {}, first), h('p', { class: 'quiet small' }, 'Members can read this folder, and nothing next to it.'), chosen, other, said, h('div', { class: 'acts' }, linkButton('No files? Talk without a project', () => { close(); hooks.choose(''); location.hash = 'new'; }, { class: 'first' }), cancel(), add)));
+    }, h('p', {}, first), h('p', { class: 'quiet small' }, 'Members can read this folder, and nothing next to it.'), chosen, other, said, h('div', { class: 'acts' }, asks ? '' : linkButton('No files? Talk without a project', () => { close(); hooks.choose(''); location.hash = 'new'; }, { class: 'first' }), cancel(), add)));
   list.home().then(() => list.show(path.value));
 }
