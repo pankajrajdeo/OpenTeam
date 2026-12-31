@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openteam"
-version = "0.1.0"
-description = "People and coding agents working together as a team on a project: Claude Code, Codex and Antigravity."
+dynamic = ["version"]
+description = "Your human and AI team: Claude Code, Codex, Antigravity and other agents work together on your project, with the subscriptions you have."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Pankaj Rajdeo" }]
-keywords = ["agents", "multi-agent", "claude-code", "codex", "antigravity", "mcp", "collaboration"]
+keywords = ["agents", "multi-agent", "claude-code", "codex", "antigravity", "mcp", "a2a", "acp", "ai-team", "orchestration", "collaboration"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Environment :: Web Environment",
@@ -26,6 +26,7 @@ dependencies = []
 
 [project.urls]
 Homepage = "https://github.com/pankajrajdeo/OpenTeam"
+Documentation = "https://github.com/pankajrajdeo/OpenTeam/tree/main/docs"
 Issues = "https://github.com/pankajrajdeo/OpenTeam/issues"
 Changelog = "https://github.com/pankajrajdeo/OpenTeam/blob/main/CHANGELOG.md"
 
@@ -36,6 +37,9 @@ teams = ["microsoft-teams-apps>=2.2.1,<3"]
 
 [project.scripts]
 openteam = "openteam.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "openteam.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

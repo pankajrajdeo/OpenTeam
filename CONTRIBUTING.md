@@ -9,3 +9,10 @@ Thank you. [AGENTS.md](AGENTS.md) holds the layout, the commands and the rules t
 - **A security problem**: in private, see [SECURITY.md](SECURITY.md).
 
 Before you send a pull request: run `python -m pytest -q` (no account and no model call is needed), add no dependency and no build step, and remove names, home folders, tokens and session ids. You agree that your work is published under the [Apache 2.0 licence](LICENSE).
+
+## Making a release
+
+1. Write the version into `src/openteam/__init__.py` and `CITATION.cff`, and its date into [CHANGELOG.md](CHANGELOG.md).
+2. When the tests on `main` are green, make a release on GitHub with the tag `v` and the version, such as `v0.1.0`.
+
+[release.yml](.github/workflows/release.yml) then builds the package, checks it, and puts it on PyPI. It needs no password: PyPI trusts this workflow, in the environment `pypi`.

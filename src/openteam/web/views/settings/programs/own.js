@@ -21,19 +21,30 @@ function words(line) {
 function values(names) {
   const list = h('div', { class: 'stacked' });
   const add = (name = '') => {
-    const el = h('div', { class: 'keyrow' }, h('input', { 'aria-label': 'Name of the variable', name: 'env', value: name, placeholder: 'OPENAI_API_KEY', autocomplete: 'off', spellcheck: 'false' }),
-      h('input', { type: 'password', 'aria-label': `Value of ${name || 'the variable'}`, placeholder: name ? 'Saved' : 'Value', autocomplete: 'new-password' }),
-      plainButton('Remove', () => { el.remove(); more.focus(); }, { 'aria-label': `Remove ${name || 'this variable'}` }));
+    const el = h('div', { class: 'keyrow' }, h('input', { 'aria-label': 'Name', name: 'env', value: name, placeholder: 'OPENAI_API_KEY', autocomplete: 'off', spellcheck: 'false' }),
+      h('input', { type: 'password', 'aria-label': `Value of ${name || 'the new one'}`, placeholder: name ? 'Saved' : 'Value', autocomplete: 'new-password' }),
+      plainButton('Remove', () => { el.remove(); more.focus(); }, { 'aria-label': `Remove ${name || 'the new one'}` }));
     list.append(el);
     return el;
   };
-  const more = plainButton('Add a variable', () => add().querySelector('input').focus());
+  const more = plainButton('Add a key', () => add().querySelector('input').focus());
   names.forEach(add);
   const read = () => Object.fromEntries([...list.children].map((el) => [...el.querySelectorAll('input')].map((i) => i.value.trim())).filter(([name, value]) => {
-    if (!name && value) throw wrong('env', 'One of the variables has a value and no name.');
+    if (!name && value) throw wrong('env', 'One of the keys has a value and no name.');
     return name;
   }));
-  return { box: h('fieldset', {}, h('legend', {}, 'What it needs in its environment (optional)'), h('div', { class: 'stacked' }, list, h('div', {}, more))), read };
+  return { box: h('fieldset', {}, h('legend', {}, 'Keys and settings it needs (optional)'), h('div', { class: 'stacked' }, list, h('div', {}, more))), read };
+}
+
+// The keys of an agent that OpenTeam knows by name.
+export function keys(a) {
+  const env = values(a.env ?? []);
+  dialog(`Keys for ${a.label}`, form(async () => {
+    await api('/api/agents', { id: a.id, env: env.read() });
+    close();
+    await changed();
+    look(a.id);
+  }, h('p', {}, `Only ${a.label} gets them. They stay on this computer, and the page never shows them again.`), env.box, h('div', { class: 'acts' }, cancel(), submit('Save and try'))));
 }
 
 // kind: "command" or "url". now: the one that is changed.

@@ -32,12 +32,11 @@ It installs OpenTeam, builds the [Mac app](docs/MAC-APP.md) on your computer and
 
 ```sh
 uv tool install git+https://github.com/pankajrajdeo/OpenTeam    # or: pipx install git+https://...
-openteam install --dry-run    # shows what would change
-openteam install
-openteam app install          # the Mac app; or `openteam open` for the page in your browser
+openteam                      # asks once, sets everything up and opens the page
+openteam app install          # the Mac app, if you want it
 ```
 
-pipx needs Python 3.11 or later. OpenTeam is not on PyPI yet.
+pipx needs Python 3.11 or later. `openteam install --dry-run` shows each step before it is done.
 
 </details>
 

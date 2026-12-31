@@ -72,6 +72,29 @@ def install_(args):
     return install.install(folders, args.dry_run, args.now)
 
 
+def begin(args):
+    """`openteam` alone: sets it up or updates it after a yes, then opens the page."""
+    from .system import install
+
+    if not sys.stdin.isatty():
+        return parser().print_help()
+    running = (install.health() or {}).get("version")
+    if running != __version__:
+        what = f"Update OpenTeam from {running} to {__version__}?" if running else "Set up OpenTeam on this computer?"
+        print(f"It keeps a copy of itself in {config.home()}, starts when you log in, and adds itself to the coding agents it finds.")
+        if input(f"{what} [Y/n] ").strip().lower() not in ("", "y", "yes"):
+            return print("Nothing was changed. `openteam install --dry-run` shows each step.")
+        if install.install():
+            return 1
+        for _ in range(40):
+            if install.health():
+                break
+            time.sleep(0.5)
+        else:
+            return print("Now start it with `openteam serve`, and open the page with `openteam open`.")
+    open_page(argparse.Namespace(no_browser=False))
+
+
 def app_(args):
     from .system import app
 
@@ -305,9 +328,10 @@ def parser() -> argparse.ArgumentParser:
     from .agents import adapters
 
     top = argparse.ArgumentParser(prog="openteam",
-                                  description="A shared room for the coding CLIs on this machine.")
+                                  description="People and coding agents as one team. Without a command: set it up, or open the page.")
     top.add_argument("--version", action="version", version=__version__)
-    commands = top.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    top.set_defaults(run=begin)
+    commands = top.add_subparsers(dest="command", metavar="COMMAND")
 
     def add(name, run, help_text):
         sub = commands.add_parser(name, help=help_text, description=help_text)

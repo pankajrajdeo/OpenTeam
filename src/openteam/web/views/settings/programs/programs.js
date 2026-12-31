@@ -15,7 +15,7 @@ import { api } from '../../../app/server.js';
 import { act, address, backTo, notYet, only, part, titled, wrongAt } from '../page.js';
 import { gallery } from './add.js';
 import { agents, changed, health, look, looks, markOf, mine, show, spoken } from './data.js';
-import { edit } from './own.js';
+import { edit, keys } from './own.js';
 
 export const live = true;
 export const title = (at) => (at.of ? label(at.of) : 'Agents');
@@ -71,13 +71,13 @@ function detail(id) {
       h('dt', {}, a.kind === 'url' ? 'Address' : 'Starts with'), h('dd', { class: 'mono' }, a.url ?? a.command),
       a.version ? [h('dt', {}, 'Version'), h('dd', {}, a.version)] : '',
       a.header ? [h('dt', {}, 'Key'), h('dd', {}, `Saved, sent as ${a.header}`)] : '',
-      a.env?.length ? [h('dt', {}, 'Environment'), h('dd', {}, a.env.join(', '))] : '',
+      a.env?.length ? [h('dt', {}, 'Keys'), h('dd', {}, a.env.join(', '))] : '',
       seen?.models?.length ? [h('dt', {}, 'Models'), h('dd', {}, seen.models.length > 6 ? `${seen.models.slice(0, 5).map((m) => m.name ?? m.id).join(', ')} and ${count(seen.models.length - 5, 'more', 'more')}` : seen.models.map((m) => m.name ?? m.id).join(', '))] : '',
       says.length ? [h('dt', {}, 'What it can'), h('dd', {}, says.map((s) => h('p', {}, s)))] : '',
       h('dt', {}, 'Members'), h('dd', {}, work(id))),
     a.note ? h('p', { class: 'small quiet' }, `Not tried enough by us: ${a.note}.`) : '',
     h('div', { class: 'acts under left' }, app.me.harnesses[id]?.ok ? h('a', { class: 'b main', href: address('crew', { do: 'new', with: id }) }, `New member with ${a.label}`) : '', again,
-      a.kind ? plainButton('Change', () => edit(a.kind, a)) : '', plainButton('Remove', () => remove(a), { class: 'bad' }))];
+      a.kind ? plainButton('Change', () => edit(a.kind, a)) : plainButton('Keys', () => keys(a)), plainButton('Remove', () => remove(a), { class: 'bad' }))];
 }
 
 export function draw(at) {
