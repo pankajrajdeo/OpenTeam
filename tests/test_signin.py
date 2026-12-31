@@ -76,7 +76,7 @@ def service(tmp_path, monkeypatch):
     monkeypatch.setenv("NO_PROXY", "*")
     signin._open.clear()
     service = Service()
-    threading.Thread(target=service.serve_forever, daemon=True).start()
+    threading.Thread(target=service.serve_forever, args=(0.05,), daemon=True).start()
     yield service
     service.shutdown()
 
