@@ -6,7 +6,7 @@ import logging
 
 from .. import __version__
 from ..agents import adapters
-from ..crew import desk, findings as notes, orders
+from ..crew import desk, findings as notes, orders, progress
 from ..engine import prompts
 from ..engine.core import Core
 from ..engine.reading import WAIT_S
@@ -176,6 +176,9 @@ CHECK_BACK = _tool(
     "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them. "
     "Not for waiting on something you can be told about: when a task ends you are woken anyway.",
     ["in_minutes", "note"], IN_ROOM, in_minutes=_n("From 5 to 1440."), note=_s("What to check, understandable on its own."))
+PROGRESS = _tool("progress", "Say in one line how far your task is, such as \"3 of 5 pages done, now the tests\". The person sees it at the task; nobody is woken, and you "
+                 "go on at once. You get the last line back if you are interrupted. Say what is finished, not what you intend.", ["text"], IN_ROOM,
+                 text=_s(f"At most {progress.MOST} characters."))
 SUMMARY = _s("At most three sentences that can be read on a phone.")
 GOAL = _s("Only in a run that works on a goal. going: there is more to do; say the next step in your answer. reached: every part of 'Done when' is "
           "met; hand in the proof for each. blocked: you need something from the person; say exactly what.", enum=["going", "reached", "blocked"])
@@ -216,8 +219,8 @@ TOOLS = {
     "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR] + [REMEMBER],
     # A lead never waits, and names projects instead of folders.
     "lead": [_without(t, "wait_seconds", "cwd", "share", *(["project"] if t in (OVERVIEW, RECALL) else [])) for t in COORDINATOR] + [
-        PLAN_TASKS, CHANGE_TASK, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, PROPOSE_CHECK, CHECK_BACK, ORDER, LEAD_SUBMIT],
-    "seat": [MESSAGE, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), PROPOSE_CHECK, CHECK_BACK, ORDER, SUBMIT],
+        PLAN_TASKS, CHANGE_TASK, PROGRESS, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, PROPOSE_CHECK, CHECK_BACK, ORDER, LEAD_SUBMIT],
+    "seat": [MESSAGE, PROGRESS, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), PROPOSE_CHECK, CHECK_BACK, ORDER, SUBMIT],
     "desk": [desk.SUBMIT],         # a channel agent has this one and nothing else
 }
 
@@ -233,7 +236,7 @@ def tools(core: Core, p: Principal) -> list[dict]:
         submit = {**submit, "inputSchema": {**submit["inputSchema"], "required": ["answer", "findings"]}}
     swap = {SUBMIT["name"]: submit} if p.scope == "seat" else {SUBMIT["name"]: _without(LEAD_SUBMIT, *hidden)} if p.scope == "lead" else {}
     ordering = bool(turn and orders.asked(core, turn))
-    return [swap.get(t["name"], t) for t in TOOLS[p.scope] if (t is not MESSAGE or core.may_message_now(p)) and (t is not ORDER or ordering)
+    return [swap.get(t["name"], t) for t in TOOLS[p.scope] if (t is not MESSAGE or core.may_message_now(p)) and (t is not ORDER or ordering) and (t is not PROGRESS or progress.offered(core, turn))
             and (t is not REWRITE or core.memory.tidying(p))]
 
 
@@ -321,6 +324,8 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         return core.recall.recall(p, **args, room=room, folder=meta.get("openteam/cwd"))
     elif name == "project_overview":
         return core.recall.overview(p, **args, folder=meta.get("openteam/cwd"))
+    elif name == "progress":
+        return progress.note(core, p, **args)
     elif name == "propose_check":
         return core.checks.propose(p, **args)
     elif name == "check_back":

@@ -9,7 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from ..agents import tools as toolbox
-from ..crew import findings as notes, orders
+from ..crew import findings as notes, orders, progress
 from ..crew.memory import TIDY, rules, rules_told
 from ..crew.routines import _time
 from ..projects.folders import _files, _names, tree, tree_changes
@@ -146,6 +146,8 @@ class Turns:
             if copy:
                 note.append(copy["note"])
             gone = interrupt.withdrawn(self.core, room["id"])
+            if far := progress.told(self.core, turn, not session):
+                note.append(far)
             if turn["told"]:
                 note.append(interrupt.note(self.core, turn, before))
             if held:

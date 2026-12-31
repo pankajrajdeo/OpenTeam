@@ -81,7 +81,7 @@ function nowOf(one) {
   if (task) {
     const after = task.waits_for?.length ? `After ${list(task.waits_for.map((n) => { const x = todo().tasks.find((y) => y.number === (n.number ?? n)); return x ? `“${x.title}”` : 'another task'; }))}` : task.word;
     const kind = task.state === 'doing' && one.now ? 'doing' : 'waits';
-    if (!ask || kind === 'waits') out.push({ key: `task ${task.id}`, sign: `${kind}${after}`, make: () => bar(kind, task.title, kind === 'doing' ? '' : after, kind === 'doing' ? ticking(one.now.t.started) : '', see) });
+    if (!ask || kind === 'waits') out.push({ key: `task ${task.id}`, sign: `${kind}${after}${task.progress}`, make: () => bar(kind, task.title, kind === 'doing' ? visible(task.progress ?? '') : after, kind === 'doing' ? ticking(one.now.t.started) : '', see) });
   } else if (one.now && !ask) out.push({ key: 'works', sign: `${phase(active(r))}`, make: () => h('p', { class: 'line-now' }, state('doing', (phase(active(r)) ?? 'working').replace(/^./, (c) => c.toUpperCase())), ticking(t.started)) });
   else if (t?.state === 'queued') out.push({ key: 'next', sign: '', make: () => h('p', {}, state('next', 'Starts when there is a place')) });
   if (t && !one.now && t.ended) out.push({ key: 'did', sign: `${t.id}${t.state}`, make: () => h('p', {}, t.state === 'done' ? 'Finished ' : t.state === 'cancelled' || t.state === 'interrupted' ? 'Stopped ' : 'Ended ', when(t.ended), stepsOf(r, t.id).length ? `: ${summary(stepsOf(r, t.id), null)}.` : '.') });

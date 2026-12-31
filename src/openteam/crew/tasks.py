@@ -161,7 +161,7 @@ class Tasks:
         seat = self.db.value("SELECT name FROM seats WHERE room=? ORDER BY position LIMIT 1", task["child_room"]) if task["child_room"] else None
         before = self._open_before(task, tasks) if task["state"] == "open" else []
         return {**{k: task[k] for k in ("id", "project", "room", "number", "title", "text", "done_when", "kind", "who", "state", "result", "error", "child_room", "child_run",
-                                        "created", "started", "ended")},
+                                        "created", "started", "ended", "progress", "progress_at")},
                 "word": self._word(task, tasks), "by": seat, "from": task["by_who"], "after": json.loads(task["after"]), "waits_for": before, "files": json.loads(task["files"] or "[]"),
                 "yours": task["kind"] == "person" and task["state"] == "open" and not before, "write": bool(task["write"]), "checked": bool(task["checked"])}
 
@@ -190,7 +190,8 @@ class Tasks:
             return None
         counted = [t for t in tasks if t["state"] != "dropped"]
         waits = [t["not_before"] for t in counted if self._waits(t)]
-        return {**({"until": min(waits)} if waits else {}), **({"joins": True} if any(t["state"] == "joining" for t in counted) else {}),
+        said = max((t["progress_at"] or 0 for t in counted if t["state"] == "doing"), default=0)
+        return {**({"until": min(waits)} if waits else {}), **({"said": said} if said else {}), **({"joins": True} if any(t["state"] == "joining" for t in counted) else {}),
                 "all": len(counted), "done": sum(t["state"] == "done" for t in counted),
                 "yours": sum(t["kind"] == "person" and t["state"] == "open" and not self._open_before(t, tasks) for t in tasks)}
 
@@ -412,7 +413,7 @@ class Tasks:
                     raise refuse("limit_tries", f"Task {task['number']} does not get further: {vain}.", 429,
                                  next="Cut it differently with `plan_tasks` and leave this one out, or tell the person what stands in the way.")
                 tries = task["tries"] + 1 if p.scope == "lead" or not room else 0       # a person looked at it, so the count begins anew
-                values |= {"state": "open", "ended": None, "error": None, "result": None, "told": 1, "tries": tries, "repairs": 0, "not_before": None, "checked": None, "started": now, "reminded": None,
+                values |= {"state": "open", "ended": None, "error": None, "result": None, "told": 1, "tries": tries, "repairs": 0, "not_before": None, "checked": None, "started": now, "reminded": None, "progress": None,
                            "waits": task["waits"] if p.scope == "lead" else 0}
                 if text:
                     values["text"] = "\n\n".join(filter(None, [task["text"], redact(str(text))]))[:20_000]
@@ -734,7 +735,7 @@ class Tasks:
         parts.append(f"## The whole job, for orientation\n{goal[:3_000]}")
         parts.append(f"## The tasks of the crew\n{self.words(room['id'])}\n\nDo only yours. The others work at the same time" +
                      (", each in a separate copy. Finished work is joined with yours afterwards, so stay with the files that your task needs, and leave the committing to OpenTeam." if task["write"] else ".") +
-                     " If something in your task depends on what another one does or did, agree on it with `message_teammate`. Hand in what you did, how you checked it, and what is still open or should become a task of its own.")
+                     " If something in your task depends on what another one does or did, agree on it with `message_teammate`. If your task has several steps, say after each with `progress` how far you are; it disturbs nobody. Hand in what you did, how you checked it, and what is still open or should become a task of its own.")
         return "\n\n".join(filter(None, parts))
 
     def _handed_on(self, task: dict) -> str:

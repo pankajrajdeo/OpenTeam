@@ -255,6 +255,16 @@ ALTER TABLE runs ADD COLUMN until REAL;
 ALTER TABLE rooms ADD COLUMN hours REAL;
 ALTER TABLE turns ADD COLUMN not_before REAL;
 ALTER TABLE turns ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
+""", """
+ALTER TABLE tasks ADD COLUMN progress TEXT;
+ALTER TABLE tasks ADD COLUMN progress_at REAL;
+ALTER TABLE tasks ADD COLUMN taken REAL;
+ALTER TABLE tasks ADD COLUMN taken_from TEXT;
+ALTER TABLE runs ADD COLUMN task INTEGER;
+ALTER TABLE routines ADD COLUMN allowed TEXT;
+CREATE TABLE proposals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, data TEXT NOT NULL, project TEXT, by TEXT NOT NULL, room TEXT NOT NULL,
+  seq INTEGER, cleaned INTEGER NOT NULL DEFAULT 0, at REAL NOT NULL);
 """]
 
 # What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this

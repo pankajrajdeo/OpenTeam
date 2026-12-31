@@ -45,7 +45,7 @@ function facts(task, all, told) {
   const spent = task.state === 'done' && task.started && task.ended && task.kind === 'member' ? `, took ${lasted(task.started, task.ended)}` : '';
   const talk = task.room ? h('a', { href: hrefOf(task.room), onclick: close }, task.talk ?? 'its conversation') : '';
   return [
-    h('p', { class: 'task-state' }, state(kind === 'waits' ? 'next' : kind, says), task.yours && !task.who ? '' : h('span', { class: 'quiet' }, `${who}${spent}`)),
+    h('p', { class: 'task-state' }, state(kind === 'waits' ? 'next' : kind, says), task.yours && !task.who ? '' : h('span', { class: 'quiet' }, `${who}${spent}`, kind === 'doing' && task.progress ? [', said at ', when(task.progress_at)] : '')),
     task.text ? h('div', { class: 'prose', dir: 'auto' }, markdown(task.text)) : '',
     task.done_when ? h('div', { class: 'prose', dir: 'auto' }, markdown(`**Finished when** ${task.done_when}`)) : '',
     task.after.length && kind !== 'waits' ? h('p', { class: 'small quiet' }, afterWords({ ...task, waits_for: task.after }, all)) : '',

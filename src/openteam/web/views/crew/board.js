@@ -26,7 +26,7 @@ export function standing(task, all, now = () => ({})) {
   switch (task.state) {
     case 'done': return ['done', 'done', task.word === 'done, not checked' ? 'Not checked' : ''];
     case 'dropped': return ['done', 'stopped', 'Left out'];
-    case 'doing': return ['now', 'doing', step ?? ''];
+    case 'doing': return ['now', 'doing', visible(task.progress ?? '') || step || ''];
     case 'joining': return ['now', 'doing', 'Its changes are joined with the others'];
     case 'failed': return ['now', 'failed', words || 'It did not come through'];
     case 'stopped': return ['now', 'stopped', 'Stopped'];

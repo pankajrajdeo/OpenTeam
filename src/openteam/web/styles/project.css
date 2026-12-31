@@ -14,6 +14,7 @@ a.r { margin: 0 calc(-1 * var(--s8)); padding-inline: var(--s8); border-radius: 
 .add-line form { display: flex; flex-wrap: wrap; gap: var(--s8); } .add-line input { flex: 1; min-width: 0; } .add-line .error { order: 1; flex-basis: 100%; }
 
 .going { display: flex; align-items: center; gap: 0 var(--s12); min-height: 52px; padding: var(--s8) 0; } .going > .what { flex: 1; min-width: 0; line-height: 1.4; } .going time { color: var(--quiet); font-size: var(--t13); }
+.going .far { display: grid; gap: 2px; margin-top: var(--s4); font-size: var(--t13); overflow-wrap: anywhere; } .going .far b { font-weight: 500; }
 .going .name { position: relative; color: inherit; font-weight: 500; overflow-wrap: anywhere; text-decoration: none; } .going .name::after { content: ""; position: absolute; inset: -8px -8px; }
 .going .stands { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s12); margin-top: 2px; color: var(--quiet); font-size: var(--t13); overflow-wrap: anywhere; } .going .stands > span { min-width: 0; } .going .stands a { position: relative; min-height: 24px; color: inherit; }
 .with-icon { display: inline-flex; align-items: center; gap: 4px; }

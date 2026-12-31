@@ -232,9 +232,10 @@ def test_a_used_up_limit_is_a_pause_and_no_failure(stage, repo, home):
         ran.append(number)
         if ran == [1]:
             write(spec, "half.py", "half\n")
+            tools.call("progress", text="2 of 5 parts are done")
             return used_up(stage, "codex", 2)
         if number == 1:
-            assert Path(spec.cwd, "half.py").exists() and "go on from it" in spec.prompt
+            assert Path(spec.cwd, "half.py").exists() and "go on from it" in spec.prompt and "2 of 5 parts are done" in spec.prompt
     room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Ada", "write": False}, {"title": "Three", "for": "Ada", "write": False}], work)
     until(lambda: any(t["word"].startswith("waits for the limit until ") for t in listed(stage, room).values()))
     until(lambda: all(stage.core.tasks._waits(t) for t in stage.core.tasks.of(room)))        # the others are not started into it
