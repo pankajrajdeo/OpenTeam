@@ -134,7 +134,7 @@ def test_nobody_goes_on_when_it_is_in_vain(stage, repo, home):
 
 def used_up(stage, harness, seconds):
     """The login of this program is at its limit from now on, for this long."""
-    stage.core._set(f"limits:{harness}:", {"hit": {"at": time.time(), "until": time.time() + seconds, "window": "5 hours"}})
+    stage.core._set(f"limits:{harness}:", {"hit": {"at": time.time(), "until": time.time() + seconds, "window": "Day"}})          # the stand-in tells of other limits
     return TurnResult("quota", error="usage limit reached")
 
 
