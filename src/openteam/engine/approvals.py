@@ -11,6 +11,7 @@ import json
 import time
 from pathlib import Path
 
+from ..crew import standing
 from ..system.callers import Refused
 from ..system.config import CHATS
 from ..system.redact import marked, redact
@@ -54,11 +55,16 @@ class Approvals:
                                    turn["run"], turn["seat"], kind) if wide else ():
                 if kind == "edit" or row["key"] == same:
                     return {"allow": True, "message": "", "edited": None}
+            routine = None if hidden or not wide else standing.routine_of(self.core, turn, kind, detail)
+            if routine and standing.allowed(routine, detail):
+                return {"allow": True, "message": "", "edited": None}
+            if routine:
+                clean["routine"] = {"id": routine["id"], "name": routine["name"]}
             with self.db.tx():
                 ident = self.db.insert("approvals", room=turn["room"], run=turn["run"], turn=turn_id, seat=turn["seat"], key=same,
                                        kind=kind if kind in KINDS else "tool", title=short,
                                        detail=json.dumps({**clean, **({"hidden": True} if hidden else {})}, ensure_ascii=False),
-                                       scopes=json.dumps(["once", *(["run"] if wide else []), *(["edit"] if edit and not hidden else [])]), state="pending", at=time.time())
+                                       scopes=json.dumps(["once", *(["run"] if wide else []), *(["every"] if routine else []), *(["edit"] if edit and not hidden else [])]), state="pending", at=time.time())
                 if hidden:
                     self.originals[ident] = {"title": title, **detail}
                 self._tell(ident)
@@ -122,12 +128,14 @@ class Approvals:
                 raise Refused("only_here", "This would send a file out that looks like it holds keys or passwords. It can be allowed only on the computer that OpenTeam runs on.", 403)
             if p.device and (scope != "once" or (allow and edited not in (None, detail.get("command")))):
                 raise Refused("only_here", "From a phone, an action can only be allowed once, as it is, or refused.", 403)
-            if scope not in ("once", "run") or scope not in scopes or (scope == "run" and p.scope in CHATS):
+            if scope not in ("once", "run", "every") or scope not in scopes or (scope != "once" and p.scope in CHATS):
                 raise Refused("invalid", "This can only be allowed once.", allowed=["once"])
             if edited is not None and allow and edited != detail.get("command"):
                 if "edit" not in scopes or p.scope in CHATS or not str(edited).strip():
                     raise Refused("invalid", "This action cannot be changed, only allowed or refused.")
                 detail["edited"], scope = str(edited), "once"
+            if allow and scope == "every":
+                standing.keep(self.core, detail["routine"]["id"], detail)
             self.db.update("approvals", row["id"], state=state, scope=scope if allow else None, door=p.scope, decided=time.time(),
                            note=redact(str(note).strip())[:2_000] if note else None, detail=json.dumps(detail, ensure_ascii=False))
             self._tell(row["id"])

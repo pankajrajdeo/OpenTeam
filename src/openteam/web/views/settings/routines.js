@@ -65,6 +65,14 @@ function history(r) {
       end: one.room ? h('a', { href: `#room=${encodeURIComponent(one.room)}`, 'aria-label': `Open the run of ${inWords(one.at)}` }, 'Open') : '' }))));
 }
 
+// What the person allowed it every time. Without a line here it asks again.
+function without(r) {
+  if (!r.allowed.length) return '';
+  const remove = (one) => plainButton('Remove', () => act(`routine ${r.id}`, () => api(`/api/routines/${r.id}/allowed`, { remove: one.key }), read), { class: 'low', 'aria-label': `Remove: ${one.command}` });
+  return h('details', { class: 'more', 'data-key': `allowed ${r.id}` }, h('summary', {}, `Runs ${count(r.allowed.length, 'command')} without asking`),
+    rows(r.allowed.map((one) => row({ title: h('span', { class: 'mono', dir: 'ltr' }, visible(one.command)), about: `${one.folder ? `In ${one.folder}. ` : ''}Allowed on ${date.format(new Date(one.at * 1000))}`, end: app.me.device ? '' : remove(one) }))));
+}
+
 /* ---------- what waits for a decision ---------- */
 
 // A decision that takes words, or ends a goal, is asked for by itself. The words survive a new drawing of the page behind it.
@@ -123,7 +131,7 @@ function routine(r) {
   ]), { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   const el = row({ title: r.name, about: [about.map((x) => h('span', {}, x)), waits ? '' : h('span', { class: 'now', dir: 'auto' }, standing(r)), r.note && !r.paused ? h('span', {}, r.note) : ''],
     end: app.me.device ? '' : h('span', { class: 'acts' }, plainButton('Change', () => editRoutine(r, read), { class: 'low', 'aria-label': `Change ${r.name}` }), more) });
-  el.append(...[waits ? waiting(r) : '', wrongAt(`routine ${r.id}`), history(r)].filter(Boolean));
+  el.append(...[waits ? waiting(r) : '', wrongAt(`routine ${r.id}`), without(r), history(r)].filter(Boolean));
   return el;
 }
 

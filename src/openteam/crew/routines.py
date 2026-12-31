@@ -21,7 +21,7 @@ from ..system import config
 from ..system.callers import Principal, Refused, _int, _text
 from ..system.redact import redact
 from ..system.routes import route
-from . import goals, looks
+from . import goals, looks, standing
 
 log = logging.getLogger("openteam")
 
@@ -199,7 +199,7 @@ class Routines:
             out.append({"id": row["id"], "name": row["name"], "text": row["text"], "to": row["target"], "project": row["project"],
                         "access": row["access"], "place": row["place"], "same": bool(row["same"]), "when": json.loads(row["schedule"]),
                         "next": row["next"], "paused": row["paused"], "note": row["note"], "history": history,
-                        "look": row["look"] and json.loads(row["look"]), "until": row["until"] and json.loads(row["until"])})
+                        "look": row["look"] and json.loads(row["look"]), "until": row["until"] and json.loads(row["until"]), "allowed": standing.of(row)})
             if row["paused"] == "reached":
                 out[-1]["checks"] = self._checks_of(p, row)
         return {"routines": out, "checks": self.checks(), "targets": self.targets(), "full": self.full_today()}
@@ -264,6 +264,8 @@ class Routines:
                     values.update(next=following(schedule, now), retry=None, note=None)
                 if (old["look"], old["project"]) != (values["look"], values["project"]):
                     values["seen"] = None       # the next look only remembers how it is
+                if any(old[k] != values[k] for k in ("project", "place")):
+                    values["allowed"] = None    # the same command does something else in another folder
                 if any(old[k] != values[k] for k in ("target", "project", "place", "same")):
                     values["room"] = None       # another conversation from now on
                 # Taking the goal away frees it, and another end takes a finished one up again.
@@ -406,7 +408,7 @@ class Routines:
     def _start(self, row: dict, entry: int, due: float, auto: bool = True, told: str | None = None) -> dict | None:
         web = Principal("web")  # a routine has the rights of the page, never more
         ref = f"web:routine-{row['id']}" if row["same"] else f"web:routine-{row['id']}-{int(due)}"
-        text, marks, until = row["text"], {"auto": True} if auto else {}, row["until"] and json.loads(row["until"])
+        text, marks, until = row["text"], {"routine": row["id"], **({"auto": True} if auto else {})}, row["until"] and json.loads(row["until"])
         if until:
             if until["runs"] >= until["most"]:
                 with self.db.tx():

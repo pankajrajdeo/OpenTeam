@@ -115,7 +115,7 @@ def test_never_write_without_asking(stage, repo, home):
     ident = add(stage, project="site", access="ask")
     done = stage.core.routines.run_now(WEB, ident)
     stage.finish(done["room"])
-    assert stage.turns[0][1].write and stage.core.db.one("SELECT policy FROM runs")["policy"] == '{"door": "web", "write": true, "ask": true}'
+    assert stage.turns[0][1].write and stage.core.db.one("SELECT policy FROM runs")["policy"] == '{"door": "web", "write": true, "ask": true, "routine": %d}' % ident
 
 
 def test_a_missed_time_runs_once_or_not_at_all(berlin, stage):
@@ -378,6 +378,45 @@ def test_what_a_member_proposes_waits_for_the_page_and_never_gets_more_rights(st
     assert (one(stage)["name"], one(stage)["access"]) == ("Links", "read") and skills.find()["notes-1"]["from"] == "OpenTeam"
     core.proposals.settle(WEB, waiting[3]["id"], False)
     assert "notes-3" not in skills.find() and [w["name"] for w in core.proposals.list()] == ["Links"]
+
+
+def test_a_command_can_be_allowed_every_time_for_one_routine_on_this_computer(stage, repo, home):
+    """Exactly this text, for this routine. Never what sends something out, names keys, or reaches a guarded file."""
+    configure(home, repo)
+    core, heard = stage.core, []
+    say = lambda text: dict(kind="command", title=text, detail={"command": text}, wide=True)
+    waiting = lambda: until(core.approvals.pending)[0]
+    asked = []
+
+    def act(seat, spec, tools):
+        heard.append([tools.ask(**say(text))["allow"] for text in asked])
+        return "ok"
+    stage.act = act
+    ident = add(stage, project="site", access="ask")
+    core.routines.save(WEB, name="Other", text="Run them too.", when={"every": "day", "at": "10:00"}, project="site", access="ask")
+    other = core.routines.named("Other")["id"]
+    stage.start()
+
+    asked[:] = ["git push", "cat keys/server.pem", "python -m pytest -c../x.ini", "cat -- .github/workflows/ci.yml", "python setup.py build", "ls $HOME", "make -f/etc/x", "make test > /tmp/out", "make test"]
+    room = core.routines.run_now(WEB, ident)["room"]
+    for text in asked[:-1]:
+        until(lambda: core.approvals.pending() and waiting()["title"] == text)
+        assert "every" not in waiting()["scopes"], text
+        refused("invalid", core.approvals.decide, WEB, waiting()["id"], True, "every")
+        core.approvals.decide(WEB, waiting()["id"], False)
+    until(lambda: core.approvals.pending() and waiting()["title"] == "make test")
+    refused("only_here", core.approvals.decide, Principal("web", device="phone"), waiting()["id"], True, "every")
+    core.approvals.decide(WEB, waiting()["id"], True, "every")
+    stage.finish(room)
+
+    asked[:] = ["make test"]
+    stage.finish(core.routines.run_now(WEB, ident)["room"])                    # nobody is asked
+    assert heard[-1] == [True] and [a["command"] for a in core.routines.list(WEB)["routines"][0]["allowed"]] == ["make test"]
+    for go in (lambda: core.routines.run_now(WEB, other), lambda: core.start_task(WEB, text="Look.", project="site", access="ask")):
+        room = go()["room"]                                                     # another routine and the person's own work still ask
+        core.approvals.decide(WEB, waiting()["id"], False)
+        stage.finish(room)
+        assert heard[-1] == [False]
 
 
 # ---- search -----------------------------------------------------------------------------------------
