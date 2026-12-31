@@ -61,7 +61,7 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 - **See how full a conversation is.** From half full, a ring stands beside the model under the message box. A new conversation starts with an empty context.
 - **Keys.** Alt Shift N (⌥⇧N on a Mac) goes to the next conversation that waits for you, and / to the message box. A number and Enter answer a question, A and Enter allow something once. ? lists all keys.
 - **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo. It works in any folder. Files that are not kept, such as very large ones, are named.
-- **Find it again.** Conversations last. Search also finds words with typing errors.
+- **Find it again.** Conversations last. Search also finds words with typing errors. A project’s page has a tab **Files** with what its conversations made or brought, and Cmd K finds those files by name.
 - **Dictate.** The microphone turns speech into text on your computer with [TinyASR](https://github.com/dkaraush/tinyasr). The first time it downloads about 35 MB. Your voice is not sent anywhere.
 
 The list on the left has:

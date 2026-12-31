@@ -4,6 +4,38 @@
   margin: 0 auto;
   padding: 0 var(--s24) var(--s48);
 }
+/* the tab Files */
+.project-files {
+  gap: var(--s8);
+}
+.project-files > .with-i {
+  max-width: 28rem;
+}
+.project-files > div:empty,
+.project-files > p[hidden] {
+  display: none;
+}
+.project-files li {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+.project-files .file-entry {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  flex: 1;
+  min-width: 0;
+  padding-block: var(--s8);
+}
+.project-files .file-entry:hover {
+  background: var(--hover);
+}
+@media (max-width: 500px) {
+  .project-files .file-entry > .num {
+    display: none;
+  }
+}
+
 .project-top {
   display: flex;
   flex-wrap: wrap-reverse;
