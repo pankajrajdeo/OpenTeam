@@ -265,9 +265,11 @@ class CodexAsks(CodexParser):
         elif method == "turn/started":
             self.turn = (params.get("turn") or {}).get("id")
         elif method == "thread/tokenUsage/updated":
-            used = (params.get("tokenUsage") or {}).get("total") or {}
+            counted = params.get("tokenUsage") or {}
+            used, last = counted.get("total") or {}, counted.get("last") or {}
             total = {"input": used.get("inputTokens"), "cached": used.get("cachedInputTokens"), "output": used.get("outputTokens")}
-            self.usage = {**_delta(total, self.spec), "cost_usd": None, "cumulative": total}
+            self.usage = {**_delta(total, self.spec), "cost_usd": None, "cumulative": total,
+                          **self.room(last.get("totalTokens"), counted.get("modelContextWindow"))}
         elif method == "account/rateLimits/updated":
             self.on_limits(params)
         elif method == "mcpServer/startupStatus/updated":

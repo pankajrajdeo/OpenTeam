@@ -219,6 +219,11 @@ class Parser:
         total = sum(t or 0 for t in tokens)
         return {"helpers": total} if total else {}
 
+    @staticmethod
+    def room(used, window) -> dict:
+        """How much of what the model can hold at once was taken by its last answer. Left out where the CLI does not say."""
+        return {"room": {"used": used, "of": window}} if used and window else {}
+
     def deny(self, name: str) -> None:
         if name not in self.denied and len(self.denied) < 50:
             self.denied.append(name)

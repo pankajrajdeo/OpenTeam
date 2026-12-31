@@ -1,50 +1,25 @@
 /* Pull requests: the dialog that sends one. */
 dialog:has(.pull-form) { width: min(640px, calc(100vw - 32px)); }
-.pull-form h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: var(--t14); }
-.pull-form h3 svg { width: 18px; height: 18px; }
-.pull-form code { overflow-wrap: anywhere; }
-.pull-text .under { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 32px; }
-.pull-line { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; }
-.pull-line .f { flex: 1 1 200px; max-width: 280px; }
-.pull-form .check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: var(--t14); cursor: pointer; }
-.pull-form .check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
-.pull-form .check small { display: block; color: var(--quiet); font-size: var(--t13); }
-.pull-files { min-width: 0; max-height: 320px; overflow: auto; }
-.pull-files .file { gap: 0; margin: 0; }
-.pull-files .file summary { line-height: 1.4; }
-.pull-files .file > :empty { margin: 0; }
-.pull-checks { display: grid; gap: 4px; }
-.pull-checks .checkup { display: flex; align-items: center; gap: 8px; font-size: var(--t14); }
-.pull-careful, .pull-stop { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--you-edge); border-radius: var(--r-out); background: var(--you-tint); font-size: var(--t14); }
-.pull-careful h3, .pull-stop h3 { color: var(--you-text); }
-.pull-careful li, .pull-stop li { overflow-wrap: anywhere; }
-.pull-end { display: grid; gap: 4px; padding-top: 16px; border-top: 1px solid var(--line); }
-@media (pointer: coarse) { .pull-form .check { min-height: 44px; } }
+.pull-form code { overflow-wrap: anywhere; } .pull-form textarea { width: 100%; }
+.pull-form .under { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s12); min-height: var(--small); }
+.pull-line { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s12) var(--s24); } .pull-line .f { flex: 1 1 200px; max-width: 280px; }
+.pull-files { max-height: 320px; min-width: 0; overflow: auto; }
+.sent-file > summary { display: flex; align-items: center; gap: var(--s8); min-height: var(--control); list-style: none; cursor: pointer; outline-offset: -2px; } .sent-file .path { flex: 0 1 auto; }
+.look { display: grid; grid-template-columns: auto minmax(0, 1fr); } .look > :not(svg, h3) { grid-column: 1 / -1; } .look > svg { color: var(--bad); } .look li { overflow-wrap: anywhere; }
+.pull-end { display: grid; gap: var(--s4); padding-top: var(--s16); border-top: 1px solid var(--line); }
 
 /* What came back: the line under the title, the panel, and the word in the list. */
-.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 12px 6px 16px; border-bottom: 1px solid var(--line); background: var(--side); font-size: var(--t14); }
-.strip[hidden] { display: none; }
-.strip .strip-what { display: flex; flex: 1 1 200px; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; padding: 4px 8px; font-weight: 400; text-align: start; white-space: normal; }
-.strip .strip-what svg { flex: none; width: 16px; height: 16px; color: var(--quiet); }
-.strip strong { flex: none; font-weight: 600; }
-.strip .strip-what span { min-width: 0; color: var(--quiet); }
-.strip .bad, .pull-word.bad { color: var(--bad) !important; }
-.strip .good, .pull-word.good { color: var(--good) !important; }
-.strip > .error { flex-basis: 100%; padding: 0 8px; }
-.pull-panel { display: grid; gap: 16px; }
-.pull-panel h3 { margin: 0 0 6px !important; }
-.pull-name { overflow-wrap: anywhere; }
-.pull-auto { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-out); font-size: var(--t14); }
-.pull-auto .sw { flex: none; }
-.pull-auto small { display: block; margin-top: 2px; color: var(--quiet); font-size: var(--t13); }
-.pull-panel .pull-checks li { min-height: 32px; }
-.pull-panel .checkup .came { flex: 1; }
-.pull-comments article { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); font-size: var(--t14); }
-.pull-comments header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.pull-comments header .mono, .pull-comments header time { color: var(--quiet); font-size: var(--t13); overflow-wrap: anywhere; }
-.pull-comments .said { max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pull-comments .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-@media (pointer: coarse) { .strip .strip-what, .pull-panel .pull-checks li { min-height: 44px; } }
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s8); padding: 6px var(--s12) 6px var(--s16); border-bottom: 1px solid var(--line); background: var(--side); }
+.strip-what { display: flex; flex: 1 1 200px; align-items: center; gap: var(--s8); min-width: 0; min-height: var(--small); padding: var(--s4) var(--s8); border: 0; border-radius: var(--r-in); background: none; text-align: start; cursor: pointer; }
+.strip-what svg { color: var(--quiet); } .strip strong { flex: none; } .strip-what span { min-width: 0; color: var(--quiet); }
+.strip .bad, .pull-word.bad { color: var(--bad); } .strip .good, .pull-word.good { color: var(--good); }
+.strip > .error { flex-basis: 100%; padding: 0 var(--s8); }
+.pull-auto { display: flex; align-items: center; justify-content: space-between; gap: var(--s16); } .pull-auto b { font-weight: 500; }
+.pull-comments article { display: grid; gap: var(--s4); padding: var(--s12) 0; border-top: 1px solid var(--line); }
+.pull-comments header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s4) 10px; } .pull-comments header :is(code, time) { color: var(--quiet); overflow-wrap: anywhere; font-size: var(--t13); }
+.pull-comments b { font-weight: 600; } .pull-comments .words { max-width: 70ch; }
+@media (hover: hover) and (pointer: fine) { .strip-what:hover { background: var(--hover); } }
+@media (pointer: coarse) { .strip-what { min-height: 44px; } }
 
 /* From GitHub: the card at the message box, and the review that goes back. */
 .link-card { display: flex; align-items: flex-start; gap: 8px; margin: 12px 12px 0; padding: 10px 8px 10px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--side); font-size: var(--t14); }
