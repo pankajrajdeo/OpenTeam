@@ -111,6 +111,7 @@ class Antigravity(Adapter):
     lists_files = False
     web = "writing"
     tools = True
+    paid_env = r"(GEMINI|GOOGLE)_API_KEY$|GOOGLE_GEMINI_BASE_URL$"   # 1.6.6 uses them only where its settings say so, and ours do not
     login, login_check = "agy login", ("models",)
     parser = AntigravityParser
 

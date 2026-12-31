@@ -65,10 +65,16 @@ def test_antigravity_write_is_explicit(tmp_path):
 
 def test_env_from_the_config(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path))
+    keys = {"codex": "CODEX_API_KEY", "antigravity": "GEMINI_API_KEY"}         # they would change who pays
+    for key in keys.values():
+        monkeypatch.setenv(key, "of-the-shell")
+    assert not [h for h, key in keys.items() if key in adapters.get(h).login_env({})]
     monkeypatch.setenv("SSL_CERT_FILE", "/from/the/shell")
     assert "SSL_CERT_FILE" not in adapters.clean_env()
     (tmp_path / "config.toml").write_text('[env]\nSSL_CERT_FILE = "/named/by/the/owner"\n')
     assert adapters.clean_env()["SSL_CERT_FILE"] == "/named/by/the/owner"
+    (tmp_path / "config.toml").write_text('[env]\nCODEX_API_KEY = "chosen"\n')
+    assert adapters.get("codex").login_env({})["CODEX_API_KEY"] == "chosen"
 
 
 def test_models_and_validate():

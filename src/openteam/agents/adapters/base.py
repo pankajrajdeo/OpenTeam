@@ -297,6 +297,7 @@ class Adapter:
     account_var = ""          # the variable that names another login folder, if there is one
     account_option = ""       # the option of `openteam install` for such a folder
     private_env = ""          # variables (a pattern) that change how the CLI behaves; no seat inherits them
+    paid_env = ""             # variables (a pattern) that can make the CLI use, and bill, another account than its login
     login = ""                # the command that signs in
     login_check: tuple = ()   # arguments that tell whether it is signed in, without a model call; empty if there are none
 
@@ -316,7 +317,9 @@ class Adapter:
 
     def login_env(self, entry: dict) -> dict:
         """The environment of anything that runs under one login."""
-        env = clean_env()
+        env, given = clean_env(), config.load()["env"]
+        if self.paid_env:
+            env = {key: value for key, value in env.items() if key in given or not re.match(self.paid_env, key)}
         if self.account_var and entry.get("dir"):
             env[self.account_var] = str(Path(entry["dir"]).expanduser())
         return env

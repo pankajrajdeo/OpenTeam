@@ -353,6 +353,8 @@ class Codex(Adapter):
     account_var, account_option = "CODEX_HOME", "codex-home"
     subs = subs_fixed = tools = True
     subs_note = "In a conversation where changes are allowed, sub-agents of Codex may change files too: Codex gives them the member's own rights."
+    # CODEX_API_KEY goes before the login in `exec`; 0.180.0 ignores OPENAI_API_KEY there
+    paid_env = r"(OPENAI|CODEX)_(API_KEY|ACCESS_TOKEN|BASE_URL|ORGANIZATION|PROJECT)$|OPENAI_IDENTITY_TOKEN_FILE$"
     login, login_check = "codex login", ("login", "status")
     asks = True
 
