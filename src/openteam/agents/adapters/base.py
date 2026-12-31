@@ -68,6 +68,7 @@ class TurnSpec:
     web: bool = False
     ask: bool = False           # with write: the person is asked before each change and command
     edits: bool = False         # with ask: changes of files in the folder need no yes, except the guarded ones
+    commands: bool = False      # without write: it may run commands where a sandbox lets them change nothing, see Adapter.boxed
     tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, `allow`, `off` and `only`, see tools.of_seat
     sub: dict | None = None     # the sub-agents it may start, see check_sub; None: none
     reads: list = field(default_factory=list)   # folders that may be read beside the working folder
@@ -403,6 +404,7 @@ class Adapter:
     lists_files = True        # can a read-only seat list a folder? If not, its prompt names the files
     outside = False           # is it on another computer? Then it gets the words of the request, and no folder, tools or rules
     web = "never"             # who can be given the web: "always", "writing" (only a seat that may write) or "never"
+    boxed = False             # does its own sandbox hold the commands of a seat that reads, or that changes files without a question?
     writes_confined = False   # does the operating system keep a writing seat in its folder?
     asks = False              # can it wait for the person's yes before it changes something? See Parser.ask
     tools = False             # can it use tool servers of the person, and ask before each call when it must?

@@ -102,7 +102,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 
 | Harness | Read-only | Write |
 |---|---|---|
-| Claude Code | tools limited to Read, Glob, Grep; no shell; reads confined to the folder | edit and shell tools |
+| Claude Code | tools limited to Read, Glob, Grep; reads confined to the folder; on macOS, in a project, also commands in its own sandbox, which change nothing and have no network | edit and shell tools; where it works without asking, commands in its own sandbox, and a question for one that has to leave it |
 | Codex | OS sandbox `read-only`; apps, plugins, web search and user config off | OS sandbox `workspace-write` |
 | Added agents on this computer (ACP) | a sandbox of the operating system around the process (`agents/fence.py`): writes only its own folders. Not started without one | the same, and the working folder without its guarded files |
 | Added agents elsewhere (A2A) | gets only text | never |
@@ -114,7 +114,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 - Per run: 6 seats, 24 turns, 30 minutes (lasting work: the hours of the conversation), hand-off depth 1. Exceeding a limit is refused and recorded, never silently truncated. The daemon also limits turns at the same time and runs per hour.
 - Text from seats is marked as untrusted when it is returned to a coordinator.
 - Recognisable secrets are redacted before storage.
-- For the web page and the chat apps, a grant lets a harness write by itself only if its operating system sandbox keeps it in the folder (`writes_confined`, now Codex). Any other writer could run `openteam grant` itself. A harness without a sandbox that can ask (`asks`, now Claude Code and Antigravity) edits ordinary project files by itself and asks before each command that does more than look, before hidden files and files that guide agents, and before anything outside the folder. In a chat app it gets this only where the person may answer there (`decide_from`); else it reads.
+- For the web page and the chat apps, a grant lets a harness write by itself only if its operating system sandbox keeps it in the folder (`writes_confined`, now Codex). Any other writer could run `openteam grant` itself. A harness without a sandbox that can ask (`asks`, now Claude Code and Antigravity) edits ordinary project files by itself and asks before each command that does more than look (with `boxed`, now Claude Code on macOS: only before one that has to leave its sandbox), before hidden files and files that guide agents, and before anything outside the folder. In a chat app it gets this only where the person may answer there (`decide_from`); else it reads.
 - A lead may not answer a question that a seat put to the person.
 - **Stated limits:** the sandboxes restrict writing more than reading, and a write seat with a shell runs with the user's own rights.
 

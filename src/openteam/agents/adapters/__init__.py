@@ -222,6 +222,11 @@ def remembered(folder: str) -> list[dict]:
     return [{**found, "label": a.label} for a in ADAPTERS.values() for found in a.remembered(folder)]
 
 
+def boxed(harness: str) -> bool:
+    """Do its commands run in a sandbox of its own, so that a seat that only reads may run the tests too?"""
+    return about(harness).boxed
+
+
 def reads_web(harness: str, write: bool) -> bool:
     """Can a seat be given the web?"""
     return about(harness).web == "always" or (write and about(harness).web == "writing")

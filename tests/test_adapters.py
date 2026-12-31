@@ -30,6 +30,21 @@ def test_claude_read_only(tmp_path):
     assert "--strict-mcp-config" in argv and argv[-2:] == ["--resume", SID]
 
 
+def test_commands_of_claude_run_only_inside_its_sandbox(tmp_path, monkeypatch):
+    monkeypatch.setattr(type(adapters.get("claude")), "boxed", True)
+    folder = str(tmp_path.resolve())
+    for seat, tools, leaves in (({"commands": True}, "Read,Glob,Grep,Bash", False), ({"write": True, "ask": True, "edits": True}, "Bash,", True)):
+        argv, _, _ = build(tmp_path, "claude", **seat)
+        box = json.loads(argv[argv.index("--settings") + 1])["sandbox"]
+        assert argv[argv.index("--tools") + 1].startswith(tools) and "Bash" not in argv[argv.index("--allowedTools") + 1]
+        assert box["enabled"] and box["failIfUnavailable"] and box["network"] == {"strictAllowlist": True} and box["allowUnsandboxedCommands"] is leaves
+        assert (folder in box["filesystem"]["denyWrite"]) is not leaves and str(tmp_path.resolve() / "home") in box["filesystem"]["denyRead"]
+    monkeypatch.setattr(type(adapters.get("claude")), "boxed", False)       # an older version, or no macOS: no commands, or each with a yes
+    assert "Bash" not in " ".join(build(tmp_path, "claude", commands=True)[0])
+    argv, _, _ = build(tmp_path, "claude", write=True, ask=True, edits=True)
+    assert json.loads(argv[argv.index("--settings") + 1]) == {"permissions": {"ask": ["Bash"]}}
+
+
 def test_codex_sandbox_every_turn(tmp_path):
     for write, sandbox in ((False, "read-only"), (True, "workspace-write")):
         for session in (None, SID):

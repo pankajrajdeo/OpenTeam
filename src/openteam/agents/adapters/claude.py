@@ -7,12 +7,14 @@ import json
 import os
 import re
 import subprocess
+import sys
+from functools import lru_cache
 from pathlib import Path
 
 from ...engine import acts
-from ...engine.approvals import guarded
+from ...engine.approvals import RUNS_LATER, STEERS, guarded
 from ...system import config
-from .. import tools as toolbox
+from .. import fence, tools as toolbox
 from ..foreign import servers_in, settings_file
 from .base import (HELPER, SERVER, Adapter, Parser, Registration, _add, _ask, _capture, _delta, _secrets, _status, _window, account_entry,
                    classify)
@@ -253,6 +255,17 @@ class ClaudeParser(Parser):
         return super().finish(code, stderr)
 
 
+@lru_cache(8)
+def _version(path: str, changed: float) -> tuple[int, ...]:
+    """Of the program at this place; `changed` makes an update count."""
+    try:
+        said = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    found = re.search(r"(\d+)\.(\d+)\.(\d+)", said)
+    return tuple(map(int, found.groups())) if found else ()
+
+
 class Claude(Adapter):
     name = program = "claude"
     label = "Claude Code"
@@ -263,9 +276,11 @@ class Claude(Adapter):
     forks = "step"
     efforts = ("low", "medium", "high", "xhigh", "max")
     read_only_by = "tools removed"
-    read_only = ("Only the Read, Glob and Grep tools, confined to the working folder; no shell. "
-                 "Enforced by removing tools, not by an OS sandbox.")
-    reads = "can read and search files but not run commands"
+    read_only = ("The Read, Glob and Grep tools, confined to the working folder, enforced by removing the others. On macOS, in a project, also "
+                 "commands in Claude Code's own sandbox: they change nothing, have no network and do not reach your logins and other folders.")
+    reads = "can read and search files, and on macOS run commands that change nothing"
+    STARTS = (".github", ".husky", ".idea", ".vscode", ".envrc", ".pre-commit-config.yaml")       # beside those that Claude Code keeps itself
+    BOX_FROM = (2, 1, 311)       # what the sandbox holds was tried with this version, on macOS only
     web = "always"
     account_var, account_option = "CLAUDE_CONFIG_DIR", "claude-profile"
     private_env = r"CLAUDE(?!_CONFIG_DIR$)"
@@ -320,14 +335,31 @@ class Claude(Adapter):
         env.update(stored)
         return env
 
+    @property
+    def boxed(self) -> bool:
+        path = self.binary()
+        try:
+            return sys.platform == "darwin" and bool(path) and _version(path, os.stat(path).st_mtime) >= self.BOX_FROM
+        except OSError:
+            return False
+
+    def box(self, spec) -> dict:
+        """The sandbox around the commands of a seat. In it they need no yes: they have no network and reach no login. A seat that only reads can
+        change nothing with them and not leave. One that edits can change the folder, except for what steers agents or runs later, and asks for the rest."""
+        folder = os.path.realpath(spec.cwd)
+        closed, open_ = fence.places(folder, folder, *spec.reads)
+        kept = [os.path.join(folder, name) for name in (*RUNS_LATER, *STEERS, *(n[:-3].upper() + ".md" for n in STEERS), *self.STARTS)]
+        return {"enabled": True, "autoAllowBashIfSandboxed": True, "failIfUnavailable": True, "allowUnsandboxedCommands": spec.write,
+                "network": {"strictAllowlist": True}, "filesystem": {"denyRead": closed, "allowRead": open_, "denyWrite": kept if spec.write else [folder]}}
+
     @staticmethod
-    def settings(entry, asks=False) -> list[str]:
+    def settings(entry, asks=False, box=None) -> list[str]:
         """The sign-in commands of a cloud login. Turns read no settings file, so they go on the command line; no secret is in them.
 
-        With `asks` every command needs a yes. By itself the CLI runs what it takes for reading, `xargs head` too, and that reads any file."""
+        With `asks` every command needs a yes, except inside the sandbox (`box`). By itself the CLI runs what it takes for reading, `xargs head` too, and that reads any file."""
         wanted = {"bedrock": (("refresh", "awsAuthRefresh"), ("export", "awsCredentialExport")),
                   "vertex": (("refresh", "gcpAuthRefresh"),)}.get(entry.get("kind"), ())
-        found = {name: entry[key] for key, name in wanted if entry.get(key)} | ({"permissions": {"ask": ["Bash"]}} if asks else {})
+        found = {name: entry[key] for key, name in wanted if entry.get(key)} | ({"sandbox": box} if box else {"permissions": {"ask": ["Bash"]}} if asks else {})
         return ["--settings", json.dumps(found)] if found else []
 
     def limits(self, entry):
@@ -486,7 +518,8 @@ class Claude(Adapter):
         argv += ["--strict-mcp-config", "--mcp-config", given,
                  "--setting-sources", "", "--disable-slash-commands"]
         entry = account_entry(self.name, spec.account)
-        argv += self.settings(entry, asks)
+        box = self.box(spec) if (spec.edits if spec.write else spec.commands) and self.boxed else None
+        argv += self.settings(entry, asks, box)
         # Bedrock has no web search; a page that is named can still be opened.
         web = (",WebFetch" if entry.get("kind") == "bedrock" else ",WebFetch,WebSearch") if spec.web else ""
         agent, shut = "", ["mcp__openteam", *(rule for name, entry in spec.tools.items() for rule in self.tool_names(name, entry["off"]))]
@@ -505,7 +538,7 @@ class Claude(Adapter):
         else:
             # Never plan mode (it blocks MCP calls). "Read" is not in allowedTools on purpose:
             # that would let the seat read any path.
-            argv += ["--permission-mode", "dontAsk", "--tools", "Read,Glob,Grep" + web + agent,
+            argv += ["--permission-mode", "dontAsk", "--tools", "Read,Glob,Grep" + (",Bash" if box else "") + web + agent,
                      "--allowedTools", f"mcp__{SERVER}" + web + allowed]
         for folder in spec.reads:
             argv += ["--add-dir", folder]
