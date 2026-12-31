@@ -250,6 +250,11 @@ ALTER TABLE rooms ADD COLUMN aside INTEGER;
 ALTER TABLE turns ADD COLUMN mark TEXT;
 ALTER TABLE turns ADD COLUMN session_key TEXT;
 ALTER TABLE seats ADD COLUMN copy_of TEXT;
+""", """
+ALTER TABLE runs ADD COLUMN until REAL;
+ALTER TABLE rooms ADD COLUMN hours REAL;
+ALTER TABLE turns ADD COLUMN not_before REAL;
+ALTER TABLE turns ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
 """,
 # Reaching further: what colleagues and GitHub ask for, the tools a member asked for, where a routine posts, and into which chat a post goes.
 """
@@ -283,7 +288,7 @@ class DB:
         self._db = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.execute("PRAGMA synchronous=NORMAL")
+        self._db.execute("PRAGMA synchronous=FULL")      # what was done must be known after a power cut too, or it is done twice
         version = self.value("PRAGMA user_version")
         if 0 < version < len(MIGRATIONS):
             copy = path.with_name(f"{path.stem}.before-{len(MIGRATIONS)}{path.suffix}")

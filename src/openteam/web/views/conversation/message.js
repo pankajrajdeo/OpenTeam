@@ -36,7 +36,7 @@ function prose(key, text, lines, context) {
     more.setAttribute('aria-expanded', String(open));
   };
   draw();
-  return h('div', {}, box, h('div', { class: 'fold' }, more));
+  return h('div', {}, box, h('div', { class: 'more-of-it' }, more));
 }
 
 const folded = (key, words, m) => h('li', { class: 'line' }, fold(key, words, prose(`${key}t`, m.text, 0, contextOf(m))));
@@ -94,7 +94,7 @@ export function entry(m, { same, last, open, turn, held, more }) {
     h('div', { class: 'body' }, turn ? doneSteps(m.home, turn) : '',
       open ? h('p', {}, state('yours', 'Waits for your answer below')) : prose(key, m.text ?? '', m.kind === 'question' || m.home.room.lead ? 0 : last ? 14 : 5, contextOf(m)),
       cards.length ? fileCards(cards, { room: m.home.room.id }) : '',
-      m.kind === 'answer' && last && m.text ? h('div', { class: 'after' }, copyButton(m.text), same ? more : '') : same && more ? h('div', { class: 'after' }, more) : ''));
+      more ? (same ? h('div', { class: 'after' }, more) : '') : m.kind === 'answer' && last && m.text ? h('div', { class: 'after' }, copyButton(m.text)) : ''));
 }
 
 /* ---------- the end of a task ---------- */

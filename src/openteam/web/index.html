@@ -47,15 +47,15 @@
   <div id="side" role="navigation" class="side" aria-label="Conversations">
     <div class="brand">
       <a href="#new"><img class="logo" src="/assets/icon.svg" alt="" width="24" height="24">OpenTeam</a>
-      <a class="b low" href="#new"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg>New</a>
       <button type="button" id="list-more" class="b plain only low" aria-haspopup="menu" aria-expanded="false" aria-label="More for the list" title="More"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#more"/></svg></button>
     </div>
-    <div class="find"><span class="with-i"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#search"/></svg><input id="find" type="search" aria-label="Search all conversations" placeholder="Search" autocomplete="off"><kbd id="find-key"></kbd></span></div>
+    <a id="new-talk" class="always" href="#new"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#compose"/></svg>New conversation</a>
+    <div class="find"><span class="with-i"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#search"/></svg><input id="find" type="search" aria-label="Search all conversations" placeholder="Search" autocomplete="off"><kbd id="find-key"></kbd></span></div>
     <div id="list" class="list">
       <h1 id="list-title" class="sr" hidden>Conversations</h1>
       <div id="shelf-head" class="shelf-head" hidden><a id="shelf-back" class="b plain only low" href="#" aria-label="All conversations" title="All conversations"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></a><h2>Archived</h2></div>
       <div id="list-note"><div class="bones" role="status"><span class="sr">Loading conversations</span><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-      <a id="going" class="going-link" href="#work" hidden></a>
+      <a id="going" class="always" href="#work" hidden></a>
       <section id="yours" aria-labelledby="yours-title" hidden><h2 id="yours-title">Waits for you <span id="yours-count" class="count"></span></h2><ul></ul></section>
       <div id="projects"></div>
       <section id="found" class="found" aria-label="Found" hidden><p class="quiet small" role="status"></p><div id="found-note"></div><ul></ul></section>

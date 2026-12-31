@@ -9,7 +9,7 @@ dialog .back-form fieldset:not(.seg) { gap: 0; margin: var(--s4) calc(-1 * var(-
 .back-form .pick:has(:disabled) { color: var(--quiet); cursor: default; }
 .back-form .why { margin: var(--s4) 0 0 28px; font-size: var(--t13); }
 .back-form textarea { max-height: 40dvh; field-sizing: content; }
-.asked { max-height: 6lh; overflow: auto; padding: var(--s12) var(--s16); border-radius: var(--r); background: var(--side); white-space: pre-wrap; }
+.go-again { max-height: 6lh; overflow: auto; padding: var(--s12) var(--s16); border-radius: var(--r); background: var(--side); white-space: pre-wrap; }
 .back-form .about { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); transition: opacity var(--quick) ease; }
 .back-form .about[aria-busy="true"]:not(:has(> .bones)) { opacity: .5; transition-delay: 300ms; }     /* a short wait is not shown */
 .back-form .about > h3 { margin-top: var(--s16); } .back-form .about > h3:first-child { margin-top: 0; }
@@ -17,8 +17,8 @@ dialog .back-form fieldset:not(.seg) { gap: 0; margin: var(--s4) calc(-1 * var(-
 .back-form .rows:empty { display: none; }
 .few summary { display: inline-flex; align-items: center; gap: 6px; min-height: var(--small); margin-left: -4px; padding-right: var(--s8); border-radius: var(--r-in); list-style: none; cursor: pointer; } .few summary::-webkit-details-marker { display: none; }
 .few > details { display: block; }
-.names { display: grid; gap: var(--s4); max-height: 168px; margin: var(--s4) 0 var(--s4) 18px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t13); }
-.names li { display: flex; flex-wrap: wrap; gap: 0 var(--s8); } .names code { min-width: 0; overflow-wrap: anywhere; }
+.left-files { display: grid; gap: var(--s4); max-height: 168px; margin: var(--s4) 0 var(--s4) 18px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t13); }
+.left-files li { display: flex; flex-wrap: wrap; gap: 0 var(--s8); } .left-files code { min-width: 0; overflow-wrap: anywhere; }
 
 .aside { padding-top: var(--s4); } .aside > ol { display: grid; gap: var(--s16); padding: var(--s16); border-radius: var(--r); background: var(--side); }
 .aside .by { display: flex; gap: var(--s8); } .aside .by time { margin-left: auto; font-size: var(--t13); } .aside .prose { margin-top: var(--s4); }

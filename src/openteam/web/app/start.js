@@ -11,7 +11,7 @@ import { backToList, cameFromList, here, keepFind, takeOut } from './address.js'
 import { readArchived, readRooms, readState, readTalk, readWaiting } from './load.js';
 import { connect, hush, listen } from './live.js';
 import { drawFoot, drawList } from '../views/list.js';
-import { drawHead } from '../views/head.js';
+import { drawHead, underline } from '../views/head.js';
 import { tell } from '../views/notices.js';
 import { drawPanel, drawPanelLive, followPanel } from '../views/panel/frame.js';
 import '../views/panel/tabs.js';
@@ -49,6 +49,7 @@ function draw() {
   drawAtWork();
   drawBand();
   drawStart();
+  underline();
   drawLog();
   jumpTo();
   drawChecks();
@@ -147,6 +148,7 @@ function route(first = false) {
   if (moved) { dropDictation(); $('mentions').hidden = true; }
   Object.assign(app, { view: to.view, id: to.id, page: to.page, project: to.project, jump: to.jump, shelf: to.shelf });
   document.body.dataset.view = to.view;
+  if (to.view === 'new') $('new-talk').setAttribute('aria-current', 'page'); else $('new-talk').removeAttribute('aria-current');
   landmarks();
   if (first) app.find = $('find').value = to.find; else keepFind(app.find);
   const other = first || to.id !== from.id;

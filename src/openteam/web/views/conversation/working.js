@@ -16,12 +16,12 @@ export function drawWorking() {
     const busy = new Set(inside.flatMap((r) => (r.turns ?? []).filter((t) => t.run === active(r).id && t.state === 'running').map((t) => label(t.seat))));
     const shared = room.room.tasks;
     const names = list([...busy]);
-    const { behind } = busy.size ? {} : inside.flatMap((r) => r.turns ?? []).find((t) => t.state === 'queued' && t.behind) ?? {};
+    const { behind, waits } = busy.size ? {} : inside.flatMap((r) => r.turns ?? []).find((t) => t.state === 'queued' && (t.behind || t.waits)) ?? {};
     const several = rooms().filter(active).length > inside.length;
     if (approvals().some((a) => inside.includes(a.home))) continue;      // the card says it
     const does = inside.map((r) => phase(active(r))).find(Boolean) ?? 'working';
     if (busy.size && !several && does === 'working') continue;            // its tile and its steps say it
-    const words = busy.size ? `${names} ${busy.size > 1 ? 'are' : 'is'} ${does}` : behind ? `Waits until ${label(behind.seat)} is done in this folder:` : shared?.joins ? 'Joins finished work' : shared?.until ? `Waits for the limit until ${clock.format(shared.until * 1000)}` : 'Waits to start';
+    const words = busy.size ? `${names} ${busy.size > 1 ? 'are' : 'is'} ${does}` : behind ? `Waits until ${label(behind.seat)} is done in this folder:` : shared?.joins ? 'Joins finished work' : shared?.until ? `Waits for the limit until ${clock.format(shared.until * 1000)}` : waits ? waits.replace(/\.$/, '') : 'Waits to start';
     const works = busy.size || (!behind && shared?.joins);
     rows.push({ key: run.id, sign: [words, behind?.name, several].join('|'), make: () => h('li', {}, state(works ? 'doing' : 'next', h('span', {}, words)),
       behind ? h('a', { href: `#room=${encodeURIComponent(behind.room)}`, class: 'cut' }, behind.name) : '', works ? ticking(run.started ?? Date.now() / 1000) : '',

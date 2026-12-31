@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import time
 
-from ..system import config
 from ..system.redact import redact
 from .db import ACTIVE
 
@@ -54,10 +53,14 @@ class Questions:
 
     def _close(self, run: dict, question: dict, sender: str, text: str, door: str, files=None, phone=False) -> None:
         self.core._restrict(run, door, phone)
+        self.core.lasting.heard(run)
         copy = "ref_run" in question
         seq = self.core._message(run["room"], run["id"], sender, "answer", text, [] if copy else [question["sender"]],
                                  reply_to=question["seq"], files=files)
-        if not copy and self.core.teams.asked(run, question["seq"]):
+        cut_off = None if copy else self.core.lasting.asked(question)
+        if cut_off:
+            self.core.lasting.answered(cut_off, text, seq)
+        elif not copy and self.core.teams.asked(run, question["seq"]):
             self.core.teams.answered(run, text, seq)
         elif not copy and self.core.tasks.asked(run, question["seq"]):
             self.core.tasks.answered(run, text, seq)
@@ -65,5 +68,5 @@ class Questions:
             self.core._queue(run, question["sender"], "inbox", [seq])
         more = self.next_question(run, question["seq"])
         self.core._run_state(run, "needs_input" if more else "running", deadline=(run["deadline"] if more else self.core.teams.resume(run)) if run["flow"]
-                             else time.time() + config.load()["limits"]["minutes"] * 60)
+                             else self.core.lasting.deadline(run))
         self.core.advance(run["id"])

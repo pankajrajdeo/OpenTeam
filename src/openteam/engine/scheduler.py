@@ -13,6 +13,7 @@ import time
 from ..agents.adapters import TurnResult, TurnSpec
 from ..system import config
 from . import runner
+from .awake import Awake
 from .core import Core
 
 log = logging.getLogger("openteam")
@@ -23,6 +24,7 @@ PULLS_S = 5.0
 
 class Scheduler:
     def __init__(self, core: Core, mcp_url: str, run_turn=None, kill_orphan=None):
+        self.awake = Awake(core) if run_turn is None else None
         if run_turn is None:
             run_turn, kill_orphan = runner.run_turn, runner.kill_orphan
         self.core, self.mcp_url, self.run_turn = core, mcp_url, run_turn
@@ -96,6 +98,8 @@ class Scheduler:
             for signal in list(self.core.signals.values()):
                 signal.set()
             self.core.db.changed.notify_all()
+        if self.awake:
+            self.awake.end()
         end = time.monotonic() + seconds
         for thread in [self.main, self.timer, self.joiner, *self.threads]:
             if thread.is_alive():
@@ -116,6 +120,8 @@ class Scheduler:
                 if slept > 5:
                     self.core.slept(slept)
                 self.core.expire()
+                if self.awake:
+                    self.awake.look()
                 self.beat = time.monotonic()
             except Exception:
                 log.exception("the scheduler failed; it goes on")

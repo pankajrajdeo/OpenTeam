@@ -5,11 +5,13 @@ import json
 import logging
 import secrets
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from ..agents import tools as toolbox
 from ..crew import findings as notes, orders
 from ..crew.memory import TIDY, rules, rules_told
+from ..crew.routines import _time
 from ..projects.folders import _files, _names, tree, tree_changes
 from ..projects.links import strange
 from ..system import config
@@ -22,6 +24,8 @@ from .sessions import _hash
 
 log = logging.getLogger("openteam")
 
+# Where a turn belongs: the project it takes a place of, and the conversation.
+PLACE = "coalesce(r.project, r.cwd) project, coalesce(r.parent_room, r.id) talk"
 ATTEMPTS = 2              # for read-only turns
 INTERRUPTED = ("An earlier attempt at this turn was interrupted and its outcome is unknown. Some of the work may "
                "already be done: check before you repeat anything.")
@@ -30,18 +34,24 @@ INTERRUPTED = ("An earlier attempt at this turn was interrupted and its outcome 
 class Turns:
     def __init__(self, core):
         self.core, self.db = core, core.db
+        self.waiting: dict[int, float] = {}     # a run of which nobody is at work, because no place is free -> since when
+
+    def _at_work(self) -> list[dict]:
+        """The turns that have a place now. A cancelled one keeps it until its process is gone."""
+        return [t for i in list(self.core.signals) for t in self.db.all(f"SELECT t.run, t.room, t.seat, {PLACE} FROM main.turns t JOIN main.rooms r ON r.id=t.room WHERE t.id=?", i)]
 
     def claim(self) -> int | None:
-        """Take the oldest queued turn whose seat is free."""
+        """Take the next queued turn whose seat is free: of the project and the conversation with the fewest at work, the oldest."""
         with self.db.changed:  # look first: an empty transaction would wake the scheduler again
-            rows = self.db.all("SELECT id, run, room, seat FROM turns WHERE state='queued' ORDER BY told IS NULL, id")
-            if not rows or len(self.core.signals) >= config.load()["limits"]["parallel_turns"]:
+            rows = self.db.all(f"SELECT t.id, t.run, t.room, t.seat, t.told, {PLACE} FROM turns t JOIN rooms r ON r.id=t.room WHERE t.state='queued' AND coalesce(t.not_before,0)<=?", time.time())
+            there = self._at_work()
+            self._waits_since({t["run"] for t in rows} - {t["run"] for t in there})
+            if not rows:
                 return None
-            # A cancelled turn keeps its seat until its process is gone: two processes must not share a session.
-            busy = {(t["room"], t["seat"]) for i in list(self.core.signals)
-                    for t in self.db.all("SELECT room, seat FROM main.turns WHERE id=?", i)}
-            free = [t for t in rows if (t["room"], t["seat"]) not in busy]
-            turn = next((t for t in free if not self.behind(t) or self._leads(t)), None)
+            # Two processes must not share a session.
+            busy, projects, talks = {(t["room"], t["seat"]) for t in there}, Counter(t["project"] for t in there), Counter(t["talk"] for t in there)
+            rows.sort(key=lambda t: (t["told"] is None, projects[t["project"]], talks[t["talk"]], t["id"]))
+            turn = next((t for t in rows if (t["room"], t["seat"]) not in busy and not self.full(t, there) and (not self.behind(t) or self._leads(t))), None)
             if not turn:
                 return None
             folder, taken = self._changes_in(turn), self.behind(turn)
@@ -49,12 +59,31 @@ class Turns:
             if self.db.value("SELECT state FROM main.turns WHERE id=?", turn["id"]) != "queued":
                 return None
             run = self.core._run(turn["run"])
+            waited = time.time() - self.waiting.pop(run["id"], time.time())
+            if waited > 1:                      # its time did not run meanwhile
+                self.db.update("runs", run["id"], deadline=run["deadline"] + waited)
             if run["state"] == "queued":
                 self.core._run_state(run, "running")
             self.core._turn_state(turn["id"], "running", started=time.time(), pid=None, pid_started=None, error=None)
             if folder and not taken:            # from now on, not only once it has begun: the next turn is claimed at once
                 self.core.holding[turn["id"]] = folder
             return turn["id"]
+
+    def _waits_since(self, runs: set[int]) -> None:
+        now = time.time()
+        self.waiting = {run: self.waiting.get(run, now) for run in runs}
+
+    def waits(self, turn: dict) -> str | None:
+        """What a queued turn waits for, in words for the person."""
+        return f"Goes on by itself at {_time(turn['not_before'])}." if (turn["not_before"] or 0) > time.time() else self.full(turn)
+
+    def full(self, turn: dict, there: list[dict] | None = None) -> str | None:
+        """Why there is no place for a turn, in words for the person. One project never has all places: another one can always begin soon."""
+        places, there = int(config.load()["limits"]["parallel_turns"]), self._at_work() if there is None else there
+        most, project = places - places // 4, turn.get("project") or self.db.value(f"SELECT {PLACE} FROM main.rooms r WHERE id=?", turn["room"])
+        others = places if len(there) >= places else most if sum(t["project"] == project for t in there) >= most else 0
+        where = " in this project" if others == most < places else ""
+        return f"Starts when {f'one of the {others} others' if others > 1 else 'the other one'}{where} is done." if others else None
 
     def writing(self, cwd: str) -> bool:
         """Is a turn at work now that may change files in this folder?"""
@@ -155,24 +184,26 @@ class Turns:
                            seat=seat["name"], turn=turn_id)
             self.db.update("turns", turn_id, input_from_seq=start, session_id=seat["session_id"], session_key=key if session else None, model=seat["model"],
                            tree=json.dumps(before) if before is not None else None)
-        timeout_s = max(5.0, min(config.load()["limits"]["turn_minutes"] * 60, run["deadline"] - time.time()))
+        still_s, left_s = config.load()["limits"]["turn_minutes"] * 60, run["deadline"] - time.time()
+        # A turn that may last has no end of its own: `Runs.expire` ends it with the time of the whole work, which may change meanwhile.
+        timeout_s = max(5.0, left_s if run["until"] else min(still_s, left_s))
         asker = self.core._run(run["parent_run"])["room"] if run["parent_run"] else room["id"]
         opened = bool(seat["web"]) or self.core._web(room["id"]) if room["id"] in self.core.family(asker) else self.core._web(asker)   # a lead may have gone on with the team of another conversation
         web = run["policy"]["door"] not in CHATS and self.core.adapters.reads_web(seat["harness"], write) and opened
-        tools, withheld = toolbox.of_seat(json.loads(seat["tools"] or "[]"), write=write, asks=asks, lasts=timeout_s) if self.core.adapters.tools(seat["harness"]) else ({}, {})
+        tools, withheld = toolbox.of_seat(json.loads(seat["tools"] or "[]"), write=write, asks=asks, lasts=min(timeout_s, 3600)) if self.core.adapters.tools(seat["harness"]) else ({}, {})
         skills, sub = self.core.skills.of_seat(seat, room), json.loads(seat["sub"] or "null")
         given = rules(room["cwd"], self.core.adapters.own_rules(seat["harness"])) if self.core._project(room) or run["policy"]["door"] == "owner" else None
         prompt = prompts.build(
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
             attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.core.memory.told(room), checks=self.core.checks.told(self.core._project(room), write), rules=given and rules_told(*given), lately="" if session else self.core.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
-            files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60),
+            files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60), still=int(still_s / 60) if run["until"] else None,
             messaging=not room["lead"] and self.core.seat_tools.may_message(turn), stage=stage, shared=bool(room["lead"] and self.core.tasks.of(room["id"])),
             order=orders.told(self.core, {**turn, "seqs": json.dumps(seqs)}))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
                 "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
                 "session_id": seat["session_id"], "copy_of": copy and {k: copy[k] for k in ("session", "mark", "started", "ended")}, "token": token, "ask": asks or edits, "edits": edits, "sub": sub,
                 "reads": [*self.core.files.reads(room["id"]), *(s["folder"] for s in skills)],
-                "timeout_s": timeout_s,
+                "timeout_s": 7 * 86400 if run["until"] else timeout_s, "still_s": still_s if run["until"] else None,
                 "usage_before": (copy["usage"] if copy else json.loads(before_usage).get("cumulative") if before_usage else None)}
 
     def _session_key(self, room: dict, seat: dict, login: str | None) -> str:
@@ -297,7 +328,10 @@ class Turns:
                 if status != "done" and result.text.strip():
                     self._notice(turn, f"{turn['seat']} submitted its answer, and then its CLI ended with: {error}")
                 self._commit(turn, submitted or {"answer": result.text, "summary": None}, result.denied)
-            elif status == "failed" and not turn["tree"] and turn["attempt"] < ATTEMPTS:
+            elif status == "failed" and self.core.lasting.pause(turn, error, now_tree):
+                return
+            elif status == "failed" and not turn["tree"] and not turn["waits"] and turn["attempt"] < ATTEMPTS:
+                self.core.steps.set_apart(turn_id)
                 self.core._turn_state(turn_id, "queued", attempt=turn["attempt"] + 1, error=error, submitted=None,
                                       note=f"{INTERRUPTED} It ended with: {error}")
                 return
@@ -336,7 +370,7 @@ class Turns:
         self.core._message(turn["room"], turn["run"], "openteam", "notice", text, to, turn=turn["id"], reply_to=reply_to)
 
     def fail(self, turn: dict, state: str, error: str, now_tree: dict) -> None:
-        text = f"{turn['seat']} did not answer ({state}): {error}"
+        text = f"{turn['seat'][:1].upper()}{turn['seat'][1:]} was stopped." if state == "cancelled" else f"{turn['seat']} did not answer ({state}): {error}"
         if turn["tree"]:
             text += " " + self.changes_of(turn, now_tree)
         if turn["kind"] == "handoff":
@@ -358,9 +392,9 @@ class Turns:
             if turn["submitted"]:
                 self._commit(turn, json.loads(turn["submitted"]))
             elif turn["tree"]:
-                self.fail(turn, "lost", "OpenTeam stopped during this turn, which could change files. It was not run "
-                          "again; check the files and decide.", now_tree)
+                self.core.lasting.cut_off(turn, now_tree)
             elif clean or turn["attempt"] < ATTEMPTS:
+                self.core.steps.set_apart(turn_id)
                 self.core._turn_state(turn_id, "queued", attempt=turn["attempt"] + (not clean), note=INTERRUPTED)
                 return
             else:
@@ -378,8 +412,8 @@ class Turns:
         self.core.checks.recover(kill_orphan)
         with self.db.tx():
             self.db.run("DELETE FROM tokens WHERE turn IS NOT NULL")
-            self.db.run(f"UPDATE runs SET deadline=max(deadline,?) WHERE state IN {ACTIVE}",
-                        time.time() + config.load()["limits"]["minutes"] * 60)  # the time away does not count
+            away = time.time() - (self.db.value("SELECT max(at) FROM events") or time.time())     # it does not count
+            self.db.run(f"UPDATE runs SET until=until+?, deadline=max(deadline+?,?) WHERE state IN {ACTIVE}", away, away, time.time() + config.load()["limits"]["minutes"] * 60)
         for turn, done in zip(turns, stopped):
             log.info("recovering turn %s of %s (process stopped: %s)", turn["id"], turn["room"], done)
             self.interrupted(turn["id"], self.turn_tree(turn["id"]) if turn["tree"] else None, clean=False)

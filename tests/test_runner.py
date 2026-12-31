@@ -60,6 +60,11 @@ def test_leftover_child_does_not_hold_the_turn(tmp_path):
     assert gone(int((tmp_path / "child.pid").read_text()))
 
 
+def test_a_turn_that_may_last_ends_when_nothing_new_comes(tmp_path):
+    result, _ = turn(tmp_path, "codex", "[[fake hang]]", still_s=1)
+    assert result.status == "timeout" and "nothing new came" in result.error
+
+
 def test_large_prompt_does_not_deadlock(tmp_path):
     result, _ = turn(tmp_path, "claude", "x" * 2_000_000 + "[[fake answer=ok]]", timeout_s=30)
     assert result.text == "ok"

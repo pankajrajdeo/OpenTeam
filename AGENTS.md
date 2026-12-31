@@ -27,7 +27,7 @@ The back end is `src/openteam/`, one package for each concern. `engine/core.py` 
 | `crew/` | How members and people work together: `members.py` (the named members, and the check of seats), `tasks.py` (shared work), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `memory.py`, `recall.py`, `skills.py`, `skill_sources.py`, `giving.py`, `desk/` (channel agents) |
 | `projects/` | `folders.py` (git, separate copies, the state of a folder, changes), `checks.py`, `pulls.py`, `pullwatch.py`, `links.py`, `github.py`, `files.py`, `preview.py`, `search.py` |
 | `agents/` | `adapters/` (one file for each CLI: everything the rest knows about it; `base.py` is the contract, `__init__.py` the list), `accounts.py`, `tools.py`, `signin.py`, `bring.py` and `foreign.py` (tool servers) |
-| `system/` | `callers.py` (who calls, and `Refused`), `config.py`, `routes.py`, `redact.py`, `install.py`, `watch.py` |
+| `system/` | `callers.py` (who calls, and `Refused`), `config.py`, `routes.py`, `redact.py`, `install.py`, `app.py` (the Mac app, with its Swift in `macapp/`), `watch.py` |
 
 The front end is `src/openteam/web/`:
 
@@ -65,7 +65,7 @@ In a second terminal with the same variables, `.venv/bin/openteam open` shows th
 
 - Front doors (MCP, web, Slack, Teams, command line) call `engine/core.py` and decide nothing themselves.
 - Everything one operation changes is one transaction. Slow work, such as git and model lists, happens before it.
-- A turn that may write is never run again automatically. One thing goes on by itself: a task of shared work that a used-up limit ended, as a new turn that is told to look first at what is there. A read-only turn has two attempts at most.
+- A turn that may write is never run again automatically, with these exceptions, and each has a bound. In a separate copy (`projects.is_copy`) a turn that was cut off because OpenTeam stopped goes on, at most twice; a turn of lasting work that failed for a reason that passes (`lasting.PASSES`) goes on after a while, at most three times; a task of shared work that a used-up limit ended goes on when there is room again, at most three times. It is always told to look first at what is there and to repeat nothing that has an effect outside the folder. If a command that sends something out was unfinished, or in the person's own folder, the person is asked. A read-only turn has two attempts at most.
 - A seat's `last_seq_seen` moves only when its answer is saved.
 - The transcript is append-only: what the person sets aside by going back stays, with the mark `aside`, which Undo takes away. Answers are returned word for word, with names. The server never summarises.
 - Limits and lost sessions are said in the room, never passed over in silence. No error leads to a different model.

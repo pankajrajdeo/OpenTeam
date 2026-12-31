@@ -130,7 +130,7 @@ function crew(to) {
     const work = at(name);
     const state = name === 'crew' ? null : app.me?.harnesses[p.harness];
     return { name: p.name, title: label(p.name), look: name === 'crew' ? 'crew' : `m${tone(p.name)}`, about: p.about, on: gets.has(name), work: !!work, asks: asks.has(name),
-      away: state && !state.ok ? state.reason ?? 'not found' : '', seat: work?.turn.seat, room: work?.room.room.id, run: work?.turn.run, with: work ? [...new Set(working().filter((w) => w.turn.run === work.turn.run).map((w) => label(w.turn.seat)))] : [] };
+      away: state && !state.ok ? state.reason ?? 'not found' : '', seat: work?.turn.seat, room: work?.room.room.id, run: work?.turn.run };
   });
 }
 

@@ -43,6 +43,7 @@ from .approvals import Approvals
 from .backs import Backs
 from .conversations import Conversations
 from .db import ACTIVE, DB
+from .lasting import Lasting
 from .posts import Posts
 from .questions import Questions
 from .reading import Reading
@@ -93,7 +94,7 @@ class Core:
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
         self.links, self.shelf = Links(self), Shelf(self)
         self.sessions, self.crew, self.conversations = Sessions(self), Crew(self), Conversations(self)
-        self.work, self.questions, self.runs = Work(self), Questions(self), Runs(self)
+        self.work, self.questions, self.runs, self.lasting = Work(self), Questions(self), Runs(self), Lasting(self)
         self.turns, self.seat_tools = Turns(self), SeatTools(self)
         self.reading, self.posts, self.backs = Reading(self), Posts(self), Backs(self)
         self.waiting, self.toolasks, self.github_in = Waiting(self), ToolAsks(self), GitHubIn(self)

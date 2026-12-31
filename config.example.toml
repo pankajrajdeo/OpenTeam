@@ -33,9 +33,10 @@ seats = 6               # per team
 turns = 24              # per run
 minutes = 30            # per run
 turn_minutes = 15       # per turn
-active_runs = 8         # at the same time
+hours = 4               # in a separate copy and for shared work, instead of the two above: how long it goes on without a word
+                        # of yours. A member then stops only when nothing new came from it for `turn_minutes`
 runs_per_hour = 40
-parallel_turns = 8      # CLI processes at the same time
+parallel_turns = 8      # CLI processes at the same time, at most three quarters of them for one project; more work waits in line
 tasks_at_once = 3       # tasks of shared work at the same time, for each login and over all conversations
 
 [slack]

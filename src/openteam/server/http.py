@@ -20,7 +20,7 @@ from .. import __version__  # noqa: F401
 from ..agents import accounts, bring, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
 from ..crew import desk, memory, orders, recall, routines, saved_teams, skills, tasks  # noqa: F401
-from ..engine import approvals, steps, toolasks, waiting  # noqa: F401
+from ..engine import approvals, awake, steps, toolasks, waiting  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S
@@ -77,6 +77,7 @@ class Server(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server: Server
+    crumb: str | None = None
     timeout = 120  # an idle or stalled connection does not hold a thread for ever
 
     def log_message(self, *args):
@@ -172,6 +173,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _principal(self, via: str = "api") -> Principal:
         kind, _, token = (self.headers.get("Authorization") or "").partition(" ")
+        self.crumb = None          # the sign-in of the page, when that is how it asks
         if kind.lower() == "bearer":
             found = self.server.core.principal(token.strip(), via)
         else:
@@ -179,12 +181,16 @@ class Handler(BaseHTTPRequestHandler):
             jar = dict(part.strip().partition("=")[::2] for part in (self.headers.get("Cookie") or "").split(";"))
             found = self.server.core.principal(jar["openteam"]) if "openteam" in jar and via == "api" else None
             found = found if found and found.scope == "web" else None
+            self.crumb = jar["openteam"] if found else None
             if found and self.command == "POST" and not self.headers.get("Origin"):   # a browser always sends it
                 raise Refused("bad_origin", "Requests of the page must say where they come from.", 403)
         if not found:
             raise Refused("unauthorized", "Not signed in, or the token is no longer valid.", 401,
                           next="For the web page, run `openteam open`.")
         return found
+
+    def _web_cookie(self, token: str) -> str:
+        return f"openteam={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={WEB_SESSION_S}"
 
     def _body(self):
         if "json" not in (self.headers.get("Content-Type") or ""):
@@ -228,8 +234,9 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("/api/"):
             return self._static(path)
         p = self._principal()
-        if path == "/api/state":
-            return self._send(200, core.state(p))
+        if path == "/api/state":          # the page reads it when it starts and as work goes on
+            renewed = self.crumb if self.crumb and core.sessions.renew(self.crumb) else None
+            return self._send(200, core.state(p), cookie=self._web_cookie(renewed) if renewed else None)
         if path == "/api/rooms":
             return self._send(200, core.rooms(p, number("limit", 50), query.get("archived") == "1"))
         if path == "/api/models":
@@ -264,8 +271,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, replies if many else replies[0]) if replies else self._send(202, b"")
         if path == "/api/session":
             token = core.session((self._object()).get("code"))
-            return self._send(200, {"ok": True}, cookie=f"openteam={token}; Path=/; HttpOnly; SameSite=Strict; "
-                                                        f"Max-Age={WEB_SESSION_S}")
+            return self._send(200, {"ok": True}, cookie=self._web_cookie(token))
         p = self._principal()
         if path == "/api/files":      # the file itself is the body
             core._allow(p, "owner", "web", *config.CHATS)
@@ -310,7 +316,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, core.say(p, unquote(found.group(1)), text=body.get("text"), to=body.get("to") or None,
                                             request_id=request_id, now=body.get("now") is True, **more))
         if found:
-            return self._send(200, core.cancel(p, unquote(found.group(1)), request_id, body.get("run")))
+            return self._send(200, core.cancel(p, unquote(found.group(1)), request_id, body.get("run"), body.get("seat")))
         found = re.fullmatch(r"/api/deliveries/(\d+)", path)
         if found:
             return self._send(200, core.settle(p, int(found.group(1)), body.get("state"), body.get("remote_id"), body.get("error")))

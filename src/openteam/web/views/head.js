@@ -38,9 +38,10 @@ export function drawHead() {
   document.title = `${waiting ? `(${waiting}) ` : ''}${page ? `${page} · ` : ''}OpenTeam`;
 }
 
-export async function stop(room, run) {
+// With `seat` only that member stops, and the others go on where they can.
+export async function stop(room, run, seat) {
   fail('');
-  try { await api(`/api/rooms/${encodeURIComponent(room)}/cancel`, { run, request_id: crypto.randomUUID() }); } catch (error) {
+  try { await api(`/api/rooms/${encodeURIComponent(room)}/cancel`, { run, seat, request_id: crypto.randomUUID() }); } catch (error) {
     if (error.code !== 'not_active' && error.code !== 'idle') fail(error.message);
   }
   hooks.refresh();
@@ -54,4 +55,6 @@ document.addEventListener('keydown', (e) => {
 });
 
 // A line under the head as soon as something has gone below it.
-for (const el of document.querySelectorAll('.work > .scroll')) el.addEventListener('scroll', () => el.classList.toggle('scrolled', el.scrollTop > 2), { passive: true });
+const sheets = [...document.querySelectorAll('.work > .scroll')];
+export const underline = () => $('main').classList.toggle('scrolled', sheets.some((el) => !el.hidden && el.scrollTop > 2));
+for (const el of sheets) el.addEventListener('scroll', underline, { passive: true });

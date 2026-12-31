@@ -13,6 +13,7 @@ The first public version.
 - Tool servers (MCP) of your own, such as Linear or Notion: connect them under Settings, Tools, sign in in the browser once, and give them to members of any coding agent.
 - A project can have a setup command and up to six checks. Members run the checks before they hand in changes, and you can run them beside the changed files.
 - Shared work: each task says how anybody can see that it is finished; with your consent the checks run after each join, and work that breaks one goes back to its member; a used-up limit is a pause and no failure; at the end you get the facts beside what the lead says.
+- Work that lasts: in a separate copy and for shared work the crew goes on for hours without you (4, or what you choose for the conversation), also after the computer or OpenTeam was stopped, and ends when it stands still. More work than there are places waits in line, and each project gets its turn. A lost connection is a pause. One member can be stopped alone. The limit `active_runs` is gone; `hours` is new.
 - Go back to an earlier answer, edit a message of yours and send it again, or try an answer again: the conversation, the files, or both. Each member that worked since goes back in its own memory, the others stay as they are, and one click undoes it. Works for what was said from this version on.
 - "Undo these changes" also works when a file was changed again since: only the changes of that answer go, and yours stay. When both are at the same place, nothing is undone and the file is named.
 - "Open a pull request…" beside the changes of a separate copy. It shows everything that would be sent, and sends it with `gh` only when you press the button. A member can write the title and the text for you.
@@ -21,6 +22,7 @@ The first public version.
 - A question about a command says when it sends something out of this computer. If the command also names a file that looks like it holds keys or passwords, it can be allowed only once and only on this computer.
 - Saved teams: members, a way of working (build and review, one after another, check each other, each alone), where it asks you, and limits. Started with `@name`, by the lead, or with `openteam team run`.
 - Slack, Teams and Telegram are connected on the page. In them: live progress with the plan and the last steps, choices and (if you switch it on) approvals as buttons, files both ways.
+- `openteam app install` builds a small Mac app on your computer: the page in a window of its own, always signed in, a menu bar item and notices. The browser’s sign-in now counts its 30 days from the last use.
 - Reached from any MCP client, from a local web page, and from Slack or Telegram (Microsoft Teams as a preview).
 - Agents are read-only unless one is given write access. Work from Slack and the web page needs a grant made on the computer, and only an agent with an operating system sandbox may write for it.
 - GitHub Copilot CLI is there as an **experiment**: it was written from its documentation and never tried with the real program.

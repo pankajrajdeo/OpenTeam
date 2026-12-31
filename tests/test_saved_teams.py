@@ -511,6 +511,8 @@ def test_a_crash_while_it_writes_ends_the_run(stage, repo, home):
     second.act = worker(repo)
     try:
         second.start()
+        until(lambda: run_of(second.core, team)["state"] == "needs_input")
+        second.core.say(WEB, room, text="Stop")
         ended(second.core, room)
         assert run_of(second.core, team)["state"] == "lost" and second.seats() == ["lead"]
     finally:

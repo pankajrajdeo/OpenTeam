@@ -77,7 +77,7 @@ class Approvals:
                     continue
                 self.db.changed.wait(5)
             self.originals.pop(ident, None)
-            self.db.run("UPDATE runs SET deadline=deadline+? WHERE id=?", time.time() - began, turn["run"])
+            self.db.run("UPDATE runs SET deadline=deadline+?, until=until+? WHERE id=?", *[time.time() - began] * 2, turn["run"])
             if not row or row["state"] != "allowed":
                 why = NOBODY if row and row["state"] == "expired" else "The person said no to this."
                 return {"allow": False, "message": f"{why} {row['note'] or '' if row else ''}".strip()}
