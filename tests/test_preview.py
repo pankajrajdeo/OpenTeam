@@ -147,7 +147,13 @@ def test_only_a_pdf_may_be_framed_and_the_frame_for_previews_cannot_reach_the_se
     status, _, reply = client.call("GET", "/frame.html")
     policy = reply.getheader("Content-Security-Policy")
     assert status == 200 and "sandbox allow-scripts;" in policy and "allow-same-origin" not in policy
-    assert "default-src 'none'" in policy and "connect-src 'none'" in policy and "form-action 'none'" in policy and "http" not in policy
+    assert "default-src 'none'" in policy and "connect-src 'none'" in policy and "form-action 'none'" in policy
+    # Only these hosts, for scripts, style sheets and fonts: nothing that takes data, and no picture of the web.
+    parts = {p.split()[0]: p.split()[1:] for p in policy.split("; ")}
+    named = {host for words in parts.values() for host in words if "//" in host}
+    assert named == {f"https://{h}" for h in ("cdn.jsdelivr.net", "cdnjs.cloudflare.com", "unpkg.com", "cdn.tailwindcss.com",
+                                              "fonts.googleapis.com", "fonts.gstatic.com")}
+    assert parts["img-src"] == ["data:", "blob:"] and parts["frame-src"] == ["'none'"] and "'unsafe-eval'" not in policy
     assert "setAttribute('sandbox', 'allow-scripts')" in (WEB / "parts" / "diagram.js").read_text()
     # Without an origin of its own, anything it still sent would arrive as "null" and without the cookie.
     assert site.owner.call("GET", "/api/state", Origin="null")[1]["error"]["code"] == "bad_origin"
