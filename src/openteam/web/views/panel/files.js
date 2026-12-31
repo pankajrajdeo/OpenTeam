@@ -6,11 +6,13 @@ import { busy, button, copied, iconButton, linkButton } from '../../parts/button
 import { diagram, onLarge } from '../../parts/diagram.js';
 import { search } from '../../parts/field.js';
 import { keyed } from '../../parts/keyed.js';
+import { segments } from '../../parts/choice.js';
 import { pick } from '../../parts/menu.js';
 import { failed, note } from '../../parts/notice.js';
 import { selected } from '../../parts/selected.js';
 import { clock, count, label, when, size, SHOW_FOLDER } from '../../parts/words.js';
 import { app } from '../../app/state.js';
+import { store } from '../../app/store.js';
 import { hooks } from '../../app/hooks.js';
 import { panelId } from '../../app/address.js';
 import { api } from '../../app/server.js';
@@ -19,13 +21,19 @@ import { blank } from './blank.js';
 import { changed, readChanged, workRoom } from './changed.js';
 import { changesPanel } from './changes.js';
 import { editor, send, stranded, unsaved, who } from './editing.js';
-import { GROUP_ICONS, addresses, ending, groupOf, kindName, shownName } from './file-names.js';
+import { asCsv, copyPicture, keyGate, linesIn, placeOf, printFile, saidOf, span, toBox } from './file-tools.js';
+import { grepOf } from './grep.js';
+import { editorItems, editorsOf, view as inView } from './outside.js';
+import { touch } from './recent.js';
+import { attach, treeOf } from './tree.js';
+import { GROUP_ICONS, addresses, ending, groupOf, isKey, kindName, shownName } from './file-names.js';
 import { SHOW } from './kinds.js';
 import { versionsOf, versionsView } from './versions.js';
 
 let whole = false; // the full window stays while one goes from file to file
 
-export const idOf = (t) => (t.id ? panelId('stored', t.id) : panelId('file', t.room, t.path, t.line));
+export const idOf = (t) =>
+  t.id ? panelId('stored', t.id) : panelId('file', t.room, t.path, t.line, ...(t.tree ? ['tree'] : []));
 const same = (a, b) =>
   a && b
     ? a.id || b.id
@@ -79,96 +87,6 @@ const lastEdit = (t) =>
         .at(-1)
     : null;
 
-/* ---------- what is selected goes into the message box ---------- */
-
-export async function toBox(what) {
-  try {
-    const { quote } = await import('../conversation/quotes.js');
-    // On a small screen the panel covers the message box.
-    // quote() closes the panel on a phone; in between it still covers the box.
-    if (matchMedia('(min-width: 701px) and (max-width: 860px)').matches && app.panel) {
-      hooks.closePanel();
-      await new Promise((go) => setTimeout(go, 300));
-    }
-    quote(what);
-  } catch {
-    $('announce').textContent = 'This could not be added to your message. Copy the words instead.';
-  }
-}
-
-const bare = (text) =>
-  text
-    .replace(/\]\([^)]*\)/g, ']')
-    .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
-    .replace(/[*_`[\]|~]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-// Which lines of the written file hold the words that were selected in the drawn one. Only where there is one answer.
-function linesIn(source, words) {
-  const wanted = bare(words);
-  let flat = '';
-  const starts = [];
-  source.split('\n').forEach((line, i) => {
-    const one = bare(line);
-    if (!one) return;
-    starts.push([flat.length, i + 1]);
-    flat += `${one} `;
-  });
-  const at = flat.indexOf(wanted);
-  if (!wanted || at < 0 || flat.indexOf(wanted, at + 1) >= 0) return undefined;
-  const lineAt = (n) => starts.findLast(([from]) => from <= n)[1];
-  return { from: lineAt(at), to: lineAt(at + wanted.length - 1) };
-}
-
-const span = (one, { from, to }) => (from === to ? `${one} ${from}` : `${one}s ${from} to ${to}`);
-
-/* ---------- copying ---------- */
-
-const cell = (v) => (/[",\n\r]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
-export const asCsv = (rows) => rows.map((r) => r.map(cell).join(',')).join('\n');
-
-async function copyPicture(url) {
-  const png = fetch(url, { credentials: 'same-origin' })
-    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('gone'))))
-    .then(async (blob) => {
-      if (blob.type === 'image/png') return blob;
-      const picture = await createImageBitmap(blob);
-      const canvas = h('canvas', { width: picture.width, height: picture.height });
-      canvas.getContext('2d').drawImage(picture, 0, 0);
-      return new Promise((done) => canvas.toBlob(done, 'image/png'));
-    });
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-}
-
-function printFile() {
-  const root = document.documentElement;
-  root.classList.add('print-document');
-  addEventListener('afterprint', () => root.classList.remove('print-document'), { once: true });
-  print();
-}
-
-/* ---------- where the person reads ---------- */
-
-const SCROLLS = ['.lines', '.grid', '.stage'];
-function placeOf(body) {
-  const spots = [[null, body.scrollTop, body.scrollLeft]];
-  for (const name of SCROLLS) {
-    const el = body.querySelector(name);
-    if (el) spots.push([name, el.scrollTop, el.scrollLeft]);
-  }
-  const open = [...body.querySelectorAll('details')].map((d) => d.open);
-  return () => {
-    body.querySelectorAll('details').forEach((d, i) => {
-      d.open = !!open[i];
-    });
-    for (const [name, top, left] of spots) {
-      const el = name ? body.querySelector(name) : body;
-      if (el) Object.assign(el, { scrollTop: top, scrollLeft: left });
-    }
-  };
-}
-
 /* ---------- the viewer ---------- */
 
 const DOCUMENTS = ['pdf', 'docx', 'xlsx', 'pptx'];
@@ -177,6 +95,10 @@ function showFile(target, siblings, back) {
   const name = nameOf(target);
   let where = addresses(target);
   const box = h('section', { class: `viewer${whole ? ' whole' : ''}`, 'aria-label': name });
+  if (target.path) {
+    inView(target, box);
+    editorsOf(target.room);
+  }
   const meta = h('p', { class: 'quiet small cut' }, [kindName(name), size(target.size)].filter(Boolean).join(', '));
   const extra = h('span', { class: 'extra' });
   const acts = h('span', { class: 'group acts-main' });
@@ -269,6 +191,7 @@ function showFile(target, siblings, back) {
       ...(opens('open') && !openShown()
         ? [{ title: 'Open', icon: 'read', about: 'In its program on this computer', act: () => outside('open') }]
         : []),
+      ...(target.path ? editorItems(target) : []),
       ...(opens('editor')
         ? [{ title: 'Open in your text editor', icon: 'compose', act: () => outside('editor') }]
         : []),
@@ -296,7 +219,17 @@ function showFile(target, siblings, back) {
   const copy = async (text, words) => say((await copied(text)) ? words : 'The browser did not let the page copy.');
   const outside = async (what) => {
     try {
-      await api('/api/open', { what, ...(target.id ? { file: target.id } : { room: target.room, path: target.path }) });
+      await api('/api/open', {
+        what,
+        ...(target.id
+          ? { file: target.id }
+          : {
+              room: target.room,
+              path: target.path,
+              ...(target.tree && { tree: 1 }),
+              ...(target.secret && { secret: 1 }),
+            }),
+      });
     } catch (error) {
       say(error.message);
     }
@@ -389,7 +322,8 @@ function showFile(target, siblings, back) {
     if (data.cut) tell('Only the beginning is shown. Download the file to see all of it.');
     if (ending(name) === 'pptx' && data.kind === 'slides')
       tell(`The text of the slides. ${openShown() ? 'Open it' : 'Download it'} to see the layout.`);
-    if (ending(name) === 'docx' && data.kind === 'document') tell('The text, without the page layout.');
+    if (['docx', 'epub'].includes(ending(name)) && data.kind === 'document')
+      tell('The text, without the page layout or pictures.');
     body.replaceChildren();
     delete view.rows;
     (SHOW[data.kind] ?? SHOW.none)(view, data);
@@ -401,6 +335,23 @@ function showFile(target, siblings, back) {
   const load = async (quiet = false) => {
     const mine = ++asked;
     edit = lastEdit(target)?.id ?? null;
+    if (target.key && !target.secret) {
+      // A file that looks like a key is read only when the person asks, and then with the values hidden.
+      data = null;
+      extra.replaceChildren();
+      acts.replaceChildren();
+      download.hidden = true;
+      body.className = 'viewer-body';
+      body.replaceChildren(
+        keyGate(() => {
+          target.secret = true;
+          where = addresses(target);
+          view.where = where;
+          load();
+        }),
+      );
+      return;
+    }
     if (!quiet) {
       body.className = 'viewer-body';
       body.removeAttribute('tabindex');
@@ -474,6 +425,7 @@ function showFile(target, siblings, back) {
       hash: read.hash,
       address: `#${address}`,
       done: finished,
+      secret: target.secret,
     });
     box.editing = true;
     moved.replaceChildren();
@@ -490,7 +442,7 @@ function showFile(target, siblings, back) {
     box.editing = false;
     recount();
     await load(!!data);
-    if (result) undoable('Saved.', result.edit);
+    if (result) undoable(saidOf(result), result.edit);
     (acts.querySelector('button') ?? more).focus({ preventScroll: true });
   }
 
@@ -609,7 +561,30 @@ const pinned = (file) => {
 let folded = true; // in a narrow panel with a file open, the list is one line
 let from = false; // it was opened from another tab, and "back" leads there
 let find = '';
+let part = store.get('files-part') ?? 'tree'; // what the list shows: the project, what the conversation brought, a search
 const narrow = () => $('panel').clientWidth < 620;
+const PARTS = [
+  ['tree', 'Project'],
+  ['talk', 'Conversation'],
+  ['grep', 'Search'],
+];
+const FOLD = { tree: 'Project files', grep: 'Search in files' };
+// A file that is renamed or moved in the tree stays open under its new name; a deleted one closes.
+function moved(from, to) {
+  const at = target?.path;
+  if (!at || (at !== from && !at.startsWith(`${from}/`))) return;
+  if (to === null) show(null);
+  else openFile({ ...target, path: to + at.slice(from.length) });
+}
+const hands = {
+  open: (t) => {
+    folded = true;
+    openFile(t, narrow() ? '.file-fold' : undefined);
+  },
+  current: () => target,
+  moved,
+  refreshed: () => redraw?.(),
+};
 
 function build(box) {
   const all = h('div', { class: 'file-groups' });
@@ -629,7 +604,11 @@ function build(box) {
       draw();
     },
   });
-  const rest = h('div', { id: 'file-rest' }, finder, words, all);
+  const talk = h('div', { class: 'files-talk' }, finder, words, all);
+  const tree = h('div', { class: 'files-tree' });
+  const grep = h('div', { class: 'files-grep' });
+  const modes = h('div', { class: 'files-modes' });
+  const rest = h('div', { id: 'file-rest' }, modes, talk, tree, grep);
   const list = h('nav', { class: 'file-index', 'aria-label': 'Files of this conversation' }, fold, rest);
   const place = h('div', { class: 'file-open' });
   box.classList.add('files-view', 'flush');
@@ -637,11 +616,33 @@ function build(box) {
   let open;
   let led = from;
 
+  const choose = (next) => {
+    part = next;
+    store.set('files-part', next);
+    draw();
+    if (next === 'grep') grepOf(workRoom()?.room.id, hands).focus();
+  };
   function draw() {
     const files = allFiles();
+    const room = workRoom()?.room.id; // the folder that can be shown as a tree
+    const here = room ? part : 'talk';
+    if (room && !modes.firstChild) modes.append(segments('Show', PARTS, part, choose));
+    modes.hidden = !room;
+    for (const input of modes.querySelectorAll('input')) input.checked = input.value === here;
+    talk.hidden = here !== 'talk';
+    tree.hidden = here !== 'tree';
+    grep.hidden = here !== 'grep';
+    box.classList.toggle('wide-index', !!room);
+    if (room && here === 'tree') {
+      const v = treeOf(room, hands);
+      if (!tree.contains(v.el)) attach(v, tree);
+      else v.draw();
+    }
+    if (room && here === 'grep' && !grep.firstChild) grep.append(grepOf(room, hands).el);
     const shown = find ? files.filter((f) => f.name.toLowerCase().includes(find)) : files;
     if (!files.length) find = '';
     finder.hidden = files.length < 2;
+    const tabs = !!room;
     words.textContent = !find
       ? ''
       : shown.length
@@ -649,12 +650,15 @@ function build(box) {
         : 'No file has that name.';
     words.hidden = !find;
     // Beside a list the first file is open, so that the place is not empty.
-    const now = target ?? (narrow() ? null : (files[0]?.target ?? null));
-    list.hidden = !files.length;
+    const now = target ?? (narrow() || here !== 'talk' ? null : (files[0]?.target ?? null));
+    list.hidden = !files.length && !room;
     box.classList.toggle('stacked', narrow());
     const folds = narrow() && !!now;
     fold.hidden = !folds;
-    fold.replaceChildren(h('span', {}, count(files.length, 'file')), icon('right', 's chev'));
+    fold.replaceChildren(
+      h('span', {}, room && here !== 'talk' ? FOLD[here] : count(files.length, 'file')),
+      icon('right', 's chev'),
+    );
     fold.setAttribute('aria-expanded', String(folds && !folded));
     rest.hidden = folds && folded;
     list.classList.toggle('folded', rest.hidden);
@@ -703,12 +707,18 @@ function build(box) {
           : '',
       );
     } else place.firstElementChild?.look?.();
-    if (!files.length && !now)
+    if (!files.length && !now && !tabs)
       place.replaceChildren(blank('folder', 'No files yet', 'Add one to a message, or ask your team to make one.'));
-    place.hidden = !now && files.length > 0 && narrow();
-    if (!now && files.length && !narrow() && !place.childElementCount)
+    place.hidden = !now && (files.length > 0 || tabs) && narrow();
+    if (!now && (files.length || tabs) && !narrow() && !place.childElementCount)
       place.replaceChildren(
-        blank('folder', 'Open files show up here', 'Pick one in the list, or press a file name in the conversation.'),
+        blank(
+          'folder',
+          'Open files show up here',
+          tabs
+            ? 'Pick a file in the project, or press Cmd P to find one by name.'
+            : 'Pick one in the list, or press a file name in the conversation.',
+        ),
       );
     box.classList.toggle('alone', list.hidden || place.hidden);
   }
@@ -722,6 +732,8 @@ function show(next, focus) {
   const inner = !!next && (elsewhere || narrow());
   from = !!next && (elsewhere || (from && narrow()));
   target = next;
+  if (next?.path) touch(homeOf(next.room)?.room.cwd, next.path);
+  if (next?.path && next.tree && part === 'tree') treeOf(next.room, hands).show(next.path);
   hooks.showPanel({
     id: next ? idOf(next) : 'files',
     title: next ? nameOf(next) : 'Files',
@@ -744,7 +756,8 @@ export function openFile(next, focus) {
 export const filesPanel = () => show(null);
 
 hooks.panels.files = filesPanel;
-hooks.panels.file = (room, path, line) => openFile({ room, path, line: Number(line) || undefined });
+hooks.panels.file = (room, path, line, tree) =>
+  openFile({ room, path, line: Number(line) || undefined, ...(tree && { tree: true, key: isKey(path) }) });
 hooks.panels.stored = (id) => {
   const file = allFiles().find((f) => String(f.target.id) === id)?.target;
   if (file) openFile(file);
@@ -762,3 +775,17 @@ onLarge((kind, text) =>
     },
   }),
 );
+
+// Cmd Shift F: search in the files of the project, with the words that are selected.
+document.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyF' || !(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey || !app.me || $('app').hidden) return;
+  const room = workRoom()?.room.id;
+  if (!room || app.view !== 'talk') return;
+  e.preventDefault();
+  const words = getSelection().toString().trim().split('\n')[0].slice(0, 200);
+  store.set('files-part', 'grep');
+  part = 'grep';
+  if (app.panel?.tab !== 'files') show(null);
+  redraw?.();
+  grepOf(room, hands).focus(words);
+});

@@ -16,7 +16,9 @@ const base = (target) => `/api/rooms/${encodeURIComponent(target.room)}`;
 export async function versionsOf(target) {
   if (!target.room || !target.path) return [];
   try {
-    const found = await api(`${base(target)}/file-versions?${new URLSearchParams({ path: target.path })}`);
+    const found = await api(
+      `${base(target)}/file-versions?${new URLSearchParams({ path: target.path, ...(target.tree && { tree: 1 }), ...(target.secret && { secret: 1 }) })}`,
+    );
     return (found.versions ?? []).length > 1 ? found.versions : [];
   } catch {
     return [];

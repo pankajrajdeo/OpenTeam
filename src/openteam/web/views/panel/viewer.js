@@ -8,7 +8,8 @@ import { h, icon } from '../../parts/element.js';
 import { selected } from '../../parts/selected.js';
 import { size } from '../../parts/words.js';
 import { PICTURES, ending, kindName, shownName } from './file-names.js';
-import { openFile, toBox } from './files.js';
+import { toBox } from './file-tools.js';
+import { openFile } from './files.js';
 
 export { openFile };
 

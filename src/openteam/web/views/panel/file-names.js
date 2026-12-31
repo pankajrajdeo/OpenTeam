@@ -11,6 +11,7 @@ export const ending = (name) => (name.includes('.') ? name.slice(name.lastIndexO
 const KINDS = {
   pdf: 'PDF',
   docx: 'Word document',
+  epub: 'EPUB book',
   xlsx: 'Excel workbook',
   xlsm: 'Excel workbook',
   pptx: 'PowerPoint slides',
@@ -34,7 +35,7 @@ export const kindName = (name) => KINDS[ending(name)] ?? (ending(name) ? `${endi
 // What the tab "Files" puts together. A file of another ending, such as source code, belongs to the changes.
 const GROUPS = {
   'Pages to try': ['html', 'htm'],
-  Documents: ['pdf', 'docx', 'pptx', 'md', 'txt', 'ipynb', 'mmd', 'rtf', 'odt'],
+  Documents: ['pdf', 'docx', 'epub', 'pptx', 'md', 'txt', 'ipynb', 'mmd', 'rtf', 'odt'],
   Tables: ['csv', 'tsv', 'xlsx', 'xlsm'],
   Images: [...DRAWN, 'svg'],
 };
@@ -56,7 +57,8 @@ export function addresses(target) {
       preview: (more) => `${base}/preview?${new URLSearchParams(more)}`,
     };
   }
-  const base = `/api/rooms/${encodeURIComponent(target.room)}/file?${new URLSearchParams({ path: target.path })}`;
+  // From the tree of the project, a hidden file may be asked for, and a key file only after the person asked to see it.
+  const base = `/api/rooms/${encodeURIComponent(target.room)}/file?${new URLSearchParams({ path: target.path, ...(target.tree && { tree: 1 }), ...(target.secret && { secret: 1 }) })}`;
   return {
     raw: base,
     download: `${base}&download=1`,
@@ -78,3 +80,9 @@ export function pictureOf(path, room) {
   );
   return img;
 }
+
+// A file that looks like a key by its name: the tree does not open it before the person asks.
+export const isKey = (path) =>
+  /^(\.env.*|\.netrc|\.npmrc|\.pypirc|id_[a-z0-9]+|.*\.(pem|key|p12|pfx|keychain-db|kdbx?|ppk|jks|keystore|gpg|ovpn|mobileprovision)|((client[-_])?secrets?|credentials?)(\.(json|ya?ml|toml|ini|txt|csv))?|service[-_]account.*\.json|(pass(word|wort)s?|passwd)(\..+)?)$/i.test(
+    path.split('/').pop(),
+  );

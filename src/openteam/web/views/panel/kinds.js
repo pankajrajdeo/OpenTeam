@@ -1,11 +1,12 @@
 // How each kind of file is shown: pictures, PDF, text and code, pages, Markdown, Word, slides, notebooks, and what cannot be shown.
 import { h } from '../../parts/element.js';
-import { plainButton } from '../../parts/button.js';
+import { iconButton, plainButton } from '../../parts/button.js';
 import { segments } from '../../parts/choice.js';
 import { diagram, frame } from '../../parts/diagram.js';
 import { highlight, highlightLines } from '../../parts/highlight.js';
 import { markdown, math } from '../../parts/text.js';
 import { addresses, ending } from './file-names.js';
+import { api } from '../../app/server.js';
 import { assemble } from './page-parts.js';
 import { table } from './table.js';
 
@@ -334,11 +335,42 @@ function blocks(view, list) {
 
 function documentView(view, data) {
   view.body.tabIndex = 0;
+  const article = h('article', { class: 'prose md reading' }, data.blocks.length ? blocks(view, data.blocks) : '');
   view.body.append(
-    data.blocks.length
-      ? h('article', { class: 'prose md reading' }, blocks(view, data.blocks))
-      : h('p', { class: 'viewer-state' }, 'This document has no text.'),
+    data.blocks.length || data.chapters ? article : h('p', { class: 'viewer-state' }, 'This document has no text.'),
   );
+  if (data.chapters?.length > 1) chapters(view, data, article);
+}
+
+// A book is read a chapter at a time: a list of them and the way to the next and the one before.
+function chapters(view, data, article) {
+  const pick = h(
+    'select',
+    { 'aria-label': `Chapter of ${data.title || view.name}`, class: 'chapters' },
+    data.chapters.map((c, i) => h('option', { value: i }, c.title)),
+  );
+  pick.value = data.chapter;
+  const go = async (to) => {
+    to = Math.min(Math.max(to, 0), data.chapters.length - 1);
+    pick.value = to;
+    before.disabled = !to;
+    after.disabled = to === data.chapters.length - 1;
+    try {
+      const got = await api(view.where.preview({ chapter: to }));
+      article.replaceChildren(...blocks(view, got.blocks));
+      if (!got.blocks.length) article.append(h('p', { class: 'quiet' }, 'This part has no text.'));
+      view.body.scrollTop = 0;
+      view.body.focus({ preventScroll: true });
+    } catch (error) {
+      view.tell(error.message);
+    }
+  };
+  const before = iconButton('back', 'Chapter before', () => go(+pick.value - 1), { class: 'low' });
+  const after = iconButton('right', 'Next chapter', () => go(+pick.value + 1), { class: 'low' });
+  before.disabled = !data.chapter;
+  after.disabled = data.chapter === data.chapters.length - 1;
+  pick.addEventListener('change', () => go(+pick.value));
+  view.extra.append(before, pick, after);
 }
 
 function slides(view, data) {
