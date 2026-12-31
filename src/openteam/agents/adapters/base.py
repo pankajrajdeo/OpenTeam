@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from ...system import config
+from ...system import config, unit
 from .asked import as_question, choices, chosen
 
 
@@ -472,7 +472,8 @@ class Adapter:
         if override:
             return override
         found = shutil.which(self.program)
-        if found:
+        # In WSL the PATH of Windows comes last; a Windows program there cannot run in Linux and is not the one meant.
+        if found and not (found.startswith("/mnt/") and unit.wsl()):
             return found
         for folder in self.fallbacks + ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin"):
             path = Path(folder).expanduser() / self.program

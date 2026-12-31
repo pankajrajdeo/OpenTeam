@@ -1,6 +1,9 @@
 // How names, times and figures are said.
 import { h } from './element.js';
 
+// The page opens things only on the computer it runs on, so this browser's system is that computer's.
+export const SHOW_FOLDER = /Mac/i.test(navigator.platform) ? 'Show in Finder' : 'Show in folder';
+
 export const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 export const YEAR = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
