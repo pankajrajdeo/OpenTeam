@@ -5,11 +5,11 @@ Claude Code, Codex, Antigravity, OpenCode and more work with you on your project
 
 ![A tea shop asks whether to open on Sundays. Two agents answer side by side, then check each other. After that the team asks before it changes a file, and the change is taken back](docs/images/demo.gif)
 
-<p align="center"><sub>Real answers, here of Claude Code and Codex. Any two different agents can do it. The waiting is cut.</sub></p>
+<p align="center"><sub>Claude Code and Codex really gave these answers; only the waiting is cut out. Any two different agents can do this.</sub></p>
 
 ## Install
 
-You need a Mac and a Claude, ChatGPT or Google AI subscription. A second opinion needs two different ones. Open Terminal, paste this and press Return:
+You need a Mac and a Claude, ChatGPT or Google AI subscription. One is enough to start; for a second opinion you need two different ones. Open Terminal, paste this and press Return:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/pankajrajdeo/OpenTeam/main/install.sh | sh
@@ -19,25 +19,25 @@ It asks for no administrator password and no API key. You can [read the script](
 
 ## Start
 
-1. **Connect an AI.** Press "Sign in" on the page. If no agent is installed yet, the installer offers the maker's own.
-2. **Ask a question** in plain words, or choose a folder with your files.
-3. **Press "Second opinion"** and send. You see both answers, what they agree on and where they differ.
+1. Press "Sign in" on the page to connect an AI. If you have no agent yet, the installer offers to get one from Anthropic, OpenAI or Google.
+2. Ask a question in plain words, or choose a folder with your files first.
+3. Press "Second opinion" before you send, and two agents answer. You see what they agree on and where they differ.
 
-If something does not work, run `openteam doctor`.
+If something does not work, `openteam doctor` finds out why.
 
 ## What it does
 
-- **Shares the work.** Members with names, each on Claude Code, Codex, Antigravity or another agent, split a larger job. A board shows who does what.
-- **Keeps you in charge.** Agents only read, ask before each change, or work without asking: you choose. You see every changed file and can undo it.
-- **Goes on without you.** Work lasts for hours, survives a restart, and waits when a limit is used up. Routines run at fixed times.
-- **Handles more than code.** Letters, tables, PDFs, and research with sources.
-- **Comes to where you work.** A page, a Mac app, and tools inside your own coding agent (MCP). In beta: your phone, Slack, Telegram and Microsoft Teams.
+- A larger job is split among members with names, each running on Claude Code, Codex, Antigravity or another agent. A board shows who is doing what.
+- You choose whether agents only read, ask before each change, or work without asking. You see every changed file and can undo it.
+- Work can go on for hours. It survives a restart and waits when a usage limit runs out. Routines run at set times.
+- It is useful for letters, tables, PDFs and research with sources as well as for code.
+- You can use it as a page in your browser, as a Mac app, or from inside your own coding agent (MCP). Your phone, Slack, Telegram and Microsoft Teams are in beta.
 
-You can also [add other agents](docs/develop/adapters.md#agents-that-a-person-adds), such as OpenCode or Gemini CLI. On Linux the tests pass, but nobody has used it there with real agents yet. Windows is not supported. The [status page](docs/develop/status.md) says what was tried and what was not.
+You can also [add other agents](docs/develop/adapters.md#agents-that-a-person-adds), such as OpenCode or Gemini CLI. On Linux the tests pass, but nobody has used it there with real agents yet. Windows is not supported. The [status page](docs/develop/status.md) lists what has been tried for real and what has not.
 
 ## Safety
 
-OpenTeam starts the makers' own unchanged programs, signed in by you, and never reads or stores the sign-in of your plan. It listens only on your computer and sends no usage data. A command that you allow runs with your rights, and text in a file can mislead an agent. [SECURITY.md](SECURITY.md) has all limits.
+OpenTeam starts the agents' original programs, unchanged. You sign in to them yourself, and OpenTeam never reads or stores the sign-in for your plan. It listens only on your computer and sends no usage data. A command that you allow runs with your rights, and text in a file can mislead an agent; [SECURITY.md](SECURITY.md) explains these limits and the others.
 
 ## More
 
