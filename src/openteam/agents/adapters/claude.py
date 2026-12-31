@@ -344,7 +344,7 @@ class Claude(Adapter):
         try:
             data = json.loads(out[out.index("{"):out.rindex("}") + 1])
         except ValueError:
-            return {"signed_in": None if code == 0 else False}
+            return {"signed_in": False if code else None}
         how = {"claude.ai": "Claude subscription", "console": "Anthropic Console", "api_key": "API key"}.get(data.get("authMethod"))
         return {"signed_in": bool(data.get("loggedIn")), "how": how or data.get("authMethod"), "email": data.get("email"),
                 "org": data.get("orgName"), "plan": data.get("subscriptionType")}

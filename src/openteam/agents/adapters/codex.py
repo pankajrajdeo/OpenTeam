@@ -430,7 +430,7 @@ class Codex(Adapter):
     def identity(self, entry):
         code, out = _status([self.binary() or self.program, "login", "status"], self.login_env(entry))
         if code != 0:
-            return {"signed_in": False}
+            return {"signed_in": False if code else None}
         account = (self._server(entry, "account/read") or {}).get("account") or {}
         return {"signed_in": True, "how": out.strip().splitlines()[0][:80] if out.strip() else None, "email": account.get("email"),
                 "org": account.get("workspaceName"), "plan": account.get("planType")}

@@ -455,13 +455,14 @@ def _window(name: str, used, resets) -> dict | None:
         return None
 
 
-def _status(argv: list[str], env: dict, timeout: float = 30) -> tuple[int, str]:
+def _status(argv: list[str], env: dict, timeout: float = 30) -> tuple[int | None, str]:
+    """The exit code and the output. A check that was not finished has no code: it says nothing about the sign-in."""
     try:
         done = subprocess.run(argv, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout,
                               cwd=str(Path.home()), start_new_session=True)
     except (OSError, subprocess.SubprocessError):
-        return 1, ""
-    return done.returncode, done.stdout + done.stderr
+        return None, ""
+    return done.returncode if done.returncode >= 0 else None, done.stdout + done.stderr
 
 
 def _ask(argv: list[str], env: dict, messages: list, which, wanted: tuple, timeout: float = 45) -> dict:

@@ -135,7 +135,7 @@ class Antigravity(Adapter):
 
     def identity(self, entry):
         code, _ = _status([self.binary() or self.program, "login", "--status"], self.login_env(entry))
-        return {"signed_in": code == 0, "how": "Google account" if code == 0 else None}
+        return {"signed_in": None if code is None else code == 0, "how": "Google account" if code == 0 else None}
 
     def registration(self, name, bridge, env):
         flags = [x for pair in env for x in ("--env", pair)]

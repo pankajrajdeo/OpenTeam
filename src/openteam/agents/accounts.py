@@ -339,6 +339,8 @@ class Accounts:
             who = adapter.identity(self.entry(harness, login)) if adapter.binary() else {"signed_in": None}
         except (OSError, ValueError, subprocess.SubprocessError):
             who = {"signed_in": None}
+        if who["signed_in"] is None and found:      # the check did not finish: what was known still holds
+            who = found[1]
         self.known[key] = (time.time(), who)
         return who
 
