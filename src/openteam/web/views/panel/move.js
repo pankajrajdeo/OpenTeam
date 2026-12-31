@@ -16,7 +16,7 @@ export function moveDialog(base, row, go) {
   let words = '';
   let loading = true;
   const name = row.name.slice(row.name.lastIndexOf('/') + 1);
-  const where = h('p', { class: 'mono cut', dir: 'auto' });
+  const where = h('p', { class: 'cut', dir: 'auto' });
   const filter = search('Filter folders', 'Filter folders', {
     oninput: (e) => {
       words = e.target.value.trim().toLowerCase();
@@ -73,12 +73,14 @@ export function moveDialog(base, row, go) {
     }
     loading = false;
     draw();
-    filter.querySelector('input').focus({ preventScroll: true });
+    // On a touch screen the keyboard would cover the list, so the focus goes there only with a mouse.
+    if (matchMedia('(pointer: fine)').matches) filter.querySelector('input').focus({ preventScroll: true });
   }
   function draw() {
     const inside = row.kind === 'dir' && (at === row.path || at.startsWith(`${row.path}/`));
     const same = at === dirOf(row.path);
     where.textContent = at || 'The project folder';
+    where.classList.toggle('mono', !!at); // a path is set in the code face, the words are not
     const shown = fits();
     list.replaceChildren(
       ...(at

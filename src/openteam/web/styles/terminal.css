@@ -312,6 +312,15 @@
 .sizing .term-edge::after {
   opacity: 1;
 }
+@media (pointer: coarse) {
+  .term-edge {
+    inset: -12px 0 auto;
+    height: 24px;
+  }
+  .term-edge::after {
+    top: 11px;
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .term-edge:hover::after {
     opacity: 1;

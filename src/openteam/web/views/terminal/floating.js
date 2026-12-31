@@ -24,12 +24,13 @@ const usual = () => Math.round(innerHeight * (innerWidth <= 860 ? 0.5 : 0.4));
 const most = () => Math.max(LEAST, innerHeight - ROOM);
 let live = null; // the height while the edge is dragged
 const high = () => Math.max(LEAST, Math.min(live ?? (Number(store.get('terminal-height')) || usual()), most()));
-function place(on = box && !box.hidden) {
+function place(on = box && !box.hidden, measure = true) {
   const sheet = $('app').classList;
   sheet.toggle('term-docked', !!on);
   if (!on) return;
   root.style.setProperty('--term-h', `${high()}px`);
-  root.style.setProperty('--term-left', `${Math.round($('main').getBoundingClientRect().left)}px`);
+  // Where the list ends is read only when the window or the list changed, not on every step of a drag.
+  if (measure) root.style.setProperty('--term-left', `${Math.round($('main').getBoundingClientRect().left)}px`);
   const edge = box.querySelector('.term-edge');
   edge.setAttribute('aria-valuemin', String(LEAST));
   edge.setAttribute('aria-valuemax', String(most()));
@@ -61,7 +62,7 @@ function edgeOf() {
     if (!from || (!from.moved && e.clientY === from.y)) return;
     from.moved = true;
     live = from.height + from.y - e.clientY;
-    place();
+    place(true, false);
   });
   edge.addEventListener('lostpointercapture', () => {
     $('app').classList.remove('sizing');
