@@ -22,6 +22,7 @@ The first public version.
 - A question about a command says when it sends something out of this computer. If the command also names a file that looks like it holds keys or passwords, it can be allowed only once and only on this computer.
 - Saved teams: members, a way of working (build and review, one after another, check each other, each alone), where it asks you, and limits. Started with `@name`, by the lead, or with `openteam team run`.
 - Slack, Teams and Telegram are connected on the page. In them: live progress with the plan and the last steps, choices and (if you switch it on) approvals as buttons, files both ways.
+- `openteam app install` builds a small Mac app on your computer: the page in a window of its own, always signed in, a menu bar item and notices. The browser’s sign-in now counts its 30 days from the last use.
 - Reached from any MCP client, from a local web page, and from Slack or Telegram (Microsoft Teams as a preview).
 - Agents are read-only unless one is given write access. Work from Slack and the web page needs a grant made on the computer, and only an agent with an operating system sandbox may write for it.
 - GitHub Copilot CLI is there as an **experiment**: it was written from its documentation and never tried with the real program.

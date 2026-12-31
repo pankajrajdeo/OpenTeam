@@ -11,7 +11,7 @@ import { backToList, cameFromList, here, keepFind, takeOut } from './address.js'
 import { readArchived, readRooms, readState, readTalk } from './load.js';
 import { connect, hush, listen } from './live.js';
 import { drawFoot, drawList } from '../views/list.js';
-import { drawHead } from '../views/head.js';
+import { drawHead, underline } from '../views/head.js';
 import { tell } from '../views/notices.js';
 import { drawPanel, drawPanelLive, followPanel } from '../views/panel/frame.js';
 import '../views/panel/tabs.js';
@@ -49,6 +49,7 @@ function draw() {
   drawAtWork();
   drawBand();
   drawStart();
+  underline();
   drawLog();
   jumpTo();
   drawChecks();

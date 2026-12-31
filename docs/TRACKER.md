@@ -19,7 +19,7 @@ In OpenTeam, people and coding agents work together as a team on a project. The 
 | New look and mark | Done on `main` | The test suite; every pair of colours measured in light and dark | Safari, Firefox, a real phone |
 | Background projects that last | Done on `main` | The test suite, with a hard stop in three projects at once; Codex and Claude Code stopped hard for real, both finished | Sleep, a closed lid, a power cut, a service that is really overloaded, Antigravity |
 | Gaps in driving the three programs | Being built on `cli` | Not yet | |
-| Mac app | Being built on `macapp` | Not yet | |
+| Mac app and one-line install | Done on `main` | The test suite; the app ran on an Intel Mac with made-up data: sign-in, pages, downloads, the number in the Dock | Menu bar by hand, allowing notices, dictation, login start, Apple silicon, the install line from GitHub |
 | Integrations: chats, tool servers, GitHub as a way in | Being built on `reach` | Not yet | |
 | Slack, Teams, Telegram | Done on `main`, Teams as a preview | Stand-ins for the services | A real workspace |
 
@@ -49,12 +49,13 @@ In OpenTeam, people and coding agents work together as a team on a project. The 
 
 ## 4. Being built
 
+Decided on 2026-12-30: "crew" becomes "team" everywhere a person reads it, and saved teams become "groups", in one go after the branches below are joined. The Mac app is the way in for most people; a signed download comes later.
+
 Each branch may have work that is not yet committed in its working copy. Look with `git status` there before you do anything.
 
 | Branch | What it does |
 |---|---|
 | `cli` | "Ask me first" asks before every command of Claude Code (a hole was found and confirmed), keys that change who pays, false "signed out", questions of tool servers, clearer errors |
-| `macapp` | A small Mac app (Swift, built on the person's own Mac by `openteam app install`): window, menu bar, badge, notices |
 | `team` | A finished member answers questions, one line of progress for each task, proposed routines and skills, a yes for every time of one routine, what a task used, your own terminal session takes a task |
 | `reach` | What waits is told in the chat apps, results of routines, a longer list of tool servers, a colleague's message waits for "Run" or "Ignore", GitHub as a way in |
 

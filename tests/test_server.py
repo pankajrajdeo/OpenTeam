@@ -110,6 +110,19 @@ def test_web_session(site):
     assert guest.call("POST", f"/api/rooms/{first['room']}/say", {"text": "more", "request_id": "3"}, **crumb)[0] == 200
 
 
+def test_web_sign_in_is_renewed_while_it_is_used(site):
+    guest = Client(site.port)
+    token = guest.call("POST", "/api/session", {"code": site.core.login_code()})[2].getheader("Set-Cookie").split(";")[0]
+    state = lambda: guest.call("GET", "/api/state", Cookie=token)
+    ends = lambda: site.core.db.value("SELECT expires FROM tokens WHERE scope='web'")
+    assert state()[2].getheader("Set-Cookie") is None                        # fresh: nothing to do
+    site.core.db.run("UPDATE tokens SET expires=? WHERE scope='web'", time.time() + 3600)
+    status, _, reply = state()
+    assert status == 200 and reply.getheader("Set-Cookie").startswith(token + ";") and ends() > time.time() + 29 * 86400
+    site.core.db.run("UPDATE tokens SET expires=? WHERE scope='web'", time.time() - 1)
+    assert state()[0] == 401                                                  # an ended one does not come back
+
+
 def test_static_page(site):
     guest = Client(site.port)
     status, body, reply = guest.call("GET", "/")
