@@ -1,6 +1,7 @@
 """The MCP tools: their descriptions, and JSON-RPC over core.py. No policy here."""
 from __future__ import annotations
 
+import base64
 import json
 import logging
 
@@ -15,7 +16,10 @@ from ..system.callers import Principal, Refused
 
 log = logging.getLogger("openteam")
 MAX_WAIT_S = 300
-PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")  # tools are the same in all of them
+PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")  # agreed with `initialize`; tools are the same in all of them
+MODERN = "2026-07-28"     # no handshake: each request names its version in `_meta`, and over HTTP in headers too
+META = "io.modelcontextprotocol/"
+CACHE = {"ttlMs": 0, "cacheScope": "private"}     # the tools differ by token and by turn
 KINDS = {"string": (str, "a text"), "boolean": (bool, "true or false, without quotes"), "integer": (int, "a whole number, without quotes"),
          "number": ((int, float), "a number, without quotes"), "array": (list, "a list"), "object": (dict, "an object")}
 
@@ -282,6 +286,61 @@ def initialize(scope: str, params: dict) -> dict:
             "instructions": prompts.instructions("server" if scope == "owner" else "seat_server")}
 
 
+def _meta(message: dict) -> dict:
+    params = message.get("params")
+    meta = params.get("_meta") if isinstance(params, dict) else None
+    return meta if isinstance(meta, dict) else {}
+
+
+def modern(message, version: str | None = None) -> bool:
+    """Is this a request of the revision without a handshake? `version` is the header of an HTTP request."""
+    return isinstance(message, dict) and (message.get("method") == "server/discover" or META + "protocolVersion" in _meta(message) or version == MODERN)
+
+
+def _plain(value: str | None) -> str | None:
+    """A header value that could not be sent as it is comes in base64."""
+    if value and value.startswith("=?base64?") and value.endswith("?="):
+        try:
+            return base64.b64decode(value[9:-2], validate=True).decode()
+        except ValueError:
+            return None
+    return value
+
+
+def mirrored(message: dict) -> dict:
+    """The HTTP headers that repeat what the body of a request says."""
+    name = message["params"].get("name") if message["method"] == "tools/call" else None
+    found = {"MCP-Protocol-Version": _meta(message).get(META + "protocolVersion"), "Mcp-Method": message["method"], "Mcp-Name": name}
+    return {key: text if text.isascii() and text.isprintable() and text == text.strip() else f"=?base64?{base64.b64encode(text.encode()).decode()}?="
+            for key, text in ((k, str(v)) for k, v in found.items() if v is not None)}
+
+
+def discover(scope: str) -> dict:
+    return {"supportedVersions": [MODERN], "capabilities": {"tools": {}}, "instructions": initialize(scope, {})["instructions"], **CACHE}
+
+
+def stamped(result: dict) -> dict:
+    """What every result of the revision without a handshake carries."""
+    return {**result, "resultType": "complete", "_meta": {META + "serverInfo": {"name": "openteam", "version": __version__}}}
+
+
+def _unfit(message: dict, headers) -> dict | None:
+    """Why a request without a handshake is refused. `headers` is None over stdio."""
+    meta = _meta(message)
+    version = meta.get(META + "protocolVersion")
+    if not isinstance(version, str) or not isinstance(meta.get(META + "clientCapabilities"), dict):
+        return {"code": -32602, "message": f"params._meta needs {META}protocolVersion and {META}clientCapabilities"}
+    if headers is not None:
+        for key, value in mirrored(message).items():
+            if _plain(headers.get(key)) != _plain(value):
+                return {"code": -32020, "message": f"the {key} header is missing or differs from the body"}
+    if version != MODERN:
+        return {"code": -32022, "message": "Unsupported protocol version", "data": {"supported": [MODERN], "requested": version}}
+    if message["method"] not in ("server/discover", "tools/list", "tools/call"):
+        return {"code": -32601, "message": f"unknown method {message['method']}"}
+    return None
+
+
 def _check(schema: dict, value, name: str) -> None:
     """Types only; what a value may be is decided in core.py. The text "false" must never count as true."""
     kind, words = KINDS[schema["type"]]
@@ -383,8 +442,8 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
     return done
 
 
-def handle(core: Core, p: Principal, message) -> dict | None:
-    """Answer one JSON-RPC message; None for a notification."""
+def handle(core: Core, p: Principal, message, headers=None) -> dict | None:
+    """Answer one JSON-RPC message; None for a notification. `headers` are those of the HTTP request."""
     if not isinstance(message, dict) or not isinstance(message.get("method"), str):
         return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "not a JSON-RPC request"}}
     if message.get("id") is None:
@@ -393,12 +452,18 @@ def handle(core: Core, p: Principal, message) -> dict | None:
     reply = {"jsonrpc": "2.0", "id": message["id"]}
     if not isinstance(params, dict):
         return {**reply, "error": {"code": -32602, "message": "params must be an object"}}
+    new = modern(message, headers and headers.get("MCP-Protocol-Version"))
+    if new and (error := _unfit(message, headers)):
+        return {**reply, "error": error}
+    done = stamped if new else dict
+    if method == "server/discover":
+        return {**reply, "result": done(discover(p.scope))}
     if method == "initialize":
         return {**reply, "result": initialize(p.scope, params)}
     if method == "ping":
         return {**reply, "result": {}}
     if method == "tools/list":
-        return {**reply, "result": {"tools": tools(core, p)}}
+        return {**reply, "result": done({"tools": tools(core, p), **(CACHE if new else {})})}
     if method != "tools/call":
         return {**reply, "error": {"code": -32601, "message": f"unknown method {method}"}}
     failed = True
@@ -413,5 +478,5 @@ def handle(core: Core, p: Principal, message) -> dict | None:
     except Exception as error:
         log.exception("tool %s failed", params.get("name"))
         body = {"error": {"code": "internal", "message": f"{type(error).__name__}: {error}"}}
-    return {**reply, "result": {"content": [{"type": "text", "text": json.dumps(body, ensure_ascii=False, indent=1)}],
-                                "isError": failed}}
+    return {**reply, "result": done({"content": [{"type": "text", "text": json.dumps(body, ensure_ascii=False, indent=1)}],
+                                     "isError": failed})}
