@@ -307,6 +307,8 @@ A write from the web page or a chat app needs a grant for that project and door,
 
 A lead also has `ask_user` and `submit_result`. A question asked in a child room is copied to its lead's room, and an answer in either place closes both. Without `to` an answer goes to the oldest open question of the run, with `to` to the oldest of each named seat; `say` returns `answered` and `still_open`. A question gets its delivery only when it is the oldest one open.
 
+A CLI can also ask by itself in the middle of a turn: a tool server that wants to know something (`adapters/asked.py` says which forms are shown), or `request_user_input` of Codex. The parser calls `put`, the runner `on_ask` with the kind `question`, and `core.questions.put` posts an ordinary question of that member and waits. The answer goes back into the same turn (`held`). When nobody waits any more, or with `later` (Codex asks without waiting), it begins a turn like any other answer.
+
 A turn keeps its `pid` until its process has ended, also when it is cancelled, and `recover` stops every process that still has one. `start_team` and `continue_team` of a lead turn that runs again return `already_started` with what the earlier attempt started.
 
 `continue_team` is `core.say`. A deliberation has two rounds (`ROUNDS` in `engine/runs.py`). `core.seat_tools.may_message` decides whether a turn is offered `message_teammate`. `blocked(folder)` in `projects/folders.py` says why the daemon cannot read a folder; `start_team` and `say` turn that into `folder_blocked` (503).

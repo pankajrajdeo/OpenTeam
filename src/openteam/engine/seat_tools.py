@@ -79,7 +79,7 @@ class SeatTools:
         options = [redact(str(o).strip())[:200] for o in options or () if str(o).strip()][:6]
         with self.db.tx():
             turn = self.core._turn(p)
-            asked = self.core._messages("turn=? AND kind='question'", turn["id"])
+            asked = [q for q in self.core._open_questions(turn["run"]) if q["turn"] == turn["id"]]
             if asked:
                 return {"asked": False, "already_asked": asked[0]["text"], "next": "One question per turn. End your turn now."}
             seq = self.core._ask(self.core._run(turn["run"]), p.seat, question, turn=turn["id"], options=options or None)

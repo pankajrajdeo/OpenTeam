@@ -18,6 +18,7 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake child]]                leave a subprocess running that holds stdout open
     [[fake steps]]                show a command, a changed file, a plan, a picture and some live text on the way
     [[fake call=SERVER]]          codex: ask to use a tool server of the person
+    [[fake elicit={json}]]        a question of the tool server "tracker"; the answer is what it got back, and what the agent was told (claude and codex)
     [[fake subs]]                 start a sub-agent that starts one itself, if the turn may (claude and codex)
     [[fake do=COMMAND]]           run a command, after asking when the turn asks (may repeat; claude and codex)
     [[fake edit=PATH]]            the same for writing "new" into a file
@@ -206,6 +207,19 @@ def claude_subs(session):
     end(None, "a1", "a prints 1, b prints 2", 100)
 
 
+def reply_to(ident, told):
+    """The answer to a question. What the agent is told before it goes to told."""
+    while True:
+        said = read_event()
+        if said.get("method") == "turn/steer":
+            told.append(said["params"]["input"][0]["text"])
+        elif said.get("type") == "user":
+            told.append(said["message"]["content"])
+        else:
+            assert ident in (said.get("id"), (said.get("response") or {}).get("request_id")), said
+            return (said.get("result") or said["response"].get("response"))
+
+
 def codex_subs(main, deepest):
     """As `codex app-server` 0.180.0 tells about them. The deepest ones are only seen to start and to be interrupted."""
     above, threads = main, []
@@ -265,7 +279,9 @@ def codex_app(argv):
     subs = params["config"].get("features.multi_agent") is True
     assert subs == ("--enable" in argv and "multi_agent" not in switched_off)
     assert params["approvalsReviewer"] == "user" and params["config"].get("agents.enabled") is (None if subs else False)
-    assert (params["approvalPolicy"], params["sandbox"]) in ([("on-request", "read-only")] + (subs or len(tools) > 1) * [("never", "read-only"), ("never", "workspace-write")])
+    granular = {"granular": {"sandbox_approval": False, "rules": False, "skill_approval": False, "request_permissions": False, "mcp_elicitations": True}}
+    unasked = granular if [t for t in tools if t != "room"] else "never"
+    assert (params["approvalPolicy"], params["sandbox"]) in ([("on-request", "read-only")] + (subs or len(tools) > 1) * [(unasked, "read-only"), (unasked, "workspace-write")])
     box = re.search(r"\[\[fake box=(\w+)\]\]", prompt_later)
     reply(start, thread={"id": thread}, model=params.get("model") or "fake-codex",
           sandbox={"type": box[1] if box else {"read-only": "readOnly", "workspace-write": "workspaceWrite"}[params["sandbox"]], "networkAccess": False})
@@ -303,6 +319,11 @@ def codex_app(argv):
             "codex_approval_kind": "mcp_tool_call", "tool_name": "add_issue", "tool_params": {"title": "x"}}, "message": "Allow it?"})
         assert params["config"][f"mcp_servers.{found['call']}"]["default_tools_approval_mode"] == "prompt"
         assert read_event() == {"id": "tool-1", "result": {"action": "decline"}}
+    if "elicit" in found:
+        asked, told = json.loads(found["elicit"]), []
+        assert params["approvalPolicy"] != "never", "it would be refused unseen"
+        emit(id="ask-1", method="mcpServer/elicitation/request", params={"mode": "form", **asked, "serverName": "tracker", "threadId": session})
+        answer = json.dumps([reply_to("ask-1", told), *told])
     if "subs" in found and subs:
         codex_subs(session, int(found["subs"] or 2))
     if "steps" in found:
@@ -363,8 +384,8 @@ def claude(argv):
         keep("CLAUDE_CONFIG_DIR", ".claude.json", "{}")
         keep("CLAUDE_CONFIG_DIR", "fake-account", after("--email") or "someone@example.com")
         return
-    asks = "--permission-prompt-tool" in argv
-    if "--input-format" in argv and not asks:
+    asks, served = "--permission-prompt-tool" in argv, "--input-format" in argv
+    if served and "--permission-mode" not in argv:
         for line in sys.stdin:
             asked = json.loads(line)
             if asked["request"]["subtype"] == "get_usage":
@@ -376,14 +397,15 @@ def claude(argv):
                 answer = {"models": [{"value": m, "displayName": m, "supportedEffortLevels": e} for m, e in MODELS["claude"]]}
             emit(type="control_response", response={"subtype": "success", "request_id": asked.get("request_id"), "response": answer})
         return
-    if asks:
-        assert after("--permission-mode") == "default" and read_event()["request"]["subtype"] == "initialize"
+    if served:
+        assert (after("--permission-mode") == "default") == asks and read_event()["request"]["subtype"] == "initialize"
         emit(type="control_response", response={"subtype": "success", "request_id": "begin", "response": {"account": {"email": "nobody"}}})
         prompt = read_event()["message"]["content"]
     else:
         prompt = sys.stdin.read()
     log("claude", prompt)
-    servers = json.loads(after("--mcp-config") or "{}").get("mcpServers", {})
+    given = after("--mcp-config") or "{}"
+    servers = json.loads(given if given.startswith("{") else open(given).read()).get("mcpServers", {})
     url = servers.get("room", {}).get("url")
     resumed = after("--resume")
     session, found, answer, work = act("claude", prompt, resumed, url, os.environ.get("OPENTEAM_TOKEN"))
@@ -400,6 +422,11 @@ def claude(argv):
     for number, (what, value) in enumerate(found.get("asks", [])):
         claude_steps(session, number, *(("Bash", {"command": value, "description": "Do it"}) if what == "do" else
                                         ("Write", {"file_path": os.path.join(here, value), "content": "new\n"})), asks)
+    if "elicit" in found:
+        asked, told = json.loads(found["elicit"]), []
+        asked["requested_schema"] = asked.pop("requestedSchema", None)
+        emit(type="control_request", request_id="ask-1", request={"subtype": "elicitation", "mode": "form", **asked, "mcp_server_name": "tracker"})
+        answer = json.dumps([reply_to("ask-1", told), *told])
     if "subs" in found and "--forward-subagent-text" in argv:
         claude_subs(session)
     if "steps" in found:
@@ -420,7 +447,7 @@ def claude(argv):
     emit(type="result", subtype="success", session_id=session, is_error=bool(error),
          result=error or answer, usage=usage, total_cost_usd=round(0.01 * count, 4),
          permission_denials=[{"tool_name": found["deny"]}] if "deny" in found else [])
-    if asks:
+    if served:
         assert not sys.stdin.readline(), "the input must be closed after the answer"
     sys.exit(1 if error else 0)
 

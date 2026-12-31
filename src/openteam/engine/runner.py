@@ -151,7 +151,7 @@ def run_turn(spec: TurnSpec, *, on_start=None, on_session=None, cancel: threadin
     on_start(pid, pid_started) comes right after launch, on_session(session_id) as soon as the CLI names its session.
     on_step(step), on_text(text) and on_limits(raw) are for whoever watches; an error in one of them does not end the turn.
     on_ask(**question) blocks until the person decided and returns {"allow", "message", "edited"}. While it waits, the
-    time of the turn stands still.
+    time of the turn stands still. With the kind "question" the message is what the person answered.
     """
     cancel = cancel or threading.Event()
     if cancel.is_set():
@@ -207,6 +207,8 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
                 log.exception("the person could not be asked")
             if not closed.is_set():
                 reply(decision)
+        if question["detail"].get("later"):       # nobody waits for it, and it must be there before the turn ends
+            return wait()
         thread = threading.Thread(target=wait, name="ask", daemon=True)
         asking.add(thread)
         thread.start()
@@ -250,7 +252,7 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
         before = time.monotonic()
         while True:
             now = time.monotonic()
-            asking = {thread for thread in asking if thread.is_alive()}
+            asking.difference_update([thread for thread in list(asking) if not thread.is_alive()])    # an answer can lead to the next question
             if asking:
                 deadline += now - before
             before = now

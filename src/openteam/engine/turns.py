@@ -318,7 +318,7 @@ class Turns:
         run, whole = self.core._run(turn["run"]), answer["answer"]
         if turn["round"] < run["rounds"] or len(whole) > SPOKEN_CHARS:  # the checked answer follows, or it is too long
             whole = gist({"text": whole, "summary": answer["summary"]}) + "\n\n(shortened)"
-        if not self.core._messages("turn=? AND kind='question'", turn["id"]):  # one that asked has nothing to report yet
+        if not any(q["turn"] == turn["id"] for q in self.core._open_questions(run["id"])):  # one that asked has nothing to report yet
             self.core._speak(room, run, turn["seat"], whole, to[0] if to else None)
         if answer.get("findings"):
             notes.record(self.core, turn, answer)

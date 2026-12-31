@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from ...system import config
+from .asked import as_question, choices, chosen
 
 ADAPTERS: dict[str, Adapter] = {}  # by name; __init__.py fills it. It is here because clean_env must know all of them
 MAX_TEXT = 200_000
@@ -223,6 +224,32 @@ class Parser:
             self.on_ask(reply, dict(kind=kind, title=title, detail=detail, key=key, wide=wide, edit=edit))
         else:
             reply({"allow": False, "message": "Nobody can be asked now.", "edited": None})
+
+    def put(self, words: str, options, heard, later: bool = False) -> None:
+        """A question to the person, who takes one of `options` or writes. heard(their words, or None without an answer) is called like
+        `reply`. With `later` nobody waits: the answer comes in a later turn."""
+        self.ask(lambda said: heard(said["message"] if said["allow"] else None), "question", words, {"options": list(options), "later": later})
+
+    def asked_by(self, server: str, asked: dict, settle, tell) -> None:
+        """A tool server asks the person something. settle(the content, or None for no), tell(words for the agent) before it."""
+        words, answers = as_question(server, asked)
+        if answers is None:
+            self.words += 1
+            self.step(f"asks-{self.words}", "tool", f"{server}: a question that was not shown", "denied", output=words)
+            self.deny(f"a question of {server}")
+            tell(words)
+            settle(None)
+            return
+
+        def heard(said):
+            fits, content = (True, None) if said is None else chosen(answers, said)
+            if not fits:
+                self.put(f"That was none of the possible answers. {words}", choices(answers), heard)
+                return
+            if content is None:
+                tell(f"The person did not answer the question of {server}, or said no. Go on without it.")
+            settle(content)
+        self.put(words, choices(answers), heard)
 
     @staticmethod
     def helped(tokens) -> dict:

@@ -5,12 +5,36 @@ import time
 
 from ..system import config
 from ..system.redact import redact
+from .approvals import WAIT_S
 from .db import ACTIVE
+
+LATE = "The person has not answered yet. Go on without it, and say what is left open. If an answer comes, you get it in a later turn."
 
 
 class Questions:
     def __init__(self, core):
         self.core, self.db = core, core.db
+        self.held: dict[int, str | None] = {}      # a question for whose answer a CLI waits in the middle of its turn -> the answer
+
+    def put(self, turn_id: int, text: str, options=(), later: bool = False, gone=lambda: False) -> dict:
+        """The CLI of a member asks something itself, in the middle of its turn, and waits: {"allow": is there an answer, "message": its words}.
+        With `later` it does not wait. An answer for which nobody waits any more begins a turn, like the answer to `ask_user`."""
+        with self.db.changed:
+            with self.db.tx():
+                turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
+                if not turn or turn["state"] != "running":
+                    return {"allow": False, "message": "This turn has ended.", "edited": None}
+                seq = self._ask(self.core._run(turn["run"]), turn["seat"], text[:4000], turn=turn_id, options=[redact(o)[:200] for o in options] or None)
+                if not later:
+                    self.held[seq] = None
+            end = time.monotonic() + WAIT_S
+            try:
+                while not later and self.held[seq] is None and not (self.core.closing or gone() or time.monotonic() > end):
+                    self.db.changed.wait(5)
+                said = self.held.get(seq)
+            finally:
+                self.held.pop(seq, None)
+        return {"allow": said is not None, "message": LATE if said is None else said, "edited": None}
 
     def _open_questions(self, run_id: int) -> list[dict]:
         return self.core._messages("run=? AND kind='question' AND seq NOT IN (SELECT reply_to FROM messages "
@@ -61,6 +85,9 @@ class Questions:
             self.core.teams.answered(run, text, seq)
         elif not copy and self.core.tasks.asked(run, question["seq"]):
             self.core.tasks.answered(run, text, seq)
+        elif not copy and question["seq"] in self.held:
+            found = self.core._messages("seq=?", seq)[0]
+            self.held[question["seq"]] = found["text"] + self.core.files.told(found.get("files") or [])
         elif not copy:
             self.core._queue(run, question["sender"], "inbox", [seq])
         more = self.next_question(run, question["seq"])

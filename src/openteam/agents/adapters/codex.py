@@ -97,11 +97,27 @@ class CodexParser(Parser):
                 parts.append((f"=== {acts.short(self.spec.cwd, change.get('path'))}\n" if len(changes) > 1 else "") + body)
         return "\n".join(parts)
 
+    # Newer models tell or ask the person something without waiting. It comes as a "final answer", which it is not.
+    ASIDE = ("request_user_input_async", "send_message_to_user_async", "send_user_message_async")
+    before = ""     # the answer before the last "final answer"
+
+    def aside(self, text, questions):
+        for title, options in questions:
+            self.put(title, options, lambda said: None, later=True)
+        if not questions:
+            self.say(text)
+
     def item(self, item):
         kind = item.get("type")
-        if kind == "agent_message":
+        if kind == "agent_message" and item.get("delivery") == "async":
+            self.aside(str(item.get("text") or ""), [(str(q.get("title")), q.get("options") or []) for q in item.get("questions") or []])
+        elif kind == "agent_message":
             if item.get("phase") in (None, "final_answer"):
-                self.text = item.get("text") or ""
+                self.before, self.text = self.text, item.get("text") or ""
+        elif kind == "tool_call" and item.get("tool") in self.ASIDE:       # only `exec` tells it so, after the words themselves
+            text, self.text = self.text, self.before
+            title, *options = [text] if "\n\n" in text else text.split("\n- ")      # several questions stay one text
+            self.aside(text, [(title, options)] if item["tool"] == self.ASIDE[0] else [])
         elif kind == "command_execution" and item.get("status") != "completed":
             if re.search(r"denied by sandbox|operation not permitted", str(item.get("aggregated_output")), re.I):
                 self.deny("shell")
@@ -150,6 +166,7 @@ class CodexAsks(CodexParser):
         self.under = None                    # the step of the sub-agent whose news is being handled
         self.settled: set[str] = set()       # tool servers that have started, or could not
         self.begun = False
+        self.tells = 0
 
     def call(self, ident, method, **params):
         self.send({"id": ident, "method": method, "params": {k: v for k, v in params.items() if v is not None}})
@@ -225,8 +242,14 @@ class CodexAsks(CodexParser):
         else:            # newer models bring sub-agents of their own, whatever the features say
             settings["agents.enabled"] = False
         self.call("thread", "thread/resume" if self.spec.session_id else "thread/start", threadId=self.spec.session_id, cwd=self.spec.cwd,
-                  model=self.spec.model, approvalPolicy="on-request" if self.asks else "never", approvalsReviewer="user",
+                  model=self.spec.model, approvalPolicy=self.policy(), approvalsReviewer="user",
                   sandbox=self.box, config=settings)
+
+    def policy(self):
+        """Without "Ask me first" nothing is approved; only a question of a tool server gets through, which "never" would refuse."""
+        if self.asks or not self.spec.tools:
+            return "on-request" if self.asks else "never"
+        return {"granular": {"sandbox_approval": False, "rules": False, "skill_approval": False, "request_permissions": False, "mcp_elicitations": True}}
 
     def step(self, key, *args, parent=None, **more):
         super().step(key, *args, parent=parent or self.under, **more)
@@ -324,16 +347,32 @@ class CodexAsks(CodexParser):
             if turn.get("status") != "completed":
                 self.fail(str((turn.get("error") or {}).get("message") or f"the turn ended as {turn.get('status')}"))
 
+    def tell(self, words):
+        """Something for the agent while it works: Codex has no place for it in its answers."""
+        if self.turn:
+            self.tells += 1
+            self.call(f"tell-{self.tells}", "turn/steer", threadId=self.session_id, expectedTurnId=self.turn, input=[{"type": "text", "text": words}])
+
+    def wants(self, ident, questions, answers):
+        """The questions of `request_user_input`, one after the other."""
+        left = [q for q in questions if q["id"] not in answers]
+        if not left or any(q.get("isSecret") for q in questions):
+            if left:
+                self.tell("OpenTeam does not ask the person for passwords or keys. Say what is needed, and the person sets it up without you.")
+            self.send({"id": ident, "result": {"answers": {k: {"answers": v} for k, v in answers.items()}}})
+            return
+        options = [str(o.get("label")) for o in left[0].get("options") or []]
+        self.put(str(left[0].get("question")), options, lambda said: self.wants(ident, questions, {**answers, left[0]["id"]: [] if said is None else [said]}))
+
     def request(self, ident, method, params):
         def answer(decision):
             self.send({"id": ident, "result": {"decision": "accept" if decision["allow"] else "decline"}})
             if not decision["allow"]:
                 self.deny("command" if "command" in method else "change")
-                if decision["message"] and self.turn:  # Codex has no place for the reason in its answer
-                    self.call(f"why-{ident}", "turn/steer", threadId=self.session_id, expectedTurnId=self.turn,
-                              input=[{"type": "text", "text": f"About what was just refused: {decision['message']}"}])
+                if decision["message"]:
+                    self.tell(f"About what was just refused: {decision['message']}")
         why = str(params.get("reason") or "")
-        if params.get("threadId") in self.helpers and method.endswith("/requestApproval"):   # sub-agents only read
+        if method.endswith("/requestApproval") and (params.get("threadId") in self.helpers or not self.asks):   # sub-agents only read
             self.send({"id": ident, "result": {"decision": "decline"}})
             return
         if method == "item/commandExecution/requestApproval":
@@ -362,7 +401,12 @@ class CodexAsks(CodexParser):
             else:
                 self.ask(settle, "tool", f"{server}: {about.get('tool_name')}".replace("_", " "),
                          {"input": json.dumps(about.get("tool_params") or {}, ensure_ascii=False, indent=1)}, wide=True)
-        else:  # more rights for the whole turn, a form, a login: never without a card of its own
+        elif method == "mcpServer/elicitation/request" and params.get("threadId") not in self.helpers and params.get("serverName") in self.spec.tools:
+            self.asked_by(params["serverName"], {"message": params.get("message"), "mode": params.get("mode"), "schema": params.get("requestedSchema")},
+                          lambda content: self.send({"id": ident, "result": {"action": "decline"} if content is None else {"action": "accept", "content": content}}), self.tell)
+        elif method == "item/tool/requestUserInput" and params.get("threadId") not in self.helpers:
+            self.wants(ident, params.get("questions") or [], {})
+        else:  # more rights for the whole turn, a login: never without a card of its own
             self.send({"id": ident, "error": {"code": -32601, "message": "OpenTeam does not offer this."}})
 
 

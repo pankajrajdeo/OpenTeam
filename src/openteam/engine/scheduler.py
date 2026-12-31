@@ -140,7 +140,8 @@ class Scheduler:
                                        on_step=lambda step: core.steps.record(turn_id, step),
                                        on_text=lambda text: core.tell_live(turn_id, text),
                                        on_limits=lambda raw: core.limits_seen(turn_id, raw),
-                                       on_ask=lambda **question: core.approvals.ask(turn_id, gone=cancel.is_set, **question))
+                                       on_ask=lambda **asked: (core.questions.put(turn_id, asked["title"], **asked["detail"], gone=cancel.is_set) if asked["kind"] == "question"
+                                                               else core.approvals.ask(turn_id, gone=cancel.is_set, **asked)))
             except Exception as error:
                 log.exception("turn %s failed inside OpenTeam", turn_id)
                 result = TurnResult("failed", error=f"internal error: {type(error).__name__}: {error}")

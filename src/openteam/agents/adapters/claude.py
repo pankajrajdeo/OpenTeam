@@ -24,7 +24,8 @@ class ClaudeParser(Parser):
 
     def __init__(self, spec):
         super().__init__(spec)
-        self.duplex = spec.write and spec.ask
+        self.asks = spec.write and spec.ask
+        self.duplex = bool(self.asks or spec.tools)      # a tool server may have a question
         self.calls: dict[str, str] = {}   # the kind of each call to a tool
         self.refused: set[str] = set()
         self.block: dict = {}
@@ -161,8 +162,16 @@ class ClaudeParser(Parser):
     def permission(self, ident, request):
         def answer(body):
             self.send({"type": "control_response", "response": {"subtype": "success", "request_id": ident, "response": body}})
+        if request.get("subtype") == "elicitation":
+            server = str(request.get("mcp_server_name"))
+            self.asked_by(server, {"message": request.get("message"), "mode": request.get("mode"), "schema": request.get("requested_schema")},
+                          lambda content: answer({"action": "decline"} if content is None else {"action": "accept", "content": content}), self.tell)
+            return
         if request.get("subtype") != "can_use_tool":
             self.send({"type": "control_response", "response": {"subtype": "error", "request_id": ident, "error": "not supported"}})
+            return
+        if not self.asks:
+            answer({"behavior": "deny", "message": "This is not allowed here."})
             return
         name, given, call = str(request.get("tool_name")), request.get("input") or {}, str(request.get("tool_use_id"))
         kind, title, detail = acts.describe(self.spec.cwd, name, given)
@@ -193,6 +202,10 @@ class ClaudeParser(Parser):
                 self.deny(name)
                 answer({"behavior": "deny", "message": decision["message"] or "The person said no to this."})
         self.ask(reply, kind, title, detail, key=call, wide=kind != "edit" or not detail.get("outside"), edit=kind == "command")
+
+    def tell(self, words):
+        """Something for the agent while it works. It reads it with the result of its call."""
+        self.send({"type": "user", "session_id": "", "parent_tool_use_id": None, "message": {"role": "user", "content": f"From OpenTeam: {words}"}})
 
     def result(self, event):
         self.finished = True
@@ -476,8 +489,7 @@ class Claude(Adapter):
             shut += [f"Agent({name})" for name in self.OTHER_TYPES]
         if spec.write:
             # Asked for: a change, a command (see permission() for those that only look), and anything outside the folder.
-            argv += [*(["--input-format", "stream-json", "--permission-prompt-tool", "stdio", "--permission-mode", "default"] if asks
-                       else ["--permission-mode", "bypassPermissions"]),
+            argv += [*(["--permission-prompt-tool", "stdio", "--permission-mode", "default"] if asks else ["--permission-mode", "bypassPermissions"]),
                      "--tools", "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit" + web + agent,
                      "--allowedTools", f"mcp__{SERVER}" + allowed]
         else:
@@ -490,8 +502,9 @@ class Claude(Adapter):
         argv += ["--disallowedTools", ",".join(shut)]
         if spec.session_id:
             argv += ["--resume", spec.session_id]
-        if not asks:
+        if not (asks or spec.tools):
             return argv, spec.prompt.encode(), self.env(spec)
+        argv += ["--input-format", "stream-json"]
         begin = {"type": "control_request", "request_id": "begin", "request": {"subtype": "initialize", "hooks": None}}
         message = {"type": "user", "session_id": "", "parent_tool_use_id": None, "message": {"role": "user", "content": spec.prompt}}
         return argv, f"{json.dumps(begin)}\n{json.dumps(message)}\n".encode(), self.env(spec)
