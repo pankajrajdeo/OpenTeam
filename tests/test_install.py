@@ -112,3 +112,30 @@ def test_the_mac_app_is_built_follows_a_new_version_and_is_removed(home, tmp_pat
         app.add()
     assert app.current(app.info(app.path()))
     assert install.uninstall() == 0 and not app.path().exists()
+
+
+def test_deleting_the_data_with_the_uninstall_makes_a_backup_first_and_deletes_nothing_when_that_fails(home, monkeypatch, capsys):
+    import sys
+    import tarfile
+
+    from openteam import __main__ as cli
+    from openteam.engine import backup, db
+    from openteam.system.callers import Refused
+    folder = home / ".openteam"
+    store = db.DB(folder / "openteam.db")
+    store.insert("rooms", id="r", name="my work", cwd="/x", origin="web", policy="{}", created=1, updated=1)
+    store.close()
+    (folder / "agents.json").write_text("a key")
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda *_: "y")
+    real = backup.make
+    monkeypatch.setattr(backup, "make", lambda *a, **k: (_ for _ in ()).throw(Refused("disk_full", "no room", 507)))
+    with pytest.raises(Refused):
+        cli.goodbye({}, False)
+    assert (folder / "openteam.db").exists() and (folder / "agents.json").exists()          # nothing was deleted
+    monkeypatch.setattr(backup, "make", real)
+    assert cli.goodbye({}, False) == 0
+    kept = list(home.glob("openteam-*-before-delete.tar.gz"))
+    assert len(kept) == 1 and not folder.exists()
+    with tarfile.open(kept[0]) as tar:
+        assert "openteam.db" in tar.getnames() and not any("agents" in n for n in tar.getnames())

@@ -22,11 +22,11 @@ from .. import __version__
 from ..agents import accounts, adapters, added, bring, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
 from ..crew import desk, groups, memory, orders, organizations, proposals, recall, review, routines, skills, tasks  # noqa: F401
-from ..engine import approvals, awake, steps, toolasks, waiting  # noqa: F401
+from ..engine import approvals, awake, backup, steps, toolasks, upkeep, waiting  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S
-from ..projects import begin, editing, files, github_in, links, listing, opening, preview, pulls, pullwatch, search  # noqa: F401
+from ..projects import begin, editing, files, github_in, links, listing, opening, preview, pulls, pullwatch, removal, search  # noqa: F401
 from ..system import checkup, config, routes, trust  # noqa: F401
 from ..system.callers import Principal, Refused
 from . import api, mcp, voice  # noqa: F401  api adds routes

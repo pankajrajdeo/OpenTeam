@@ -17,7 +17,7 @@ from itertools import count
 from pathlib import Path
 
 from ..system import config
-from . import folders, records
+from . import folders, records, removal
 from .folders import refuse
 from .records import LINK, git
 
@@ -346,6 +346,7 @@ class States:
         """Conversations were deleted: nothing of their files is kept either."""
         rows = self.db.all(f"SELECT * FROM edits WHERE room IN ({','.join('?' * len(rooms))})", *rooms)
         self.drop(rows)
+        removal.forget(self.core, rooms)
         for record in {Path(r["repo"]) for r in rows if records.is_record(r["repo"])}:
             if not self._used(record, rooms):
                 records.remove(record)
@@ -363,6 +364,8 @@ class States:
             self.drop(old)
         for record in records.root().iterdir() if records.root().is_dir() else ():
             self._tidy(record)
+        for repo in {r["repo"] for r in self.db.all("SELECT DISTINCT repo FROM edits WHERE ended IS NOT NULL AND before IS NOT NULL")} - {str(r) for r in records.root().glob("*")}:
+            self._keep_within(repo)
 
     def _used(self, record: Path, without=()) -> bool:
         """Whether a conversation still works in the folder of this record."""
@@ -383,6 +386,30 @@ class States:
             for r in some:
                 self.db.update("edits", r["id"], before=None, after=None, why="the states of this folder took too much room, so the oldest were removed")
                 self.db.run("UPDATE steps SET saved=NULL WHERE turn=?", r["turn"])
+
+    def _keep_within(self, repo: str, budget: int = records.RECORD) -> None:
+        """The states in a git repository take room in its own store. When they take more than a record may, the oldest go, as there."""
+        spent = self.spent(repo)
+        held = self.db.all("SELECT * FROM edits WHERE repo=? AND before IS NOT NULL AND ended IS NOT NULL ORDER BY id", repo)
+        if spent is None or spent <= budget or not held:
+            return
+        some = held[:len(held) // 2 + 1]
+        self._unref(repo, [r["id"] for r in some])
+        for r in some:
+            self.db.update("edits", r["id"], before=None, after=None, why="the states of this project took too much room, so the oldest were removed")
+            self.db.run("UPDATE steps SET saved=NULL WHERE turn=?", r["turn"])
+
+    @staticmethod
+    def spent(repo: str) -> int | None:
+        """Bytes that the states take in a git repository beyond its own history. None: git cannot tell."""
+        if not Path(repo).is_dir():
+            return None
+        mine = folders.git(repo, "for-each-ref", "--format=%(refname)", "refs/openteam/e/").stdout.split()
+        if not mine:
+            return 0
+        theirs = folders.git(repo, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags", "refs/remotes", "refs/stash").stdout.split()
+        done = folders.git(repo, "rev-list", "--objects", "--disk-usage", "--stdin", data="".join(f"{n}\n" for n in mine) + "".join(f"^{n}\n" for n in theirs), timeout=300)
+        return int(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip().isdigit() else None
 
     # ---- what the person changed by hand
 

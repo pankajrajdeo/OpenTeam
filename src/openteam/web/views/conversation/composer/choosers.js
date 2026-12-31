@@ -2,9 +2,6 @@
 import { $, h } from '../../../parts/element.js';
 import { clock, count, label, list, who } from '../../../parts/words.js';
 import { face } from '../../../parts/face.js';
-import { cancel, close, dialog } from '../../../parts/dialog.js';
-import { caution } from '../../../parts/notice.js';
-import { form } from '../../../parts/field.js';
 import { pick } from '../../../parts/menu.js';
 import { app, mayLead, named, ready } from '../../../app/state.js';
 import { sendsWith } from '../../../app/send-key.js';
@@ -19,6 +16,7 @@ import { brand } from '../../../parts/brand.js';
 import { running, stop } from '../../head.js';
 import { WAYS, figure, inOrder } from './ways.js';
 import { second } from './second.js';
+import { bringBack, removeCopy, saveCopy } from './copy.js';
 
 export const ACCESS = {
   read: ['Read only', 'eye'],
@@ -208,16 +206,18 @@ export function pickPlace(button) {
             title: 'Save on the branch',
             about: `Commits everything in the copy on ${room.branch}`,
             icon: 'branch',
-            act: () => copyWork(room, 'save'),
+            act: () => saveCopy(room),
           },
           {
             title: 'Remove the copy',
-            about: 'The branch and what is saved on it stay',
+            about: 'What is not saved on the branch is kept for 14 days',
             icon: 'trash',
-            act: () => copyWork(room, 'remove'),
+            act: () => removeCopy(room),
           },
         ]
-      : []),
+      : room?.copy && room.copy_gone && room.removal
+        ? [bringBack(room)]
+        : []),
     ...(room?.project
       ? [copyName(room.copy ? room.branch : branchesNow(room.project)?.current), ...gitHub(room.project)]
       : []),
@@ -351,45 +351,6 @@ function places(project, found) {
       .filter(Boolean)
       .map((i) => ({ ...i, foot: true })),
   ];
-}
-
-function copyWork(room, what) {
-  dialog(
-    what === 'save' ? 'Save the work on its branch?' : 'Remove the separate copy?',
-    form(
-      async (data) => {
-        await api(`/api/rooms/${encodeURIComponent(room.id)}/copy`, {
-          do: what,
-          message: data.get('message')?.trim() || undefined,
-        });
-        close();
-        hooks.refresh();
-      },
-      what === 'save'
-        ? h('p', {}, `All changes in the copy are committed on ${room.branch}. Nothing is sent anywhere.`)
-        : caution(
-            'The copied folder is deleted. The branch keeps what is saved on it. You cannot go on in this conversation afterwards.',
-          ),
-      what === 'save'
-        ? h(
-            'label',
-            { class: 'f' },
-            'Message of the commit (optional)',
-            h('input', { name: 'message', maxlength: 200, autocomplete: 'off' }),
-          )
-        : '',
-      h(
-        'div',
-        { class: 'acts' },
-        cancel(),
-        h(
-          'button',
-          { type: 'submit', class: what === 'save' ? 'b main' : 'b main bad' },
-          what === 'save' ? 'Save on the branch' : 'Remove the copy',
-        ),
-      ),
-    ),
-  );
 }
 
 /* ---------- what the team may do ---------- */

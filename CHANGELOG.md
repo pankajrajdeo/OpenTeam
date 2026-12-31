@@ -19,6 +19,15 @@ The first version.
 - Secrets: chat webhook addresses and the keys of more services are removed, and so is every key you gave OpenTeam by its exact value. Text from GitHub, chat colleagues and skill sources loses hidden characters, calls nothing, and says when it tries to give an agent orders. A failed program no longer shows its command line.
 - Runaway work: a member that repeats itself, fails five times in a row, makes very many calls or takes very much memory is stopped and you are asked; a second member waits while memory is short; a failure has a name and says what to do; a member's page says why it shows what it shows; every process a turn started is stopped with it.
 
+**Data safety**
+
+- Backups: one a day, kept for two weeks and then one a week, and one when you press the button (`openteam backup`); Settings > General shows the last one. A backup holds conversations, settings and memory, never keys or sign-ins. `openteam restore` and "Put a backup back" bring one back: it waits while anybody is at work and keeps a backup of the present first.
+- `openteam uninstall --delete-data` makes a backup beside the folder, and deletes nothing if that fails.
+- Old output of commands and reads in conversations that were quiet for a month is taken out when the database passes 1 GB; "Free room" and `openteam reclaim` show first what they would free, then do it and make the file smaller.
+- The page says when the disk is getting low, and when almost nothing is left.
+- Removing a separate copy keeps what was not saved on its branch for two weeks, says what that is before, stops the checks running there, offers Undo for a minute, and the copy can be brought back later.
+- The saved states of files in a git repository stay within 5 GB, the oldest going first, as in a folder without git.
+
 **Files and pages**
 
 - PDF, Word, Excel, slides, CSV, Markdown, images, diagrams, code and web pages open beside the conversation and follow the work.

@@ -39,11 +39,14 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 - Linux and WSL 2: the unit file, `xdg-open`, `systemd-inhibit`, `zenity`/`kdialog` and `wslview` are written from the documentation and tried with stand-in programs only; CI checks the unit with `systemd-analyze verify`. Not tried on a real Linux desktop, a server over SSH, or Windows. Native Windows: only `openteam --version` and the refusal in `install` run there (a CI job).
 - Added agents: all but OpenCode (no accounts), LangSmith's cloud with a key, the Linux sandbox (`bwrap`), a sandboxed agent on Apple silicon.
 
+- Backups, "Put a backup back", `uninstall --delete-data`, "Free room", the disk warning and the removal of a separate copy were tried with stand-ins and trial folders only, on one Mac. Not tried: a database of several GB (the backup, `VACUUM` and the time they take), a backup folder on a network or cloud disk, a disk that really fills up, a restore while a real agent is at work, the budget for the states of a very large repository, a copy with a submodule or a repository of its own.
+
 ## Known limits
 
 - One person, one computer. It runs on macOS; Linux and WSL 2 are a beta.
 - Files that a setup command creates and git does not ignore count as the team's work.
 - A memory over 6,000 characters is not tidied by itself.
+- A backup holds no attachments, no saved states of files and no keys. Removing a copy keeps nothing of files that git ignores, and refuses when a repository inside it has changes.
 - Undo in a folder without git needs `git`, which a Mac without Apple's command line tools lacks (the page says how to get it). Empty folders do not come back, and a restored file has lost its Finder tags. Not tried with a real iCloud, OneDrive or Dropbox folder.
 - After Claude Code has shortened its own memory, it may be unable to go back before that point, and then starts fresh. Not checked with the real program.
 - Microsoft Teams loses messages while the computer sleeps. Channel agents read them again only if the app has two permissions ([Microsoft Teams](../teams.md#every-message)).

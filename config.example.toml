@@ -7,6 +7,10 @@ port = 8790
 [remote]
 port = 8791              # where a paired phone is served, behind `tailscale serve`
 
+# Where the daily backup and the ones you make are kept. A folder on another disk, or in a cloud folder, is safer than the same disk.
+[backup]
+# folder = "~/Backups/openteam"      # default: ~/.openteam/backups
+
 # The only folders that the web page, Slack, Microsoft Teams and Telegram can use, by name.
 [projects]
 # my-app = "~/code/my-app"

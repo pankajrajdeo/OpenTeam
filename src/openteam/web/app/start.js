@@ -14,7 +14,7 @@ import { readArchived, readAtWork, readRooms, readState, readTalk, readWaiting }
 import { connect, hush, listen } from './live.js';
 import { drawFoot, drawList } from '../views/list.js';
 import { drawHead, underline } from '../views/head.js';
-import { tell } from '../views/notices.js';
+import { diskNote, tell } from '../views/notices.js';
 import { drawPanel, drawPanelLive, followPanel } from '../views/panel/frame.js';
 import '../views/panel/tabs.js';
 import { drawStrip } from '../views/panel/pulls.js';
@@ -74,6 +74,7 @@ async function loadState() {
     alsoPrograms(Object.keys(app.me.harnesses));
     if ([lineUp(named().map((m) => m.name)), setPictures(app.me.pictures)].includes(true)) app.nodes.clear();
     drawFoot();
+    diskNote(app.me.disk);
   }
   draw();
   follow();

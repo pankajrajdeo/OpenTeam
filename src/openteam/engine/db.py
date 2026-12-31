@@ -333,7 +333,7 @@ WRITES = re.compile(rf"\A\s*(?:UPDATE|DELETE FROM|INSERT INTO)\s+(?=(?:{'|'.join
 
 class DB:
     def __init__(self, path: Path | str):
-        path = Path(path)
+        path = self.path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
         self._lock = threading.RLock()
@@ -411,6 +411,32 @@ class DB:
     def update(self, table: str, row_id, **values) -> None:
         with self.tx():
             self.run(f"UPDATE {table} SET {', '.join(f'{k}=?' for k in values)} WHERE id=?", *values.values(), row_id)
+
+    def replace_with(self, source: Path | str) -> None:
+        """Make the database what the file `source` holds, while it is in use. Nothing else reads or writes meanwhile."""
+        with self._lock:
+            if self._depth:
+                raise RuntimeError("the database is in the middle of a change")
+            other = sqlite3.connect(f"{Path(source).resolve().as_uri()}?mode=ro", uri=True)
+            try:
+                if other.execute("PRAGMA page_size").fetchone()[0] != self.value("PRAGMA page_size"):
+                    raise ValueError("the copy was made with another page size")
+                other.backup(self._db)
+            finally:
+                other.close()
+            self.commits += 1
+            self.changed.notify_all()
+
+    def compact(self) -> None:
+        """Give the room of what was deleted back to the disk. Everything waits for it. It is done on a connection of its own: the views that
+        stand before the tables in this one would make the new indexes fail."""
+        with self._lock:
+            other = sqlite3.connect(self.path, timeout=30, isolation_level=None)
+            try:
+                other.execute("VACUUM")
+                other.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            finally:
+                other.close()
 
     def close(self) -> None:
         with self._lock:

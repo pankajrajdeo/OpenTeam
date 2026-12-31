@@ -600,25 +600,6 @@ def _undo(call, ident):
     return done
 
 
-@route("POST", "/api/rooms/([^/]+)/copy", "owner", "web")
-def _copy(call, ident):
-    """`save` commits what is in a separate copy on its branch; `remove` removes the copy and keeps the branch."""
-    core, room = call.core, call.core._room(call.p, ident)
-    if not is_copy(room["cwd"]):
-        raise refuse("invalid", "This conversation works in the project's own folder.")
-    if any(core._active(r) for r in core.family(ident)):
-        raise refuse("busy", "The team is still at work here.", 409, next="Wait for it to finish, or stop it.")
-    if call.args.get("do") == "save":
-        git(room["cwd"], "add", "-A", ".")
-        done = git(room["cwd"], "commit", "-q", "-m", str(call.args.get("message") or room["name"])[:500], timeout=120)
-        if done.returncode and "nothing to commit" not in done.stdout:
-            raise refuse("not_saved", (done.stderr or done.stdout).strip()[-300:])
-        return {"branch": room["branch"], "commit": git(room["cwd"], "rev-parse", "--short", "HEAD").stdout.strip()}
-    if call.args.get("do") == "remove":
-        return remove_copy(room["cwd"], room["branch"])
-    raise refuse("invalid", "`do` must be save or remove.", allowed=["save", "remove"])
-
-
 def forget_copy(folder: str) -> None:
     """After the removal of a conversation: its copy goes too when nothing in it is unsaved."""
     if is_copy(folder) and Path(folder).is_dir():
