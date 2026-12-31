@@ -130,8 +130,6 @@ class Backs:
             why = f"{adapter.label} has no way to go back"
         elif not last["session_id"] or (adapter.marks and not last["mark"]) or not was:
             why = "that answer is from before OpenTeam could go back"
-        elif was[:2] != now[:2]:
-            why = "it now uses another model"
         elif was != now:
             why = "it now uses another login" if was[2:4] != now[2:4] else "its sub-agents were switched on or off since"
         else:
@@ -146,7 +144,7 @@ class Backs:
         """Called by `prepare`: the copy with which a member goes on, if it still can. The caller holds the transaction."""
         copy = json.loads(seat["copy_of"]) if seat["copy_of"] and not seat["session_id"] else None
         if copy and self._without_folder(copy["key"]) != self._without_folder(key):
-            self.core.turns._lose_session(turn, "it now uses another model, login or sub-agents")
+            self.core.turns._lose_session(turn, "it now uses another login or sub-agents")
             return None
         return copy
 

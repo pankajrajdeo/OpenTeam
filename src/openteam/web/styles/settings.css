@@ -31,7 +31,7 @@
 .two { display: -webkit-box !important; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 
 /* what waits for a decision, and what was said: set off by the ground alone */
-.awaits { display: grid; justify-items: start; gap: var(--s8); padding: var(--s12) 0 var(--s16); } #settings-body .awaits > * { margin: 0; } .awaits > .f, .awaits > .more { width: 100%; }
+.awaits { display: grid; justify-items: start; gap: var(--s8); padding: var(--s12) 0 var(--s16); } #settings-body .awaits > * { margin: 0; } .awaits > .f, .awaits > .more, .awaits > textarea { width: 100%; }
 .asked { font-weight: 500; white-space: pre-wrap; } .told { white-space: pre-wrap; }
 :is(.quoted, .tried) { display: grid; gap: var(--s8); width: 100%; padding: var(--s12) var(--s16); border-radius: var(--r); background: var(--side); overflow-wrap: anywhere; } .quoted { max-height: 32dvh; overflow: auto; }
 .bullets { padding-left: 1.2em; list-style: disc; } .bullets li + li { margin-top: var(--s4); }

@@ -137,7 +137,7 @@ class Turns:
             login = self.core.accounts.take(turn_id, seat["harness"], seat["account"])
             key = self._session_key(room, seat, login)
             if seat["session_id"] and seat["session_key"] != key:
-                self._lose_session(turn, "its model, account, folder or sub-agents changed")
+                self._lose_session(turn, "its account, folder or sub-agents changed")
                 seat = {**seat, "session_id": None}
             copy = self.core.backs.copy_of(turn, seat, key)
             session = seat["session_id"] or (copy and copy["session"])
@@ -210,9 +210,10 @@ class Turns:
                 "usage_before": (copy["usage"] if copy else json.loads(before_usage).get("cumulative") if before_usage else None)}
 
     def _session_key(self, room: dict, seat: dict, login: str | None) -> str:
-        """A session belongs to the folder of the login it was made under. Its model may change: each program goes on with another one."""
+        """A session belongs to the folder of the login it was made under. Its model may change, since each program goes on with
+        another one; the empty second place is where the model stood."""
         entry = (config.load()["accounts"].get(seat["harness"]) or {}).get(login) if login else None
-        return json.dumps([seat["harness"], login, entry, room["cwd"], *([True] if seat["sub"] and self.core.adapters.subs(seat["harness"])["fixed"] else [])])
+        return json.dumps([seat["harness"], None, login, entry, room["cwd"], *([True] if seat["sub"] and self.core.adapters.subs(seat["harness"])["fixed"] else [])])
 
     def _broken_write(self, run_id: int, seat: str) -> str | None:
         """How a write turn of this seat ended badly in this run. Only a new request may write again."""

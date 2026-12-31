@@ -287,6 +287,9 @@ ALTER TABLE rooms ADD COLUMN start TEXT;
 ALTER TABLE seats ADD COLUMN born TEXT;
 """, """
 ALTER TABLE steps ADD COLUMN saved TEXT;
+""", """
+UPDATE seats SET session_key=json_set(session_key, '$[1]', NULL) WHERE json_array_length(session_key)>1;
+UPDATE turns SET session_key=json_set(session_key, '$[1]', NULL) WHERE json_array_length(session_key)>1;
 """]
 
 # What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this

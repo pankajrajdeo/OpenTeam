@@ -134,7 +134,7 @@ def answers(stage, room):
     ("one worked", "b", None, "keep copy keep"),
     ("one worked for the first time", "d", None, "keep keep keep new"),
     ("one failed", "b!", None, "keep copy keep"),
-    ("another model since", "ab", "UPDATE seats SET model='big' WHERE name='a'", "fresh copy keep"),
+    ("another model since", "ab", "UPDATE seats SET model='big' WHERE name='a'", "copy copy keep"),
     ("another login since", "ab", "UPDATE seats SET account='other' WHERE name='b'", "copy fresh keep"),
     ("no mark was kept", "ab", "UPDATE turns SET mark=NULL", "fresh copy keep"),            # Codex finds a turn by its time
     ("from before there were marks", "ab", "UPDATE turns SET mark=NULL, session_key=NULL; UPDATE seats SET session_key='[]'", "fresh fresh keep"),
