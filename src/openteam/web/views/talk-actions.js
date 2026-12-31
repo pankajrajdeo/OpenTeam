@@ -14,7 +14,7 @@ import { readArchived, readRooms } from '../app/load.js';
 import { CHAT } from './conversation/talk.js';
 import { choosing } from './choosing.js';
 import { say, sayBad } from './said.js';
-import { fresh, isOpen, markUnread } from './talks.js';
+import { fresh, isOpen, markUnread, unseen } from './talks.js';
 import { compareItems } from './conversation/branches.js';
 
 const of = (t, what) => `/api/conversations/${encodeURIComponent(t.id)}/${what}`;
@@ -142,11 +142,11 @@ async function share(t, where) {
 export function talkMenu(anchor, t, place, at) {
   const here = !app.me?.device;       // a phone cannot delete, and shares nothing
   const chat = t.main.in_chat ?? app.me?.chats?.[0];
-  const unread = fresh(t);
+  const unread = fresh(t) || unseen(t);
   pick(anchor, `What to do with “${t.name}”`, [
     { title: 'Rename', icon: 'edit', keys: 'F2', act: () => rename(t, place) },
     t.archived ? null : { title: t.pinned ? 'Unpin' : 'Pin to the top', icon: 'pin', act: () => pin(t, !t.pinned) },
-    { title: unread ? 'Mark as read' : 'Mark as unread', icon: 'unread', act: () => { markUnread(t, !unread); hooks.redraw(); } },
+    { title: unread ? 'Mark as read' : 'Mark as unread', icon: 'unread', off: ['running', 'queued', 'needs_input'].includes(t.state), act: async () => { await each([t], () => markUnread(t, !unread)); again(); } },
     { title: 'Copy link', icon: 'copy', act: () => copyLink(t) },
     { title: 'Export conversation', icon: 'save', act: () => exportAll([t]) },
     ...(here && isOpen(t) ? compareItems() : []),

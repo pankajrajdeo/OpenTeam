@@ -6,8 +6,9 @@ import { count, label, list, ticking, visible, everyone, capital } from '../../p
 import { hrefOf, projectHref } from '../../app/address.js';
 import { waitsFor } from '../settings/limits.js';
 import { STATES } from '../conversation/talk.js';
+import { newsWords } from '../talks.js';
 
-export const waitsForPerson = (r) => !!(r.questions || r.approvals || r.tasks?.yours);
+export const waitsForPerson = (r) => !!(r.questions || r.approvals || r.tasks?.yours || (r.news && !r.active));
 
 const SOME = 3;             // of those who say how far they are
 const short = (text) => { const line = (visible(text).split('\n').find((l) => l.trim()) ?? '').replace(/:\s*$/, ''); return line.length > 120 ? `${line.slice(0, 120).trim()}…` : line; };
@@ -16,6 +17,7 @@ const short = (text) => { const line = (visible(text).split('\n').find((l) => l.
 function says(r) {
   if (r.approvals) return [state('yours', r.approvals > 1 ? `${r.approvals} things to allow` : 'Waits for your yes')];
   if (r.questions) return [state('yours', 'Waits for your answer'), h('span', { dir: 'auto' }, short(r.questions[0].question))];
+  if (r.news && !r.active && newsWords(r.news) && !r.people?.length) return [state(...newsWords(r.news))];
   const mine = r.people?.filter((t) => !t.who) ?? [];
   const theirs = r.people?.filter((t) => t.who) ?? [];
   return [
@@ -34,4 +36,4 @@ export function goingRow(r, { where = false, stop = null } = {}) {
     r.since && r.busy?.length ? ticking(r.since) : '',
     stop && r.active !== false ? button('Stop', (e) => stop(e.currentTarget, r), { class: 'low', 'aria-label': `Stop “${r.name}”` }) : '');
 }
-export const goingSign = (r) => JSON.stringify([r.name, r.state, r.busy, r.tasks, r.progress, r.approvals, r.questions?.map((q) => q.question), r.people, r.project, r.active, r.paused]);
+export const goingSign = (r) => JSON.stringify([r.name, r.state, r.busy, r.tasks, r.progress, r.approvals, r.questions?.map((q) => q.question), r.people, r.project, r.active, r.paused, r.news]);

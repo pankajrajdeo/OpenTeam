@@ -9,7 +9,8 @@ import { CHAT, active, leadRoom, projectRoom, rooms } from './conversation/talk.
 import { fail } from './conversation/compose.js';
 import { placeId, placeName, sectionName } from './settings/settings.js';
 import { nameField, rename, talkMenu } from './talk-actions.js';
-import { isOpen, talkOf, talks, waitsForYou } from './talks.js';
+import { isOpen, talkOf, talks } from './talks.js';
+import { waitCount } from './yours.js';
 
 /* ---------- where one is ---------- */
 
@@ -33,7 +34,7 @@ export function drawHead() {
   const about = [project ? h('a', { href: `#project=${encodeURIComponent(project)}` }, icon('folder', 's'), project) : talk ? 'No project' : '', from ? `, from ${from}` : '', talk && leadRoom().room.archived ? ', archived' : ''].filter(Boolean);
   if ($('about').textContent !== about.map((x) => x.textContent ?? x).join('')) $('about').replaceChildren(...about);
   $('panel-open').hidden = $('more').hidden = !talk;
-  const waiting = talks().filter(waitsForYou).length;
+  const waiting = waitCount();
   const page = app.view === 'settings' ? placeId() ? sectionName() : `${sectionName()} · Settings` : app.view === 'list' ? '' : name;
   document.title = `${waiting ? `(${waiting}) ` : ''}${page ? `${page} · ` : ''}OpenTeam`;
 }

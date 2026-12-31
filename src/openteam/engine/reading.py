@@ -33,8 +33,12 @@ class Reading:
     def rooms(self, p: Principal, limit: int = 50, archived: bool = False) -> list[dict]:
         self.core._allow(p, "owner", "lead", "web", *CHATS)
         rows = self.core.shelf.listed(self.db.all("SELECT * FROM rooms ORDER BY updated DESC"), archived)
-        seen = [r for r in rows if self.core._visible(p, r) and r["id"] != p.room]
-        return [self.summary(r) for r in seen[:_int(limit, "limit", 1, 500)]]
+        seen, most = [r for r in rows if self.core._visible(p, r) and r["id"] != p.room], _int(limit, "limit", 1, 500)
+        late = set()
+        if p.scope == "web" and not archived and len(seen) > most:       # what waits or goes on is never too old for the list
+            for group in self.core.yours.conversations():
+                late.update(room for rooms in group.values() for r in rooms for room in (r["id"], r["parent_room"]))
+        return [self.summary(r) for n, r in enumerate(seen) if n < most or r["id"] in late]
 
     def room(self, p: Principal, room_id: str) -> dict:
         self.core._allow(p, "owner", "web", *CHATS)
@@ -79,7 +83,7 @@ class Reading:
                 "harnesses": {s["name"]: s["harness"] for s in self.core._seats(room["id"])}, "context": self._context(room["id"]),
                 "models": {s["name"]: [s["model"], s["effort"]] for s in self.core._seats(room["id"])},
                 "in_chat": self.core._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
-                "archived": room["archived"], "pinned": room["pinned"],
+                "archived": room["archived"], "pinned": room["pinned"], "news": self.core.yours.news(room),
                 "access": room["access"], "web": bool(room["web"]), "tasks": self.core.tasks.count(room["id"]), "pull": self.core.pull_watch.brief(room["id"]),
                 "approvals": self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])}
 
@@ -268,8 +272,7 @@ class Reading:
                 "members": self.core.members(), "pictures": self.core.pictures.all(), "teams": self.core.teams.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
                 "lead": self.core._setting("lead"), "leads": self.core.crew.usual_leads(), "keep_awake": self.core._setting("keep_awake", True) if awake.PROGRAM else None, "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
                 "limits": loaded["limits"], "opens": bool(OPEN) and p.scope == "web" and not p.device, "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,
-                "approvals": len(self.core.approvals.pending()), "proposals": self.core.memory.count(), "proposed": self.core.proposals.count(), "check_proposals": [w["project"] for w in self.core._setting("check_proposals", [])], "routines_stuck": self.core.routines.stuck(),
-                "questions": 0 if p.device else self.db.value("SELECT count(*) FROM desk_questions WHERE state='waiting' AND channel!=''"),
+                "approvals": len(self.core.approvals.pending()), **self.core.yours.decisions(),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM main.runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM main.turns WHERE started>?", day))}}
 

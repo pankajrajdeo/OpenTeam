@@ -5,6 +5,9 @@
 .working { display: grid; gap: var(--s4); } .working:empty { display: none; }
 .working li { display: flex; align-items: center; gap: var(--s8); min-height: var(--small); } .working .st { flex: 0 1 auto; font-weight: 400; white-space: normal; } .working .st.yours { font-weight: 500; } .working time, .working .so-far { color: var(--quiet); font-size: var(--t13); } .working .so-far { min-height: 0; padding: 0 var(--s8); } .working .b { margin-left: auto; }
 
+/* the limit of a program is used up: until when, and what can be done now */
+.working .paused { display: grid; justify-items: start; gap: var(--s4); padding: 0 var(--s8); } .working .paused .acts { justify-content: flex-start; margin: var(--s4) 0; } .working .paused .b { margin: 0; }
+
 /* what waits for the person: a card directly over the box, the only gold on the page */
 .yours-card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--you-edge); border-radius: var(--r-box); background: var(--raised); box-shadow: var(--rest); }
 .yours-card > header { display: flex; flex: none; align-items: center; gap: 10px; min-height: 44px; padding: var(--s8) var(--s16); background: var(--you-tint); } .yours-card > header > svg { width: 24px; height: 24px; padding: 3px; border-radius: var(--r-in); background: var(--you); color: var(--on-you); }

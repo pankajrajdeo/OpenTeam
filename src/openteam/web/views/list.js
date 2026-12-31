@@ -20,7 +20,8 @@ import { pullWord } from './panel/pulls.js';
 import { choosing, drawChoosing } from './choosing.js';
 import { drawFound } from './search.js';
 import { nameField, rename, talkMenu } from './talk-actions.js';
-import { fresh, isOpen, saw, talkOf, talks, waitsForYou } from './talks.js';
+import { fresh, isOpen, newsWords, saw, talkOf, talks, unseen, waitsForYou } from './talks.js';
+import { decisionRow, decisions, requests, waitCount } from './yours.js';
 
 const SOME = 8;                 // conversations of a project that are in sight at once
 const whole = new Set();        // projects of which all are shown
@@ -32,6 +33,7 @@ function says(t) {
   if (t.asks) return state('yours', t.asks > 1 ? `${t.asks} things to allow` : 'Waits for your yes');
   if (t.state === 'needs_input') return state('yours', 'Waits for your answer');
   if (t.yours) return state('yours', t.yours > 1 ? `${t.yours} tasks wait for you` : 'A task waits for you');
+  if (unseen(t)) return state(...newsWords(t.news));
   if (t.paused) return state('next', waitsFor(t.paused));
   return t.state !== 'running' && STATES[t.state] ? state(...STATES[t.state]) : null;
 }
@@ -79,23 +81,6 @@ function fold(key) {
 }
 const unfolds = (button, key) => button.setAttribute('aria-expanded', String(!folded.has(key)));
 
-// What the team proposes and nobody has decided yet. It has no conversation, so its row leads to where it is decided.
-function proposals() {
-  const { me } = app;
-  const one = (n, href, single, many, from) => {
-    const title = n === 1 ? single : `${n} ${many}`;
-    return n ? [{ key: single, sign: title, make: () => h('li', { class: 'item' }, h('a', { class: 'talk', href }, h('span', { class: 'cut' }, title), h('span', { class: 'under' }, state('yours', from)))) }] : [];
-  };
-  return [
-    ...one(me?.proposals, '#settings=memory', 'Something to remember', 'things to remember', 'Proposed by your team'),
-    ...one(me?.questions, '#settings=agents', 'A question to decide', 'questions to decide', 'Asked by a channel agent'),
-    ...one(me?.check_proposals?.length, '#settings=projects', 'A check to keep', 'checks to keep', 'Proposed by your team'),
-    ...one(me?.proposed?.routine, '#settings=routines', 'A routine to add', 'routines to add', 'Proposed by your team'),
-    ...one(me?.proposed?.skill, '#settings=skills', 'A skill to add', 'skills to add', 'Proposed by your team'),
-    ...one(me?.routines_stuck, '#settings=routines', 'A routine waits for you', 'routines wait for you', 'Paused until you look at it'),
-  ];
-}
-
 function projectBox(project) {
   const id = `in-${project}`;
   const key = `project:${project}`;
@@ -130,9 +115,9 @@ export function drawList() {
   const all = talks(app.shelf ? app.archived ?? [] : app.rooms ?? []);
   if (!app.shelf) saw(all);
   const plain = !app.find;
-  const yours = plain && !app.shelf ? [...all.filter(waitsForYou).map((t) => talkRow(t)), ...proposals()] : [];
+  const yours = plain && !app.shelf ? [...all.filter(waitsForYou).map((t) => talkRow(t)), ...[...decisions(), ...requests()].map(decisionRow)] : [];
   const pinned = plain && !app.shelf ? all.filter((t) => t.pinned && !waitsForYou(t)) : [];
-  $('yours-count').textContent = yours.length;
+  $('yours-count').textContent = waitCount();
   for (const [key, rows] of [['yours', yours], ['pinned', pinned.map((t) => talkRow(t, { pin: false }))]]) {
     $(key).hidden = !rows.length;
     unfolds($(key).querySelector('.head-fold'), key);

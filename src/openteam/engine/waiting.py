@@ -114,6 +114,10 @@ class Waiting:
         rows = self.db.all("SELECT * FROM waiting WHERE state IN ('waiting','run') AND at>? ORDER BY id", self.clock() - KEEP_S)
         return [self.shown(r) for r in rows if self._visible(p, r)]
 
+    def open(self) -> int:
+        """How many still want something from the person: a yes, or that the answer is sent to GitHub."""
+        return self.db.value("SELECT count(*) FROM waiting WHERE (state='waiting' OR (state='run' AND kind='github' AND replied IS NULL)) AND at>?", self.clock() - KEEP_S)
+
     def get(self, p: Principal, ident) -> dict:
         self.core._allow(p, "web", *CHATS)
         row = self.db.one("SELECT * FROM waiting WHERE id=?", int(ident))
