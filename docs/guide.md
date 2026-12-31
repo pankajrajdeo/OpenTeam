@@ -74,7 +74,7 @@ The list on the left has:
 
 Claude Code, Codex or Antigravity can call the team while you work in them. Restart your agent so that it sees the new tools, then ask in your own words:
 
-> Use openteam: let Claude and Codex independently find out why the login test is flaky, then have them check each other's explanation. Tell me where they disagree.
+> Use openteam: let Claude, Codex and Antigravity independently find out why the login test is flaky, then have them check each other's explanations. Tell me where they disagree.
 
 The agent calls `start_team`, goes on working, and collects the answers with `team_result`:
 

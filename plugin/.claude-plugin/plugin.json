@@ -1,6 +1,6 @@
 {
   "name": "openteam",
-  "description": "Call Claude Code, Codex and Antigravity as a team. Needs OpenTeam on this computer.",
+  "description": "Call Claude Code, Codex, Antigravity and other agents as a team. Needs OpenTeam on this computer.",
   "author": {
     "name": "Pankaj Rajdeo"
   },

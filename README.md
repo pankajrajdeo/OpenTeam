@@ -1,11 +1,11 @@
 <p align="center"><img src="src/openteam/web/assets/icon-192.png" width="80" alt=""></p>
 <h1 align="center">OpenTeam</h1>
-<p align="center"><b>Ask once. Claude and Codex answer separately, check each other, and show you where they disagree.</b><br>
-Your team of people and AI agents, on your own computer, with the subscriptions you already have.</p>
+<p align="center"><b>Ask once. Your AI agents answer separately, check each other, and show you where they disagree.</b><br>
+Claude Code, Codex, Antigravity, OpenCode and more, in one team with you. On your own computer, with the subscriptions you already have.</p>
 
-![A tea shop asks whether to open on Sundays. Claude and Codex answer side by side, then check each other. After that the team asks before it changes a file, and the change is taken back](docs/images/demo.gif)
+![A tea shop asks whether to open on Sundays. Two agents answer side by side, then check each other. After that the team asks before it changes a file, and the change is taken back](docs/images/demo.gif)
 
-<p align="center"><sub>Real answers of Claude Code and Codex. The waiting is cut.</sub></p>
+<p align="center"><sub>Real answers, here of Claude Code and Codex. Any two different agents can do it. The waiting is cut.</sub></p>
 
 ## Install
 
@@ -27,7 +27,7 @@ If something does not work, run `openteam doctor`.
 
 ## What it does
 
-- **Shares the work.** Members with names, each on Claude Code, Codex or Antigravity, split a larger job. A board shows who does what.
+- **Shares the work.** Members with names, each on Claude Code, Codex, Antigravity or another agent, split a larger job. A board shows who does what.
 - **Keeps you in charge.** Agents only read, ask before each change, or work without asking: you choose. You see every changed file and can undo it.
 - **Goes on without you.** Work lasts for hours, survives a restart, and waits when a limit is used up. Routines run at fixed times.
 - **Handles more than code.** Letters, tables, PDFs, and research with sources.

@@ -1,7 +1,7 @@
 {
   "name": "openteam",
   "owner": { "name": "Pankaj Rajdeo" },
-  "description": "Call Claude Code, Codex and Antigravity as a team from the agent you work in.",
+  "description": "Call Claude Code, Codex, Antigravity and other agents as a team from the agent you work in.",
   "plugins": [
     {
       "name": "openteam",
