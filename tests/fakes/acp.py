@@ -14,6 +14,7 @@ import sys
 import time
 import uuid
 
+import fake
 from fake import call_tools, directives, perform, turns
 
 MODELS = {"open/small": [], "open/big": ["low", "high"]}
@@ -74,7 +75,7 @@ class Agent:
     def prompt(self, ident, text):
         found, tools = directives(self.name, text)
         if "child" in found:
-            child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+            child = subprocess.Popen([sys.executable, "-c", fake.BEAT, os.path.join(os.environ.get("FAKE_STATE") or "", "child.beat")])
             with open(os.path.join(os.environ["FAKE_STATE"], "child.pid"), "w") as out:
                 out.write(str(child.pid))
         time.sleep(float(found.get("sleep") or 0))

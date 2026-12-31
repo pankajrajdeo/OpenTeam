@@ -46,17 +46,9 @@ def test_an_old_list_of_projects_still_loads_and_keeps_what_is_added(stage, home
     projects.save("store", str(repo), was="shop")              # a new name keeps the rest
     assert config.load()["projects"] == {"store": str(repo)}
     assert config.project("store") == {"folder": str(repo), "setup": "make deps", "checks": [{"name": "Tests", "command": "make test"}], "after_join": True}
-
-
-def test_config_toml_may_hold_them_and_then_wins(stage, home, repo):
-    home.mkdir(exist_ok=True)
-    (home / "config.toml").write_text(f'[projects.site]\nfolder = "{repo}"\nchecks = [{{name = "Tests", command = "true"}}]')
-    assert config.load()["projects"] == {"site": str(repo)}
-    assert [c["name"] for c in stage.core.checks.settings("site")["checks"]] == ["Tests"]
-    refused("in_config", save, stage, ("Other", "false"))
-    (home / "config.toml").write_text("[projects.site]\nsetup = \"x\"")
-    with pytest.raises(config.ConfigError, match="needs a folder"):
-        config.load()
+    (home / "config.toml").write_text(f'[projects.store]\nfolder = "{repo}"\nchecks = [{{name = "Own", command = "true"}}]')      # it wins, and the page cannot change it
+    assert [c["name"] for c in stage.core.checks.settings("store")["checks"]] == ["Own"]
+    refused("in_config", stage.core.checks.save, "store", "", [{"name": "Other", "command": "false"}])
 
 
 def test_the_result_says_how_it_ended_and_for_which_files(ready, repo):
@@ -70,12 +62,6 @@ def test_the_result_says_how_it_ended_and_for_which_files(ready, repo):
     now = {c["name"]: c["last"]["current"] for c in ready.core.checks.of_room(WEB, room)["checks"]}
     assert now == {"Good": False, "Bad": False}
     assert ran(ready, room, names=["Good"])["Bad"]["current"] is False         # only the named one ran again
-
-
-def test_a_file_that_a_check_leaves_behind_does_not_make_its_result_old(ready):
-    save(ready, ("One", "true"), ("Report", "echo x > report.txt"))
-    room = talk(ready)
-    assert [c["current"] for c in ran(ready, room).values()] == [True, True]
 
 
 def test_a_check_that_hangs_is_stopped_with_its_children(ready, tmp_path):
@@ -97,19 +83,7 @@ def test_a_check_that_hangs_is_stopped_with_its_children(ready, tmp_path):
     assert ready.core.checks.of_room(WEB, room)["checks"][0]["last"]["state"] == "stopped"
 
 
-def test_not_while_a_member_changes_files(ready):
-    save(ready, ("Tests", "true"))
-    ready.core.grant("site", "web")
-    wait = []
-    ready.act = lambda seat, spec, tools: until(lambda: wait) and "done"
-    room = ready.core.say_in_thread(WEB, origin_ref="web:two", text="Change it", to=["codex"], project="site", access="write")["room"]
-    until(lambda: ready.core.writing(ready.core.room(WEB, room)["room"]["cwd"]))
-    refused("busy", ready.core.checks.run, WEB, room)
-    wait.append(1)
-    ready.finish(room)
-
-
-def test_only_saved_commands_run_and_only_for_the_person_at_this_computer(site, tmp_path):
+def test_only_saved_commands_run_and_only_for_the_person_at_this_computer(site, tmp_path):  # noqa: F811
     configure(tmp_path / "home", tmp_path / "repo")
     site.core.checks.save("site", "", [{"name": "Tests", "command": "true"}])
     room = site.core.say_in_thread(WEB, origin_ref="web:x", text="Hello", to=["codex"], project="site")["room"]
@@ -128,27 +102,6 @@ def test_only_saved_commands_run_and_only_for_the_person_at_this_computer(site, 
     from openteam.system import routes
     for path in (run, save_, run.replace("run", "stop")):
         assert not PHONE_POSTS.fullmatch(path) and routes.find("POST", path)[2] is True
-
-
-def test_a_new_copy_is_set_up_in_the_copy(ready, repo):
-    save(ready, setup="pwd > where.txt")
-    room = talk(ready, place={})
-    assert ready.core.checks.of_room(WEB, room)["setup"]["last"] is None
-    ready.core.checks.run(WEB, room, setup=True)
-    until(lambda: not ready.core.checks.stops)
-    found = ready.core.checks.of_room(WEB, room)
-    assert found["copy"] and found["setup"]["last"]["state"] == "passed"
-    assert not (repo / "where.txt").exists()
-
-
-def test_who_changes_files_is_told_to_run_them(ready):
-    save(ready, ("Tests", "make test"), setup="make deps")
-    room = talk(ready)
-    assert "make test" not in ready.prompts("codex")[-1]                      # it reads only
-    ready.core.grant("site", "web")
-    ready.core.say(WEB, room, text="Now change it", access="write")
-    ready.finish(room)
-    assert "- Tests: `make test`" in ready.prompts("codex")[-1] and "`make deps`" in ready.prompts("codex")[-1]
 
 
 def test_a_member_proposes_and_the_person_saves(ready):

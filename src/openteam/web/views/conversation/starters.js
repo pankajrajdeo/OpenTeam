@@ -9,14 +9,17 @@ import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { announce } from '../notices.js';
 import { talks } from '../talks.js';
-import { STARTERS, able, isFirst } from './first.js';
+import { logins } from '../settings/limits.js';
+import { STARTERS, able, isFirst, known } from './first.js';
 
 let undone = false;          // taken back on this page: the next task does not make it again
 export const startersDue = () => isFirst() && !undone && !talks().length && !app.archived?.length && able().length > 0;
 
 export async function makeStarters() {
   const names = [];
+  if (!known()) await logins.load();         // whether each is signed in
   for (const harness of able()) names.push((await api('/api/members', { name: STARTERS[harness][0], harness, role: STARTERS[harness][1] })).name ?? STARTERS[harness][0]);
+  if (!names.length) return names;
   await hooks.reload();
   announce(`${list(names)} ${names.length > 1 ? 'are your team' : 'works for you'} now.`);
   return names;

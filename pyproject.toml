@@ -31,7 +31,7 @@ Issues = "https://github.com/pankajrajdeo/OpenTeam/issues"
 Changelog = "https://github.com/pankajrajdeo/OpenTeam/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-test = ["pytest>=7"]
+test = ["pytest>=7", "pytest-xdist>=3"]
 slack = ["slack_sdk>=3.30"]
 teams = ["microsoft-teams-apps>=2.2.1,<3"]
 

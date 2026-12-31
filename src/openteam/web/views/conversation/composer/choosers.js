@@ -147,7 +147,7 @@ function place(p) {
 function projects(project) {
   const all = app.me?.projects ?? [];
   const apart = new Set(all.map(place)).size > 1;          // the folder around it helps only where they differ
-  const one = (p) => ({ title: p.name, icon: 'folder', about: p.blocked ? 'macOS does not let OpenTeam read it' : null, quiet: apart ? place(p) : null, tip: p.folder, checked: p.name === project, act: () => choose({ project: p.name }) });
+  const one = (p) => ({ title: p.name, icon: 'folder', about: p.blocked ? (p.allow ? 'macOS does not let OpenTeam read it' : 'This folder cannot be read') : null, quiet: apart ? place(p) : null, tip: p.folder, checked: p.name === project, act: () => choose({ project: p.name }) });
   const none = { title: 'No project', icon: 'say', about: 'Your team only talks', checked: !project, act: () => choose({ project: '' }) };
   if (all.length <= RECENT + 1) return [...all.map(one), none];
   const used = [project, ...[...talks()].sort((a, b) => b.at - a.at).map((t) => t.project), ...all.map((p) => p.name)];

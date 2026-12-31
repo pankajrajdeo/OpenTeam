@@ -41,11 +41,11 @@ function row(agent, login) {
   const about = [paid ? [login.kind_label, own?.region, own?.profile && `profile ${own.profile}`].filter(Boolean).join(', ') : who?.signed_in === false ? '' : [who?.org, who?.plan && `${label(who.plan)} plan`, who?.email].filter(Boolean).join(', ') || login.limits?.plan && `${label(login.limits.plan)} plan`,
     login.members.length && agent.logins.length > 1 ? `used by ${list(login.members.map(label))}` : ''].filter(Boolean).join(' · ');
   const again = () => act(key, () => signAgain(agent, own));
-  const canAgain = own && (paid ? own.refresh : own.own);
+  const canAgain = own && (paid ? own.refresh : own.own || !login.account);     // the usual login too: its program does it, as in the Terminal
   const choices = own ? [
     !login.default && here.several && { title: 'Use for the team', act: () => act(key, () => post('/api/logins/default', { harness: agent.name, account: login.account }), changed) },
     paid && { title: 'Try it', about: 'One very small task, a fraction of a cent', act: () => check(agent, own) },
-    canAgain && { title: 'Sign in again', act: again },
+    canAgain && (here.several || who?.signed_in === false) && { title: 'Sign in again', act: again },
     login.account && !own.from_config && { title: 'Remove…', bad: true, act: () => removeLogin(here, own) },
   ].filter(Boolean) : [];
   const more = choices.length ? iconButton('more', `More for ${login.name} of ${agent.label}`, () => pick(more, `More for ${login.name}`, choices), { class: 'low', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'More' }) : '';

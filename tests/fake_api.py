@@ -133,6 +133,3 @@ class FakeApi:
 
     def bodies(self, end):
         return [body for path, body in self.posts if path.endswith(end)]
-
-    def said(self, rid, sender, text):
-        self.deliver(rid, "said", text).update(sender=sender, harness="codex")

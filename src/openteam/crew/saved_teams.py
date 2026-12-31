@@ -467,9 +467,10 @@ class SavedTeams:
         room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
         if flow["ask_me"]["result"] and not flow.get("kept") and any(t["tree"] for t in turns):
             now_tree = now_tree or projects.tree(room["cwd"])     # missing only after a restart
-            names = projects.changed(room["cwd"], json.loads(run["tree_before"] or "{}"), now_tree)
-            if names or not now_tree:
-                words = f"The group changed {_files(names)}." if names else "The group worked in the files. What changed cannot be shown, because this is not a git repository."
+            known = self.core.states.did(room["cwd"], run=run["id"])
+            names = projects.changed(room["cwd"], json.loads(run["tree_before"] or "{}"), now_tree) if known is None else known
+            if names or not (now_tree or known is not None):
+                words = f"The group changed {_files(names)}." if names else "The group worked in the files. What changed cannot be shown, because no copy of this folder is kept."
                 self._save(run, tree_after=json.dumps(now_tree))
                 copy = projects.is_copy(room["cwd"]) and bool(names)
                 more = " “Discard” puts the files of the separate copy back." if copy else ""
@@ -611,8 +612,8 @@ class SavedTeams:
     def _changes(self, run: dict, cwd: str) -> str:
         """The changed files as text: every file by name, and the lines as far as they fit."""
         now = projects.tree(cwd)
-        if not now or not json.loads(run["tree_before"] or "{}"):
-            return "Not known, because the folder is not a git repository. Open the files that the answer names."
+        if self.core.states.did(cwd, run=run["id"]) is None and (not now or not json.loads(run["tree_before"] or "{}")):
+            return "Not known, because no state from before the work is kept. Open the files that the answer names."
         found = self.core.states.of_run(cwd, run, now)
         out, used = [], 0
         for f in found["files"]:

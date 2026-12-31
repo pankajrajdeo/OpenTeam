@@ -7,7 +7,7 @@ import { addProject } from '../project/projects.js';
 import { talks } from '../talks.js';
 import { blanks, fail, giveBack, lend, mark, setting, write } from './compose.js';
 import { couple, lacks } from './composer/second.js';
-import { connect, connectSign, connects, known, look } from './first.js';
+import { connect, connectSign, connects, isFirst, known, look, looking } from './first.js';
 import { makeStarters, newTeam, startersDue } from './starters.js';
 
 const FEW = 3;               // with this many conversations a person knows what to write
@@ -53,12 +53,13 @@ export function drawIdeas() {
   if (!fresh) team = null;
   if (fresh) look();         // whether an AI is signed in
   const written = !!$('text').value.trim();
-  const now = JSON.stringify([fresh && [known(), connects(), connectSign(), talks().length < FEW, second, !!couple(), !!setting().project], team, app.sending.has('')]);
+  const now = JSON.stringify([fresh && [known(), isFirst(), connects(), connectSign(), talks().length < FEW, second, !!couple(), !!setting().project], team, app.sending.has('')]);
   box.classList.toggle('spent', written && !connects());      // it keeps its room, so that the box does not jump
   if (now === sign) return;
   sign = now;
-  box.hidden = !fresh || !known() || app.sending.has('') || (!connects() && talks().length >= FEW && !team);
+  box.hidden = !fresh || app.sending.has('') || (!connects() && talks().length >= FEW && !team);
   if (box.hidden) { box.replaceChildren(); return; }
+  if (!known() && isFirst()) { box.replaceChildren(looking()); return; }
   if (couple()) second = false;
   if (connects() || second) { box.replaceChildren(connect(second && (() => { second = false; drawIdeas(); $('ideas').querySelector('button')?.focus(); }))); return; }
   box.replaceChildren(h('ul', { class: 'tasks' }, offered().map(row)), team ? newTeam(team, () => { team = null; drawIdeas(); $('text').focus(); }) : '');

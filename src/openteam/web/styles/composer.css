@@ -65,6 +65,7 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .new-team { padding: var(--s12) var(--s8); } .new-team h3 { font-size: var(--t14); font-weight: 500; } .new-team ul { display: grid; gap: var(--s12); margin: var(--s12) 0; }
 .new-team li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 0 var(--s12); } .new-team li > .face { grid-row: span 2; } .new-team b { font-weight: 500; } .new-team .quiet { font-size: var(--t13); } .new-team .does { grid-column: 2 / -1; } .new-team .acts { justify-content: flex-start; margin-left: -10px; }
 .first-run { width: 100%; } .first-run h3 { font-weight: 500; text-wrap: pretty; } .first-run ul { margin-top: var(--s8); } .first-run li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s12); min-height: 48px; } .first-run li > b { font-weight: 500; } .first-run .acts { justify-content: flex-start; margin-top: var(--s8); }
+.first-run .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s16); margin-top: var(--s12); }
 .work.connects .dock :is(.crew-row, .compose-box, .ground) { display: none; } .work.connects .ideas { margin-top: 0; } .work.connects.begins .lead-in { padding-bottom: var(--s16); }
 
 /* The lists after @ and /, over the box. */

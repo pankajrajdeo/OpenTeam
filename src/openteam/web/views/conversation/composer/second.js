@@ -4,7 +4,7 @@ import { $, h, icon } from '../../../parts/element.js';
 import { label, list } from '../../../parts/words.js';
 import { app, mayLead, named, ready } from '../../../app/state.js';
 import { hooks } from '../../../app/hooks.js';
-import { signedOut } from '../first.js';
+import { signedOut } from '../../settings/programs/install.js';
 import { addressed, mine } from '../compose.js';
 import { people } from '../talk.js';
 import { address } from './choosers.js';

@@ -198,7 +198,7 @@ async function start() {
   // `openteam open` puts a code in the link that works once.
   const code = takeOut('code');
   if (code) {
-    try { await api('/api/session', { code }); } catch (error) { signedOut(`${error.message} Run openteam open again for a new link.`); return; }
+    try { await api('/api/session', { code }); } catch (error) { signedOut(`${error.message} For a new link open the OpenTeam app, or type openteam in Terminal.`); return; }
   }
   $('find-key').textContent = /Mac|iP/.test(navigator.platform) ? '⌘\u202fK' : 'Ctrl K';
   route(true);

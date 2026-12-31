@@ -113,7 +113,7 @@ export function drawLog() {
       for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) { silent.splice(silent.indexOf(s), 1); tell(s); }
       const long = run.started && run.ended - run.started >= 10;
       const work = run.parent_run ? null : did(run);
-      if (run.state !== 'done' || run.edits || run.findings || work || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}/${run.findings}${work?.words}`, () => endRow(run, work), run.id); before = null; }
+      if (run.state !== 'done' || run.edits || run.changed || run.findings || work || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}${run.changed}/${run.findings}${work?.words}`, () => endRow(run, work), run.id); before = null; }
     }
   }
   quiet(Infinity);

@@ -15,7 +15,7 @@ import { picking } from './remarks.js';
 
 const opened = new Map();      // conversation and file: folded or not, as the person left it
 
-export const tagOf = (f) => (f.new ? h('span', { class: 'tag' }, 'new') : f.gone ? h('span', { class: 'tag' }, 'deleted') : '');
+export const tagOf = (f) => { const word = f.new ? 'new' : f.gone ? 'deleted' : f.added === null ? 'changed' : ''; return word ? h('span', { class: 'tag' }, word) : ''; };      // lines are counted in text only
 
 // "Seen" is kept for each part of a file's changes, so the list of files and the reading order agree.
 export async function markSeen(view, file, parts, on) {

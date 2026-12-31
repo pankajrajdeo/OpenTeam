@@ -6,7 +6,7 @@ OpenTeam uses the logins of the coding agents on your computer. It never reads a
 
 1. The login named for the member ("Account" in the member form).
 2. Else the team's login: Settings > Accounts > "Use for the team".
-3. Else the usual login of the program, the one you have in the Terminal.
+3. Else the usual login of the program, the one you have in the Terminal. When it is signed out, "Sign in" on the page starts the program's own sign-in for it, on this computer only.
 
 A session belongs to the folder of its login. When the login changes in a conversation that goes on, the member starts a new session and is told what was said so far, and the conversation says so.
 

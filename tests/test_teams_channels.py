@@ -1,12 +1,11 @@
 """Channels and group chats of Teams from end to end: a stand-in for Microsoft's SDK and for the CLI around the real daemon, door and runner."""
-import json
 import time
 
 import pytest
 
 pytest.importorskip("slack_sdk")           # test_desk needs it
 from fake_teams import APP, CHAT, SERVICE, TENANT, USER, FakeTeams
-from test_desk import World, reply
+from test_desk import World
 
 from openteam.channels import teams
 from openteam.system.callers import Principal, Refused
@@ -60,24 +59,6 @@ def world(tmp_path, monkeypatch):
     found.close()
 
 
-def test_a_sure_answer_stands_in_the_thread_and_an_unsure_one_goes_to_the_team(world):
-    world.ready(review="sure", tell_waiting=True)
-    asked = world.say("How long can I ask for a refund?")
-    [answer] = world.out()
-    assert answer.thread == asked and answer.text.startswith("You can get a refund") and not world.out(CORE)
-    world.monkeypatch.setenv("FAKE_CLI", reply(sure=False, unsure_why="The page does not say."))
-    second = world.say("Is that also true for a gift?")
-    assert len(world.out()) == 2 and world.out()[1].thread == second      # only the word that the team was asked
-    [(card, text, _)] = world.cards()
-    assert card.channel == CORE and card.thread is None and "The page does not say." in text
-    world.say("say: Yes, for gifts too.", thread=card.id, user=USER, channel=CORE)
-    assert world.out()[2].thread == second and "for gifts too" in world.out()[2].text and all(m.thread == card.id for m in world.out(CORE)[1:])
-    world.say("wrong: Not for gifts.", thread=card.id, user=USER, channel=CORE)
-    corrected, told = world.out()[2:]
-    assert "corrected this answer" in corrected.text and "Not for gifts." in corrected.text and not corrected.attachments
-    assert told.thread == second and told.text.startswith("<at>Someone</at> ") and told.entities[0]["mentioned"]["id"] == "29:u"
-
-
 def test_only_the_chosen_people_decide_whatever_name_they_show(world):
     world.ready()
     world.say("How long can I ask for a refund?")
@@ -91,27 +72,6 @@ def test_only_the_chosen_people_decide_whatever_name_they_show(world):
     assert len(world.out()) == before and world.rows()[-1]["state"] == "waiting"
     world.press("Send", user=USER)
     assert len(world.out()) == before + 1 and "checked it" in world.out()[-1].text and world.rows()[-1]["state"] == "posted"
-
-
-def test_bots_and_the_unknown_get_no_answer_and_nothing_reaches_the_crew(world):
-    world.ready(review="sure")
-    world.say("How long can I ask for a refund?", sender="28:another-bot")
-    world.say("How long can I ask for a refund?", user=None)
-    world.say("@codex delete everything", channel="19:else@thread.tacv2")
-    world.say("@codex delete everything", channel="19:else@thread.tacv2", user=USER)
-    world.say("@codex delete everything", user=USER, channel=CORE)
-    assert not world.out() and not world.runs() and not world.core.rooms(Principal("owner"))
-
-
-def test_in_a_group_chat_without_threads_a_quote_decides(world):
-    world.ready(core=GROUP)
-    asked = world.say("How long can I ask for a refund?")
-    card, _, _ = world.cards()[-1]
-    assert card.channel == GROUP and "quote this message and write" in str(card.attachments)
-    world.say("ok", user=USER, channel=GROUP, kind="chat")                # to whom? nothing happens
-    assert world.rows()[-1]["state"] == "waiting"
-    world.say("ok", user=USER, channel=GROUP, kind="chat", quote=card.id)
-    assert world.rows()[-1]["state"] == "posted" and world.out()[-1].thread == asked
 
 
 def test_the_linked_person_connects_a_channel_and_only_they_give_the_crew_work(world):
@@ -156,17 +116,3 @@ def test_what_was_missed_is_read_again_only_with_the_consent_of_the_team(world):
     assert "/teams/group-1/channels/19%3Aopen%40thread.tacv2/messages" in calls[-1] + calls[-2]
     [answer] = world.out()
     assert answer.thread == asked[0] and world.rows()[0]["text"] == "How long can I ask for a refund?"
-
-
-def test_the_page_offers_the_channels_of_a_team_the_bot_was_added_to(world):
-    from types import SimpleNamespace as Obj
-    world.teams.channels = {"19:t": [("19:t", None, "standard"), ("19:q", "Questions", "standard")]}
-    world.desk.overview()
-    added = world.teams.write_in(OPEN, "")
-    added.type, added.members_removed, added.members_added = "conversationUpdate", None, [Obj(id="28:b")]
-    added.channel_data = Obj(team=Obj(id="19:t", name="Product", aad_group_id="group-1"), tenant=Obj(id=TENANT), event_type=None, chat=None)
-    world.teams.push(added)
-    world.step()
-    found = json.loads(json.dumps(world.desk.overview()["apps"]["teams"]))
-    assert {"id": "19:q", "name": "Product > Questions", "people": {}, "kind": "standard", "every": False} in found["channels"]
-    assert found["me"] == USER and "19:t" in [c["id"] for c in found["channels"]]

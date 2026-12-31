@@ -51,6 +51,13 @@ MODELS = {
     "agy": [("gemini-4-hydrogen", ["low", "high"])],
 }
 
+# what a child that is left running does: it touches a file for a minute. Its pid means nothing outside a sandbox with pids of its own.
+BEAT = """import pathlib, sys, time
+for _ in range(1200):
+    if sys.argv[1] != "child.beat":
+        pathlib.Path(sys.argv[1]).touch()
+    time.sleep(0.05)"""
+
 
 def emit(**event):
     print(json.dumps(event), flush=True)
@@ -136,7 +143,7 @@ def act(harness, prompt, resumed, url, token):
     found, tools = directives(harness, prompt)
     session = resumed or str(uuid.uuid4())
     if "child" in found:
-        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        child = subprocess.Popen([sys.executable, "-c", BEAT, os.path.join(os.environ.get("FAKE_STATE") or "", "child.beat")])
         if os.environ.get("FAKE_STATE"):
             with open(os.path.join(os.environ["FAKE_STATE"], "child.pid"), "w") as out:
                 out.write(str(child.pid))

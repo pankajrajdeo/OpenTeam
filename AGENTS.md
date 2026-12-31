@@ -25,7 +25,7 @@ The back end is `src/openteam/`, one package for each concern. `engine/core.py` 
 | `channels/` | `slack.py`, `teams.py` (with `teams_places.py` for its channels), `telegram.py`: a separate process each, clients of the local HTTP API. `project_channel.py` is a channel that belongs to a project, `door.py` is what they share, `settings.py` the page's part |
 | `engine/` | `core.py` (the one door: who may do what, the transaction rule, writing rows), and what it does by subject: `work.py` (start, continue, stop), `runs.py`, `turns.py`, `questions.py`, `seat_tools.py`, `conversations.py`, `reading.py`, `posts.py` (to a chat app), `sessions.py` (tokens). `scheduler.py` (threads for turns), `runner.py` (one CLI process from start to end), `prompts.py` with `instructions/`, `db.py`, `approvals.py`, `steps.py` |
 | `crew/` | How members and people work together: `members.py` (the named members, and the check of seats), `tasks.py` (shared work, with `handout.py`: who starts when, and `joining.py`: git, and bringing the result in), `peers.py` (messages between tasks), `terminal.py` (a task in the person's own terminal), `progress.py`, `used.py`, `proposals.py` (routines and skills a member proposes), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `standing.py` (what a routine may run without asking), `memory.py`, `recall.py`, `skills.py`, `skill_sources.py`, `giving.py`, `desk/` (channel agents) |
-| `projects/` | `folders.py` (git, separate copies, the state of a folder, changes), `checks.py`, `pulls.py`, `pullwatch.py`, `links.py`, `github.py`, `files.py`, `preview.py`, `search.py` |
+| `projects/` | `folders.py` (git, separate copies, the state of a folder, changes), `states.py` and `records.py` (undo: the files before and after each work, in the repository or in OpenTeam's own record), `checks.py`, `pulls.py`, `pullwatch.py`, `links.py`, `github.py`, `files.py`, `preview.py`, `search.py` |
 | `agents/` | `adapters/` (one file for each CLI, two for Antigravity: everything the rest knows about it; `base.py` is the contract, `acp.py`, `a2a.py` and `known.py` are for the agents that a person adds, `__init__.py` has the list), `added.py`, `fence.py` (the sandbox around those) and `remote.py` (A2A), `accounts.py`, `tools.py`, `signin.py`, `bring.py` and `foreign.py` (tool servers) |
 | `system/` | `callers.py` (who calls, `Refused` and `refuse`), `client.py` (the command line asks the daemon), `processes.py` (process groups), `config.py`, `routes.py`, `redact.py`, `install.py`, `app.py` (the Mac app, with its Swift in `macapp/`), `watch.py` |
 
@@ -47,7 +47,7 @@ Tests are in `tests/`: `conftest.py` has the common fixtures, `stage.py` is a co
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -e '.[test,slack,teams]'
-.venv/bin/python -m pytest -q                       # everything, about a minute, no model calls
+.venv/bin/python -m pytest -q -n auto               # everything, about a minute, no model calls
 .venv/bin/python -m pytest -q tests/test_core.py    # one file; files can run at the same time
 ```
 
@@ -82,7 +82,7 @@ In code `teams` (saved teams) means what the page calls groups.
 
 ## Testing
 
-- Few tests, each worth its time. Add one for a behaviour that a user would notice or a rule that must not break, at the one place where it is decided. Do not test the same thing on two levels, and do not test wording, constants or what the language guarantees. When a new test covers an old one, delete the old one.
+- Few tests, each worth its time: about 350 in all, and the whole suite under 90 seconds. A change does not need a new test by itself. Add one only for a rule that protects a person (rights, the sandbox, approvals, secrets, lost work) or for a way through the product that nothing covers, at the one place where it is decided. Better extend a story that sets up the same stage. Do not test the same thing on two levels or in several files, and do not test wording, constants, the shape of an answer or what the language guarantees. When a new test covers an old one, delete the old one.
 - Wait with `until(...)` or a condition, not with a fixed sleep.
 - Check a change to an adapter or a prompt with the real CLIs, on a daemon with its own `OPENTEAM_HOME` and port and with the cheapest models.
 

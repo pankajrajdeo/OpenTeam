@@ -54,7 +54,7 @@ export function pairRow(names) {
   const cells = names.map(() => ({ el: h('ol', {}), kept: new Map() }));
   const below = h('div', { class: 'below' });
   let drawn = '';
-  const el = h('li', { class: 'two-up' }, h('ul', { class: 'sides', 'aria-label': `The answers of ${list(names.map(label))}` }, cells.map((c) => h('li', {}, c.el))), below);
+  const el = h('li', { class: 'duo' }, h('ul', { class: 'sides', 'aria-label': `The answers of ${list(names.map(label))}` }, cells.map((c) => h('li', {}, c.el))), below);
   function update(pair, entryOf, lives) {
     const { room, slots, ended } = pair;
     slots.forEach((slot, i) => {

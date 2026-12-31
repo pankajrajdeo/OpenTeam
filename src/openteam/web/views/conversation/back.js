@@ -75,9 +75,18 @@ function members(all) {
 
 function names(files) {
   const many = new Set(files.map((f) => f.in)).size > 1;           // the same name in the project and in a separate copy
-  return h('ul', { class: 'left-files' }, files.map((f) => h('li', {}, h('code', {}, f.name), h('span', { class: 'quiet' }, [HOW[f.how], many && f.in ? `in “${f.in}”` : ''].filter(Boolean).join(' ')))));
+  return h('ul', { class: 'left-files' }, files.map((f) => h('li', {}, h('code', {}, f.name), h('span', { class: 'quiet' }, [HOW[f.how], f.why, many && f.in ? `in “${f.in}”` : ''].filter(Boolean).join(' ')))));
 }
 const few = (key, words, ...inside) => h('div', { class: 'few' }, fold(key, words, ...inside));
+
+// Those that are named as staying: the same lines were changed again, or no copy of them was ever kept. `why` is the reason of each, by name.
+export const staying = (stays, why = {}) => {
+  const again = stays.filter((n) => !why[n]);
+  const never = stays.filter((n) => why[n]);
+  const be = (n) => (n.length === 1 ? 'stays as it is' : 'stay as they are');
+  return [again.length ? [`${count(again.length, 'file')} ${be(again)}, because the same place was changed again since:`, again] : null,
+    never.length ? [`${count(never.length, 'file')} ${be(never)}, because OpenTeam keeps no copy of ${never.length === 1 ? 'it' : 'them'}:`, never] : null].filter(Boolean);
+};
 
 function files(found) {
   const { length: n } = found.files;
@@ -85,7 +94,7 @@ function files(found) {
   const words = `${count(n, 'file')} ${n === 1 ? 'goes' : 'go'} back`;
   return [h('h3', {}, 'Files'),
     n > 3 ? few('back-files', words, names(found.files)) : n ? h('div', {}, h('p', {}, `${words}:`), names(found.files)) : stay ? '' : h('p', { class: 'low' }, 'They are already as they were then.'),
-    stay ? h('div', {}, h('p', {}, `${count(stay, 'file')} ${stay === 1 ? 'stays as it is' : 'stay as they are'}, because the same lines were changed again since:`), names(found.stays)) : ''];
+    ...staying(found.stays.map((f) => f.name), Object.fromEntries(found.stays.filter((f) => f.why).map((f) => [f.name, f.why]))).map(([words, some]) => h('div', {}, h('p', {}, words), names(found.stays.filter((f) => some.includes(f.name)))))];
 }
 
 function rest({ rest: left, count: n }) {
@@ -222,7 +231,7 @@ export function backRow({ back }) {
   });
   const el = h('li', { class: 'line back' }, h('p', {}, h('span', {}, undone ? `${words}, and undid it.` : `${words}.${n ? ` ${count(n, 'file')} ${back.kind === 'keep' ? 'changed here' : 'went back'}.` : ''}`),
     !back.can_undo ? '' : app.me?.device ? h('span', {}, 'It can be undone on the computer.') : undo, problem),
-  !undone && back.stays.length ? h('p', {}, `Not changed, because the same lines were changed since: ${list(back.stays)}`) : '',
+  ...undone ? [] : staying(back.stays, back.apart).map(([words, some]) => h('p', {}, `${words} ${list(some.map((n) => (back.apart?.[n] ? `${n} (${back.apart[n]})` : n)))}.`)),
   !undone && back.count ? aside(back) : '');
   if (fresh === back.seq) {
     fresh = null;

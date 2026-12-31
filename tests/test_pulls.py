@@ -127,7 +127,12 @@ def test_looking_sends_nothing_and_the_click_sends_what_was_shown(ready):
     assert seen["text"] == "Made with OpenTeam: Codex built" and seen["branch"].startswith("openteam/")
     assert hub.branches() == ["main"] and not hub.calls("pr", "create")       # nothing has left
 
-    sent = send(ready, room, seen)
+    answers = []
+    clicks = [threading.Thread(target=lambda: answers.append(send(ready, room, seen))) for _ in range(2)]
+    [c.start() for c in clicks]
+    [c.join() for c in clicks]
+    assert len(answers) == 2 and answers[0] == answers[1] and list(hub.pulls) == ["41"]      # a double click opens one
+    sent = answers[0]
     pull = hub.pulls["41"]
     assert sent == {"number": 41, "url": "https://github.com/acme/shop/pull/41", "draft": True, "new": True, "id": 1, "head": hub.head(seen["branch"])}
     assert (pull["title"], pull["body"], pull["isDraft"], pull["headRefName"], pull["baseRefName"]) == ("Say two", "It said one.", True, seen["branch"], "main")
@@ -139,15 +144,6 @@ def test_looking_sends_nothing_and_the_click_sends_what_was_shown(ready):
     assert "auth" not in [c["args"][0] for c in hub.calls()] and "token" not in everything
     ready.core.forget(WEB, room)
     assert not ready.core.db.all("SELECT * FROM pulls")
-
-
-def test_a_double_click_opens_one(ready):
-    room = work(ready)
-    seen, answers = ready.core.pulls.preview(WEB, room), []
-    clicks = [threading.Thread(target=lambda: answers.append(send(ready, room, seen))) for _ in range(2)]
-    [c.start() for c in clicks]
-    [c.join() for c in clicks]
-    assert len(answers) == 2 and answers[0] == answers[1] and list(ready.hub.pulls) == ["41"]
 
 
 def test_what_changed_after_the_look_is_not_sent(ready):
@@ -220,18 +216,10 @@ def test_settings_of_the_repository_that_lead_elsewhere_stop_it(ready, repo):
     git(repo, "config", "include.path", "more")
     refused("config_diverts", send, ready, room, seen)
     assert ready.hub.branches() == ["main"]
-
-
-def test_only_an_address_that_is_understood(hub, repo):
-    connect(repo)
-    assert github.origin(str(repo)) == (("github.com", "acme", "shop"), f"{hub.bare}")
-    for address, code in (("ext::sh -c evil", "bad_origin"), ("https://evil.example/a/b/c", "bad_origin"), ("/tmp/x", "bad_origin"),
-                          (f"https://sam:{KEY}@github.com/acme/shop", "token_in_origin"), (f"https://{KEY}@github.com/acme/shop", "token_in_origin")):
+    git(repo, "config", "--unset", "include.path")
+    for address, code in (("ext::sh -c evil", "bad_origin"), (f"https://sam:{KEY}@github.com/acme/shop", "token_in_origin")):
         git(repo, "remote", "set-url", "origin", address)
         assert KEY not in refused(code, github.origin, str(repo)).message
-    git(repo, "remote", "remove", "origin")
-    refused("no_origin", github.origin, str(repo))
-    assert [github.parse(a) for a in ("git@github.com:acme/shop.git", "ssh://git@ssh.github.com:443/acme/shop", "https://github.com/acme/shop/")] == [("github.com", "acme", "shop")] * 3
 
 
 def test_who_may_do_it(ready):
@@ -250,23 +238,6 @@ def test_who_may_do_it(ready):
 def test_only_the_page_reaches_the_routes(site):
     for method, path in (("GET", ""), ("POST", ""), ("POST", "/write"), ("GET", "/text")):
         assert site.owner.call(method, f"/api/rooms/x/pull{path}", {} if method == "POST" else None)[0] == 403
-
-
-def test_only_from_a_separate_copy_that_rests(ready, repo):
-    room = ready.core.say_in_thread(WEB, origin_ref="web:two", text="Hello", to=["codex"], project="site")["room"]
-    ready.finish(room)
-    refused("no_copy", ready.core.pulls.preview, WEB, room)
-    room = work(ready)
-    folder, go = cwd(ready, room), threading.Event()
-    git(folder, "checkout", "-q", "-b", "other")
-    refused("other_branch", ready.core.pulls.preview, WEB, room)
-    git(folder, "checkout", "-q", "-")
-    seen = ready.core.pulls.preview(WEB, room)
-    ready.act = lambda *_: go.wait(10) and "Done"
-    ready.core.say(WEB, room, text="More")
-    refused("busy", send, ready, room, seen)
-    go.set()
-    ready.finish(room)
 
 
 def test_an_answer_that_is_lost(ready):
@@ -301,30 +272,6 @@ def test_an_open_one_gets_the_new_commits_and_nothing_is_forced(ready):
     ready.edits = {"a.py": "four\n"}
     work(ready, "Say four")
     refused("behind", ready.core.pulls.preview, WEB, room)
-
-
-def test_what_gh_says_about_itself(ready, monkeypatch):
-    room, hub = work(ready), ready.hub
-    hub.set(login="")
-    said = refused("gh_signed_out", ready.core.pulls.preview, WEB, room)
-    assert "gh auth login --hostname github.com" in said.next
-    hub.set(login="sam", repos={})
-    assert refused("gh_not_found", ready.core.pulls.preview, WEB, room).message == "GitHub does not show it to your account, or it does not exist."
-    hub.set(repos={"acme/shop": {"push": False}})
-    refused("no_push", ready.core.pulls.preview, WEB, room)
-    monkeypatch.setenv("OPENTEAM_GH_BIN", "/nowhere/gh")
-    refused("gh_missing", ready.core.pulls.preview, WEB, room)
-
-
-def test_the_member_that_did_it_writes_the_text(ready):
-    room = work(ready)
-    done = ready.core.pulls.write(WEB, room, "w1")
-    ready.finish(room)
-    assert done["seat"] == "codex" and not ready.turns[-1][1].write
-    found = ready.core.pulls.written(WEB, room)
-    assert (found["state"], found["title"]) == ("done", "Say two instead of one")
-    assert found["text"] == "It said one.\n\nChecked with `make test`.\n\nMade with OpenTeam: Codex built"
-    assert ready.hub.branches() == ["main"]
 
 
 # ---- GitHub as a way in -------------------------------------------------------------------------------

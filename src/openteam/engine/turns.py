@@ -309,10 +309,10 @@ class Turns:
     def changes_of(self, turn: dict, now: dict) -> str:
         cwd = self.db.value("SELECT cwd FROM main.rooms WHERE id=?", turn["room"])
         before = json.loads(turn["tree"] or "{}")
-        if not before or not now:
-            return "Whether files changed is unknown (not a git repository)."
-        changed = tree_changes(cwd, before, now)
-        return f"Files changed during the turn: {_names(changed)}." if changed else "Git shows no changed files."
+        changed = tree_changes(cwd, before, now) if before and now else self.core.states.did(cwd, turn=turn["id"])
+        if changed is None:
+            return "Whether files changed is unknown."
+        return f"Files changed during the turn: {_names(changed)}." if changed else "No file was changed."
 
     def finish_turn(self, turn_id: int, result, now_tree: dict) -> None:
         """Commit what a turn produced, retry it, or record why it failed; then move the run on."""

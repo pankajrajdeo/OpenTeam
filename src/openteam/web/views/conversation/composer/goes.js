@@ -28,13 +28,13 @@ function together(names, way, given, reads) {
 // Where the whole sentence does not fit into one line.
 const brief = (way, n) => (way === 'parallel' ? `${n > 2 ? `All ${n}` : 'Both'} start at the same time` : way === 'share' ? 'One list of tasks' : way === 'deliberation' ? `${n > 2 ? 'All' : 'Two'} answers and a check: twice the use` : WAYS[way][0]);
 
-// Returns { words, short, kind }: `way` and `when` can be changed there, `warn` stands out. Or null.
+// Returns { words, short, kind }: `way`, `when` and `blocked` open a menu, `warn` stands out. Or null.
 export function sentence(s) {
   const say = (words, kind = '', short = words) => ({ words, kind, short });
   const { to, team, way, question } = s.goes;
   if (s.offline) return say('No connection. What you write is kept here.', 'warn', 'No connection, text is kept');
   if (s.voice) return say({ wait: 'Getting the microphone ready…', on: s.touch ? 'Listening' : 'Listening. Enter ends it, Escape discards it.', end: 'Writing down the last words…' }[s.voice], '', s.voice === 'on' ? 'Listening' : undefined);
-  if (s.blocked) return say(`macOS does not let OpenTeam read ${s.blocked}. Run openteam doctor on this computer.`, 'warn');
+  if (s.blocked) return say(`OpenTeam cannot read the folder of ${s.blocked}`, 'blocked');
   if (s.uploading) return say(`You can send when ${s.uploading > 1 ? `all ${s.uploading} files are` : 'the file is'} here`);
   if (s.reading) return say('You can send when the address is read');
   if (s.failed && s.full) return say(`Goes without the ${s.failed > 1 ? `${s.failed} files` : 'file'} that failed`, 'warn');

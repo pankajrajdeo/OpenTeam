@@ -10,6 +10,9 @@ The first public version.
 - Everybody has a face: 103 ready-made pictures to choose from, or one of your own, for each member, the Team lead and yourself.
 - Other agents can join the team: OpenCode, Gemini CLI, Pi and more from a list, any program that speaks ACP, and any agent behind an address that speaks A2A, such as one on LangSmith. OpenCode and a local LangGraph server were tried with real turns, the others were not yet.
 - `openteam` alone sets everything up after one yes, or opens the page.
+- Nobody needs a coding program beforehand: the install line and the page ask which subscription you have and run the installer of its maker after your yes. "Sign in" on the page starts the program's own sign-in.
+- macOS now asks for folders in the name of OpenTeam instead of `openteamd`. After the update it asks once more.
+- A folder that macOS keeps back has "Open System Settings" and "Check again" on the page, and the Mac app can start OpenTeam when it is not running. `openteam start` does the same in Terminal, and `openteam --help` is short; `--help-all` lists every command.
 - MCP clients of the revision 2026-07-28 work too, beside the older ones. The repository is also a plugin for Claude Code and Codex, and `plugin/` one for Antigravity.
 - When a turn cannot use the sign-in of a plan, the page and `openteam doctor` say so, also after an update of the program.
 - Members read the web in what you begin yourself. You switch it off for a conversation below the message box.
@@ -37,6 +40,7 @@ The first public version.
 - Inside the steps of an answer you can put the files back to how one step left them. The member keeps what it knows and is told.
 - Branch from any answer or message of yours: a new conversation with the same members, who remember everything up to there, and a copy of the files as they were then. The original goes on untouched. Compare the two side by side and keep one: the files of the branch take the place of what the original changed since, all of it or nothing, and that can be undone.
 - "Undo these changes" also works when a file was changed again since: only the changes of that answer go, and yours stay. When both are at the same place, nothing is undone and the file is named.
+- Changes, "Undo these changes" and going back work in every folder, not only in git repositories: Word, Excel and PDF files come back exactly as they were. OpenTeam keeps the copies in its own folder for 60 days and adds nothing to yours. Files that look like secrets, hidden files, files above 50 MB and files that are only in the cloud are not copied, and are named. It needs the program `git` on the computer.
 - "Open a pull request…" beside the changes of a separate copy. It shows everything that would be sent, and sends it with `gh` only when you press the button. A member can write the title and the text for you.
 - A conversation shows what became of its pull request: checks, comments, conflicts, and the one next step. You can ask for a repair there, or let the team go on by itself when a check fails or somebody comments.
 - Paste the address of a GitHub issue or pull request into a new conversation, and what stands there goes along. A pull request opens in a separate copy, where nothing is changed without your yes, and you can send what the team found as one review.

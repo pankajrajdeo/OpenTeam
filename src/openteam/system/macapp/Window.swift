@@ -113,20 +113,42 @@ final class PageWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler {
         if Date().timeIntervalSince(signed) < 10 { fail() } else { signIn() }
     }
 
-    func fail() {
+    /// The button "Start OpenTeam" of the page below.
+    func start() {
+        if signing { return }
+        signing = true
+        say("OpenTeam is starting", "<p>This takes up to half a minute.</p>")
+        Program.run(["start"], seconds: 120) { code, said in
+            self.signing = false
+            if code == 0 { return self.signIn() }
+            let why = said.hasPrefix("openteam: ") ? String(said.dropFirst(10)) : said
+            self.fail(code == -1 ? "Its files are not on this computer any more." : why.isEmpty ? "It could not be started." : String(why.suffix(600)), again: code == -1)
+        }
+    }
+
+    /// What stands in place of the page while the program does not answer. `gone`: only setting it up again helps.
+    func fail(_ why: String? = nil, again gone: Bool = false) {
         signing = false
         down = true
-        let command = { (word: String) in Program.terminal(word).replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") }
+        let act = gone ? "<a class=\"main\" href=\"https://github.com/pankajrajdeo/OpenTeam#install\">How to set it up again</a>" : "<a class=\"main\" href=\"openteam:start\">Start OpenTeam</a>"
+        say(why == nil ? "OpenTeam is not running" : "OpenTeam did not start",
+            "<p>\(plain(why ?? "The part that does the work was stopped, or this computer has just started. Your conversations are saved."))</p><p>\(act) <a href=\"openteam:retry\">Check again</a></p>"
+            + (why == nil || gone ? "" : "<details><summary>For somebody who helps you</summary><p>This command in Terminal says more:</p><code>\(plain(Program.terminal("doctor")))</code></details>"))
+    }
+
+    private func plain(_ words: String) -> String {
+        words.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+    }
+
+    private func say(_ title: String, _ content: String) {
+        down = true
         web.loadHTMLString("""
-        <!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark">
-        <style>body{font:15px/1.5 -apple-system,sans-serif;max-width:36em;margin:15vh auto;padding:0 24px}
-        code{display:block;padding:8px 12px;border:1px solid #8886;border-radius:6px;overflow-wrap:anywhere}
-        a{display:inline-block;padding:6px 16px;border:1px solid #8888;border-radius:8px;text-decoration:none;color:inherit}</style>
-        <h1>OpenTeam does not answer</h1>
-        <p>The program that does the work is not running on this computer, or it is still starting.</p>
-        <p><a href="openteam:retry">Try again</a></p>
-        <p>To start it, run this in Terminal:</p><code>\(command("install"))</code>
-        <p>To see what is wrong:</p><code>\(command("doctor"))</code>
+        <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>OpenTeam</title>
+        <style>:root{color-scheme:light dark}body{font:15px/1.5 -apple-system,sans-serif;max-width:36em;margin:15vh auto;padding:0 24px}h1{font-size:24px;font-weight:600;line-height:1.3}
+        p a{display:inline-block;margin:4px 8px 4px 0;padding:7px 16px;border:1px solid #8888;border-radius:9px;text-decoration:none;color:inherit}
+        p a.main{border-color:CanvasText;background:CanvasText;color:Canvas}a:focus-visible,summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
+        details{margin-top:24px}code{display:block;padding:8px 12px;border:1px solid #8886;border-radius:6px;overflow-wrap:anywhere}</style>
+        <h1>\(title)</h1>\(content)</html>
         """, baseURL: nil)
     }
 

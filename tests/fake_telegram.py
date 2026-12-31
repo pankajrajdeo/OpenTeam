@@ -45,7 +45,7 @@ class Message:
 class FakeTelegram:
     def __init__(self):
         self.messages, self.updates, self.calls, self.fail, self.reactions = [], [], [], [], []
-        self.number, self.update, self.commands, self.webhook, self.me = 0, 900, None, "", {}
+        self.number, self.update, self.webhook = 0, 900, ""
         self.broken_html = False
         self.files, self.sent_files, self.toasts = {}, [], []
         self.lock = threading.Lock()
@@ -158,13 +158,12 @@ class FakeTelegram:
             return (None, None) if failure else (200, {"ok": True, "result": result[0]})
 
     def do_getMe(self, params):
-        return [{"id": BOT, "is_bot": True, "username": "my_crew_bot", **self.me}]
+        return [{"id": BOT, "is_bot": True, "username": "my_crew_bot"}]
 
     def do_getWebhookInfo(self, params):
         return [{"url": self.webhook}]
 
     def do_setMyCommands(self, params):
-        self.commands = [c["command"] for c in params["commands"]]
         return [True]
 
     def do_setMessageReaction(self, params):

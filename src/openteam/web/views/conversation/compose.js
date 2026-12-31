@@ -10,6 +10,7 @@ import { NAMED, approvals, leadRoom, meant, mentioned, people, projectRoom, ques
 import { running, stop } from '../head.js';
 import { remember, toRemember } from '../settings/memory.js';
 import { thumb, upload } from '../panel/viewer.js';
+import { pickBlocked } from '../project/blocked.js';
 import { drawLink, linked, readAgain } from './links.js';
 import { leadWords, pickMember, pickWay, pickWhen, put, together, toggle } from './composer/choosers.js';
 import { couple, lacks } from './composer/second.js';
@@ -179,7 +180,7 @@ function drawLine(says) {
   const old = $('line');
   const key = says ? [says.words, says.kind].join('|') : '';
   if ((old.dataset.key ?? '') === key) { fit(old, says); return; }
-  const menu = { way: pickWay, when: pickWhen }[says?.kind];
+  const menu = { way: pickWay, when: pickWhen, blocked: (el) => pickBlocked(el, setting().project?.name) }[says?.kind];
   const add = says?.kind === 'lacks' && !app.me?.device && h('a', { class: 'linkish', href: '#settings=programs' }, 'Add another');
   const line = menu ? h('button', { type: 'button', id: 'line', class: 'says', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => menu(line) }, h('span', {}, says.words), icon('chevron', 's'))
     : h('p', { id: 'line', class: `says ${says?.kind ?? ''}`, hidden: !says }, says?.kind === 'warn' ? icon('warn', 's') : '', h('span', {}, says?.words), add || '');
@@ -319,7 +320,7 @@ export async function send(option, other) {
   if (!text || making || app.sending.has(key) || (own && !can)) return;
   if (own && startersDue()) {
     making = true;
-    try { tellTeam(await makeStarters()); } catch { /* it goes without a team: the program answers itself */ } finally { making = false; }
+    try { const names = await makeStarters(); if (names.length) tellTeam(names); } catch { /* it goes without a team: the program answers itself */ } finally { making = false; }
   }
   const fact = own && !sent.length && toRemember(text);
   if (fact) {
