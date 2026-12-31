@@ -1,9 +1,13 @@
-// Notices when something waits or has ended, and staying connected when a phone sleeps. Settings > Notices turns them on.
+// Notices when something waits or has ended, their sound, and staying connected when a phone sleeps. Settings > General
+// turns them on.
+import { button } from '../../parts/button.js';
 import { toggle } from '../../parts/choice.js';
 import { app } from '../../app/state.js';
+import { store } from '../../app/store.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { act, line, redraw, wrongAt } from './page.js';
+import { h } from '../../parts/element.js';
 
 const secure = location.protocol === 'https:';
 const worker = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
@@ -39,13 +43,55 @@ seen?.addEventListener('resize', () => {
 
 /* ---------- notices on the computer ---------- */
 
-const wants = () => {
+const allowed = () => 'Notification' in window && Notification.permission === 'granted';
+// Two kinds, each with its own switch. `notices` is what the one switch of before was kept as.
+const KINDS = { waiting: 'openteam.notices.waiting', ended: 'openteam.notices.ended' };
+const SOUND = 'openteam.notices.sound';
+const wants = (kind) => allowed() && (store.get(KINDS[kind]) ?? store.get('notices')) === 'on';
+const sounds = () => store.get(SOUND) === 'on';
+
+/* ---------- the sound: two soft notes, made here, no file ---------- */
+
+let audio = null;
+function awake() {
   try {
-    return localStorage.getItem('notices') === 'on' && Notification.permission === 'granted';
+    audio ??= new AudioContext();
+    audio.resume();
   } catch {
-    return false;
+    /* no sound here */
   }
-};
+  return audio;
+}
+// A browser lets a page make a sound only once the person has touched it.
+for (const type of ['pointerdown', 'keydown'])
+  window.addEventListener(type, () => sounds() && awake(), { once: true, capture: true });
+function chime() {
+  if (!awake()) return;
+  const at = audio.currentTime;
+  const loud = audio.createGain();
+  loud.gain.setValueAtTime(0.0001, at);
+  loud.gain.exponentialRampToValueAtTime(0.07, at + 0.02);
+  loud.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
+  loud.connect(audio.destination);
+  for (const [pitch, after] of [
+    [587, 0],
+    [880, 0.13],
+  ]) {
+    const note = audio.createOscillator();
+    note.frequency.value = pitch;
+    note.connect(loud);
+    note.start(at + after);
+    note.stop(at + 0.6);
+  }
+}
+
+// Shown by the browser, always without its own sound: the choice is "With a sound".
+function show(title, body, tag) {
+  const shown = new Notification(title, { body, tag, silent: true, icon: '/assets/icon-192.png' });
+  if (sounds()) chime();
+  return shown;
+}
+
 const opened = Date.now();
 let told = 0;
 let soon = 0;
@@ -61,7 +107,9 @@ async function tell() {
   if (!notice.id || notice.id <= told || notice.id < opened) return;
   told = notice.id;
   if (!document.hidden && document.hasFocus()) return; // the person is looking already
-  const shown = new Notification(notice.title, { body: notice.body, tag: 'openteam', icon: '/assets/icon-192.png' });
+  // The answer says what it is about in its words only.
+  if (!wants(notice.body?.startsWith('A long task has ended') ? 'ended' : 'waiting')) return;
+  const shown = show(notice.title, notice.body, 'openteam');
   shown.onclick = () => {
     window.focus();
     location.hash = `room=${encodeURIComponent(notice.room)}`;
@@ -72,7 +120,7 @@ async function tell() {
 hooks.stream = (from) => {
   // A phone gets its notices from the service worker.
   const look = () => {
-    if (!soon && !app.me?.device && wants()) soon = setTimeout(tell, 1500);
+    if (!soon && !app.me?.device && Object.keys(KINDS).some(wants)) soon = setTimeout(tell, 1500);
   };
   for (const type of ['approval', 'run']) from.addEventListener(type, look);
 };
@@ -125,17 +173,45 @@ const turnPhone = () =>
     readPhone,
   );
 
-async function turnHere() {
-  const yes = !wants() && (await Notification.requestPermission()) === 'granted';
-  try {
-    localStorage.setItem('notices', yes ? 'on' : 'off');
-  } catch {
-    /* storage is off */
+// The browser asks the person once; a switch turns on only after a yes.
+const permitted = async () => allowed() || (await Notification.requestPermission()) === 'granted';
+
+async function turnKind(kind) {
+  const on = !wants(kind);
+  if (on && !(await permitted())) return redraw();
+  // The other one keeps what it showed, also where only the old single switch was ever set.
+  for (const other of Object.keys(KINDS))
+    if (store.get(KINDS[other]) == null) store.set(KINDS[other], wants(other) ? 'on' : 'off');
+  store.set(KINDS[kind], on ? 'on' : 'off');
+  redraw();
+}
+
+function turnSound() {
+  store.set(SOUND, sounds() ? null : 'on');
+  if (sounds()) chime(); // heard once, so that one knows it
+  redraw();
+}
+
+let tried = ''; // what "Send a test" did
+async function test() {
+  tried = '';
+  if (await permitted()) {
+    try {
+      show('OpenTeam', 'This is a test. Notices look like this.', 'openteam-test');
+      tried = 'Sent. If nothing showed, allow notices for your browser in the settings of this computer.';
+    } catch {
+      tried = 'This browser could not show the test.';
+    }
   }
   redraw();
 }
 
-export function noticeLine() {
+const SWITCHES = [
+  ['waiting', 'When something waits for you', 'A question, something to allow, or news on a pull request.'],
+  ['ended', 'When work has ended', 'After a long task. A quick answer stays quiet.'],
+];
+
+export function noticeRows() {
   if (app.me.device) {
     if (!pushes)
       return line(
@@ -161,5 +237,20 @@ export function noticeLine() {
   if (!('Notification' in window)) return line(NAME, 'This browser cannot show notices.');
   if (Notification.permission === 'denied')
     return line(NAME, 'Your browser blocks notices from this page. Allow them in the site settings of the browser.');
-  return line(NAME, `${SAYS}, while this page is open but out of sight`, toggle(NAME, wants(), turnHere));
+  return [
+    SWITCHES.map(([kind, name, about]) =>
+      line(
+        name,
+        about,
+        toggle(name, wants(kind), () => turnKind(kind), { 'data-key': kind }),
+      ),
+    ),
+    line('With a sound', 'A short, soft one.', toggle('With a sound', sounds(), turnSound)),
+    line(
+      'Send a test',
+      'Notices come while this page is open but out of sight.',
+      button('Send a test', test, { class: 'low' }),
+    ),
+    tried ? h('p', { class: 'quiet small', role: 'status' }, tried) : '',
+  ];
 }

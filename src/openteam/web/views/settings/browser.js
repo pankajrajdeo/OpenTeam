@@ -6,8 +6,9 @@ import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { showKeys } from '../find/keys.js';
-import { noticeLine, readPhone } from './alerts.js';
-import { colours, font, keySwitch, textSize, textWidth } from './here.js';
+import { noticeRows, readPhone } from './alerts.js';
+import { store } from '../../app/store.js';
+import { colours, font, keySwitch, SEND_KEY, sendWith, textSize, textWidth } from './here.js';
 import { act, address, line, part, wrongAt } from './page.js';
 
 export const live = true;
@@ -26,7 +27,16 @@ export function draw() {
       line('Text size', '', textSize()),
       line('Width of text', 'Wide gives tables, code and changes more room.', textWidth()),
       line('Font', 'The easier one tells letters that look alike apart.', font()),
-      h('div', { id: 'set-notices' }, h('h2', { class: 'sr', tabindex: '-1' }, 'Notices'), noticeLine()),
+      away
+        ? ''
+        : line(
+            'Send with',
+            store.get('openteam.send') === 'mod'
+              ? `${SEND_KEY} sends. Enter makes a new line.`
+              : 'Enter sends. Shift Enter makes a new line.',
+            sendWith(),
+          ),
+      h('div', { id: 'set-notices' }, h('h2', { class: 'sr', tabindex: '-1' }, 'Notices'), noticeRows()),
       away
         ? ''
         : [
