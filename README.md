@@ -56,7 +56,7 @@ If something does not work, `openteam doctor` checks the agents, their sign-in, 
 - **Share the work.** For something larger the team makes a plan, and a board shows who does what, what comes next and what waits for you. You can add a task, take one yourself, or stop one member.
 - **Choose where they work.** Pick the project, and whether they look only, ask first, or change files. A separate copy of the project keeps your own files undisturbed until you take the changes over.
 - **See everything they do.** Each step, each changed file with its differences, and each answer in Markdown with tables, formulas and pictures. PDF, Word, Excel, CSV and images open beside the conversation.
-- **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo.
+- **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo. This works in any folder, also one with only letters and tables. What it keeps no copy of, such as very large files, is named.
 - **Find it again.** Conversations last, and the same members continue them days later. Search looks through everything that was said, also with typing errors.
 - **Dictate.** The microphone turns speech into text on your computer with [TinyASR](https://github.com/dkaraush/tinyasr), a small open model. The first time it downloads about 35 MB. Your voice is not sent anywhere.
 

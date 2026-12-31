@@ -79,7 +79,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 
 **Lost session** (unknown id, or a different model, account or folder): start a fresh session, brief it from the room's first request and the transcript, and write a visible notice. Never silent, never fatal.
 
-**Changed files.** Each run stores HEAD and a hash of `git status`. If they differ when the room is continued, every seat is told what changed and to re-read before relying on memory.
+**Changed files.** Each run stores HEAD and a hash of `git status`. If they differ when the room is continued, every seat is told what changed and to re-read before relying on memory. In a folder that is no git repository nobody is told, because finding out would mean reading all of it before each question; what the team changes there is kept (see States of files in INTERNALS.md).
 
 ## 6. Reliability
 
