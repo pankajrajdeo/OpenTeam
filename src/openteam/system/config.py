@@ -78,8 +78,7 @@ def project(name: str) -> dict:
     return {"folder": entry.get("folder"), "setup": str(entry.get("setup") or "").strip(),
             "checks": [{"name": str(c["name"]), "command": str(c["command"])} for c in checks
                        if isinstance(c, dict) and c.get("name") and c.get("command")],
-            "after_join": entry.get("after_join") is True,       # the person lets the checks run by themselves, see projects/checks.py
-            "organization": entry.get("organization")}   # see crew/organizations.py
+            "after_join": entry.get("after_join") is True}       # the person lets the checks run by themselves, see projects/checks.py
 
 
 def in_config(name: str) -> dict:

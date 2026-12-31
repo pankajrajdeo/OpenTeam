@@ -94,6 +94,7 @@ function line(team) {
     about: [
       team.about ? h('span', { dir: 'auto' }, team.about) : '',
       h('span', {}, `${list(team.members.map((m) => label(m.name)))}. ${WAYS[team.way][0]}.`),
+      team.organization ? h('span', { dir: 'auto' }, `Works only in projects of ${team.organization}.`) : '',
       team.problem ? h('span', { class: 'error' }, team.problem) : '',
     ],
     end: app.me.device

@@ -43,7 +43,11 @@ class Organizations:
 
     def of_project(self, project: str | None) -> dict | None:
         """The organization of a project, or None. The only place where this is decided."""
-        return self.find(config.project(project).get("organization")) if project else None
+        if not project:
+            return None
+        entry = config.projects_file().get(project)          # what config.toml says wins, as for the rest of an entry
+        mine = entry.get("organization") if isinstance(entry, dict) else None
+        return self.find(config.in_config(project).get("organization", mine))
 
     def projects(self, org: dict) -> list[str]:
         return [n for n in config.load()["projects"] if (self.of_project(n) or {}).get("id") == org["id"]]

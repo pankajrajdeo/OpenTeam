@@ -10,6 +10,7 @@ export const GROUPS = [
   { id: 'page', title: 'General', away: 'This phone' }, // first: the one most often looked for
   { id: 'usage', title: 'Accounts' },
   { id: 'projects', title: 'Projects' },
+  { id: 'organizations', title: 'Organizations' },
   { id: 'chat', title: 'Phone and chat apps', here: true },
 ];
 
@@ -23,6 +24,7 @@ export const PAGES = {
   skills: { title: 'Skills', group: 'tools', load: () => import('./skills/skills.js') },
   usage: { title: 'Accounts', group: 'usage', load: () => import('./accounts.js') },
   projects: { title: 'Projects', group: 'projects', load: () => import('./projects.js') },
+  organizations: { title: 'Organizations', group: 'organizations', load: () => import('./organizations.js') },
   chat: { title: 'Phone and chat apps', group: 'chat', load: () => import('./chats.js') },
   phone: { title: 'Your phone', group: 'chat', load: () => import('./phone.js') },
   'channel-agents': { title: 'Channel agents', group: 'chat', load: () => import('./channel-agents/agents.js') },
