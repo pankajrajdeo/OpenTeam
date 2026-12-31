@@ -1,6 +1,7 @@
 // What others ask for and nobody has said yes to: a colleague's message in a project channel, a comment or label on GitHub.
 // Shown under "At work" and on the tab "Work" of its project. Nothing starts before "Run".
-import { h, icon } from '../parts/element.js';
+import { h } from '../parts/element.js';
+import { brand } from '../parts/brand.js';
 import { busy, button, submit } from '../parts/button.js';
 import { cancel, close, dialog } from '../parts/dialog.js';
 import { form } from '../parts/field.js';
@@ -44,7 +45,7 @@ function line(item) {
   const drop = button('Ignore', (e) => decide(e.currentTarget, item, 'ignore'), { class: 'low', 'aria-label': `Ignore what ${item.who} asked` });
   const after = [item.room ? h('a', { class: 'b low', href: hrefOf(item.room) }, 'Open') : '',
     item.replied ? '' : app.me?.device ? h('span', { class: 'small quiet' }, 'Send the answer from the computer.') : button('Send the answer…', () => answer(item), { class: 'low' })];
-  return row({ front: icon('hand'), title: `${item.who} asks ${where} · ${item.project}`,
+  return row({ front: brand(github ? 'github' : item.door), title: `${item.who} asks ${where} · ${item.project}`,
     about: [h('span', { class: 'asked-text', dir: 'auto', tabindex: '0' }, item.text), item.url ? h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title || item.url) : ''],
     end: h('span', { class: 'acts' }, item.state === 'waiting' ? [run, drop] : after) });
 }

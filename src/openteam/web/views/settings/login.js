@@ -1,5 +1,6 @@
 // The dialogs of an account: signing in, adding one, removing one.
 import { h } from '../../parts/element.js';
+import { brand } from '../../parts/brand.js';
 import { label, list } from '../../parts/words.js';
 import { button, submit, submitForGood } from '../../parts/button.js';
 import { field, form } from '../../parts/field.js';
@@ -59,6 +60,7 @@ export const signAgain = (agent, login) => start(agent, '/api/logins/again', { h
 /* ---------- a new one ---------- */
 
 const HOW = { subscription: ['Claude subscription', 'Pro, Max, Team or Enterprise'], bedrock: ['Company account on AWS Bedrock'], api: ['Anthropic Console', 'Paid by use, with an API key or a sign-in'], vertex: ['Google Vertex'] };
+const MARK = { subscription: 'claude', bedrock: 'aws', api: 'anthropic', vertex: 'googlecloud' };
 
 function cloud(k, take) {
   const bedrock = k === 'bedrock';
@@ -113,9 +115,9 @@ export function addLogin(agent, organization = false) {
           agent.organizations ? field('Email (optional)', input('email', { type: 'email', autocomplete: 'email' }), 'Filled in on the sign-in page for you.') : '',
           organization ? h('p', {}, 'The sign-in page asks which organization to use. Choose the other one there. Both accounts then stay, side by side.') : ''].filter(Boolean)));
   };
-  const how = several ? h('fieldset', {}, h('legend', {}, 'How do you pay for Claude?'), choices('How do you pay for Claude?', agent.kinds.map((k) => [k, ...HOW[k]]), kind, (k) => { kind = k; draw(); })) : '';
+  const how = several ? h('fieldset', {}, h('legend', {}, 'How do you pay for Claude?'), choices('How do you pay for Claude?', agent.kinds.map((k) => [k, [brand(MARK[k], 'in'), HOW[k][0]], HOW[k][1]]), kind, (k) => { kind = k; draw(); })) : '';
   draw();
-  dialog(organization ? 'Use another organization' : `Add a ${agent.label} account`, form(async (values) => {
+  dialog([brand(agent.name), organization ? 'Use another organization' : `Add a ${agent.label} account`], form(async (values) => {
     const body = { harness: agent.name, kind, models: {}, keys: {} };
     for (const [key, value] of values) {
       const [group, rest] = key.split(':');

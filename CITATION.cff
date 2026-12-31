@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: If you use OpenTeam in your research, please cite it as below.
+title: OpenTeam
+abstract: People and coding agents working together as a team on a project, with the subscriptions they already have.
+type: software
+authors:
+  - family-names: Rajdeo
+    given-names: Pankaj
+version: 0.1.0
+license: Apache-2.0
+repository-code: https://github.com/pankajrajdeo/OpenTeam

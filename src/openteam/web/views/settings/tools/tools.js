@@ -8,7 +8,7 @@ import { pick } from '../../../parts/menu.js';
 import { app } from '../../../app/state.js';
 import { address, backTo, only, titled } from '../page.js';
 import { having } from '../giving.js';
-import { attempt, load, tools } from './data.js';
+import { attempt, load, markOf, tools } from './data.js';
 import { edit } from './form.js';
 import { foundPage, lookElsewhere } from './found.js';
 import { health } from './health.js';
@@ -28,7 +28,7 @@ function line(t) {
   const off = t.tools.filter((x) => x.use === 'off').length;
   const go = t.state === 'sign_in' ? button('Sign in', () => signIn(t), { 'aria-label': `Sign in to ${t.name}` })
     : t.state === 'works' ? '' : button(t.state ? 'Try again' : 'Try', async () => { go.disabled = true; go.textContent = 'Trying'; await attempt(t.name); }, { 'aria-label': `Try ${t.name}` });
-  return row({ title: h('a', { class: 'open', href: address('tools', { of: t.name }), 'data-of': t.name }, t.name),
+  return row({ front: markOf(t), title: h('a', { class: 'open', href: address('tools', { of: t.name }), 'data-of': t.name }, t.name),
     about: [t.about ? h('span', {}, t.about) : '', h('span', {}, health(t), t.tools.length ? ` · ${count(t.tools.length, 'tool')}${off ? `, ${off} off` : ''}` : '', ` · ${who.length ? who.join(', ') : 'No member has it'}`)], end: go });
 }
 

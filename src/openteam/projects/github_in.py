@@ -1,4 +1,4 @@
-"""GitHub as a way in, off unless the person switched it on for a project: a comment that begins "@openteam", or the label
+"""GitHub as a way in, off unless the person switched it on for a project: a comment that begins "/openteam", or the label
 `openteam`, on an issue or a pull request. `gh` is asked every few minutes; there is no server and no webhook.
 
 Only the owner, members and collaborators of the repository are heard. What they wrote is kept for the person to run or
@@ -25,7 +25,7 @@ refuse = projects.refuse
 
 EVERY_S = 180
 LABEL = "openteam"
-CALLED = re.compile(r"(?mi)^[ \t]*@openteam(?![\w-])[ \t]*[,:]?")      # at the start of a line: a quoted line begins with ">"
+CALLED = re.compile(r"(?mi)^[ \t]*/openteam(?![\w/-])[ \t]*[,:]?")      # no "@": that would notify whoever has the name; a quoted line begins with ">"
 MAY_LABEL = ("admin", "maintain", "write", "triage")
 TEXT, SENT = 60_000, 200
 UNCLEAR = "The comment may already be there. Look on GitHub before you send it again."

@@ -1,5 +1,6 @@
 // The list of services with a tool server of their own, with a field to find one. Choosing one opens the form, filled in.
 import { h } from '../../../parts/element.js';
+import { brand } from '../../../parts/brand.js';
 import { search } from '../../../parts/field.js';
 import { row, rows } from '../../../parts/row.js';
 import { button } from '../../../parts/button.js';
@@ -13,7 +14,7 @@ export function services(words = '') {
   const said = h('p', { class: 'small quiet', role: 'status' });
   const line = (s) => {
     const have = tools.all?.some((t) => (s.url ? t.url === s.url : t.name === s.name));
-    return row({ title: s.title, about: `${s.about} · ${s.gh ? 'Needs a key, or your gh sign-in' : HOW[s.how]}`,
+    return row({ front: brand(s.name), title: s.title, about: `${s.about} · ${s.gh ? 'Needs a key, or your gh sign-in' : HOW[s.how]}`,
       end: have ? h('span', { class: 'small quiet' }, 'Added') : button('Connect', () => edit(null, s), { 'aria-label': `Connect ${s.title}` }) });
   };
   const draw = () => {

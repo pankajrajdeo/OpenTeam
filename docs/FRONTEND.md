@@ -39,7 +39,8 @@ People and agents work together on a project. The page shows who works on what, 
 - Every colour is a named token with a light and a dark value. No literal colour outside the token file.
 - Nine tenths grey, and the grey has no tint. The one main action of a view is black, or white in the dark. Blue is work going on, the current choice, links and focus. Gold says one thing only: this waits for you. Green and red only for a state. Each of them always together with a word or a sign.
 - A state colours a pale surface and its sign, never a whole block: solid blue or gold is for signs of at most 24 px.
-- The colour of a member marks its avatar and nothing else, one of eight, each dark enough for white letters. The mark of OpenTeam speaks the same language: three members, square, and one person, round and gold. People are round, members are square with soft corners. A program (Claude, Codex, Antigravity) is named in words, never by letters in a circle.
+- The colour of a member marks its avatar and nothing else, one of eight, each dark enough for white letters. The mark of OpenTeam speaks the same language: three members, square, and one person, round and gold. People are round, members are square with soft corners. A program (Claude, Codex, Antigravity) shows its official mark, never letters in a circle.
+- **Official marks.** Every outside service, chat app and program stands beside its official mark, in its own colours and untouched: `brand(name)` in `parts/brand.js`, files in `assets/brands`, each with its source in `SOURCES.md` there. A new integration is finished only with its mark, and with a second file for the dark theme if the mark is black. The name always stands beside it. It is never redrawn, tinted or used as decoration.
 - Text 4.5:1 (24 px and more 3:1), including placeholders and quiet text. Edges of empty fields and boxes to tick, icons with a meaning and the focus ring 3:1. A button with words, a choice with a value and the message box have a thin line only (`--rim`), because their content shows them. Both themes, each measured.
 - Dark: ground not black, text not white, raised surfaces lighter. Changing the theme is not animated.
 - Group with space first, then a line, then a box. No box inside a box, no coloured bar down a side, no gradient, glow or glass. A shadow only on what floats and on the message box, with a thin line at most.
@@ -54,7 +55,7 @@ People and agents work together on a project. The page shows who works on what, 
 - Two or three exclusive choices of a word or two are all visible (segments). Four to seven, or fewer when each needs a sentence, are a radio list; more are a menu. An instant setting is a switch and acts at once; a form has one save button. It is clear which of the two it is.
 - A busy button keeps its words and width, and a second click does nothing. A new question never appears under the pointer of the last click.
 - Reversible: do it and offer "Undo". Not reversible: a dialog that names the object and the consequence, with the action on the button. No dialog opens a dialog.
-- Icons come from `icons.svg`: one set, one stroke, one colour. An icon alone has a name for screen readers and a tooltip. No icon as decoration, no sparkles for AI.
+- Icons come from `icons.svg`: one set, one stroke, one colour (the official marks of others are not icons, see 4). An icon alone has a name for screen readers and a tooltip. No icon as decoration, no sparkles for AI.
 - A disabled control says why nearby. What a person can never do is not shown.
 - Something that is useful elsewhere (command, address, id, code) has a copy button that says "Copied" in its own place.
 

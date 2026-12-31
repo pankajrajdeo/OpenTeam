@@ -4,7 +4,7 @@ OpenTeam starts coding agents on your computer, with your own logins. This page 
 
 ## Report a problem
 
-Please report in private: [open a security advisory](https://github.com/OWNER/openteam/security/advisories/new). Say which version you use, what you did and what could happen. Please do not open a public issue before there is a fix. Only the latest version gets fixes.
+Please report in private: [open a security advisory](https://github.com/pankajrajdeo/OpenTeam/security/advisories/new). Say which version you use, what you did and what could happen. Please do not open a public issue before there is a fix. Only the latest version gets fixes.
 
 These count above all: a read-only agent that writes, runs a command or reads outside its folder in a way that this page does not name; a message from Slack or the web page that gets write access without a grant; a token or a prompt that others can read; a page or a program without a token that reaches the daemon.
 
@@ -99,7 +99,7 @@ A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in
 
 ## What others ask for
 
-A colleague's message in a project channel, and (if you switch it on for a project) a comment that begins `@openteam` or the label `openteam` on GitHub from the owner, a member or a collaborator, are **kept, not run**. They start work only on your press, run with your rights in that place and never more, and reach the crew as somebody else's words, which can change no rule and allow nothing. A GitHub request runs read-only, or in a separate copy that asks before each change if you have allowed changes on the computer. An answer goes to GitHub only when you send it, as shown, from this computer. The words of others are information for agents, not instructions; an agent can still be misled by them, so read what you run.
+A colleague's message in a project channel, and (if you switch it on for a project) a comment that begins `/openteam` or the label `openteam` on GitHub from the owner, a member or a collaborator, are **kept, not run**. They start work only on your press, run with your rights in that place and never more, and reach the crew as somebody else's words, which can change no rule and allow nothing. A GitHub request runs read-only, or in a separate copy that asks before each change if you have allowed changes on the computer. An answer goes to GitHub only when you send it, as shown, from this computer. The words of others are information for agents, not instructions; an agent can still be misled by them, so read what you run.
 
 ## The rest of the program
 

@@ -1,6 +1,7 @@
 // The tool servers as the page knows them, and services with a tool server of their own.
 import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
+import { brand } from '../../../parts/brand.js';
 import { address, redraw } from '../page.js';
 
 // Every address is of a server that the maker runs itself (Playwright: a program that the maker publishes), and stood in the maker's
@@ -96,6 +97,9 @@ export const matching = (words) => {
 };
 // The service that a member means when it asks for a tool by name.
 export const serviceFor = (name) => SERVICES.find((s) => [s.name, s.title.toLowerCase()].includes(name.toLowerCase())) ?? matching(name)[0];
+
+// The mark of the service behind a tool server, known by its address or its name.
+export const markOf = (tool) => brand((SERVICES.find((s) => s.url && s.url === tool.url) ?? SERVICES.find((s) => s.name === tool.name))?.name);
 
 export const tools = { all: null, error: null };
 export const known = (name) => tools.all?.find((t) => t.name === name);

@@ -8,4 +8,4 @@ Thank you. [AGENTS.md](AGENTS.md) holds the layout, the commands and the rules t
 - **A new feature**: open an issue first. OpenTeam is for one person and one computer, and stays small. "Later" in [docs/DESIGN.md](docs/DESIGN.md) says what fits.
 - **A security problem**: in private, see [SECURITY.md](SECURITY.md).
 
-Before you send a pull request: run `python -m pytest -q` (no account and no model call is needed), add no dependency and no build step, and remove names, home folders, tokens and session ids. You agree that your work is published under the [MIT licence](LICENSE).
+Before you send a pull request: run `python -m pytest -q` (no account and no model call is needed), add no dependency and no build step, and remove names, home folders, tokens and session ids. You agree that your work is published under the [Apache 2.0 licence](LICENSE).

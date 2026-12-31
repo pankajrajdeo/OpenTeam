@@ -1,5 +1,6 @@
 // The tab "Set-up": the folder and its branch, who works here, what they may do, how their work is checked.
 import { h, icon } from '../../parts/element.js';
+import { brand } from '../../parts/brand.js';
 import { button, copyButton, submit } from '../../parts/button.js';
 import { toggle } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
@@ -33,7 +34,7 @@ function changeCrew(project, crew, again) {
     close();
     await again();
   }, field('Who leads', lead, 'Reads what you write, and splits larger work.'),
-  h('fieldset', { class: 'f' }, h('legend', { class: 'label' }, 'Members who can get a task'), everybody().map((n) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'member', value: n, checked: crew.members.includes(n) }), label(n))), h('small', {}, 'Without a choice, everybody can.')),
+  h('fieldset', { class: 'f' }, h('legend', { class: 'label' }, 'Members who can get a task'), everybody().map((n) => h('label', { class: 'pick' }, h('input', { type: 'checkbox', name: 'member', value: n, checked: crew.members.includes(n) }), h('span', {}, label(n)))), h('small', {}, 'Without a choice, everybody can.')),
   field('People', people, 'One in each line: the name, then what they do. The lead can give them a task, and you tick it off for them.'),
   h('div', { class: 'acts' }, cancel(), submit('Save'))));
 }
@@ -67,8 +68,8 @@ export function draw(box, { crew, git, inside, fromGitHub }, again, project) {
   ];
   if (here && git.git) {
     groups.push(group('others', 'Requests from GitHub',
-      item('github-in', fromGitHub, () => line('branch', 'Take requests from issues and pull requests', [
-        fromGitHub ? `On for ${fromGitHub.repo}. ` : '', 'A comment that begins with @openteam, or the label openteam, from the owner, members and collaborators is kept here until you run it. Looked for every few minutes; an answer is sent only when you send it.',
+      item('github-in', fromGitHub, () => line(brand('github'), 'Take requests from issues and pull requests', [
+        fromGitHub ? `On for ${fromGitHub.repo}. ` : '', 'A comment that begins with /openteam, or the label openteam, from the owner, members and collaborators is kept here until you run it. Looked for every few minutes; an answer is sent only when you send it.',
         fromGitHub?.problem ? h('span', { class: 'error' }, ` ${fromGitHub.problem}`) : ''], flip('Take requests from GitHub', !!fromGitHub, (on) => api('/api/github-in', { project, on }))))));
   }
   keyed(box, [...groups, ...(here ? [{ key: 'end', sign: `${p.own}`, make: () => h('section', { class: 'project-end' }, p.own ? button('Remove from the list…', () => removeProject(p, () => { location.hash = 'new'; }), { class: 'bad' }) : h('p', { class: 'quiet small' }, 'This project stands in config.toml and is taken off the list there.')) }] : [])]);

@@ -1,6 +1,7 @@
 // Settings > Crew: who works here, what their accounts have left, and the way to what they share.
 import { h, icon } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
+import { brand } from '../../parts/brand.js';
 import { face } from '../../parts/face.js';
 import { row, rows } from '../../parts/row.js';
 import { state } from '../../parts/state.js';
@@ -27,7 +28,7 @@ export function enter(at) {
 
 function member(m) {
   const with_ = app.me.harnesses[m.harness];
-  return row({ front: face(m.name), title: label(m.name), about: [h('span', {}, [label(m.harness), m.model, m.effort && `${m.effort} effort`].filter(Boolean).join(', ')), m.role ? h('span', { dir: 'auto' }, m.role) : '', with_?.ok ? '' : state('failed', with_?.off ? `${label(m.harness)} is switched off` : `${label(m.harness)} is not ready`)],
+  return row({ front: face(m.name), title: label(m.name), about: [h('span', {}, brand(m.harness, 'in'), [label(m.harness), m.model, m.effort && `${m.effort} effort`].filter(Boolean).join(', ')), m.role ? h('span', { dir: 'auto' }, m.role) : '', with_?.ok ? '' : state('failed', with_?.off ? `${label(m.harness)} is switched off` : `${label(m.harness)} is not ready`)],
     end: app.me.device ? '' : button('Change', () => editMember(m), { class: 'plain low', 'aria-label': `Change ${label(m.name)}` }) });
 }
 

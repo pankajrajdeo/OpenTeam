@@ -1,5 +1,6 @@
 // What waits for the person in this conversation, in one card over the message box: first what needs a yes, then questions.
 import { $, h, icon } from '../../parts/element.js';
+import { brand, brandOf, hasBrand } from '../../parts/brand.js';
 import { button, unread } from '../../parts/button.js';
 import { label } from '../../parts/words.js';
 import { markdown } from '../../parts/text.js';
@@ -34,7 +35,7 @@ function toolCard(ask) {
   const acts = app.me?.device ? h('p', { class: 'small quiet' }, 'Answer this on the computer that OpenTeam runs on.')
     : h('div', { class: 'acts' }, button('Not now', () => reply(ask, 'later')), ready ? button('Give it', () => reply(ask, 'give'), { class: 'main' }) : button('Connect…', () => connect(ask), { class: 'main' }));
   return h('section', { class: 'yours-card', 'aria-labelledby': 'asks-title' },
-    h('header', {}, icon('tool'), h('h2', { id: 'asks-title', tabindex: '-1' }, `${who} asks for a tool: ${ask.name}`)),
+    h('header', {}, hasBrand(brandOf(ask.name)) ? brand(brandOf(ask.name)) : icon('tool'), h('h2', { id: 'asks-title', tabindex: '-1' }, `${who} asks for a tool: ${label(ask.name)}`)),
     h('div', { class: 'inner' }, h('p', { dir: 'auto' }, ask.why), h('p', { class: 'small quiet' }, ready ? `It is connected. Giving it lets ${who} use it; what writes there still asks you.` : 'It is not connected yet.'), acts));
 }
 

@@ -1,5 +1,6 @@
 // An issue or a pull request from GitHub: a pasted address becomes a card at the message box, and a review can go back.
 import { $, h, icon } from '../../parts/element.js';
+import { brand } from '../../parts/brand.js';
 import { visible } from '../../parts/words.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { app } from '../../app/state.js';
@@ -77,7 +78,7 @@ export function drawLink() {
   const starts = $('text').value.trim() === url && !link.room ? h('div', { class: 'link-starts' }, STARTS[link.kind].map(([words, text]) => h('button', { type: 'button', class: 'b', onclick: () => write(`${text} ${nameOf(link).toLowerCase()}: ${url}`) }, words))) : '';
   box.replaceChildren(h('div', {},
     h('p', { class: 'link-title', dir: 'auto' }, visible(link.title)),
-    h('p', { class: 'quiet small' }, [nameOf(link), link.repo, link.draft && link.state === 'open' ? 'draft' : link.state, link.author && `by ${link.author}`, link.comments ? `${link.comments} ${link.comments === 1 ? 'comment' : 'comments'}` : ''].filter(Boolean).join(' · ')),
+    h('p', { class: 'quiet small' }, brand('github', 'in'), [nameOf(link), link.repo, link.draft && link.state === 'open' ? 'draft' : link.state, link.author && `by ${link.author}`, link.comments ? `${link.comments} ${link.comments === 1 ? 'comment' : 'comments'}` : ''].filter(Boolean).join(' · ')),
     link.room ? h('p', {}, 'There is a conversation with it already. ', h('a', { href: `#room=${link.room}` }, 'Open it')) : h('p', { class: 'quiet small' }, goesAlong(link)), starts), drop);
 }
 
@@ -109,7 +110,7 @@ export async function openReview(p) {
     const on = h('input', { type: 'checkbox', checked: !typed.off.has(f.id), 'aria-labelledby': `place-${i}`, onchange: () => { on.checked ? typed.off.delete(f.id) : typed.off.add(f.id); words.disabled = !on.checked; count(); } });
     const words = h('textarea', { rows: 6, maxlength: 20000, dir: 'auto', disabled: !on.checked, 'aria-labelledby': `place-${i}`, oninput: () => { typed.words.set(f.id, words.value); count(); } });
     words.value = typed.words.get(f.id) ?? wordsOf(f);
-    return { f, on, words, el: h('li', {}, h('label', { class: 'check' }, on, h('span', { id: `place-${i}`, class: 'mono' }, f.path ? visible(`${f.path}${f.line ? `:${f.line}` : ''}`) : 'No place named')), words, f.inside ? '' : h('p', { class: 'quiet small' }, 'GitHub takes no remark there, because the pull request does not change that line. It goes into the text.')) };
+    return { f, on, words, el: h('li', {}, h('label', { class: 'pick' }, on, h('span', { id: `place-${i}`, class: 'mono' }, f.path ? visible(`${f.path}${f.line ? `:${f.line}` : ''}`) : 'No place named')), words, f.inside ? '' : h('p', { class: 'quiet small' }, 'GitHub takes no remark there, because the pull request does not change that line. It goes into the text.')) };
   });
   const picked = () => rows.filter((r) => r.on.checked && r.words.value.trim());
   const count = () => { send.disabled = !seen.current || !(text.value.trim() || picked().length); };
@@ -137,6 +138,6 @@ export async function openReview(p) {
     }
   });
   count();
-  dialog(heading, form);
+  dialog([brand('github'), heading], form);
   text.focus();
 }
