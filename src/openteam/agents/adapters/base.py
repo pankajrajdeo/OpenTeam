@@ -385,6 +385,10 @@ class Adapter:
     experimental = ""         # why it is not to be relied on yet; empty when it is
     kind = "cli"              # "cli": built in. "acp" and "url": the person added it, see acp.py and a2a.py
     registers = True          # can `openteam install` tell it about OpenTeam? See `registration`
+    maker = plan = ""         # who makes it, and the subscription it works with, as people call them
+    installer: tuple = ()     # the maker's own installer: (its address, the shell it is written for, the page of the maker that names it).
+                              # One that needs an administrator password, Homebrew or Node does not belong here. install.sh has the same
+    installer_env: dict = {}  # what keeps that installer from asking something
 
     # ---- what it can do ----
     efforts: tuple = ()
@@ -473,6 +477,14 @@ class Adapter:
             if path.is_file() and os.access(path, os.X_OK):
                 return str(path)
         return None
+
+    def needed(self) -> tuple:
+        """Those of `needs` that this copy needs: only a script needs another program to run it."""
+        try:
+            with open(self.binary() or "", "rb") as file:
+                return self.needs if file.read(2) == b"#!" else ()
+        except OSError:
+            return ()
 
     def present(self) -> tuple[str | None, str | None, str | None]:
         """(where it is, its version, why it cannot be used), without a model call."""

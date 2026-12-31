@@ -257,6 +257,8 @@ class Claude(Adapter):
     name = program = "claude"
     label = "Claude Code"
     icon = ":large_orange_circle:"
+    maker, plan = "Anthropic", "Claude"
+    installer = ("https://claude.ai/install.sh", "/bin/bash", "https://code.claude.com/docs/en/setup")
     tested = "2.1.311"
     forks = "step"
     efforts = ("low", "medium", "high", "xhigh", "max")
