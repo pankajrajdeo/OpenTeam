@@ -193,7 +193,10 @@ def _bwrap(argv, cwd, write, own, temp, closed, inside, open_, ports) -> list[st
     for socket in ("/run/docker.sock", "/run/containerd/containerd.sock", "/run/podman/podman.sock"):
         out += ["--ro-bind-try", "/dev/null", socket] if os.path.exists(socket) else []
     shut_off = lambda paths: [x for p in paths if os.path.exists(p) for x in (("--tmpfs", p) if os.path.isdir(p) else ("--ro-bind", "/dev/null", p))]
-    out += [*shut_off(closed), "--bind" if write else "--ro-bind", cwd, cwd, *shut_off(inside)]
+    out += [*shut_off(closed), "--bind" if write else "--ro-bind", cwd, cwd]
+    for path in _hidden_in(cwd) if write else ():          # the whole folder, so that nothing new appears in it either, such as a git hook
+        out += ["--ro-bind-try", path, path]
+    out += shut_off(inside)
     for path in open_:
         out += ["--ro-bind-try", path, path]
     for path in (*own, temp):
@@ -214,9 +217,21 @@ def _entries(folder: str) -> list[str]:
 
 # ---- what appeared nevertheless -----------------------------------------------------------------------------------
 
+def _hidden_in(cwd: str) -> list[str]:
+    """The hidden folders of a working folder, such as `.git`, at any depth."""
+    found, seen = [], 0
+    for at, folders, files in os.walk(cwd):
+        found += [os.path.join(at, f) for f in folders if f.startswith(".")]
+        folders[:] = [f for f in folders if not f.startswith(".") and f != "node_modules"]
+        seen += len(folders) + len(files)
+        if seen > MOST:
+            break
+    return found
+
+
 def guarded_in(cwd: str) -> dict[str, tuple]:
     """The guarded files of a working folder and how they are. Neither fence can stop a new folder from being made elsewhere and moved in,
-    and on Linux nothing stops a new guarded name. So a turn that writes compares this before and after."""
+    and on Linux nothing stops a new guarded name outside the hidden folders. So a turn that writes compares this before and after."""
     found, seen = {}, 0
     for at, folders, files in os.walk(cwd):
         inside = os.path.relpath(at, cwd)

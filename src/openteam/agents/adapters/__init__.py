@@ -68,7 +68,7 @@ def about(harness: str) -> Adapter:
     return ADAPTERS.get(harness) or Gone(harness)
 
 
-_available: tuple[float, dict] = (0.0, {})
+_available: tuple[float, dict] = (float("-inf"), {})        # the clock starts at 0 with the computer, so 0 would look like just now
 
 
 def available(refresh: bool = False) -> dict:

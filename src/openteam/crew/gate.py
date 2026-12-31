@@ -31,6 +31,18 @@ def _around(core, room: str) -> list[dict]:
     return list(found.values())
 
 
+def _others(core, rooms: list[dict]) -> bool:
+    ids = [r["id"] for r in rooms]
+    marks, frames = ",".join("?" * len(ids)), " OR ".join("instr(text, ?)" for _ in OTHERS)
+    return (any(core.read_by_others(r) or links.strange(r) for r in rooms)
+            or bool(core.db.one(f"SELECT 1 FROM main.messages WHERE room IN ({marks}) AND ({frames})", *ids, *OTHERS)))
+
+
+def others(core, room: str) -> bool:
+    """Did people besides the person write in this conversation, or do they read it?"""
+    return _others(core, _around(core, room))
+
+
 def outside(core, turn: dict | None) -> str | None:
     """Why a save has to wait: the first that holds of text that the person did not write. It looks at the whole conversation, because a
     session keeps what it read. None: only the person's words and the project's files."""
@@ -39,10 +51,7 @@ def outside(core, turn: dict | None) -> str | None:
     db, rooms = core.db, _around(core, turn["room"])
     ids = [r["id"] for r in rooms]
     marks = ",".join("?" * len(ids))
-    frames = " OR ".join("instr(text, ?)" for _ in OTHERS)
-    if (any(core.read_by_others(r) or links.strange(r) for r in rooms)
-            or any(core.adapters.outside(s["harness"]) for r in ids for s in core._seats(r))       # an agent on another computer answers there
-            or db.one(f"SELECT 1 FROM main.messages WHERE room IN ({marks}) AND ({frames})", *ids, *OTHERS)):
+    if _others(core, rooms) or any(core.adapters.outside(s["harness"]) for r in ids for s in core._seats(r)):       # an agent on another computer answers there
         return "others"
     used = {r["kind"] for r in db.all(f"SELECT DISTINCT kind FROM steps WHERE room IN ({marks}) AND kind IN ('web','tool') "
                                       "AND key NOT LIKE 'without-%'", *ids)}          # a tool server that did not start told nothing

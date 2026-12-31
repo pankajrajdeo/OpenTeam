@@ -9,7 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from ..agents import tools as toolbox
-from ..crew import findings as notes, orders, progress
+from ..crew import findings as notes, gate, orders, progress
 from ..crew.memory import TIDY, TO_PERSON, rules, rules_told
 from ..crew.routines import _time
 from ..projects.folders import _files, _names, tree, tree_changes
@@ -205,7 +205,7 @@ class Turns:
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
                 "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
                 "session_id": seat["session_id"], "copy_of": copy and {k: copy[k] for k in ("session", "mark", "started", "ended")}, "token": token, "ask": asks or edits, "edits": edits, "sub": sub,
-                "reads": [*self.core.files.reads(room["id"]), *(s["folder"] for s in skills)], "others": self.core.read_by_others(room),
+                "reads": [*self.core.files.reads(room["id"]), *(s["folder"] for s in skills)], "others": gate.others(self.core, room["id"]),
                 "timeout_s": 7 * 86400 if run["until"] else timeout_s, "still_s": still_s if run["until"] else None,
                 "usage_before": (copy["usage"] if copy else json.loads(before_usage).get("cumulative") if before_usage else None)}
 

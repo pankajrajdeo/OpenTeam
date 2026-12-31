@@ -80,7 +80,7 @@ This was tried on macOS 26.6 with a script that does its best to get out, and wi
 
 **Not protected**, on macOS:
 
-- **It has the network, always.** It needs its model. So it can send out what it can read: the project, and settings on this computer that OpenTeam does not know as a login. A member with "no web" can still reach the web if it is such an agent. Do not give one a project that must not leave the computer.
+- **It has the network, always.** It needs its model. So it can send out what it can read: the project, and settings on this computer that OpenTeam does not know as a login. A member with "no web" can still reach the web if it is such an agent. Do not give one a project that must not leave the computer. Where other people wrote in the conversation or read it (a channel, a colleague's request, GitHub, somebody else's pull request) such an agent is not started.
 - It can read the environment of your other programs that are running, and see what `launchd` runs. No rule of `sandbox-exec` closes that. A key that you export in a terminal can be read this way.
 - A guarded file can come in with a new folder that was made elsewhere and moved into the project. OpenTeam compares the guarded files before and after each turn that writes. If one changed, the turn has failed and names them. They are still there, so look at them first.
 - What it writes into the project is run by you later, such as a test or a script. That is so for every agent.
@@ -88,7 +88,7 @@ This was tried on macOS 26.6 with a script that does its best to get out, and wi
 - A program that it starts in a session of its own can outlive the turn. It stays inside the sandbox.
 - Its own sign-in is in its own folder, and it can read and send that.
 
-**On Linux** the rules for `bwrap` were written from its manual and **have not been tried**. So such an agent does not count as confined there, and for a chat app or the page it changes nothing without asking. The servers of this computer stay in reach, among them what listens without a password.
+**On Linux** the rules for `bwrap` were written from its manual and have been tried only with stand-in agents, in the automatic tests. A new file with a guarded name, such as a first `AGENTS.md`, can be made there; OpenTeam notices it after the turn. So such an agent does not count as confined there, and for a chat app or the page it changes nothing without asking. The servers of this computer stay in reach, among them what listens without a password.
 
 **Behind an address (A2A).** It gets the text of the request, what was said in the conversation since, and the names and roles of its teammates. It gets no file, folder, rule, memory or tool, and no way into OpenTeam. **All of that text leaves this computer, and whoever runs the agent can keep it.** The answers of teammates are part of it, and they can quote your files. What it answers is data for the others, not an instruction.
 
