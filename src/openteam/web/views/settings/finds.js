@@ -10,7 +10,7 @@ import { colours, keySwitch } from './here.js';
 const SETTINGS = [
   ['Members', 'Who works here, with which program and model', 'crew', 'agent people name role model effort team crew'],
   ['New member', 'Give a program a name, a model and something it is good at', 'crew', 'add member agent create', { do: 'new' }, true],
-  ['Who leads', 'Who reads your message first', 'crew', 'lead leader crew first', { of: 'lead' }],
+  ['Team lead', 'Who answers when you name nobody', 'crew', 'lead leader leads crew first orchestrator manager supervisor coordinator', { of: 'lead' }],
   ['Groups', 'Members who work together the same way each time', 'teams', 'group team review relay opinion saved'],
   ['New group', 'Choose who works together and how', 'teams', 'add group team create', { do: 'new' }, true],
   ['Accounts', 'Which login your team works with, and what is left of it', 'usage', 'login logout sign in account subscription api key bedrock aws vertex organization company claude codex gemini console plan'],

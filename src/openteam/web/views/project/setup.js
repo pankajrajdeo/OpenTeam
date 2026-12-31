@@ -25,7 +25,7 @@ export async function load(project) {
 const everybody = () => [...new Set([...named().map((m) => m.name), ...ready()])];
 
 function changeCrew(project, crew, again) {
-  const lead = h('select', { name: 'lead' }, h('option', { value: '' }, 'The usual lead'), everybody().map((n) => h('option', { value: n }, label(n))));
+  const lead = h('select', { name: 'lead' }, h('option', { value: '' }, 'As in the settings'), everybody().map((n) => h('option', { value: n }, label(n))));
   lead.value = crew.lead ?? '';
   const people = h('textarea', { name: 'people', rows: 3, dir: 'auto', placeholder: 'Mara, runs the shop…' }, crew.people.map((p) => [p.name, p.about].filter(Boolean).join(', ')).join('\n'));
   dialog(`Who works on ${project}`, form(async (data) => {
@@ -33,7 +33,7 @@ function changeCrew(project, crew, again) {
       people: data.get('people').split('\n').filter((l) => l.trim()).map((l) => { const [name, ...about] = l.split(','); return { name: name.trim(), about: about.join(',').trim() }; }) });
     close();
     await again();
-  }, field('Who leads', lead, 'Reads what you write, and splits larger work.'),
+  }, field('Team lead', lead, 'Answers when you name nobody, and shares larger work among the team.'),
   h('fieldset', { class: 'f' }, h('legend', { class: 'label' }, 'Members who can get a task'), everybody().map((n) => h('label', { class: 'pick' }, h('input', { type: 'checkbox', name: 'member', value: n, checked: crew.members.includes(n) }), h('span', {}, label(n)))), h('small', {}, 'Without a choice, everybody can.')),
   field('People', people, 'One in each line: the name, then what they do. The lead can give them a task, and you tick it off for them.'),
   h('div', { class: 'acts' }, cancel(), submit('Save'))));
@@ -57,7 +57,7 @@ export function draw(box, { crew, git, inside, fromGitHub }, again, project) {
       item('branch', git, () => line('branch', 'Branch', git.git ? [git.current ?? 'On no branch', git.changed ? `, ${count(git.changed, 'file is', 'files are')} changed and not committed` : ', everything is committed'] : 'This folder does not use git. Members work in it one after the other, and there are no separate copies.')),
       item('checks', [p.checks, asked], () => line('done', 'Setup and checks', [p.checks?.length ? list(p.checks) : 'None yet. Members run them before they hand in changes.', asked ? state('yours', asked === 1 ? 'A member proposes a check' : `Members propose ${asked} checks`) : ''], here ? button('Change', () => editChecks(project, after), { class: 'low', 'aria-label': 'Change setup and checks' }) : ''))),
     group('crew', 'Who works here',
-      item('lead', crew.lead, () => line(face('lead'), 'Lead', crew.lead ? label(crew.lead) : 'The usual one', here ? button('Change', () => changeCrew(project, crew, again), { class: 'low', 'aria-label': 'Change who works here' }) : '')),
+      item('lead', crew.lead, () => line(face('lead'), 'Team lead', crew.lead ? label(crew.lead) : 'As in the settings', here ? button('Change', () => changeCrew(project, crew, again), { class: 'low', 'aria-label': 'Change who works here' }) : '')),
       item('members', crew.members, () => line('agent', 'Members', crew.members.length ? [h('span', { class: 'faces' }, crew.members.map((n) => face(n, 'tiny'))), h('span', {}, list(crew.members.map(label)))] : 'Everybody in OpenTeam')),
       ...crew.people.map((one) => item(`person ${one.name}`, one.about, () => line(face(one.name, '', true), one.name, one.about ?? 'Person'))),
       item('plan', crew, () => line('plan', 'Show me the plan first', crew.plan_first ? 'Nobody begins before you said yes to it.' : 'The team begins by itself when the lead has split the work.', here ? flip('Show me the plan first', crew.plan_first, (on) => api(`/api/projects/${encodeURIComponent(project)}/crew`, { ...crew, plan_first: on })) : ''))),

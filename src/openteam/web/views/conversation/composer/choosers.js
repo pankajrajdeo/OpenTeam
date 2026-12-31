@@ -75,16 +75,19 @@ function whens() {
 }
 export const pickWhen = (button) => pick(button, 'When they get your message', whens());
 
-/* ---------- who leads a new conversation ---------- */
+/* ---------- the team lead of a new conversation: who answers when nobody is named ---------- */
 
 export const leadWords = (lead) => (!lead ? '' : typeof lead === 'string' ? label(lead) : [label(lead.harness), lead.model].filter(Boolean).join(' '));
 
+// The one from the settings, or the program that OpenTeam takes.
+const usual = () => { const { member, harness } = app.me?.leads?.[projectNow()] ?? {}; return member ?? harness; };
+const leadName = () => leadWords(choice.lead) || label(usual()) || 'Chosen for you';
+
 function leads() {
-  const usual = app.me?.lead;
   const { lead } = choice;
-  const one = (name, about) => ({ title: label(name), about, face: face(name), checked: lead === name, act: () => choose({ lead: name }) });
+  const one = (name, about) => ({ title: label(name), about, face: face(name), checked: (lead ?? usual()) === name, act: () => choose({ lead: name === usual() ? null : name }) });
   return [
-    { title: 'The usual lead', about: usual ? `${label(usual)}, as chosen in the settings` : 'OpenTeam chooses one that is ready', checked: !lead, act: () => choose({ lead: null }) },
+    { text: 'Answers when you name nobody. Does the work, or shares it among the team.' },
     ...named().map((m) => one(m.name, label(m.harness))), ...ready().map((n) => one(n)),
     typeof lead === 'object' && lead ? { title: leadWords(lead), about: lead.effort ? `${lead.effort} effort` : '', checked: true } : null,
   ];
@@ -205,7 +208,7 @@ export const together = () => members().length > 1;
 
 // After / one can also name a way directly.
 export const commands = () => [files(), ...(together() ? ['relay', 'review', 'deliberation', 'parallel'].map((way) => ({ title: WAYS[way][0], about: WAYS[way][1], way, act: () => work(way) })) : []),
-  ...(app.id ? [] : [{ title: 'Who leads', about: leadWords(choice.lead) || 'The usual lead', icon: 'say', act: () => pick($('plus'), 'Who leads this conversation', leads()) }]),
+  ...(app.id ? [] : [{ title: 'Team lead', about: leadName(), icon: 'say', act: () => pick($('plus'), 'Team lead', leads()) }]),
   { title: setting().web ? 'Do not read the web' : 'Read the web', about: 'Whether your team may open addresses', icon: 'web', act: web().act }];
 
 const more = () => {
@@ -217,7 +220,7 @@ const more = () => {
     { title: 'Write to someone', icon: 'agent', keys: '@', act: () => put('@') },
     { line: true },
     together() ? { title: 'How they work', value: team ? label(team.name) : WAYS[to.length > 1 ? way ?? 'parallel' : 'share'][0], icon: 'people', more: ways } : null,
-    app.id || !ready().length ? null : { title: 'Who leads', value: leadWords(choice.lead) || 'The usual lead', icon: 'say', more: leads } ,
+    app.id || !ready().length ? null : { title: 'Team lead', value: leadName(), icon: 'say', more: leads },
     working().length && app.id ? { title: 'When they get it', value: mine().now ? 'Now' : 'After this step', icon: 'after', more: whens } : null,
     shown ? null : { title: 'Project', value: setting().project?.name ?? 'None', icon: 'folder', act: () => pickPlace($('plus')) },
     shown ? null : { title: 'How far they go', value: ACCESS[setting().access][0], icon: ACCESS[setting().access][1], more: access },

@@ -33,10 +33,10 @@ function member(m) {
 
 function lead() {
   const { harnesses, lead: now } = app.me;
-  const el = h('select', { id: 'lead', 'aria-label': 'Who leads', onchange: (e) => act('lead', () => api('/api/crew', { lead: e.target.value || null }), hooks.reload) }, h('option', { value: '' }, 'Chosen for me'),
+  const el = h('select', { id: 'lead', 'aria-label': 'Team lead', onchange: (e) => act('lead', () => api('/api/crew', { lead: e.target.value || null }), hooks.reload) }, h('option', { value: '' }, 'Chosen for me'),
     [...named().map((m) => m.name), ...Object.keys(harnesses).filter((n) => harnesses[n].ok || n === now)].map((n) => h('option', { value: n }, label(n))));
   el.value = now ?? '';
-  return [line('Who leads', 'Reads your message first, answers it or calls the others, and tells you the result', el), wrongAt('lead')];
+  return [line('Team lead', 'Answers when you name nobody. Does the work, or shares it among the team and tells you the result.', el), wrongAt('lead')];
 }
 
 const names = (all, none) => (all.length > 4 ? `${all.slice(0, 3).join(', ')} and ${all.length - 3} more` : all.length ? list(all) : none);
