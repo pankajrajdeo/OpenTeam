@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "openteam": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec \"$HOME/.openteam/venv/bin/python\" \"$HOME/.openteam/venv/bin/openteam\" stdio"
+      ]
+    }
+  }
+}

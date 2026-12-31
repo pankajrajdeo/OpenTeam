@@ -1,6 +1,8 @@
 # Security
 
-OpenTeam starts coding agents on your computer, with your own logins. This page says what each agent can read, write and run, and with which options it is started. The options are in [`agents/adapters/`](src/openteam/agents/adapters/), and the tests check that they are set on every turn, also when a session is resumed.
+OpenTeam starts the makers' own unchanged programs, signed in by you, and never reads, stores or passes on the sign-in of your Claude, ChatGPT or Google plan. A code that you paste on the page while you sign in goes straight to the program that asked for it. Keys that you give it, or ask it to take over, for a company cloud or an added agent, and sign-ins to tool servers, are another matter: [below](#the-rest-of-the-program).
+
+This page says what each agent can read, write and run, and with which options it is started. The options are in [`agents/adapters/`](src/openteam/agents/adapters/), and the tests check that they are set on every turn, also when a session is resumed.
 
 ## Report a problem
 

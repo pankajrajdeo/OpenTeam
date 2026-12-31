@@ -34,7 +34,8 @@ def _token() -> str:
 
 def _post(message: dict, timeout: float) -> dict | None:
     request = urllib.request.Request(config.url() + "/mcp", json.dumps(message).encode(), {
-        "Content-Type": "application/json", "Authorization": f"Bearer {_token()}"})
+        "Content-Type": "application/json", "Authorization": f"Bearer {_token()}",
+        **(mcp.mirrored(message) if mcp.modern(message) else {})})
     # no proxy: this never leaves the machine
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout) as answer:
         return json.loads(answer.read() or b"null")
@@ -43,16 +44,21 @@ def _post(message: dict, timeout: float) -> dict | None:
 def _problem(message: dict, code: str, text: str, next_step: str) -> dict:
     body = json.dumps({"error": {"code": code, "message": text, "next": next_step}})
     if message["method"] == "tools/call":
-        return {"jsonrpc": "2.0", "id": message["id"], "result": {"content": [{"type": "text", "text": body}], "isError": True}}
+        return {"jsonrpc": "2.0", "id": message["id"], "result": {"content": [{"type": "text", "text": body}], "isError": True, "resultType": "complete"}}
     return {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32000, "message": text}}
 
 
 def _local(message: dict) -> dict | None:
     """What a client asks at its start, answered here so that it does not drop the server."""
     scope = "seat" if os.environ.get("OPENTEAM_TOKEN") else "owner"
-    result = {"initialize": lambda: mcp.initialize(scope, message["params"]), "ping": dict,
-              "tools/list": lambda: {"tools": mcp.TOOLS[scope]}}.get(message["method"])
-    return {"jsonrpc": "2.0", "id": message["id"], "result": result()} if result else None
+    if mcp.modern(message):
+        known = {"server/discover": lambda: mcp.discover(scope), "tools/list": lambda: {"tools": mcp.TOOLS[scope], **mcp.CACHE}}
+    else:
+        known = {"initialize": lambda: mcp.initialize(scope, message["params"]), "ping": dict, "tools/list": lambda: {"tools": mcp.TOOLS[scope]}}
+    result = known.get(message["method"])
+    if not result:
+        return None
+    return {"jsonrpc": "2.0", "id": message["id"], "result": mcp.stamped(result()) if mcp.modern(message) else result()}
 
 
 def answer(message: dict) -> dict:
@@ -78,13 +84,19 @@ def _forward(message: dict, params: dict, local: dict | None) -> dict:
         try:
             return _post(message, QUICK_S if local else CALL_S)
         except urllib.error.HTTPError as error:
+            try:
+                said = json.loads(error.read())
+            except ValueError:
+                said = None
+            if isinstance(said, dict) and said.get("jsonrpc"):   # the daemon's own answer to a request it refuses
+                return said
             if local:
                 return local
             if error.code == 401:
                 return _problem(message, "unauthorized", "The daemon does not accept this token.", "Run `openteam doctor`.")
             try:
-                text = json.loads(error.read())["error"]["message"]
-            except (ValueError, KeyError, TypeError):
+                text = said["error"]["message"]
+            except (KeyError, TypeError):
                 text = f"HTTP {error.code}"
             return _problem(message, "http_error", text, "Run `openteam doctor`.")
         except AWAY as error:
@@ -108,7 +120,13 @@ def _write(reply) -> None:
 
 
 def main() -> int:
-    threads = []
+    threads, cancelled = [], set()
+
+    def serve(message: dict) -> None:
+        reply = answer(message)
+        if not (mcp.modern(message) and str(message["id"]) in cancelled):   # nothing more is sent for a cancelled request
+            _write(reply)
+
     for line in sys.stdin:
         if not line.strip():
             continue
@@ -118,10 +136,12 @@ def main() -> int:
             _write({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "not valid JSON"}})
             continue
         for one in message if isinstance(message, list) else [message]:
+            if isinstance(one, dict) and one.get("method") == "notifications/cancelled" and isinstance(one.get("params"), dict):
+                cancelled.add(str(one["params"].get("requestId")))
             if not isinstance(one, dict) or not isinstance(one.get("method"), str) or one.get("id") is None:
                 continue  # a notification, or an answer to something never asked
             # one thread each: a ping is answered while another call waits for a team
-            thread = threading.Thread(target=lambda m=one: _write(answer(m)), daemon=True)
+            thread = threading.Thread(target=serve, args=(one,), daemon=True)
             thread.start()
             threads = [t for t in threads if t.is_alive()] + [thread]
     for thread in threads:

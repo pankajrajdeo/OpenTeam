@@ -36,7 +36,7 @@ KNOWN = {
         # version 1 reads the first, version 2 the second. `execute` runs a script that calls the other tools, and asks for none of them
         asking={"OPENCODE_PERMISSION": json.dumps(ASK), "OPENCODE_CONFIG_CONTENT": json.dumps({"permission": ASK})}),
     "gemini-cli": Known(
-        "Gemini CLI", "Google’s open source agent", "https://geminicli.com", "https://github.com/google-gemini/gemini-cli",
+        "Gemini CLI", "Google’s open source agent, for API keys and company licences. A personal Google plan uses Antigravity", "https://geminicli.com", "https://github.com/google-gemini/gemini-cli",
         "npm install -g @google/gemini-cli", ("gemini", "--acp"), (".gemini",), "run `gemini` in a terminal and choose a way there", started="0.74.1"),
     "cursor": Known(
         "Cursor", "The agent of the Cursor editor, with your Cursor plan", "https://cursor.com/cli", "https://cursor.com/install",

@@ -73,6 +73,10 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 - [ ] No other model is ever used in place of the one asked for.
 - [ ] `tested` names the version you tried, and the comment at each surprising option says what happened without it.
 
+## Claude Code: a change that is announced
+
+[Its documentation](https://code.claude.com/docs/en/headless) says that `--bare` will become the default for `-p`, and that bare mode does not use the subscription's sign-in. Read on 2026-12-31: it is not the default yet, and neither the documentation nor the help of 2.1.311 names an option that keeps the present behaviour. When there is one, pass it in `build`, `models`, `limits` and `check` where the installed program knows it. Until then a turn that cannot use the sign-in is said on the page and by `openteam doctor`.
+
 ## Antigravity: what was seen
 
 Tried with 1.6.7 on macOS, 2026-12-30. Turns that only read, and those of an agent on this computer with `write`, run `agy -p`. Turns that ask run `agy acp`, the [Agent Client Protocol](https://agentclientprotocol.com). They are in `antigravity_asks.py`.

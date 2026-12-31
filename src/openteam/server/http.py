@@ -273,8 +273,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise Refused("not_allowed", f"A {p.scope} token has no MCP tools.", 403)
             body = self._body()
             many = isinstance(body, list)
-            replies = [r for r in (mcp.handle(core, p, m) for m in (body if many else [body])) if r is not None]
-            return self._send(200, replies if many else replies[0]) if replies else self._send(202, b"")
+            replies = [r for r in (mcp.handle(core, p, m, self.headers) for m in (body if many else [body])) if r is not None]
+            if not replies:
+                return self._send(202, b"")
+            status = 200
+            if not many and "error" in replies[0] and mcp.modern(body, self.headers.get("MCP-Protocol-Version")):
+                status = 404 if replies[0]["error"]["code"] == -32601 else 400
+            return self._send(status, replies if many else replies[0])
         if path == "/api/session":
             token = core.session((self._object()).get("code"))
             return self._send(200, {"ok": True}, cookie=self._web_cookie(token))

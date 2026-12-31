@@ -23,6 +23,7 @@ from pathlib import Path
 from ..system import config
 from ..system.callers import refuse
 from ..system.routes import route
+from .adapters import newer
 
 log = logging.getLogger("openteam")
 
@@ -43,6 +44,16 @@ def seen(core, harness: str, account: str | None, event: dict) -> None:
         core.accounts.seen(harness, account, event)
     except Exception:
         log.exception("an event about limits could not be kept")
+
+
+def _refused(adapter, version) -> str:
+    """Said when a turn could not use a subscription's sign-in. A CLI may stop using it for work without a terminal after an update
+    (Claude Code has announced this for `-p`), and then signing in again does not help."""
+    said = f"{adapter.label} could not use its sign-in in the last turn."
+    if newer(version, adapter.tested):
+        return (f"{said} It was updated: this is version {version}, the last one tried with OpenTeam is {adapter.tested}. If it still says "
+                "that you are signed in, this version may no longer use that sign-in for work without a terminal.")
+    return f"{said} Sign in again, then send your message once more."
 
 
 def _inside(folder: Path, parent: Path) -> bool:
@@ -169,9 +180,11 @@ class Accounts:
             known = record.get("hit") or {}
             until = known.get("until") if (known.get("until") or 0) > time.time() else full[-1]["resets_at"] if full else None
             self._keep(harness, login, {"hit": {"until": until, "window": known.get("window")}}, "turn")
+        elif result.status == "auth":
+            self.core._set(self._key(harness, login), {**self.record(harness, login), "refused": True})
         elif result.status == "done":
             record = self.record(harness, login)
-            if record.pop("hit", None):
+            if [key for key in ("hit", "refused") if record.pop(key, None)]:
                 self.core._set(self._key(harness, login), record)
         self.want([(harness, login)], force=result.status == "quota")
 
@@ -301,8 +314,9 @@ class Accounts:
                         hit = record.get("hit")
                         if hit and ((hit.get("until") or hit["at"] + 5 * 3600) <= now):
                             hit = None
-                        item["limits"] = {"plan": record.get("plan"), "windows": windows, "at": record.get("at"),
-                                          "note": record.get("note") or "", "hit": hit}
+                        refused = bool(record.get("refused") and adapter)
+                        item["limits"] = {"plan": record.get("plan"), "windows": windows, "at": record.get("at"), "hit": hit, "refused": refused,
+                                          "note": _refused(adapter, state.get("version")) if refused else record.get("note") or ""}
                 logins.append(item)
             used = next(i for i in logins if i["default"])
             limits = used["limits"] or {}
