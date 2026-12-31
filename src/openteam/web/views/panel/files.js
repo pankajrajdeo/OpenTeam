@@ -604,7 +604,13 @@ function build(box) {
       draw();
     },
   });
-  const talk = h('div', { class: 'files-talk' }, finder, words, all);
+  const none = h(
+    'div',
+    { class: 'files-none', hidden: true },
+    h('p', { class: 'quiet small' }, 'Files that members make, and files you add to a message, show up here.'),
+    linkButton('Show the project files', () => choose('tree')),
+  );
+  const talk = h('div', { class: 'files-talk' }, finder, words, all, none);
   const tree = h('div', { class: 'files-tree' });
   const grep = h('div', { class: 'files-grep' });
   const modes = h('div', { class: 'files-modes' });
@@ -649,6 +655,7 @@ function build(box) {
         ? `${shown.length} of ${files.length} files`
         : 'No file has that name.';
     words.hidden = !find;
+    none.hidden = !room || files.length > 0;
     // Beside a list the first file is open, so that the place is not empty.
     const now = target ?? (narrow() || here !== 'talk' ? null : (files[0]?.target ?? null));
     list.hidden = !files.length && !room;

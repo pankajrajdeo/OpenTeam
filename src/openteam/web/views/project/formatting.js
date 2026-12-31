@@ -1,6 +1,5 @@
 // What happens to a file that you save by hand in this project: a formatter, a final newline, one kind of line ending.
 import { h } from '../../parts/element.js';
-import { toggle } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form } from '../../parts/field.js';
 import { failed } from '../../parts/notice.js';
@@ -41,9 +40,7 @@ export async function editFormat(project, done = () => {}) {
     spellcheck: 'false',
     placeholder: 'prettier --stdin-filepath {file}',
   });
-  const newline = toggle('Final newline', found.newline, () => {
-    newline.setAttribute('aria-checked', String(newline.getAttribute('aria-checked') !== 'true'));
-  });
+  const newline = h('input', { type: 'checkbox', name: 'newline', checked: found.newline });
   const ends = h(
     'select',
     { name: 'ends' },
@@ -56,7 +53,7 @@ export async function editFormat(project, done = () => {}) {
       async () => {
         await api(address, {
           command: command.value,
-          newline: newline.getAttribute('aria-checked') === 'true',
+          newline: newline.checked,
           ends: ends.value,
         });
         close();
@@ -68,7 +65,7 @@ export async function editFormat(project, done = () => {}) {
         command,
         'A command that reads the text from its input and prints the formatted text. {file} is the name of the file. It runs with your rights when you press Save, not while a file saves itself. If it fails, the file is saved as you wrote it.',
       ),
-      h('div', { class: 'f' }, h('label', { class: 'pick' }, newline, h('span', {}, 'End every file with a newline'))),
+      h('label', { class: 'pick' }, newline, 'End every file with a newline'),
       field('Line endings', ends),
       h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Save')),
     ),

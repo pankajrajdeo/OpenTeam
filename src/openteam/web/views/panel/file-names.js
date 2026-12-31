@@ -7,6 +7,15 @@ const DRAWN = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
 // What an agent showed is stored under a name that begins with a piece of its hash.
 export const shownName = (file) =>
   (file.source === 'agent' ? file.name.replace(/^[0-9a-f]{12}-/, '') : file.name) || 'file';
+// A long name is cut in the middle, so that its end, with the kind of file, stays in sight.
+export function middle(name) {
+  if (name.length <= 20) return [name];
+  const letters = [...new Intl.Segmenter().segment(name)].map((l) => l.segment);
+  return [
+    h('span', { class: 'mid-head' }, letters.slice(0, -10).join('')),
+    h('span', { class: 'mid-tail' }, letters.slice(-10).join('')),
+  ];
+}
 export const ending = (name) => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '');
 const KINDS = {
   pdf: 'PDF',

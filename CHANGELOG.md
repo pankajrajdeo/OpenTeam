@@ -20,10 +20,11 @@ The first version.
 - Secrets: chat webhook addresses and the keys of more services are removed, and so is every key you gave OpenTeam by its exact value. Text from GitHub, chat colleagues and skill sources loses hidden characters, calls nothing, and says when it tries to give an agent orders. A failed program no longer shows its command line.
 - Runaway work: a member that repeats itself, fails five times in a row, makes very many calls or takes very much memory is stopped and you are asked; a second member waits while memory is short; a failure has a name and says what to do; a member's page says why it shows what it shows; every process a turn started is stopped with it.
 - Earlier sessions: list and search what Claude Code, Codex and Antigravity saved on this computer (after you choose them), and continue one here in the same session; read only, nothing sent.
-- A terminal in the page: shells in the conversation's folder, beside the conversation or floating over every view (Control `), with tabs, side by side, find, links, quoting into a message, saved commands with keys, and a reload that keeps them; only on this computer, and closing stops all a shell started.
+- A terminal in the page: shells in the conversation's folder, beside the conversation or as a sheet along the bottom over every view (Control `), with tabs, side by side, find, links, quoting into a message, saved commands with keys, and a reload that keeps them; only on this computer, and closing stops all a shell started.
 
 **Files**
 
+- Files tab, after a review against all 30 design skills: a new file goes to the top of the project unless you chose a row, long names are cut in the middle so the ending stays, "Conversation" says what it will show, the save rules use a tick box, the terminal on Control ` is a sheet that never covers the message box, "Move to…" moves a file without dragging, and the list beside an open file is 240 px wide below 1600 px.
 - The Files tab shows the whole project as a tree: hidden files, git's word on each (changed, new, added, conflict, ignored), natural order, big folders a page at a time, changes from outside within seconds. Make, rename, move (drag), delete and copy in (drop), each with Undo as far as a copy is kept.
 - Search in files (Cmd Shift F): words or a pattern, capitals, whole words, which files; a hit opens at its line. Key files and what git ignores are not read.
 - Open a file by name (Cmd P), also `name:12` at a line, files opened lately first.

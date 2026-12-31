@@ -15,8 +15,24 @@
   font-size: var(--t13);
 }
 .files-modes[hidden],
-:is(.files-talk, .files-tree, .files-grep)[hidden] {
+:is(.files-talk, .files-tree, .files-grep, .files-none)[hidden] {
   display: none;
+}
+.files-none {
+  display: grid;
+  justify-items: start;
+  gap: var(--s8);
+  padding: var(--s8) var(--s12);
+}
+
+/* below 1600 px the list is narrower while a file is open beside it, so that the file keeps the rest */
+@media (max-width: 1599px) {
+  .files-view.wide-index:not(.alone, .stacked) {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+  .files-view.wide-index:not(.alone, .stacked) .files-modes .seg label {
+    padding: 0 var(--s4);
+  }
 }
 
 /* a narrow panel: the list that is unfolded gets the larger part, the file keeps the rest */
@@ -82,6 +98,20 @@
 .tree-name {
   flex: 1;
   min-width: 0;
+}
+.tree-name:has(> .mid-head),
+.palette .cut:has(> .mid-head) {
+  display: flex;
+}
+.mid-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mid-tail {
+  flex: none;
+  white-space: pre;
 }
 .tree-name small {
   font-size: var(--t13);
@@ -309,6 +339,43 @@
   .grep-opt,
   .grep-file,
   .grep-hit {
+    min-height: 44px;
+  }
+}
+
+/* "Move to…": the folders of one level */
+.move {
+  display: grid;
+  gap: var(--s8);
+  min-width: min(420px, 100%);
+}
+.move-list {
+  display: grid;
+  align-content: start;
+  max-height: min(40dvh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.move-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  min-height: var(--small);
+  padding: 0 var(--s8);
+  border-radius: var(--r-in);
+  text-align: left;
+}
+.move-row > .cut {
+  flex: 1;
+  min-width: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .move-row:hover {
+    background: var(--hover);
+  }
+}
+@media (pointer: coarse) {
+  .move-row {
     min-height: 44px;
   }
 }

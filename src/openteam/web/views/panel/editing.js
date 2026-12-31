@@ -423,18 +423,18 @@ export function editor({ room, path, name, text, hash, address, done, secret }) 
   };
 
   function conflict(now) {
-    const name_ = who(now, 'Somebody');
-    const possessive = now.who ? `${now.who}’s` : 'their';
+    const changed = now.who ? `${now.who} changed this file` : 'This file was changed outside OpenTeam';
+    const possessive = now.who ? `${now.who}’s` : 'the new';
     // The file as it is now can no longer be edited here (too long, or it seems to hold a key).
     if (typeof now.text !== 'string') {
       tell(
-        `${name_} changed this file, and it cannot be changed here any more. Your text is still here.`,
+        `${changed}, and it cannot be changed here any more. Your text is still here.`,
         copyButton('Copy my text', () => field.value),
       );
       return;
     }
     tell(
-      `${name_} changed this file while you wrote.`,
+      now.who ? `${changed} while you wrote.` : `${changed}.`,
       button(
         'Keep mine',
         () => {
