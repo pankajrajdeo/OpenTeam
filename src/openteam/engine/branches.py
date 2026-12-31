@@ -82,7 +82,7 @@ class Branches:
         if not top:
             return here, None
         after = [t["id"] for t in later["turns"]]
-        first = self.db.one(f"SELECT * FROM edits WHERE folder=? AND (turn IN ({marks(after)}) OR at>?) ORDER BY id LIMIT 1", top, *after, point["at"])
+        first = self.db.one(f"SELECT * FROM edits WHERE folder=? AND (turn IN ({marks(after)}) OR at>?) AND NOT (seat IS '{states.HAND}' AND before IS NULL) ORDER BY id LIMIT 1", top, *after, point["at"])
         why = first["why"] if first and not first["before"] else None if first else self.backs._changes(point)["why"]
         start, not_now = states.start_of(top, first["before"] if first else None)
         if not start:

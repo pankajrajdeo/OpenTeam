@@ -32,6 +32,7 @@ from ..crew.tasks import Tasks
 from ..crew.terminal import Terminal
 from ..projects import folders as projects
 from ..projects.checks import ProjectChecks
+from ..projects.editing import Editing
 from ..projects.files import Files
 from ..projects.folders import BLOCKED_NEXT, _same, blocked
 from ..projects.github_in import GitHubIn
@@ -101,7 +102,7 @@ class Core:
         self.groups, self.tasks, self.peers = Groups(self), Tasks(self), Peers(self)
         self.proposals, self.terminal = Proposals(self), Terminal(self)
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
-        self.links, self.shelf = Links(self), Shelf(self)
+        self.links, self.shelf, self.editing = Links(self), Shelf(self), Editing(self)
         self.pictures = Pictures(self)
         self.sessions, self.crew, self.conversations = Sessions(self), Crew(self), Conversations(self)
         self.work, self.questions, self.runs, self.lasting = Work(self), Questions(self), Runs(self), Lasting(self)

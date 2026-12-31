@@ -41,6 +41,12 @@ def home() -> Path:
     return Path(os.environ.get("OPENTEAM_HOME") or Path.home() / ".openteam").expanduser()
 
 
+def shown_home() -> str:
+    """The same as a person reads it."""
+    folder, user = home(), Path.home()
+    return f"~/{folder.relative_to(user).as_posix()}" if folder.is_relative_to(user) else str(folder)
+
+
 def chat_is_on(name: str) -> bool:
     """Whether the person has set up this chat app and not turned it off."""
     try:

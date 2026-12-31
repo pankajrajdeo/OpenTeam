@@ -271,6 +271,8 @@ class Work:
         if not last:
             return []
         changed = tree_changes(room["cwd"], json.loads(last["tree_after"] or last["tree_before"] or "{}"), now)
+        mine = self.core.states.by_hand(room["cwd"], last["started"]) if changed else ()          # of these each member is told, see Turns.prepare
+        changed = [name for name in changed if name not in mine]
         return [f"The files changed since this room's last run: {_names(changed)}. Read them again before you rely "
                 f"on what you remember."] if changed else []
 
