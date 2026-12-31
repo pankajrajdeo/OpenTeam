@@ -4,7 +4,7 @@ import { h } from '../../parts/element.js';
 import { label } from '../../parts/words.js';
 import { app, named } from '../../app/state.js';
 import { address } from './page.js';
-import { colours, keySwitch } from './here.js';
+import { colours, font, keySwitch, sendWith, textSize, textWidth } from './here.js';
 
 // [title, what it is, page, other words, more of the address or a control]
 const SETTINGS = [
@@ -59,10 +59,22 @@ const SETTINGS = [
     {},
     true,
   ],
+  [
+    'Memory',
+    'What every member knows when it begins',
+    'memory',
+    'remember forget facts knowledge note notes instructions rules preferences custom guidance',
+  ],
   ['Skills', 'Instructions for one kind of work', 'skills', 'skill instructions skill.md how', {}, true],
-  ['Memory', 'What every member knows when it begins', 'memory', 'remember forget facts knowledge note'],
   ['Routines', 'Tasks that run by themselves', 'routines', 'schedule cron daily weekly goal automatic every day time'],
-  ['Your phone', 'Use this page from your phone', 'phone', 'mobile iphone android tailscale pair qr remote', {}, true],
+  [
+    'Your phone',
+    'Use this page from your phone',
+    'phone',
+    'mobile iphone android tailscale pair qr remote control',
+    {},
+    true,
+  ],
   ['Slack', 'Write to your team from Slack', 'chat', 'chat app connect channel bot', { of: 'slack' }, true],
   [
     'Microsoft Teams',
@@ -93,11 +105,80 @@ const SETTINGS = [
     'Colours',
     'Light, dark, or like the system',
     'page',
-    'theme dark light night appearance mode color',
+    'theme dark light night appearance mode color contrast look',
     () => colours(),
   ],
-  ['Notices', 'Say when something waits for you', 'notices', 'notification alert push sound night quiet bell'],
-  ['Keys of one letter', 'Such as ? for the list of keys', 'page', 'keyboard shortcut key hotkey', () => keySwitch()],
+  ['Text size', 'Small, usual or large', 'page', 'font bigger smaller larger zoom letters reading', () => textSize()],
+  ['Width of text', 'Usual or wide', 'page', 'wider full column line reading screen', () => textWidth()],
+  [
+    'Font',
+    'The usual one, or one that is easier to read',
+    'page',
+    'typeface letters dyslexia dyslexic legible accessibility atkinson reading',
+    () => font(),
+  ],
+  [
+    'Send with',
+    'Which key sends a message',
+    'page',
+    'enter return command ctrl shortcut shortcuts key keys keyboard newline line',
+    () => sendWith(),
+    true,
+  ],
+  [
+    'Notices',
+    'Say when something waits for you',
+    'notices',
+    'notification notifications alert alerts push sound sounds volume night quiet bell test',
+  ],
+  [
+    'Keys of one letter',
+    'Such as ? for the list of keys',
+    'page',
+    'keyboard shortcut shortcuts key keys hotkey hotkeys all list',
+    () => keySwitch(),
+  ],
+  ['General', 'Colours, text, keys, notices and this computer', 'page', 'preferences options settings'],
+  [
+    'Check everything',
+    'Find what is wrong and how to fix it',
+    'page',
+    'doctor diagnostics health broken problem error help logs troubleshoot support',
+    { of: 'computer' },
+    true,
+  ],
+  [
+    'Updates',
+    'Look for a newer OpenTeam',
+    'page',
+    'update upgrade version new newer release install',
+    { of: 'computer' },
+    true,
+  ],
+  [
+    'Privacy',
+    'What leaves this computer',
+    'page',
+    'private data telemetry tracking analytics collect send security training',
+    { of: 'computer' },
+    true,
+  ],
+  [
+    'Where everything is kept',
+    'The folder with your conversations and settings',
+    'page',
+    'data storage folder directory files backup location disk finder path home',
+    { of: 'computer' },
+    true,
+  ],
+  [
+    'Stay awake',
+    'The computer does not sleep while somebody works',
+    'page',
+    'sleep keep awake lid power caffeinate',
+    { of: 'computer' },
+    true,
+  ],
   [
     'Agents',
     'The programs your team works with',
@@ -112,6 +193,27 @@ const SETTINGS = [
     'programs',
     'custom url address command langsmith langgraph a2a acp server',
     { do: 'own' },
+    true,
+  ],
+];
+
+// What people look for that is no setting here: one sentence that says how it is done.
+const ANSWERS = [
+  [
+    'Language',
+    'OpenTeam is in English only.',
+    'languages translate translation locale german french spanish hindi chinese',
+  ],
+  [
+    'Delete, archive or export',
+    'Open a conversation and press the button with three dots at its top.',
+    'delete remove erase archive export download history clear conversation chats data',
+  ],
+  ['Dictation', 'Press the microphone in the message box.', 'voice speech talk speak microphone mic dictate'],
+  [
+    'Start with the computer',
+    'In OpenTeam for the Mac, choose “Open at login” from the menu at the top of the screen.',
+    'open at login startup start automatically menu bar boot launch',
     true,
   ],
 ];
@@ -134,6 +236,14 @@ function all() {
       words,
       href: address(page, typeof more === 'function' ? {} : more),
       control: typeof more === 'function' ? more : null,
+    })),
+    ...ANSWERS.filter(([, , , here]) => !(here && away)).map(([title, about, words]) => ({
+      title,
+      about,
+      page: 'page',
+      words,
+      href: address('page'),
+      answer: true,
     })),
     ...(away
       ? []
@@ -174,13 +284,19 @@ export function fits(typed, title, words = '') {
 
 export const found = (typed) =>
   all()
-    .map((f) => [fits(typed, f.title, `${f.words} ${f.about}`), f])
+    .map((f) => [fits(typed, f.title, f.answer ? f.words : `${f.words} ${f.about}`), f])
     .filter(([rank]) => rank !== null)
     .sort((a, b) => a[0] - b[0])
     .map(([, f]) => f);
 
 // One hit: the setting itself where it is one choice, else the way to it.
 export function stands(f, leave) {
+  if (f.answer)
+    return h(
+      'li',
+      {},
+      h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', {}, f.title), h('small', {}, f.about))),
+    );
   if (f.control)
     return h(
       'li',

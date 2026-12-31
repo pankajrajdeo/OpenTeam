@@ -7,10 +7,10 @@ export const PLACES = {
   tools: { title: 'Tools', tabs: ['tools', 'skills'], here: true },
 };
 export const GROUPS = [
+  { id: 'page', title: 'General', away: 'This phone' }, // first: the one most often looked for
   { id: 'usage', title: 'Accounts' },
   { id: 'projects', title: 'Projects' },
   { id: 'chat', title: 'Phone and chat apps', here: true },
-  { id: 'page', title: 'General', away: 'This phone' },
 ];
 
 export const PAGES = {
