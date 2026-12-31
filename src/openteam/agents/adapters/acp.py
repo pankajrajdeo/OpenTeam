@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from ... import __version__
-from ...system import acts, config
+from ...system import acts, config, keys, shellenv
 from ...system.acts import guarded
 from ...system.redact import redact
 from .. import fence
@@ -513,9 +513,10 @@ class Acp(Adapter):
     def env(self, spec):
         if spec.account and spec.account != "main":
             raise Invalid("unknown_account", f"{self.label} has no separate accounts")
-        env = {key: os.environ[key] for key in PASSED if os.environ.get(key)}
-        env.update({key: str(value) for key, value in config.load()["env"].items()})
-        env.update({**self.known.env, **(self.known.asking or {} if spec.ask else {}), **self.given, "OPENTEAM_CHILD": "openteam"})
+        real = shellenv.merged(os.environ)
+        env = {key: real[key] for key in PASSED if real.get(key)}
+        env.update({key: keys.live(str(value)) for key, value in config.load()["env"].items()})
+        env.update({**self.known.env, **(self.known.asking or {} if spec.ask else {}), **keys.live_in(self.given), "OPENTEAM_CHILD": "openteam"})
         found = self.binary()
         if found:
             env["PATH"] = os.pathsep.join(dict.fromkeys([str(Path(found).parent), *filter(None, env.get("PATH", "").split(os.pathsep)), "/usr/local/bin", "/usr/bin", "/bin"]))

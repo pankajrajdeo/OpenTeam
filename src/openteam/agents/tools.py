@@ -25,6 +25,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..system import config
+from ..system import keys as vault
 from ..system.callers import refuse
 from ..system.processes import end_group
 from ..system.redact import know_named, redact
@@ -146,6 +147,11 @@ def of_seat(names, *, write: bool, asks: bool, lasts: float = 0) -> tuple[dict[s
             know_named(f"signin:{name}", key)
         if key is None:
             withheld[name] = "the person must sign in to it again, under Tools > Services"
+            continue
+        try:
+            entry = _live(entry)
+        except vault.Trouble as error:
+            withheld[name] = f"its key could not be read: {error}"[:200]
             continue
         if not entry["tools"]:
             how = {"ask": asks and not entry["free"], "allow": [], "off": [], "only": False}
@@ -278,8 +284,17 @@ def noted(name: str, state: str | None, why: str = "", tools: list | None = None
         config.write_private(config.home() / "tool-states.json", json.dumps(found))
 
 
+def _live(entry: dict) -> dict:
+    """The entry with the keys that its values point to or refer to read now, at the moment a program is started or called."""
+    return {**entry, **{part: {k: vault.live(v, strict=True) for k, v in entry[part].items()} for part in ("headers", "env") if entry.get(part)}}
+
+
 def attempt(name: str, entry: dict) -> list[dict]:
     """Its tools, after really connecting to it."""
+    try:
+        entry = _live(entry)
+    except vault.Trouble as error:
+        raise refuse("not_reached", str(error), 502) from None
     if entry.get("gh"):
         try:
             key = {"Authorization": f"Bearer {_gh_token()}"}
@@ -339,6 +354,8 @@ def shown(name: str, entry: dict, own: bool, states: dict | None = None) -> dict
 
 
 def _write(own: dict) -> None:
+    """Where there is a keychain, the keys of a server stand in the file as pointers to it."""
+    own = {name: {**entry, **{part: vault.protect_in(f"tool.{name}.{part}", entry[part]) for part in ("headers", "env") if entry.get(part)}} for name, entry in own.items()}
     config.write_private(config.home() / "tools.json", json.dumps(own, indent=1))
 
 
@@ -432,7 +449,7 @@ def _act(call, name, what):
     own = config.saved_tools()
     if name not in own:
         raise refuse("not_found", "Only a tool server that was added here can be removed; the others stand in config.toml.", 404)
-    own.pop(name)
+    vault.drop_in(own.pop(name))
     signin.forget(name)
     noted(name, None)
     _write(own)

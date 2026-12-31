@@ -27,6 +27,9 @@ The first version.
 
 **Control**
 
+- Programs are installed from the maker's own download, only when its checksum and (on a Mac) its code signature are the maker's; `openteam doctor` also says who signed the programs found, whether git and the tools of your projects are there, and whether macOS can check certificates.
+- Saved keys and chat tokens go into the Keychain (Secret Service on Linux); a key can be a reference to 1Password or AWS Secrets Manager, with a Check button. Programs get your shell's `PATH` and proxies when a service started OpenTeam, and none of OpenTeam's own build variables.
+
 - Agents are read-only unless you allow more: ask before changes, or work without asking for a limited time.
 - A card shows each action before you allow it.
 - Ask less, only on the page of this computer: "Auto-accept edits" (changes go through, every command asks) and "Auto" (Claude Code and Codex work on their own in a fence: nothing outside the project can be changed). Asking about everything stays the default; a phone or chat app in the work brings it back.

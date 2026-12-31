@@ -19,15 +19,16 @@ from socketserver import TCPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import __version__
-from ..agents import accounts, adapters, added, bring, signin  # noqa: F401
+from ..agents import accounts, adapters, added, bring, signin, tools  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
+from ..channels.saved import Store
 from ..crew import desk, groups, memory, orders, organizations, proposals, recall, review, routines, skills, tasks  # noqa: F401
 from ..engine import allowances, approvals, awake, steps, toolasks, waiting  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S
 from ..projects import begin, editing, files, github_in, links, listing, opening, preview, pulls, pullwatch, search  # noqa: F401
-from ..system import checkup, config, routes, trust  # noqa: F401
+from ..system import checkup, config, keys, routes, trust  # noqa: F401
 from ..system.callers import Principal, Refused
 from . import api, mcp, voice  # noqa: F401  api adds routes
 
@@ -368,6 +369,18 @@ def _watch(server: Server, every: float = 30, limit: float = 300) -> None:
                 os._exit(70)
 
 
+def protect_keys(core) -> None:
+    """Keys that earlier versions kept in files go to the keychain, where there is one. What is there already stays."""
+    if keys.how() != "file":
+        if saved := config.saved_tools():
+            tools._write(saved)
+        if saved := config.saved_agents():
+            added._write(saved)
+        core.accounts.protect()
+        for name in config.CHATS:
+            Store(name).protect()
+
+
 def main() -> int:
     import fcntl  # Unix only, and the command line refuses Windows before this
 
@@ -384,6 +397,7 @@ def main() -> int:
         return 1
     core = open_core()
     added.carried_over(core)
+    protect_keys(core)
     with adapters.at_once():
         adapters.available()      # asks each program now, so that the answers are in when the page is opened
     core.ensure_token_files()

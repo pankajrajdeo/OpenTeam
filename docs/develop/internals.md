@@ -72,7 +72,8 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `system/install.py`, `unit.py`, `app.py`, `client.py` | launchd and systemd, registration, doctor; `unit.py` is the Linux part: the user unit, desktop and WSL detection, the browser in WSL; the Mac app (`macapp/*.swift`); the command line's calls to the daemon |
 | `system/checkup.py` | "Check everything" in the settings (the doctor) and the question for a newer version |
 | `system/acts.py` | Steps as people see them; judging commands; files whose change needs its own yes |
-| `system/redact.py`, `outside.py`, `trust.py`, `processes.py`, `watch.py` | Secret patterns, and `know`/`know_named` (values that are known as secrets, in four spellings, longest first; fed by `tools.known`, `clean_env`, a login's `keys.json`, a sign-in header); text of others (`tidy` takes out hidden characters, `quote` breaks `$name`, `@file`, `/command`, `steers` names injection phrases; `prompts.frame(strange=True)`, `waiting.add`, `skill_sources.warnings` use them); certificates; trees of processes and their memory, the free memory of the computer, and `failure()` (what a failed child may say: no command line, query or key, one line); `openteam watch` |
+| `system/redact.py`, `outside.py`, `trust.py`, `processes.py`, `watch.py` | Secret patterns, and `know`/`know_named` (values that are known as secrets, in four spellings, longest first; fed by `tools.known`, `clean_env`, a login's `keys.json`, a sign-in header); text of others (`tidy` takes out hidden characters, `quote` breaks `$name`, `@file`, `/command`, `steers` names injection phrases; `prompts.frame(strange=True)`, `waiting.add`, `skill_sources.warnings` use them); certificates and the probe of macOS's trust service; trees of processes and their memory, the free memory of the computer, and `failure()` (what a failed child may say: no command line, query or key, one line); `openteam watch` |
+| `system/keys.py`, `signing.py`, `shellenv.py` | Saved keys and references; who signed a program (`codesign`); the environment of the login shell |
 | `__main__.py` | The `openteam` command |
 
 ## HTTP API
@@ -209,7 +210,8 @@ Every memory route takes `organization=NAME` or `group=NAME` in place of `projec
 | `POST /api/agents/ID/check`, `/delete` | H | Start once, no model call, up to 45 s; delete (`in_use` while a member uses it) |
 | `GET /api/logins`, `/logins/flow` | H | Logins and missing programs; sign-in progress |
 | `POST /api/logins`, `/logins/again\|terminal\|cancel\|remove\|use\|default\|check\|takeover` | H | Manage logins |
-| `GET /api/programs/flow`, `POST /api/programs/install` `{harness}`, `/cancel` | H | Install a missing program |
+| `GET /api/programs/flow`, `POST /api/programs/install` `{harness}`, `/cancel` | H | Install a missing program: `{state, stage: looking\|downloading\|checking\|installing, received, total, why, message}`; `why` of a failure is `offline`, `stalled`, `download`, `checksum`, `signature`, `disk`, `unsupported` or `setup` |
+| `POST /api/keys/check` `{reference}` | H | Can an `op://` or `aws-sm://` reference be read: `{ok, how, message}`, never the value |
 | `GET`/`POST /api/tools`, `POST /api/tools/NAME/try\|signin\|delete\|use` | GET: O H, POST: H | Tool servers |
 | `GET /api/tools/elsewhere`, `/return-address`, `POST /api/tools/read`, `/bring` | H | Bring in from other programs |
 | `POST /api/toolasks/ID` `{do: give\|later, tool?}` | H | Answer a member's request for a tool |
@@ -353,7 +355,9 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - Page logins are in `OPENTEAM_HOME/logins.json`; `config.toml` wins. An entry is a folder or `{dir, kind, ...}` with `kind` `bedrock`, `vertex` or `api`; `secrets` names a mode 600 file.
 - Adapters declare `login_env`, `limits` (a command, no model call), `limits_in`, `identity`. Whoever reads an event stream calls `accounts.seen`; `finish_turn` calls `accounts.turned`. The latest record is setting `limits:HARNESS:LOGIN`.
 - An `auth` failure of a subscription turn sets `refused` until a turn works; `openteam doctor` shows a FIX line.
-- `programs/install` fetches the adapter's own installer and runs it in its shell; the request holds only a name. One at a time.
+- `programs/install` downloads the program from the adapter's `hosts` (one at a time; the request holds only a name): `release` names the file and its digest, the download is hashed while it is written, a mismatch deletes it, `system/signing.py` (`codesign`, Team ID) must say `ok` on a Mac, only then `put` places it (Claude Code: its own `install`; Antigravity: copied to `~/.local/bin/agy`; Codex: a folder of OpenTeam's own, `OPENTEAM_HOME/programs/codex/VERSION`, linked from `programs/bin`, where `binary()` also looks). Staging is `programs/.staging-NAME`, removed always. `install.sh` still runs the makers' lines.
+- `system/keys.py` keeps saved values in the Keychain (`security -i`, base64 so that nothing needs quoting) or the Secret Service, as `openteam-key://NAME` in the file that held them: chat tokens (`channels/saved.py` `Store`), cloud keys (`accounts.py`), tool servers (`tools._write`), added agents (`added._write`). `keys.live` reads a pointer or an `op://`/`aws-sm://` reference when a program starts (`tools.of_seat`, `base._secrets`, `clean_env` for `[env]`, `acp.env`, `a2a.given`); `server/http.py` `protect_keys` moves what older versions left in files. A copy of OpenTeam with its own `OPENTEAM_HOME` has its own service name; `OPENTEAM_KEYS=file` switches the keychain off (tests, trials). The stand-ins are `OPENTEAM_SECURITY_BIN`, `OPENTEAM_SECRET_TOOL`, `OPENTEAM_OP_BIN`, `OPENTEAM_AWS_BIN`.
+- `system/shellenv.py`: where launchd or systemd started the daemon (`XPC_SERVICE_NAME`, `INVOCATION_ID`), `clean_env()` and `Adapter.binary()` use the environment of the login shell too (`$SHELL -ilc`, 8 s, kept 60 s). `clean_env()` drops `DAEMON_ONLY` variables.
 
 ## Daemon, command line and files
 

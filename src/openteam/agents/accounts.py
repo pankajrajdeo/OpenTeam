@@ -20,6 +20,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from ..system import config
+from ..system import keys as vault
 from ..system.callers import refuse
 from ..system.processes import end_group
 from ..system.redact import know
@@ -72,7 +73,7 @@ def _short(folder) -> str:
 
 def _words(value, name: str, pattern: str = r"[^\x00\r\n]{0,2000}", field: str = "") -> str:
     value = str(value or "").strip()
-    if not re.fullmatch(pattern, value):
+    if not (re.fullmatch(pattern, value) or vault.is_reference(value)):       # a reference may hold spaces
         raise refuse("invalid", f"Check the field “{name}”: it has a character that cannot be there, or it is too long.", field=field or name)
     return value
 
@@ -409,7 +410,7 @@ class Accounts:
             for (item, _, _), who in zip(asked, pool.map(lambda a: self.identity(a[1], a[2]), asked)):
                 item["identity"] = who
         return {"harnesses": out, "missing": self.core.programs.missing(), "profiles": self.aws_profiles(), "aws": bool(shutil.which("aws")),
-                "settings": [_short(f) for f in self._settings_folders()]}
+                "settings": [_short(f) for f in self._settings_folders()], "keys": {"how": vault.how(), "gap": vault.gap()}}
 
     @staticmethod
     def aws_profiles() -> list[str]:
@@ -450,6 +451,19 @@ class Accounts:
                  "refresh": str(data.get("awsAuthRefresh") or data.get("gcpAuthRefresh") or ""),
                  "export": str(data.get("awsCredentialExport") or "")}
         return entry, {k: env[k] for k in KEYS[kind] if env.get(k)}
+
+    def protect(self) -> None:
+        """Keys that an earlier version left in the file of a login go to the keychain, if there is one."""
+        for harness, logins in config.saved_accounts().items():
+            for name, entry in logins.items():
+                try:
+                    file = Path(entry["secrets"])
+                    found = json.loads(file.read_text())
+                    now = vault.protect_in(f"login.{harness}.{name}", found)
+                except (KeyError, OSError, ValueError, AttributeError, TypeError):
+                    continue
+                if now != found:
+                    config.write_private(file, json.dumps(now))
 
     def _save(self, harness: str, name: str, entry: dict | None) -> None:
         saved = config.saved_accounts()
@@ -510,7 +524,7 @@ class Accounts:
                 entry["kind"] = kind
             if keys:
                 entry["secrets"] = str(folder / "keys.json")
-                config.write_private(folder / "keys.json", json.dumps(keys))
+                config.write_private(folder / "keys.json", json.dumps(vault.protect_in(f"login.{harness}.{name}", keys)))
                 know(f"login:{entry['secrets']}", keys.values())
             if kind in ("bedrock", "vertex") or keys:
                 self._save(harness, name, entry)
@@ -690,6 +704,10 @@ class Accounts:
         folder, own = self.own_folder(harness, name), self.own_folder(harness, name).parent
         self._save(harness, name, None)
         if folder.is_dir() and _inside(folder, own):
+            try:
+                vault.drop_in(json.loads((folder / "keys.json").read_text()))        # what it holds in the keychain goes too
+            except (OSError, ValueError):
+                pass
             shutil.rmtree(folder)
         with self.db.tx():
             for table in ("members", "seats"):     # they follow the team's login again, in conversations that go on too

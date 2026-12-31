@@ -112,3 +112,28 @@ def test_the_mac_app_is_built_follows_a_new_version_and_is_removed(home, tmp_pat
         app.add()
     assert app.current(app.info(app.path()))
     assert install.uninstall() == 0 and not app.path().exists()
+
+
+def test_doctor_says_who_signed_each_program_and_what_a_project_needs(home, tmp_path, monkeypatch):
+    from openteam.agents import adapters
+    from openteam.system import config, signing
+
+    codesign = tmp_path / "codesign"        # the file says whose it is: BIN:TEAM, or nothing
+    codesign.write_text('#!/bin/sh\nfor last; do :; done\ncase "$*" in\n*--verify*) grep -q "BIN:" "$last" || { echo "$last: code object is not signed at all" >&2; exit 1; };;\n'
+                        '*) echo "TeamIdentifier=$(sed s/BIN://  "$last")" >&2;;\nesac\n')
+    codesign.chmod(0o755)
+    monkeypatch.setattr(signing, "CODESIGN", str(codesign))
+    monkeypatch.setattr(signing, "possible", lambda: True)
+    claude = adapters.ADAPTERS["claude"]
+    for text, ok, line in (("BIN:Q6L2SF6YDW", True, "is signed by Anthropic"), ("BIN:SOMEONE", False, "somebody else than Anthropic"), ("plain", None, "is not signed by Anthropic")):
+        binary = tmp_path / "claude"
+        binary.write_text(text)
+        found = install._signed("claude", claude, str(binary))
+        assert found[0] is ok and line in found[1], found
+
+    (home / ".openteam").mkdir()
+    (home / ".openteam" / "projects.json").write_text(json.dumps({"app": {"folder": str(tmp_path), "setup": "FAKE=1 nosuchtool install\ncd web && ls", "checks": [{"name": "t", "command": "make test"}]}}))
+    monkeypatch.setattr(config, "load", lambda: {"projects": {"app": str(tmp_path)}})
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    said = [text for ok, text, fix in install._tools_of_projects()]
+    assert said == ["project app: `nosuchtool` is started by its setup or checks and was not found"], "cd, ls and make are there or builtin"

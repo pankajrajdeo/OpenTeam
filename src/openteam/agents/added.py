@@ -10,6 +10,7 @@ import shlex
 from urllib.parse import urlsplit
 
 from ..system import config
+from ..system import keys as vault
 from ..system.callers import NAMES, refuse
 from ..system.routes import route
 from . import adapters
@@ -22,6 +23,9 @@ MOST = 40
 
 
 def _write(agents: dict) -> None:
+    """Where there is a keychain, a key stands in the file as a pointer to it."""
+    agents = {name: {**entry, **({"env": vault.protect_in(f"agent.{name}.env", entry["env"])} if entry.get("env") else {}),
+                     **({"secret": vault.protect(f"agent.{name}.secret", entry["secret"])} if entry.get("secret") else {})} for name, entry in agents.items()}
     config.write_private(config.home() / "agents.json", json.dumps(agents, indent=1))
 
 
@@ -160,7 +164,7 @@ def _act(call, name, what):
     users = [m["name"] for m in call.core.members() if m["harness"] == name]
     if users:
         raise refuse("in_use", f"{', '.join(users)} work{'s' if len(users) == 1 else ''} with {adapter.label}. Give {'this member' if len(users) == 1 else 'these members'} another agent first.", 409)
-    saved.pop(name)
+    vault.drop_in(saved.pop(name))
     _write(saved)
     forget(name)
     call.core.crew.agent_gone(name)

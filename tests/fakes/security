@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""A stand-in for macOS `security`, for the generic passwords of keys.py. The items are files in the folder FAKE_KEYCHAIN."""
+import os
+import shlex
+import sys
+from pathlib import Path
+
+folder = Path(os.environ["FAKE_KEYCHAIN"])
+folder.mkdir(exist_ok=True)
+args = sys.argv[1:]
+if args[:1] == ["-i"]:
+    args = shlex.split(sys.stdin.readline())
+    assert not any(a.startswith("v1:") for a in sys.argv[1:]), "a value is never in an argument"
+
+
+def option(flag):
+    return args[args.index(flag) + 1] if flag in args else ""
+
+
+item = folder / f"{option('-s')}__{option('-a')}".replace("/", "_")
+if args[0] == "add-generic-password":
+    item.write_text(option("-w"))
+elif args[0] == "find-generic-password":
+    if not item.exists():
+        sys.exit(44)
+    print(item.read_text() if "-w" in args else "item")
+elif args[0] == "delete-generic-password":
+    sys.exit(0 if item.exists() and not item.unlink() else 44)

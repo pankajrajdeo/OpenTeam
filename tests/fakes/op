@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""A stand-in for the 1Password command line: `op read --no-newline REF` answers with the file named for REF in the folder FAKE_OP."""
+import os
+import sys
+from pathlib import Path
+
+assert sys.argv[1:3] == ["read", "--no-newline"] and len(sys.argv) == 4, sys.argv
+item = Path(os.environ["FAKE_OP"]) / sys.argv[3].replace("/", "_")
+if not item.exists():
+    sys.exit(print('[ERROR] "' + sys.argv[3] + '" isn\'t an item in the vault.', file=sys.stderr) or 1)
+sys.stdout.write(item.read_text())

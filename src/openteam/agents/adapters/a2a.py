@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ...system import config
+from ...system import config, keys
 from .base import Adapter, Invalid, Parser
 
 PASSED = ("PATH", "LANG", "LC_ALL", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy")
@@ -75,7 +75,7 @@ class A2A(Adapter):
 
     def given(self) -> dict:
         """The file is not read in the child: only what is needed for this agent goes there."""
-        return {"url": self.entry.get("url"), "header": self.entry.get("header"), "secret": self.entry.get("secret"),
+        return {"url": self.entry.get("url"), "header": self.entry.get("header"), "secret": keys.live(self.entry.get("secret")),
                 "certs": config.load()["env"].get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_FILE") or ssl.get_default_verify_paths().cafile}
 
     def env(self, spec):

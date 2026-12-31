@@ -1,5 +1,5 @@
-// Getting a program that is not on this computer: says what is run and from whom, runs it after a yes, and goes on to its sign-in.
-// The address of the installer comes from the server and is only shown. What is sent back is the name of the program.
+// Getting a program that is not on this computer: says from whom it is downloaded and what is checked, installs it after a yes, and goes on
+// to its sign-in. The server decides what is fetched and checked and only says it; what is sent back is the name of the program.
 import { h } from '../../../parts/element.js';
 import { brand } from '../../../parts/brand.js';
 import { button, mainButton, submit } from '../../../parts/button.js';
@@ -7,6 +7,7 @@ import { form } from '../../../parts/field.js';
 import { state } from '../../../parts/state.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { api } from '../../../app/server.js';
+import { size } from '../../../parts/words.js';
 import { logins } from '../limits.js';
 import { changed, post, signAgain } from '../login.js';
 
@@ -22,25 +23,52 @@ export const signIn = (name) =>
     { account: null },
   );
 
+// What the page says of each stage, as the server names it. The figures of a download are apart from it: they change at every poll.
+const STAGES = {
+  looking: (p) => `Looking up the newest version of ${p.label}`,
+  downloading: (p) => `Downloading ${p.label}`,
+  checking: (p) => `Checking that it is the file of ${p.maker}`,
+  installing: (p) => `Putting ${p.label} in place`,
+};
+
 async function follow(p) {
   const began = Date.now() / 1000;
-  const said = h('p', { role: 'status' }, state('doing', `Installing ${p.label}`));
+  const words = document.createTextNode('');
+  const said = h('p', { role: 'status' }, state('doing', words)); // written only when the stage changes, so that it is read once
+  const figures = h('span', { class: 'figs', 'aria-hidden': 'true' });
+  const bar = h('progress', { max: 1, 'aria-label': `Downloading ${p.label}`, hidden: true });
+  let stage = '';
+  const show = (now = { stage: 'looking' }) => {
+    if (now.stage !== stage) {
+      stage = now.stage;
+      words.data = (STAGES[stage] ?? STAGES.looking)(p);
+    }
+    const loading = stage === 'downloading' && now.total;
+    bar.hidden = !loading;
+    if (loading) bar.value = now.received / now.total;
+    figures.textContent =
+      stage === 'downloading' ? `${size(now.received)}${now.total ? ` of ${size(now.total)}` : ''}. ` : '';
+  };
+  show();
   const view = dialog(
     [brand(p.name), `Install ${p.label}`],
     h(
       'div',
       { class: 'stacked' },
       said,
+      bar,
       h(
         'p',
         { class: 'quiet small' },
-        'It loads a few hundred megabytes, so this can take some minutes. Running for ',
+        figures,
+        'Running for ',
         h('span', { 'data-since': began }, '0 s'),
-        '.',
+        '. Stop leaves nothing installed.',
       ),
       h('div', { class: 'acts' }, button('Stop', close)),
     ),
   );
+  view.querySelector('.acts button')?.focus();
   let done = false;
   view.addEventListener(
     'close',
@@ -61,6 +89,7 @@ async function follow(p) {
       if (view.open) end(p, now);
       return;
     }
+    if (now) show(now);
     await new Promise((r) => {
       setTimeout(r, 800);
     });
@@ -112,15 +141,15 @@ export function ask(p) {
       h(
         'p',
         {},
-        `${p.label} is the program of ${p.maker} for a ${p.plan} subscription. OpenTeam runs the installer that ${p.maker} publishes. It puts ${p.label} into your home folder and needs no administrator password.`,
+        `${p.label} is the program of ${p.maker} for a ${p.plan} subscription. OpenTeam downloads it, checks it and only then puts it into your home folder. It needs no administrator password.`,
       ),
       h(
         'dl',
         { class: 'facts' },
-        h('dt', {}, 'From'),
-        h('dd', {}, p.maker),
-        h('dt', {}, 'What is run'),
-        h('dd', { class: 'mono small' }, p.address),
+        h('dt', {}, 'Downloaded from'),
+        h('dd', { class: 'mono small' }, p.host),
+        h('dt', {}, 'Checked'),
+        h('dd', {}, p.checks),
       ),
       h(
         'p',

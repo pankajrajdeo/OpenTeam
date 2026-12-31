@@ -6,6 +6,7 @@ import { state } from '../../../parts/state.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { api } from '../../../app/server.js';
 import { changed, known, markOf, nameOf, show } from './data.js';
+import { isReference, referenceLine } from '../reference.js';
 import { clientFields, opens, signIn } from './signin.js';
 
 // tool: the one that is changed. from: what the form begins with, { name, url | command, about, keys, key, veiled, source }; with
@@ -78,38 +79,45 @@ export function edit(tool, from = {}) {
   const keys = h('div', { class: 'stacked' });
   const hint = h('small', { class: 'quiet small' });
   const key = (called = '', saved = false) => {
+    const value = h('input', {
+      type: 'password',
+      'aria-label': `Value of ${called || 'the key'}`,
+      placeholder: saved
+        ? from.source
+          ? 'Taken from there'
+          : 'Saved'
+        : near.checked
+          ? 'Value or reference'
+          : service
+            ? 'Token'
+            : 'Bearer …',
+      autocomplete: 'new-password',
+    });
+    const line = referenceLine(value);
     const el = h(
       'div',
-      { class: 'keyrow' },
-      h('input', {
-        'aria-label': 'Name of the key',
-        value: called,
-        placeholder: near.checked ? 'TRACKER_TOKEN' : 'Authorization',
-        autocomplete: 'off',
-        spellcheck: 'false',
-      }),
-      h('input', {
-        type: 'password',
-        'aria-label': `Value of ${called || 'the key'}`,
-        placeholder: saved
-          ? from.source
-            ? 'Taken from there'
-            : 'Saved'
-          : near.checked
-            ? 'Value'
-            : service
-              ? 'Token'
-              : 'Bearer …',
-        autocomplete: 'new-password',
-      }),
-      plainButton(
-        'Remove',
-        () => {
-          el.remove();
-          more.focus();
-        },
-        { 'aria-label': `Remove ${called || 'this key'}` },
+      { class: 'keyline' },
+      h(
+        'div',
+        { class: 'keyrow' },
+        h('input', {
+          'aria-label': 'Name of the key',
+          value: called,
+          placeholder: near.checked ? 'TRACKER_TOKEN' : 'Authorization',
+          autocomplete: 'off',
+          spellcheck: 'false',
+        }),
+        value,
+        plainButton(
+          'Remove',
+          () => {
+            el.remove();
+            more.focus();
+          },
+          { 'aria-label': `Remove ${called || 'this key'}` },
+        ),
       ),
+      line,
     );
     keys.append(el);
     return el;
@@ -171,6 +179,9 @@ export function edit(tool, from = {}) {
         ? 'Not needed: you sign in in the browser.'
         : (from.key ??
           'Leave this empty to sign in in the browser. Else a key is sent as a header: for most services with the name Authorization and the value Bearer, a space and your key.');
+    if (!from.steps && !gh)
+      hint.textContent +=
+        ' A value can also be a reference to 1Password or AWS Secrets Manager, such as op://vault/item/field. It is read when work begins and is not stored here.';
     if ((now.keys ?? []).length) hint.textContent += ' What is saved already stays if you leave its field empty.';
   };
   for (const el of [far, near]) el.addEventListener('change', draw);
@@ -239,7 +250,10 @@ export function edit(tool, from = {}) {
       for (const line of keys.children) {
         const [called, value] = [...line.querySelectorAll('input')].map((i) => i.value.trim());
         if (called)
-          values[called] = /^authorization$/i.test(called) && value && !/\s/.test(value) ? `Bearer ${value}` : value;
+          values[called] =
+            /^authorization$/i.test(called) && value && !/\s/.test(value) && !isReference(value)
+              ? `Bearer ${value}`
+              : value;
         else if (value) throw new Error('One of the keys has a value and no name.');
       }
       const place = near.checked

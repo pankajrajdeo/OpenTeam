@@ -16,6 +16,7 @@ for name in list(os.environ):
     if name.startswith(("OPENTEAM_", "FAKE_")):
         del os.environ[name]
 os.environ["OPENTEAM_HOME"] = tempfile.mkdtemp(prefix="openteam-tests-")
+os.environ["OPENTEAM_KEYS"] = "file"          # and no test puts a key into the keychain of the person who runs it
 # git knows no name here, as on a fresh computer and in CI: what needs one must bring its own
 os.environ["GIT_CONFIG_GLOBAL"] = os.path.join(os.environ["OPENTEAM_HOME"], "gitconfig")
 with open(os.environ["GIT_CONFIG_GLOBAL"], "w", encoding="utf-8") as _config:

@@ -12,6 +12,7 @@ from ...system import acts, config
 from ...system.acts import guarded
 from .. import tools as toolbox
 from ..foreign import servers_in, settings_file
+from . import releases
 from .base import SERVER, Adapter, NoCopy, Parser, Registration, _ask, _capture, _delta, _status, _window, classify, clean_env
 
 
@@ -423,7 +424,8 @@ class Codex(Adapter):
     needs = ("node",)         # the copy from npm; that of the installer is one program
     maker, plan = "OpenAI", "ChatGPT"
     installer = ("https://chatgpt.com/codex/install.sh", "/bin/sh", "https://learn.chatgpt.com/docs/codex/cli")
-    installer_env = {"CODEX_NON_INTERACTIVE": "1"}
+    team, hosts = "2DC432GLL2", ("releases.openai.com",)
+    release, put = staticmethod(releases.codex), staticmethod(releases.put_codex)
     tested = "0.180.0"
     own_rules = ("AGENTS.md",)
     efforts = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")

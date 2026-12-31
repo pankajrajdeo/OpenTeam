@@ -12,6 +12,7 @@ from ... import __version__
 from ...system import acts, config
 from .. import tools as toolbox
 from ..foreign import servers_in, settings_file
+from . import releases
 from .antigravity_asks import GUARD, SETTINGS, AntigravityAsks, plain
 from .base import SERVER, Adapter, Invalid, NoCopy, Parser, Registration, _add, _ask, _capture, _delta, _status, _window, brought, classify, clean_env
 
@@ -110,6 +111,8 @@ class Antigravity(Adapter):
     program = "agy"
     maker, plan = "Google", "Google AI"
     installer = ("https://antigravity.google/cli/install.sh", "/bin/bash", "https://antigravity.google/docs/getting-started?tab=cli")
+    team, hosts = "EQHXZ8M8AV", ("storage.googleapis.com", "antigravity-cli-auto-updater-974169037036.us-central1.run.app")
+    release, put = staticmethod(releases.antigravity), staticmethod(releases.put_antigravity)
     fallbacks = ("~/.gemini/bin",)
     tested = "1.6.7"
     own_rules = ("AGENTS.md",)

@@ -435,6 +435,34 @@ textarea.tall {
   border-top: 1px solid var(--line);
   background: var(--ground);
 }
+dialog .keyline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s8);
+}
+dialog .figs {
+  font-variant-numeric: tabular-nums;
+}
+dialog .stacked > .error {
+  font-size: var(--t16);
+  line-height: 1.5;
+}
+dialog .keycheck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4) var(--s8);
+  margin: 0;
+}
+dialog .keycheck [role='status'] {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+dialog .keycheck .st {
+  align-items: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 dialog .keyrow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;

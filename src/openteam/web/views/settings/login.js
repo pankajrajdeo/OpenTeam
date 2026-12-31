@@ -10,6 +10,7 @@ import { cancel, close, dialog } from '../../parts/dialog.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { logins, readUsage, usage } from './limits.js';
+import { referenceLine } from './reference.js';
 
 export const post = (path, body) => api(path, body ?? {});
 export async function changed() {
@@ -18,6 +19,17 @@ export async function changed() {
 }
 
 const input = (name, props = {}) => h('input', { name, autocomplete: 'off', spellcheck: 'false', ...props });
+// A key field. A reference to 1Password or AWS Secrets Manager can stand in it, and can be checked.
+const keyField = (words, name, hint = '') => {
+  const control = input(`key:${name}`, { type: 'password', autocomplete: 'new-password' });
+  const el = field(words, control, hint);
+  el.append(referenceLine(control));
+  return el;
+};
+const kept = () =>
+  ({ keychain: 'in the Keychain of this Mac', 'secret-service': 'in the keyring of this computer' })[
+    logins.data?.keys?.how
+  ] ?? 'in a file that only you can read';
 
 // Follows the sign-in that runs: its link, its code, and the way to a terminal when the program wants a code.
 async function follow(agent) {
@@ -132,7 +144,6 @@ function cloud(k, take) {
   const models = ['opus', 'sonnet', 'haiku'].map((f) =>
     input(`model:${f}`, { placeholder: bedrock ? `us.anthropic.claude-${f}-…` : `claude-${f}-…` }),
   );
-  const secret = (name) => input(`key:${name}`, { type: 'password', autocomplete: 'new-password' });
   const more = [
     field(
       'Sign-in command (optional)',
@@ -203,12 +214,12 @@ function cloud(k, take) {
             h(
               'p',
               { class: 'quiet small' },
-              'A profile with single sign-on is safer: then nothing is saved. Keys go to a file that only you can read, and are not shown again.',
+              `A profile with single sign-on is safer: then nothing is saved. Keys are kept ${kept()} and are not shown again. A key can also be a reference, such as op://vault/item/field.`,
             ),
-            field('Bedrock API key', secret('AWS_BEARER_TOKEN_BEDROCK')),
-            field('Or access key ID', secret('AWS_ACCESS_KEY_ID')),
-            field('Secret access key', secret('AWS_SECRET_ACCESS_KEY')),
-            field('Session token (if your key has one)', secret('AWS_SESSION_TOKEN')),
+            keyField('Bedrock API key', 'AWS_BEARER_TOKEN_BEDROCK'),
+            keyField('Or access key ID', 'AWS_ACCESS_KEY_ID'),
+            keyField('Secret access key', 'AWS_SECRET_ACCESS_KEY'),
+            keyField('Session token (if your key has one)', 'AWS_SESSION_TOKEN'),
           ),
         )
       : '',
@@ -261,10 +272,10 @@ export function addLogin(agent, organization = false) {
     inside.replaceChildren(
       ...(kind === 'api'
         ? [
-            field(
+            keyField(
               'API key (optional)',
-              input('key:ANTHROPIC_API_KEY', { type: 'password', autocomplete: 'new-password' }),
-              'Leave it empty to sign in on the page of the Console. A key is kept in a file that only you can read, and is not shown again.',
+              'ANTHROPIC_API_KEY',
+              `Leave it empty to sign in on the page of the Console. A key is kept ${kept()} and is not shown again. It can also be a reference, such as op://vault/item/field.`,
             ),
           ]
         : kind !== 'subscription'

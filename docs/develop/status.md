@@ -40,6 +40,8 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 - Linux and WSL 2: the unit file, `xdg-open`, `systemd-inhibit`, `zenity`/`kdialog` and `wslview` are written from the documentation and tried with stand-in programs only; CI checks the unit with `systemd-analyze verify`. Not tried on a real Linux desktop, a server over SSH, or Windows. Native Windows: only `openteam --version` and the refusal in `install` run there (a CI job).
 - Added agents: all but OpenCode (no accounts), LangSmith's cloud with a key, the Linux sandbox (`bwrap`), a sandboxed agent on Apple silicon.
 
+- Installing from the maker's download: Claude Code, Codex and Antigravity were downloaded, checked and installed into a temporary home on an Intel Mac (checksum and `codesign`); not tried on Apple silicon or Linux (there is no signature check there). The Secret Service (`secret-tool`) and the 1Password and AWS commands were tried only with stand-in programs; the Keychain only with an item of its own that was deleted.
+
 ## Known limits
 
 - One person, one computer. It runs on macOS; Linux and WSL 2 are a beta.

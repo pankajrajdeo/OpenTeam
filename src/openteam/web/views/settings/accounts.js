@@ -224,6 +224,33 @@ function agentPart(agent) {
   );
 }
 
+/* ---------- where saved keys are kept ---------- */
+
+const WHERE = {
+  keychain: ['In the Keychain of this Mac', 'the Keychain'],
+  'secret-service': ['In the keyring of this computer', 'the keyring'],
+};
+
+function keysPart() {
+  const found = logins.data?.keys;
+  if (!found) return '';
+  const [words, name] = WHERE[found.how] ?? [];
+  return part(
+    'Saved keys',
+    null,
+    name
+      ? [
+          h('p', {}, state('done', words)),
+          h(
+            'p',
+            { class: 'quiet' },
+            `Keys and chat tokens that you give OpenTeam are kept in ${name}. The files in the OpenTeam folder hold only a pointer to each. A program that runs as you can still ask ${name} for them.`,
+          ),
+        ]
+      : [h('p', {}, state('next', 'In a file')), h('p', { class: 'quiet' }, found.gap)],
+  );
+}
+
 /* ---------- what was used ---------- */
 
 function used() {
@@ -322,6 +349,11 @@ export function draw() {
       'What each program is signed in with. A member can have an account of its own; it is chosen where the member is changed.',
     ),
     app.me.device ? only('Accounts are changed') : logins.error ? notYet(logins) : '',
-    notYet(usage, 'Reading the accounts') ?? [app.me.device ? '' : keepPart(), agents.map(agentPart), used()],
+    notYet(usage, 'Reading the accounts') ?? [
+      app.me.device ? '' : keepPart(),
+      agents.map(agentPart),
+      app.me.device ? '' : keysPart(),
+      used(),
+    ],
   ];
 }
