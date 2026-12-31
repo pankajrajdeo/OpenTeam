@@ -1,6 +1,6 @@
 // Adding a tool server or changing one. It is tried before it is kept.
 import { h } from '../../../parts/element.js';
-import { linkButton, plainButton, submit } from '../../../parts/button.js';
+import { button, linkButton, plainButton, submit } from '../../../parts/button.js';
 import { field, form, wrong } from '../../../parts/field.js';
 import { state } from '../../../parts/state.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
@@ -52,11 +52,11 @@ export function edit(tool, from = {}) {
   if (from.key) key('Authorization');
 
   // GitHub can use the sign-in that `gh` has on this computer. Then no key is written here.
-  let gh = Boolean(now.gh);
+  let gh = Boolean(tool?.gh);
   const byKey = h('div', { class: 'stacked' }, hint, keys, more);
   const ghSaid = h('p', { class: 'small' }, 'Uses the sign-in of gh on this computer. Members then have all rights that gh has. Tools that write ask you first. The token is read when work begins and is not stored.');
-  const ghSwitch = plainButton('', () => { gh = !gh; draw(); });
-  const ghBox = h('div', { class: 'stacked', hidden: !(from.gh || now.gh) }, ghSaid, h('div', {}, ghSwitch));
+  const ghSwitch = button('', () => { gh = !gh; draw(); }, { class: 'low' });
+  const ghBox = h('div', { class: 'stacked', hidden: !(from.gh || tool?.gh) }, ghSaid, h('div', {}, ghSwitch));
 
   const client = clientFields(now, from.steps);
   const own = h('details', {}, h('summary', {}, from.steps ? 'Register your app there' : 'Sign in with a client of my own'), h('div', { class: 'stacked' }, client.box));
@@ -66,7 +66,7 @@ export function edit(tool, from = {}) {
     [places[0].hidden, places[1].hidden, own.hidden] = [near.checked, far.checked, near.checked || gh];
     url.required = far.checked && !kept;
     command.required = near.checked && !kept;
-    hint.textContent = near.checked ? 'The command gets them as environment variables.' : from.key ?? 'Leave this empty to sign in in the browser. Else a key is sent as a header: for most services with the name Authorization and the value Bearer, a space and your key.';
+    hint.textContent = near.checked ? 'The command gets them as environment variables.' : from.steps ? 'Leave this empty. You sign in in the browser with the app that you register below.' : from.key ?? 'Leave this empty to sign in in the browser. Else a key is sent as a header: for most services with the name Authorization and the value Bearer, a space and your key.';
     if ((now.keys ?? []).length) hint.textContent += ' What is saved already stays if you leave its field empty.';
   };
   for (const el of [far, near]) el.addEventListener('change', draw);
@@ -95,7 +95,7 @@ export function edit(tool, from = {}) {
     if (saved.state === 'sign_in') signIn(saved);
   }, field('Name', name, tool ? '' : 'Members see the tools under this name.'), field('What it is for (optional)', about),
   h('fieldset', { class: 'where' }, h('legend', {}, 'Where it is'), h('label', { class: 'check' }, far, 'At an address'), h('label', { class: 'check' }, near, 'A program on this computer'), places),
-  h('fieldset', { class: 'where' }, h('legend', {}, gh || from.gh ? 'Sign-in' : 'Keys'), ghBox, byKey), own, wait,
+  h('fieldset', { class: 'where' }, h('legend', {}, tool?.gh || from.gh ? 'Sign-in' : 'Keys'), h('div', { class: 'stacked' }, ghBox, byKey)), own, wait,
   h('div', { class: 'acts' }, cancel(), submit('Try and save')));
   dialog(tool ? `Change ${tool.name}` : from.title ? `Connect ${from.title}` : 'Add a tool server', el);
 }

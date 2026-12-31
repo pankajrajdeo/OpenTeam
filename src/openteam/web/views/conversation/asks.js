@@ -31,7 +31,7 @@ async function connect(ask) {
 function toolCard(ask) {
   const who = label(ask.member ?? ask.seat);
   const ready = ask.tool || connected.get(ask.id);
-  const acts = app.me.device ? h('p', { class: 'small quiet' }, 'Answer this on the computer that OpenTeam runs on.')
+  const acts = app.me?.device ? h('p', { class: 'small quiet' }, 'Answer this on the computer that OpenTeam runs on.')
     : h('div', { class: 'acts' }, button('Not now', () => reply(ask, 'later')), ready ? button('Give it', () => reply(ask, 'give'), { class: 'main' }) : button('Connect…', () => connect(ask), { class: 'main' }));
   return h('section', { class: 'yours-card', 'aria-labelledby': 'asks-title' },
     h('header', {}, icon('tool'), h('h2', { id: 'asks-title', tabindex: '-1' }, `${who} asks for a tool: ${ask.name}`)),

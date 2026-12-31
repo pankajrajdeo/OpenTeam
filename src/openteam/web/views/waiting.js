@@ -43,7 +43,7 @@ function line(item) {
   const run = button('Run', (e) => decide(e.currentTarget, item, 'run'), { class: 'low', 'aria-label': `Run what ${item.who} asked` });
   const drop = button('Ignore', (e) => decide(e.currentTarget, item, 'ignore'), { class: 'low', 'aria-label': `Ignore what ${item.who} asked` });
   const after = [item.room ? h('a', { class: 'b low', href: hrefOf(item.room) }, 'Open') : '',
-    item.replied ? '' : app.me.device ? h('span', { class: 'small quiet' }, 'Send the answer from the computer.') : button('Send the answer…', () => answer(item), { class: 'low' })];
+    item.replied ? '' : app.me?.device ? h('span', { class: 'small quiet' }, 'Send the answer from the computer.') : button('Send the answer…', () => answer(item), { class: 'low' })];
   return row({ front: icon('hand'), title: `${item.who} asks ${where} · ${item.project}`,
     about: [h('span', { class: 'asked-text', dir: 'auto', tabindex: '0' }, item.text), item.url ? h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title || item.url) : ''],
     end: h('span', { class: 'acts' }, item.state === 'waiting' ? [run, drop] : after) });

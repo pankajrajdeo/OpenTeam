@@ -1,5 +1,5 @@
 /* Tools and skills: what was found somewhere, who may use what, the text of a skill. Routines and memory: the few things of their own. */
-.clientsteps { display: grid; gap: var(--s4); padding-left: 20px; list-style: decimal; } .services .what > small { display: block; }
+.clientsteps { display: grid; gap: var(--s4); padding-left: 20px; list-style: decimal; } .services .what > small { display: block; } .find-service { margin-top: var(--s12); } .find-service input { width: 100%; }
 .findbar input { width: 100%; } .nothing { padding: var(--s24) 0; color: var(--quiet); }
 .facts.terms { grid-template-columns: 152px minmax(0, 1fr); font-size: var(--t13); } .facts.terms dt { color: inherit; font-weight: 500; } .facts.terms dd { color: var(--quiet); }
 .tickrow { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: 0 var(--s8); min-height: var(--control); cursor: pointer; } .tickrow small { overflow: hidden; color: var(--quiet); font-size: var(--t13); text-overflow: ellipsis; white-space: nowrap; }

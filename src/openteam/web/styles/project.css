@@ -36,5 +36,5 @@ dialog > .seg { margin-top: var(--s16); }
 @media (hover: hover) and (pointer: fine) { a.r:hover, .folders button:hover, .going-link:hover { background: var(--hover); } .going .name:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* waiting.js: what others ask for, with the whole of what they wrote */
-.waiting-rows .what > small { display: grid; gap: var(--s4); } .asked-text { max-height: 8lh; overflow-y: auto; color: var(--text); white-space: pre-wrap; }
+.waiting-rows .what > small { display: grid; gap: var(--s4); } .asked-text { max-height: 8lh; overflow-y: auto; color: var(--text); white-space: pre-wrap; unicode-bidi: plaintext; text-align: start; }
 @media (max-width: 560px) { .waiting-rows .r { grid-template-columns: auto minmax(0, 1fr); } .waiting-rows .r > .acts { grid-column: 2; } }

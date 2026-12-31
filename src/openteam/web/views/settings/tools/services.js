@@ -13,7 +13,7 @@ export function services(words = '') {
   const said = h('p', { class: 'small quiet', role: 'status' });
   const line = (s) => {
     const have = tools.all?.some((t) => (s.url ? t.url === s.url : t.name === s.name));
-    return row({ title: s.title, about: `${s.about} · ${HOW[s.how]}`,
+    return row({ title: s.title, about: `${s.about} · ${s.gh ? 'Needs a key, or your gh sign-in' : HOW[s.how]}`,
       end: have ? h('span', { class: 'small quiet' }, 'Added') : button('Connect', () => edit(null, s), { 'aria-label': `Connect ${s.title}` }) });
   };
   const draw = () => {
@@ -25,6 +25,6 @@ export function services(words = '') {
   const find = box.querySelector('input');
   find.addEventListener('input', draw);
   draw();
-  dialog('Connect a service', box, said, list, h('div', { class: 'acts' }, cancel()));
+  dialog('Connect a service', h('div', { class: 'stacked find-service' }, box, said, list, h('div', { class: 'acts' }, cancel())));
   find.focus();
 }

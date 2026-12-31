@@ -65,6 +65,10 @@ One message shows who is working, the plan as a checklist (☐ to do, ☑ done) 
 
 When a member asks you something and offers choices, they are buttons. You can also reply in your own words.
 
+## When something waits elsewhere
+
+Settings, **Phone and chat apps**, Slack, **Also tell me in Slack when something waits** sends you questions, things to allow and finished work that took five minutes or more, also of conversations begun on the page. Your first answer counts, wherever you give it, under the same rules as below: allowing from here needs **Say yes from Slack**, and what may be allowed only on the computer stays so. One chat app at a time. A routine can also post its result to your chat or a project's channel (the field **Also post the result in**). When a colleague writes `@crew` or a member's name in a project channel, nothing starts: they see one line that it waits, and you get a card here and on the page with **Run** and **Ignore**. Run is your request, with your rights in that channel. At most 20 wait per channel, for 7 days. When your work starts from a reply in a thread, up to six earlier lines go along, with names, marked as quoted text. An app made earlier needs the scope `users:read` for names (else a colleague is shown as "a colleague"): replace its manifest and reinstall.
+
 ## Saying yes from here
 
 On the computer, open the page, Settings, **Phone and chat apps**, Slack, and turn on **Say yes from Slack**. It is off until you do. With it on, the crew may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.
