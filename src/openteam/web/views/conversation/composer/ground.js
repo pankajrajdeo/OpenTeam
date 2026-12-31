@@ -15,7 +15,7 @@ function put(id, about, parts, full) {
   const key = `${full}|${parts.join()}`;
   if (el.dataset.key === key) return;
   el.dataset.key = key;
-  el.replaceChildren(...parts.map(([sign, words]) => h('span', { class: `on-${sign}` }, icon(sign, 's'), h('span', { class: 'cut' }, words))), icon('chevron', 's'));
+  el.replaceChildren(...parts.map(([sign, words]) => h('span', { class: `on-${sign}` }, icon(sign, 's'), h('span', { class: 'cut' }, words))));
   el.setAttribute('aria-label', `${about}: ${full}`);
   el.title = full;
 }
