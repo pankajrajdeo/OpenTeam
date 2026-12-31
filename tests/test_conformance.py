@@ -77,7 +77,7 @@ def test_token_and_prompt_stay_out_of_argv(tmp_path, harness, write, session):
 
 @every
 def test_a_seat_inherits_nothing_that_changes_the_cli(tmp_path, harness, monkeypatch):
-    names = ("SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "COPILOT_ALLOW_ALL")
+    names = ("SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID")
     for name in names:
         monkeypatch.setenv(name, "parent")
     assert not set(names) & set(command(tmp_path, harness)[2])

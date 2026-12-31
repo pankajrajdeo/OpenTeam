@@ -168,6 +168,9 @@ HELP = tuple((re.compile(pattern, re.I | re.S), words) for pattern, words in (
     (r"not supported when using codex with|may not exist or you may not have access|(model|context) .{0,80}is not available (on|for|with) your|requires usage credits"
      r"|not have access to (the )?(\S+ )?model|to use codex with your chatgpt plan",
      "This account cannot use the model that was chosen. Choose another model for this member, or another account."),
+    (r"unable to (get|verify) .{0,20}(issuer|first) cert|self.signed certificate|UNABLE_TO_(GET|VERIFY)|certificate verify failed",
+     "{label} does not know the certificate that this network puts in place of others. Put NODE_EXTRA_CA_CERTS (for a program in Python: SSL_CERT_FILE) with the "
+     "path of that certificate under [env] in ~/.openteam/config.toml, or, for an agent that you added, among its own variables."),
     (r"already has an active writer", "This conversation is open in another window of {label}. Close it there, then send your message again.")))
 
 
@@ -511,6 +514,8 @@ class Adapter:
         return None
 
     # ---- models ----
+
+    model_ids = r"arn:[A-Za-z0-9._:/\[\]\-]+|[A-Za-z0-9][A-Za-z0-9._:@\[\]\-]*"      # what one that is not listed may look like. A Bedrock ARN has a /
 
     def models(self) -> list[dict]:
         """The CLI's own list, without a model call. Empty when it has none: then any model id is accepted."""

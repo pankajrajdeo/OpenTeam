@@ -65,13 +65,13 @@ def test_install_twice_then_uninstall(home, tmp_path):
     added = [c for c in calls(tmp_path) if c["argv"][:2] == ["mcp", "add"]]
     profiles = {c["env"].get("CLAUDE_CONFIG_DIR") for c in added if c["harness"] == "claude"}
     assert profiles == {None, profile}
-    assert {c["harness"] for c in added} == {"claude", "codex", "agy", "copilot"} and len(added) == 10
+    assert {c["harness"] for c in added} == {"claude", "codex", "agy"} and len(added) == 8
     assert added[0]["argv"][-1] == "stdio"
 
     (tmp_path / "calls.log").unlink()
     assert install.uninstall() == 0
     removed = [c for c in calls(tmp_path) if c["argv"][:2] == ["mcp", "remove"]]
-    assert len(removed) == 5
+    assert len(removed) == 4
     assert not install.plist_path(install.DAEMON).exists() and not install.venv().exists()
     assert (home / ".openteam").is_dir()
 
@@ -106,7 +106,7 @@ def test_doctor_says_what_to_fix(home, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "run `openteam install`" in out and "unset SSL_CERT_FILE" in out
     assert "claude is signed in" in out and "codex is signed in" in out
-    assert "note claude 9.9.9 is newer than 2.1.311" in out and "note copilot is experimental" in out
+    assert "note claude 9.9.9 is newer than 2.1.311" in out
 
 
 def test_an_installation_remembers_its_logins(home):

@@ -33,7 +33,7 @@ def test_totals_of_a_session_are_split_into_turns(tmp_path, harness, key, share,
     assert second.usage[key] == pytest.approx(share) and second.usage["cumulative"][key] == pytest.approx(total)
 
 
-@pytest.mark.parametrize("harness", ["claude", "codex", "copilot"])  # agy does not report it
+@pytest.mark.parametrize("harness", ["claude", "codex"])  # the others do not report it
 def test_missing_mcp_server_is_not_success(tmp_path, harness):
     result, _ = turn(tmp_path, harness, "[[fake nomcp]]", mcp_url="http://127.0.0.1:1/mcp")
     assert result.status == "failed" and result.mcp_connected is False
@@ -142,14 +142,3 @@ def test_kill_orphan_checks_identity(tmp_path):
             proc.kill()
 
 
-def test_copilot_is_stopped_when_it_starts_over(tmp_path):
-    first, _ = turn(tmp_path, "copilot")
-    result, _ = turn(tmp_path, "copilot", "[[fake forgot]]", session_id=first.session_id)
-    assert result.status == "session_lost" and not result.text
-
-
-def test_copilot_is_not_started_where_the_project_brings_language_servers(tmp_path):
-    (tmp_path / ".github").mkdir()
-    (tmp_path / ".github" / "lsp.json").write_text("{}")
-    result, events = turn(tmp_path, "copilot")
-    assert result.status == "failed" and "lsp.json" in result.error and not events

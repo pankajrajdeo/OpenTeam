@@ -9,12 +9,15 @@ What the fence holds:
   - in its own folders never the settings that can name a program (SETTINGS): the person's own copy of the agent would run it later;
   - it reads neither the logins of other programs (LOGINS) nor OpenTeam's folder, except for what the turn needs;
   - macOS: it reaches no other program, such as Finder, launchd, a terminal or the keychain, except over the network.
-The network stays open, because the agent needs its model. SECURITY.md says what follows from that."""
+  - macOS: it reaches no server that ran on this computer before the turn, except for OpenTeam's own, those of local models, and those that the
+    person named in its variables. Such a server can often do anything: OpenCode's own in the background runs commands, a browser opens pages.
+The rest of the network stays open, because the agent needs its model. SECURITY.md says what follows from that."""
 from __future__ import annotations
 
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -40,14 +43,16 @@ LOGINS = (".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".netrc", ".np
           "Library/Application Support/Codex", "Library/Application Support/Cursor", "Library/Application Support/Code", "Library/Application Support/gh",
           "Library/Application Support/com.apple.TCC")
 # Inside the agent's own folders: what can make the person's copy of it start a program, or do as somebody else says.
-SETTINGS = (r"[^/]*settings[^/]*\.(json[c5]?|toml|ya?ml)", r"config(uration)?\.(json[c5]?|toml|ya?ml)", r"[^/]*mcp[^/]*\.(json[c5]?|toml|ya?ml)", "hooks?", r"hooks\.[^/]*",
-            "plugins?", "extensions?", "commands?", "skills?", "agents?", "rules?", "modes?", "prompts?", "[^/]*permissions?[^/]*", "trusted[^/]*", *sorted(STEERS))
-# What a program on macOS must be able to ask for: names, certificates, the clock and the log. Nothing here starts or steers another program.
-SERVICES = ("com.apple.trustd", "com.apple.trustd.agent", "com.apple.system.opendirectoryd.libinfo", "com.apple.system.opendirectoryd.membership",
+SETTINGS = (r"[^/]*settings[^/]*\.(json[c5]?|toml|ya?ml)", r"[^/]*mcp[^/]*\.(json[c5]?|toml|ya?ml)", "hooks?", r"hooks\.[^/]*",
+            "plugins?", "extensions?", "commands?", "skills?", "agents", "rules?", "modes?", "prompts?", "[^/]*permissions?[^/]*", "[^/]*polic(y|ies)[^/]*", "trusted[^/]*",
+            r"[^/]*config[^/]*\.(json[c5]?|toml|ya?ml)", r"\.env[^/]*", "tools?", "bin", "node_modules", "packages?", "versions?", "downloads?", *sorted(STEERS))
+# What a program on macOS must be able to ask for: names, whether a certificate is trusted, the clock and the log. Nothing here starts or steers
+# another program. The keychain is not among them, also for an agent that keeps its own login there: it holds those of all others too.
+SERVICES = ("com.apple.trustd", "com.apple.trustd.agent", "com.apple.TrustEvaluationAgent", "com.apple.system.opendirectoryd.libinfo", "com.apple.system.opendirectoryd.membership",
             "com.apple.SystemConfiguration.configd", "com.apple.SystemConfiguration.DNSConfiguration", "com.apple.networkd", "com.apple.dnssd.service",
             "com.apple.logd", "com.apple.logd.events", "com.apple.system.logger", "com.apple.diagnosticd", "com.apple.system.notification_center",
             "com.apple.FSEvents", "com.apple.bsd.dirhelper", "com.apple.espd", "com.apple.system.DirectoryService.libinfo_v1")
-KEYCHAIN = ("com.apple.SecurityServer", "com.apple.securityd", "com.apple.securityd.xpc", "com.apple.ocspd")
+LOCAL_MODELS = (11434, 1234)       # Ollama and LM Studio
 SEATBELT = "/usr/bin/sandbox-exec"
 MOST = 200_000          # so many files of a folder are looked through for guarded ones
 HOLDERS = 3_000         # so many folders that hold a guarded file are kept in their place
@@ -62,8 +67,9 @@ def missing() -> str | None:
     return None
 
 
-def around(argv: list[str], *, cwd: str, write: bool, own, temp: str, reads=(), keychain: bool = False) -> list[str]:
-    """The same command inside the fence. `own` are the agent's folders, `reads` may be read although they lie in a closed place."""
+def around(argv: list[str], *, cwd: str, write: bool, own, temp: str, reads=(), ports=()) -> list[str]:
+    """The same command inside the fence. `own` are the agent's folders, `reads` may be read although they lie in a closed place,
+    `ports` are the servers on this computer that it may reach."""
     folder = os.path.realpath(cwd)
     if write and Path.home().resolve().is_relative_to(folder):
         raise OSError("An agent of this kind changes files in a project folder only, not in your whole home folder.")
@@ -73,7 +79,7 @@ def around(argv: list[str], *, cwd: str, write: bool, own, temp: str, reads=(), 
     make = _seatbelt if sys.platform == "darwin" else _bwrap
     # the working folder is open, but not the logins in it, when it is the home folder
     around_, inside = [c for c in closed if not c.startswith(folder + "/")], [c for c in closed if c.startswith(folder + "/")]
-    return make(argv, folder, write, own, os.path.realpath(temp), around_, inside, open_, keychain)
+    return make(argv, folder, write, own, os.path.realpath(temp), around_, inside, open_, {*ports, *LOCAL_MODELS})
 
 
 def _harmless(path: str) -> bool:
@@ -105,14 +111,27 @@ def _inside(folder: str, names) -> str:
     return f"^{re.escape(folder)}/(.*/)?({'|'.join(names)})(/.*)?$"
 
 
-def _seatbelt(argv, cwd, write, own, temp, closed, inside, open_, keychain) -> list[str]:
+def _servers(allowed) -> list[str]:
+    """Closes the way to each server that runs here now. One that the agent starts itself comes later, and stays open to it."""
+    try:
+        listed = subprocess.run(["/usr/sbin/netstat", "-an", "-p", "tcp"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        raise OSError(f"the servers on this computer could not be listed: {error}") from None
+    found = {(at.rpartition(".")[0], int(at.rpartition(".")[2])) for at in re.findall(r"^tcp\S*\s+\d+\s+\d+\s+(\S+\.\d+)\s.*LISTEN", listed, re.M)}
+    # One that listens everywhere is reached by the other addresses of this computer too, and a rule can name no address but localhost
+    rules = {f'(remote ip "{"localhost" if at in ("127.0.0.1", "::1") or port in (80, 443) else "*"}:{port}")' for at, port in found if port not in allowed}
+    return [f"(deny network-outbound {' '.join(sorted(rules))})"] if rules else []
+
+
+def _seatbelt(argv, cwd, write, own, temp, closed, inside, open_, ports) -> list[str]:
     paths = lambda kind, items: " ".join(f"({kind} {_text(i)})" for i in dict.fromkeys(items))
     rules = ["(version 1)", "(deny default)", "(allow process-exec process-fork)", "(allow process-info* signal (target same-sandbox))",
              # sysctl also shows the environment of the person's other programs, and no rule of `sandbox-exec` changes that (tried on macOS 26.6)
              "(allow sysctl-read)", "(allow ipc-posix-sem ipc-posix-shm)", "(allow pseudo-tty)", "(allow system-socket)", "(allow file-ioctl)",
-             f"(allow mach-lookup {paths('global-name', [*SERVICES, *(KEYCHAIN if keychain else ())])})",
+             f"(allow mach-lookup {paths('global-name', SERVICES)})",
              # a socket file is a way to another program: a terminal, Docker, the ssh agent
              "(allow network*)", "(deny network-outbound (remote unix-socket))",
+             *_servers(ports),
              f"(allow network-outbound (literal \"/private/var/run/mDNSResponder\") {paths('subpath', [temp])})",
              # reading: all but the logins, then again what this turn needs
              "(allow file-read* file-test-existence file-map-executable)", f"(deny file-read* {paths('subpath', closed)})",
@@ -123,7 +142,8 @@ def _seatbelt(argv, cwd, write, own, temp, closed, inside, open_, keychain) -> l
              # writing
              '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/ptmx") (literal "/dev/dtracehelper"))',
              '(allow file-read* file-write* (require-all (regex #"^/dev/ttys[0-9]+") (extension "com.apple.sandbox.pty")))',
-             f"(allow file-write* {paths('subpath', [temp, *own])})"]
+             # bash puts a here-document there, whatever TMPDIR says, when it finds that it may write to the folder. The folder alone allows no other file
+             r'(allow file-write* (literal "/private/tmp") (regex #"^/private/tmp/sh-thd[-.0-9]*$"))',             f"(allow file-write* {paths('subpath', [temp, *own])})"]
     names = [_any_case(n) if re.fullmatch(r"[\w.-]+", n) else n for n in SETTINGS]
     rules += [f"(deny file-write* (regex {_pattern(_inside(folder, names))}))" for folder in own]
     if write:
@@ -140,7 +160,7 @@ def _seatbelt(argv, cwd, write, own, temp, closed, inside, open_, keychain) -> l
 
 # ---- Linux ------------------------------------------------------------------------------------------------------
 
-def _bwrap(argv, cwd, write, own, temp, closed, inside, open_, keychain) -> list[str]:
+def _bwrap(argv, cwd, write, own, temp, closed, inside, open_, ports) -> list[str]:
     """Written from the manual of bubblewrap; see SECURITY.md for what was not tried."""
     out = [shutil.which("bwrap") or "bwrap", "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
            "--tmpfs", "/tmp", "--tmpfs", "/var/tmp", "--tmpfs", f"/run/user/{os.getuid()}"]

@@ -132,6 +132,9 @@ class Remote:
                 continue
             if self._read(found, url):
                 return found
+            said = str((found.get("error") or {}).get("message") or "") if isinstance(found.get("error"), dict) else ""
+            if "assistant_id" in said:
+                raise Trouble("This server has several agents. Give the address of one: this address, then /a2a/ and the id of the assistant.")
             first = first or Trouble("Its card names no way that OpenTeam can use. It takes JSON-RPC, version 1.0 or 0.3.")
         raise Trouble(f"No agent card was found there. {first}" if first and first.code == 404 else str(first))
 
