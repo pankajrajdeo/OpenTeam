@@ -199,6 +199,9 @@ def test_only_a_command_that_surely_only_looks_into_the_folder_needs_no_yes(tmp_
             "git", "git -C .. log", "git -c core.pager=x log", "git diff --output=x", "git diff --ext-diff", "git diff --no-index a.txt ../x", "git show HEAD:../x", "git show HEAD:/etc/hosts", "git push", "git branch -D x"]
     assert [c for c in looks if not only_looks(str(work), c)] == [] and [c for c in asks if only_looks(str(work), c)] == []
     assert not only_looks(str(work / "sub"), "git log"), "it would show the rest of the repository"
+    subprocess.run(["git", "-C", str(work), "update-index", "--add", "--cacheinfo", "160000", "1" * 40, "inner"], check=True)
+    assert not only_looks(str(work), "git status"), "a repository inside this one can name a program that git starts"
+    subprocess.run(["git", "-C", str(work), "update-index", "--force-remove", "inner"], check=True)
     git("config", "diff.external", "./run-me")
     assert not only_looks(str(work), "git diff") and only_looks(str(work), "cat a.txt")
 

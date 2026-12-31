@@ -41,7 +41,7 @@ For work from a chat app or the page, changes without a question need a grant th
 
 What runs without your yes there, because it only looks:
 
-- **Claude Code**: `ls`, `pwd`, `cat`, `head`, `tail`, `wc`, and `git status`, `diff`, `log` and `show`, each alone, with a few known options, without any sign that means something to a shell, and only with paths inside the folder after links are followed. Git only where the repository's own settings and hooks start no program and the folder is the whole repository. Everything else asks (`--settings` with the rule `ask: Bash`). Claude Code by itself would run more without asking: `echo ../x | xargs head` read a file outside the folder.
+- **Claude Code**: `ls`, `pwd`, `cat`, `head`, `tail`, `wc`, and `git status`, `diff`, `log` and `show`, each alone, with a few known options, without any sign that means something to a shell, and only with paths inside the folder after links are followed. Git only where the repository's own settings and hooks start no program, no other repository lies inside it, and the folder is the whole repository. Everything else asks (`--settings` with the rule `ask: Bash`). Claude Code by itself would run more without asking: `echo ../x | xargs head` read a file outside the folder.
 - **Codex**: commands in its read-only sandbox. **They can read every file that you can read.**
 - What stands in the folder can be read without a question by both, also a file with keys.
 

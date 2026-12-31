@@ -229,5 +229,7 @@ def _starts_nothing(folder: Path) -> bool:
     top, _, hook = git("rev-parse", "--show-toplevel", "--git-path", "hooks/post-index-change").strip().partition("\n")
     if not hook or Path(top).resolve() != folder or (folder / hook).exists():
         return False
+    if "160000 " in {entry[:7] for entry in git("ls-files", "--stage", "-z").split("\0")}:      # a repository inside this one has settings of its own
+        return False
     fields = git("config", "--list", "--show-scope", "-z").split("\0")
     return "local" in fields and all(scope not in ("local", "worktree") or HARMLESS.fullmatch(entry.partition("\n")[0]) for scope, entry in zip(fields[::2], fields[1::2]))
