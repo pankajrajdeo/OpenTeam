@@ -134,7 +134,9 @@ class Turns:
         edits = write and not asks and self.core._asks_beyond(run["policy"]["door"], seat["harness"])
         if asks and not self.core._can_ask(seat["harness"]) or self.core.adapters.outside(seat["harness"]):
             write = asks = edits = False
-        boxed = self.core.adapters.boxed(seat["harness"])
+        mode = self.core.approvals.mode_of(run, room, seat["harness"]) if asks else ""
+        edits = edits or mode == "edits"
+        boxed = self.core.adapters.boxed(seat["harness"]) and not mode
         # Not where others can steer it: a chat app, or the code of somebody else's pull request.
         commands = bool(not write and boxed and self.core._project(room)) and run["policy"]["door"] not in CHATS and not strange(room)
         before = tree(room["cwd"]) if write else None
@@ -216,13 +218,13 @@ class Turns:
         given = rules(room["cwd"], self.core.adapters.own_rules(seat["harness"])) if self.core._project(room) or run["policy"]["door"] == "owner" else None
         prompt = prompts.build(
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
-            attached=attached, write=write, asks=asks, edits=edits, boxed=edits and boxed or commands, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.core.memory.told(room, seat, not self._goes_on(turn, session)), checks=self.core.checks.told(self.core._project(room), write), rules=given and rules_told(*given), lately="" if session or stage and stage.get("says") else self.core.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
+            attached=attached, write=write, asks=asks and mode != "edits", edits=edits, boxed=edits and boxed or commands, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.core.memory.told(room, seat, not self._goes_on(turn, session)), checks=self.core.checks.told(self.core._project(room), write), rules=given and rules_told(*given), lately="" if session or stage and stage.get("says") else self.core.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60), still=int(still_s / 60) if run["until"] else None,
             messaging=not room["lead"] and self.core.seat_tools.may_message(turn), stage=stage, beside=comparing.told(self.core, turn), shared=bool(room["lead"] and self.core.tasks.of(room["id"])),
             order=orders.told(self.core, {**turn, "seqs": json.dumps(seqs)}))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
                 "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
-                "session_id": seat["session_id"], "copy_of": copy and {k: copy[k] for k in ("session", "mark", "started", "ended")}, "token": token, "ask": asks or edits, "edits": edits, "commands": commands, "sub": sub,
+                "session_id": seat["session_id"], "copy_of": copy and {k: copy[k] for k in ("session", "mark", "started", "ended")}, "token": token, "ask": asks or edits, "edits": edits, "mode": mode, "commands": commands, "sub": sub,
                 "reads": [*self.core.files.reads(room["id"]), *(s["folder"] for s in skills)], "others": gate.others(self.core, room["id"]),
                 "timeout_s": 7 * 86400 if run["until"] else timeout_s, "still_s": still_s if run["until"] else None,
                 "usage_before": (copy["usage"] if copy else json.loads(before_usage).get("cumulative") if before_usage else None)}

@@ -329,6 +329,11 @@ def asks(harness: str) -> bool:
     return about(harness).asks
 
 
+def modes(harness: str) -> tuple:
+    """Which of the modes "edits" and "auto" a seat keeps to. For the others it asks as always."""
+    return about(harness).modes if about(harness).asks else ()
+
+
 def resume_command(harness: str, session: str, cwd: str, account: str | None = None) -> str | None:
     """What a person types to go on with a seat's session in a terminal."""
     adapter = about(harness)

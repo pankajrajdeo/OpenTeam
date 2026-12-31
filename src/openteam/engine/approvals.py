@@ -10,9 +10,10 @@ import hashlib
 import json
 import time
 
-from ..crew import standing
+from ..crew import gate, standing
+from ..projects.links import strange
 from ..system import config
-from ..system.acts import names_secret, sends_out, touches
+from ..system.acts import dangerous, names_secret, push_hooks, sends_out, touches
 from ..system.callers import Refused
 from ..system.config import CHATS
 from ..system.redact import marked, redact
@@ -29,6 +30,16 @@ class Approvals:
         self.core, self.db = core, core.db
         self.originals: dict[int, dict] = {}      # what waits now and was cut or had a secret removed, as it would be done; never stored
 
+    def typed_alone(self, run: dict, room: dict) -> bool:
+        """Is the whole of this work the person's own, typed on the page? Nothing from a chat app, a colleague, a routine or the code of somebody else
+        took part, so nothing that was read there can have steered a choice that asks less. (Rights that an agent could change by itself: none.)"""
+        return run["policy"]["door"] == "web" and not strange(room) and not gate.others(self.core, room["id"])
+
+    def mode_of(self, run: dict, room: dict, harness: str) -> str:
+        """"edits" or "auto" while the person chose it, the work is typed alone, and this CLI keeps to it. Else "": everything asks."""
+        mode = run["policy"].get("mode")
+        return mode if mode and mode in self.core.adapters.modes(harness) and self.typed_alone(run, room) else ""
+
     # ---- asked by an agent's CLI
 
     def ask(self, turn_id: int, kind: str, title: str, detail: dict, *, key=None, wide: bool = False, edit: bool = False,
@@ -40,6 +51,7 @@ class Approvals:
         same = hashlib.sha256(json.dumps([kind, title, detail.get("command") or detail.get("input")], sort_keys=True).encode()).hexdigest()
         title, detail = title.strip(), {**detail, "step": key}
         short, clean = redact(title)[:2_000], _clean(detail)
+        cwd = self.db.value("SELECT cwd FROM main.rooms WHERE id=(SELECT room FROM main.turns WHERE id=?)", turn_id) or "."
         # The title of a command is the command again, or words about it.
         hidden = json.dumps(clean) != json.dumps(detail) or (kind != "command" and short != title)
         if detail.get("command") and sends_out(detail["command"]):
@@ -47,6 +59,16 @@ class Approvals:
             if names_secret(detail["command"]):      # then only once, and only where the whole warning is seen
                 detail["secret"], wide = True, False
                 clean["secret"] = True
+        # A command that no mode may let run unasked, or a push that starts programs of the repository: asked each time, and remembered for nothing.
+        if detail.get("command") and (why := dangerous(detail["command"], cwd)):
+            detail["danger"] = clean["danger"] = why
+            wide = False
+        if detail.get("command") and (hooks := push_hooks(cwd, detail["command"])):
+            detail["hooks"] = clean["hooks"] = hooks["hooks"]
+            clean["branch"], wide = hooks["branch"], False
+        offer = None if hidden or not wide or detail.get("danger") else self.core.allowances.offer(kind, title, clean, cwd)
+        if offer:
+            clean["always"] = offer
         # Added after the comparison above: these are OpenTeam's own words and no part of the action.
         clean.update(touches(kind, clean, hidden))
         undo = self.core.states.would_undo(turn_id, kind, detail)
@@ -63,13 +85,16 @@ class Approvals:
             routine = None if hidden or not wide else standing.routine_of(self.core, turn, kind, detail)
             if routine and standing.allowed(routine, detail):
                 return {"allow": True, "message": "", "edited": None}
+            if offer and self.core.allowances.allowed(turn, offer):
+                return {"allow": True, "message": "", "edited": None}
             if routine:
                 clean["routine"] = {"id": routine["id"], "name": routine["name"]}
             with self.db.tx():
                 ident = self.db.insert("approvals", room=turn["room"], run=turn["run"], turn=turn_id, seat=turn["seat"], key=same,
                                        kind=kind if kind in KINDS else "tool", title=short,
                                        detail=json.dumps({**clean, **({"hidden": True} if hidden else {})}, ensure_ascii=False),
-                                       scopes=json.dumps(["once", *(["run"] if wide else []), *(["every"] if routine else []), *(["edit"] if edit and not hidden else [])]), state="pending", at=time.time())
+                                       scopes=json.dumps(["once", *(["run"] if wide else []), *(["every"] if routine else []), *(["edit"] if edit and not hidden else []),
+                                              *(self.core.allowances.scopes(offer, turn) if offer else [])]), state="pending", at=time.time())
                 if hidden:
                     self.originals[ident] = {"title": title, **detail}
                 self._tell(ident)
@@ -133,7 +158,7 @@ class Approvals:
                 raise Refused("only_here", "This would send a file out that looks like it holds keys or passwords. It can be allowed only on the computer that OpenTeam runs on.", 403)
             if p.device and (scope != "once" or (allow and edited not in (None, detail.get("command")))):
                 raise Refused("only_here", "From a phone, an action can only be allowed once, as it is, or refused.", 403)
-            if scope not in ("once", "run", "every") or scope not in scopes or (scope != "once" and p.scope in CHATS):
+            if scope not in ("once", "run", "every", "room", "project") or scope not in scopes or (scope != "once" and p.scope in CHATS):
                 raise Refused("invalid", "This can only be allowed once.", allowed=["once"])
             if edited is not None and allow and edited != detail.get("command"):
                 if "edit" not in scopes or p.scope in CHATS or not str(edited).strip():
@@ -141,6 +166,8 @@ class Approvals:
                 detail["edited"], scope = str(edited), "once"
             if allow and scope == "every":
                 standing.keep(self.core, detail["routine"]["id"], detail)
+            if allow and scope in ("room", "project"):
+                self.core.allowances.keep(row, detail, scope)
             self.db.update("approvals", row["id"], state=state, scope=scope if allow else None, door=p.scope, decided=time.time(),
                            note=redact(str(note).strip())[:2_000] if note else None, detail=json.dumps(detail, ensure_ascii=False))
             self._tell(row["id"])

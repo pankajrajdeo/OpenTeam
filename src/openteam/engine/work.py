@@ -101,7 +101,7 @@ class Work:
                 parent = self.core._run(self.core._turn(p)["run"])
                 origin = self.db.value("SELECT origin FROM rooms WHERE id=?", p.room)
                 self._team_budget(parent)
-            policy = {"door": door, "write": write, **({"ask": True} if asks and write else {})}
+            policy = {"door": door, "write": write, **(self.core._asking(write, parent["policy"] if parent else {"ask": asks}))}
             room = self._new_room(name or task, folder, project, origin, None, policy, roster, parent_room=p.room,
                                   access=here and here["access"], branch=here["branch"] if copied else None, base=here["base"] if copied else None, team=flow)
             shared_in = self.core.posts.share(self.db.one("SELECT * FROM rooms WHERE id=?", room)) if share else None

@@ -297,7 +297,7 @@ class Groups:
         if head and policy["write"] and not core._held_back(p.scope, policy, head) and project:
             head = {**head, "write": True}          # for what the person asks afterwards
         write = any(s["write"] for s in seats)
-        rules = {"door": p.scope, "write": write, **({"ask": True} if write and policy.get("ask") else {})}
+        rules = {"door": p.scope, "write": write, **core._asking(write, policy)}
         shared = dict(access=access, branch=where["branch"], base=where["base"], web=core.conversations.opens(p.scope, web))
         said, title = text + core.conversations.earlier(around), re.sub(rf"@{re.escape(flow['team'])}(?![\w-])[:,]?\s*", "", text, count=1, flags=re.I) or text
 

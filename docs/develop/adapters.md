@@ -43,6 +43,7 @@ It needs all of these. If one is missing it is not added, and read-only is not w
 | `web` | `always`, `writing` or `never` |
 | `writes_confined` | Say `True` only if you tried to get out. Others write for chat apps and the page only if they `asks` |
 | `asks` | Say `True` only if you saw that every tool waits, including ones without a permission rule, and that a no holds |
+| `modes` | Of `edits` (changes in the folder need no yes, every command asks: `spec.edits`) and `auto` (the CLI's own reviewer decides) those it keeps to, tried with the real CLI. For the others the seat asks about everything. Add `auto` only if the reviewer cannot read or write beyond what SECURITY.md allows |
 | `confines_reads` | Needed to answer a channel (channel agents) |
 | `private_env`, `paid_env` | Variables that change behaviour (no seat inherits them), and ones that could bill another account (only from `[env]` or the login) |
 | `installer` | The maker's own installer, which must need no administrator password; `install.sh` holds the same addresses. Without it the page does not offer to install |

@@ -7,6 +7,7 @@ import os
 import tomllib
 from pathlib import Path
 
+LOOSER = ("edits", "auto")      # the ways of "ask" with less asking: file changes go through, or the CLI's own reviewer decides; chosen only on the page of this computer
 CHATS = ("slack", "teams", "telegram")      # the chat apps; each is also a scope, a door and the name of its files
 
 

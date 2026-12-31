@@ -142,7 +142,7 @@ class Handout:
                 update(where["cwd"], room["branch"])
             roster = None if own else core._roster(OWNER, [{**{k: seat.get(k) for k in ("harness", "model", "effort", "role", "account", "skills", "tools", "sub")},
                                                             "name": self._called(room, seat["name"]), "write": write, "web": bool(seat.get("web"))}], config.load()["limits"])
-            rules = {"door": policy["door"], "write": write, **({"ask": True} if write and policy.get("ask") else {})}
+            rules = {"door": policy["door"], "write": write, **core._asking(write, policy)}
             before = tree(where["cwd"]) if room["project"] else {}
             with self.db.tx():
                 if self.db.value("SELECT state FROM tasks WHERE id=? AND taken IS NULL", task["id"]) != "open" or core._run(run["id"])["state"] not in ("queued", "running", "needs_input"):

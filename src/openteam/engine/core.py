@@ -45,8 +45,9 @@ from ..projects.search import Search
 from ..projects.states import States
 from ..system import config
 from ..system.callers import Principal, Refused
-from ..system.config import CHATS
+from ..system.config import CHATS, LOOSER
 from ..system.redact import redact
+from .allowances import Allowances
 from .approvals import Approvals
 from .backs import Backs
 from .branches import Branches
@@ -68,7 +69,7 @@ from .work import Work
 from .yours import Yours
 
 SYSTEM = ("/etc", "/usr", "/bin", "/sbin", "/System", "/Library", "/dev", "/proc", "/sys")     # never a project
-ACCESS = ("read", "ask", "write")      # what the person allows in a conversation; "write" needs a grant made on the machine
+ACCESS = ("read", "ask", "edits", "auto", "write")      # what the person allows in a conversation; "write" needs a grant made on the machine
 # What the front doors and many modules call, by the name it has on the core. The rest is asked of its object.
 DOORS = {
     "sessions": "ensure_token_files principal login_code session",
@@ -104,6 +105,7 @@ class Core:
         self.groups, self.tasks, self.peers = Groups(self), Tasks(self), Peers(self)
         self.organizations = Organizations(self)
         self.reviews = Reviews(self)
+        self.allowances = Allowances(self)
         self.proposals, self.terminal = Proposals(self), Terminal(self)
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
         self.links, self.shelf, self.editing = Links(self), Shelf(self), Editing(self)
@@ -216,8 +218,8 @@ class Core:
         asks for never changes files without a yes for each change."""
         if door in CHATS and access == "ask" and door not in self._setting("decide_from", []):
             access = None                 # nobody could say yes there
-        if access == "ask":
-            return {"door": door, "write": True, "ask": True}
+        if access in ("ask", *LOOSER):
+            return {"door": door, "write": True, "ask": True, **({"mode": access} if access in LOOSER and door == "web" and not phone else {})}
         write = access != "read" and self._may_write(door, project)
         return {"door": door, "write": write, **({"ask": True} if write and phone else {})}
 
@@ -229,8 +231,15 @@ class Core:
     def _under(policy: dict, above: dict) -> dict:
         """The rules of work that a lead gives, or goes on with: never more than the run of the lead has."""
         write = bool(policy["write"] and above["write"])
-        return {**{k: v for k, v in policy.items() if k != "ask"}, "door": _highest(policy["door"], above["door"]), "write": write,
-                **({"ask": True} if write and (policy.get("ask") or above.get("ask")) else {})}
+        door = _highest(policy["door"], above["door"])
+        return {**{k: v for k, v in policy.items() if k not in ("ask", "mode")}, "door": door, "write": write,
+                **({"ask": True} if write and (policy.get("ask") or above.get("ask")) else {}),
+                **({"mode": policy["mode"]} if write and policy.get("mode") and policy["mode"] == above.get("mode") and door == "web" else {})}
+
+    @staticmethod
+    def _asking(write: bool, policy: dict) -> dict:
+        """What of the asking in the rules of a run goes to the work that it starts: that every change needs a yes, and the mode of it."""
+        return {**({"ask": True} if write and policy.get("ask") else {}), **({"mode": policy["mode"]} if write and policy.get("ask") and policy.get("mode") else {})}
 
     def _restrict(self, run: dict, door: str, phone: bool = False) -> None:
         """Bring the rest of a run under the rules of everyone who had a say in it, as they are now: each door, a phone, and the
@@ -247,10 +256,12 @@ class Core:
         without = None if asked else next((d for d in doors if not self._may_write(d, project)), None)
         loose = None if asked else self._loose(highest, seats)
         mute = next((s["name"] for s in seats if (asked or phone) and s["write"] and not self._can_ask(s["harness"])), None)
-        new = {**{k: v for k, v in old.items() if k != "ask"}, "door": highest,
+        new = {**{k: v for k, v in old.items() if k not in ("ask", "mode")}, "door": highest,
                "write": bool(old["write"] and above["write"] and not (silent or without or loose or mute))}
         if new["write"] and (asked or phone):
             new["ask"] = True
+        if new.get("ask") and old.get("mode") and old["mode"] == above.get("mode", old["mode"]) and highest == "web" and not phone:
+            new["mode"] = old["mode"]       # a phone or a chat app that took part brings it back to asking for everything
         if above.get("web") is False:       # a routine that does not read the web: nobody it hands work to does
             new["web"] = False
         if new == old:
@@ -263,6 +274,8 @@ class Core:
                 self._message(room["id"], run["id"], "openteam", "notice", f"{why}: the rest of this run is read-only.")
             elif phone and not asked:
                 self._message(room["id"], run["id"], "openteam", "notice", "A phone took part in this run, so from now on every change needs your yes.")
+            elif new["write"] and old.get("mode") and not new.get("mode"):
+                self._message(room["id"], run["id"], "openteam", "notice", "Another door took part in this run, so from now on every change and every command needs your yes.")
         if old["door"] not in CHATS and highest in CHATS and any(s["web"] for s in seats):
             self._message(room["id"], run["id"], "openteam", "notice",
                           f"The rest of this run cannot read the web, because {highest} took part in it.")
@@ -277,6 +290,8 @@ class Core:
             raise Refused("invalid", f"No access {access!r}.", allowed=ACCESS)
         if p.device and access not in ("read", "ask", now):
             raise Refused("only_here", "Allowing changes to files is done on the computer that OpenTeam runs on.", 403)
+        if access in LOOSER and (p.device or p.scope != "web"):       # on the page of this computer, typed by the person: no phone, chat app, agent or script
+            raise Refused("only_here", "Asking less is chosen on the page of the computer that OpenTeam runs on.", 403)
         if access == "write" and not self._may_write(p.scope, project):
             raise self._no_grant(p.scope, project)
         return access

@@ -197,6 +197,28 @@ export function approvalCard(a, many, { place = homeOf(a.room)?.room, title = 'a
           ),
         )
       : '';
+  // For longer: a kind of command, or a tool, for this conversation or this project. Only here, and never for what OpenTeam warns about.
+  const keep = (scope, words, where) =>
+    h(
+      'div',
+      {},
+      linkButton(
+        h('span', {}, `Always allow “`, h('bdi', { class: 'mono' }, words), `” ${where}`),
+        decide(true, scope),
+      ),
+    );
+  const always =
+    detail.always && here
+      ? ['room', 'project']
+          .filter((s) => a.scopes.includes(s))
+          .map((s) =>
+            keep(
+              s,
+              detail.always.kind === 'command' ? `${detail.always.words} …` : detail.always.words,
+              s === 'room' ? 'in this conversation' : 'in this project',
+            ),
+          )
+      : [];
   const all = detail.hidden ? whole(a, [once, task, every].filter(Boolean), problem) : '';
 
   // The member's reason is its own claim: it is quoted under the member's name, and what OpenTeam knows stands below it.
@@ -217,7 +239,7 @@ export function approvalCard(a, many, { place = homeOf(a.room)?.room, title = 'a
     : [];
   const folded = !!detail.fold && !!shown; // the server says which command may wait out of sight
 
-  const more = !(folded || edit || task || every)
+  const more = !(folded || edit || task || every || always.length)
     ? ''
     : h(
         'details',
@@ -235,6 +257,14 @@ export function approvalCard(a, many, { place = homeOf(a.room)?.room, title = 'a
           folded ? [shown, edited ?? ''] : '',
           edit || task ? h('div', { class: 'acts left' }, edit, task) : '',
           every,
+          always,
+          always.length
+            ? h(
+                'p',
+                { class: 'quiet small' },
+                'Only for this kind of command or tool, and only while you alone write here. You take it back under Settings, Projects.',
+              )
+            : '',
         ),
       );
 
@@ -245,6 +275,12 @@ export function approvalCard(a, many, { place = homeOf(a.room)?.room, title = 'a
     detail.outside
       ? careful(
           'This file is outside the project, hidden, tells agents what to do, or runs by itself later. Look twice.',
+        )
+      : '',
+    detail.danger ? careful(`${visible(detail.danger)}. It asks each time, in every mode. Look twice.`) : '',
+    detail.hooks
+      ? careful(
+          `Sending ${detail.branch ? `“${visible(detail.branch)}”` : 'this'} starts programs of the repository: ${visible(detail.hooks.join(', '))}. It asks each time.`,
         )
       : '',
     detail.secret

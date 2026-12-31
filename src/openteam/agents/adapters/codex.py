@@ -241,7 +241,7 @@ class CodexAsks(CodexParser):
         else:            # newer models bring sub-agents of their own, whatever the features say
             settings["agents.enabled"] = False
         self.call("thread", "thread/resume" if self.spec.session_id else "thread/start", threadId=self.spec.session_id, cwd=self.spec.cwd,
-                  model=self.spec.model, approvalPolicy=self.policy(), approvalsReviewer="user",
+                  model=self.spec.model, approvalPolicy=self.policy(), approvalsReviewer="auto_review" if self.spec.mode == "auto" else "user",
                   sandbox=self.box, config=settings)
 
     def policy(self):
@@ -387,6 +387,9 @@ class CodexAsks(CodexParser):
             names = [acts.short(self.spec.cwd, c.get("path")) for c in changes]
             diff = self.diff(changes)
             outside = bool(params.get("grantRoot")) or not changes or any(guarded(self.spec.cwd, str(c.get("path"))) for c in changes)
+            if self.spec.edits and not outside:         # "Auto-accept edits": a change inside the folder needs no yes, a command still does
+                answer({"allow": True, "message": ""})
+                return
             self.ask(answer, "edit", ", ".join(names) or "Files", {"path": ", ".join(names), "diff": diff, **acts.counts(diff), "why": why,
                      "outside": outside}, key=params.get("itemId"), wide=not outside)
         elif method == "mcpServer/elicitation/request" and (params.get("_meta") or {}).get("codex_approval_kind") == "mcp_tool_call":
@@ -437,6 +440,7 @@ class Codex(Adapter):
     paid_env = r"(OPENAI|CODEX)_(API_KEY|ACCESS_TOKEN|BASE_URL|ORGANIZATION|PROJECT)$|OPENAI_IDENTITY_TOKEN_FILE$"
     login, login_check = "codex login", ("login", "status")
     asks = True
+    modes = ("edits", "auto")
 
     def parser(self, spec):
         return (CodexAsks if self.served(spec) else CodexParser)(spec)

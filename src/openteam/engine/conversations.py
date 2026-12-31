@@ -12,7 +12,7 @@ from ..projects import folders as projects
 from ..projects.folders import tree
 from ..system import config
 from ..system.callers import Principal, Refused, called, check_text
-from ..system.config import CHATS
+from ..system.config import CHATS, LOOSER
 from ..system.redact import redact
 from . import interrupt, prompts, waiting
 from .posts import SPOKEN_CHARS, gist
@@ -232,9 +232,11 @@ class Conversations:
                         self.core._can_ask(worker["harness"]) or self.core.adapters.writes_confined(worker["harness"])):
                     self.db.run("UPDATE seats SET write=1 WHERE room=? AND name=?", one, worker["name"])
                 active = self.core._active(one)
-                if active and active["policy"]["write"] and (access == "read" or (access == "ask" and not active["policy"].get("ask"))):
-                    self.db.update("runs", active["id"], policy=json.dumps({"door": active["policy"]["door"], "write": access == "ask",
-                                                                            **({"ask": True} if access == "ask" else {})}))
+                now = active and active["policy"]
+                if now and now["write"] and (access == "read" or (access in ("ask", *LOOSER) and not now.get("ask"))):
+                    self.db.update("runs", active["id"], policy=json.dumps({"door": now["door"], "write": access != "read", **({"ask": True} if access != "read" else {})}))
+                elif now and now["write"] and now.get("mode") and now["mode"] != access:       # asking less ends at once, and is not exchanged for another way of it
+                    self.db.update("runs", active["id"], policy=json.dumps({k: v for k, v in now.items() if k != "mode"}))
         return {"access": access}
 
     def forget(self, p: Principal, room_id: str) -> dict:
@@ -264,7 +266,7 @@ class Conversations:
                 self.core.tasks.forget(one)
                 self.core.reviews.forget(one)
                 self.db.run("DELETE FROM pull_events WHERE pull IN (SELECT id FROM pulls WHERE room=?)", one)
-                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs", "pulls", "seen", "findings", "orders", "backs", "proposals"):
+                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "allowances", "checks", "check_runs", "pulls", "seen", "findings", "orders", "backs", "proposals"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM main.rooms WHERE id=?", one)
                 self.db.run("DELETE FROM rooms WHERE id=?", one)

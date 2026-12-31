@@ -63,7 +63,7 @@ export function drawGround() {
     [[sign, words], ...(web ? [] : [['web', 'No web']])],
     `${words}${web ? '' : ', does not read the web'}`,
   );
-  $('access').classList.toggle('far', !!name && access === 'write');
+  $('access').classList.toggle('far', !!name && ['write', 'edits', 'auto'].includes(access));
   drawSecond();
   drawModel();
   fit();

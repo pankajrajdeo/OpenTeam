@@ -322,6 +322,13 @@ ALTER TABLE findings ADD COLUMN asked TEXT;
 """
 CREATE TABLE organizations (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, goal TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL);
+""",
+# What the person allowed for longer than one action: the first words of a command, or a tool, for a conversation or a project (engine/allowances.py).
+"""
+CREATE TABLE allowances (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, room TEXT, project TEXT, kind TEXT NOT NULL, pattern TEXT NOT NULL, words TEXT NOT NULL, at REAL NOT NULL);
+CREATE INDEX allowances_room ON allowances(room);
+CREATE INDEX allowances_project ON allowances(project);
 """]
 
 # What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this

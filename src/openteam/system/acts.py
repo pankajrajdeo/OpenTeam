@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -188,6 +189,164 @@ def _sends(words: list[str], depth: int) -> bool:
     return bool(plain) and (name, plain[0]) in UPLOADS
 
 
+# ---- reading a line of shell so far that it can be judged ---------------------------------------------------------
+
+UNCLEAR = re.compile(r"\$\(|\$\{|`|<\(|>\(|<<|[\n\0]")      # a substitution, a heredoc or a here-string: what runs is not in the text
+LAUNCHES = {"env", "time", "nohup", "command", "exec", "nice", "stdbuf", "timeout"}       # run what follows, with other settings around it
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+SETTING = re.compile(r"-.*|\w+=.*|\d+[smhd]?")
+
+
+def segments(command: str, depth: int = 0, plain: bool = False) -> list[list[str]] | None:
+    """The simple commands of a line, each as its words, with `sh -c '...'`, `env` and `time` taken apart. None as soon as the shell could do
+    something that this cannot follow: a substitution, a heredoc, a group or a redirection, a comment, `eval`, a quote that does not close. Whoever
+    decides on a command by this treats None as "not known" and asks. With `plain` nothing is taken apart: `env x=1 pytest` is a command named `env`."""
+    if depth > 3 or UNCLEAR.search(command.replace("\\\n", " ")):
+        return None
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=";|&()<>")
+        lexer.whitespace_split, lexer.commenters = True, ""
+        words = list(lexer)
+    except ValueError:
+        return None
+    found: list[list[str]] = [[]]
+    for word in words:
+        if re.fullmatch(r"[;|&]+", word):
+            found.append([])
+        elif word.startswith("#") or re.search(r"[()<>]", word) and re.fullmatch(r"[()<>&|;\d]+", word):
+            return None
+        else:
+            found[-1].append(word)
+    out = []
+    for one in found:
+        while not plain and one and one[0].rpartition("/")[2] in LAUNCHES:
+            one = [w for i, w in enumerate(one[1:]) if not SETTING.fullmatch(w) or any(not SETTING.fullmatch(x) for x in one[1:i + 1])]
+        if not one:
+            continue
+        name = one[0].rpartition("/")[2]
+        if name == "eval":
+            return None
+        at = None if plain else next((i for i, w in enumerate(one) if re.fullmatch(r"-\w*c", w)), None) if name in SHELLS else None
+        if at is not None:
+            inner = segments(one[at + 1], depth + 1) if at + 1 < len(one) else None
+            if inner is None:
+                return None
+            out += inner
+        else:
+            out.append(one)
+    return out
+
+
+# ---- commands that no mode may let run unasked --------------------------------------------------------------------
+
+WIPES = {"shutdown", "reboot", "halt", "poweroff", "fdisk", "diskutil", "launchctl"}
+FORCE = re.compile(r"--force|--mirror|--delete|-[a-zA-Z]*f[a-zA-Z]*|\+\S+")
+RECURSIVE = re.compile(r"--recursive|-\w*[rR]\w*")
+
+
+# The same, as patterns for the permission rules of a CLI that judges by itself (Work without asking, Auto): where OpenTeam does not decide it can only
+# refuse these starts of a command. Not complete: the text of `dangerous` is the judge where OpenTeam asks.
+REFUSED = ("rm -rf /*", "rm -rf ~*", "rm -rf ..*", "rm -rf .", "rm -rf *", "rm -fr /*", "rm -fr ~*", "rm -fr ..*", "git push --force*", "git push -f*",
+           "git push * --force*", "git push * -f*", "sudo *", "doas *", "mkfs*", "dd *of=/dev/*", "chmod -R * /*", "chown -R * /*", "curl * | sh*", "curl * | bash*",
+           "wget * | sh*", "wget * | bash*", "shutdown*", "reboot*", "halt*", "poweroff*")
+
+
+def _beyond(cwd: str, target: str) -> bool:
+    """Would a recursive delete of this reach outside the folder, or take the folder itself or all of it?"""
+    if "$" in target or target in ("*", ".", "./", "./*"):
+        return True
+    folder = Path(cwd).resolve()
+    path = Path(target).expanduser()
+    full = (path if path.is_absolute() else folder / path).resolve()
+    return full == folder or not full.is_relative_to(folder)
+
+
+def dangerous(command: str, cwd: str = ".") -> str | None:
+    """Why this command may never run without its own yes, or None: deleting what is outside the folder or all of it, forcing a push, running as the
+    administrator, wiping a disk, running a program that was just fetched. A hint, as `sends_out` is: it names only what it knows."""
+    parts = segments(command)
+    if parts is None:        # the text does not say what runs; two forms are named all the same
+        return ("It deletes files, and its text does not say which" if re.search(r"\brm\b.*\s-\w*[rR]", command) else
+                "It runs a program that was just fetched from the web" if re.search(r"\b(curl|wget)\b.*\|\s*(sudo\s+)?(ba|z)?sh\b", command) else None)
+    for at, words in enumerate(parts):
+        name, rest = words[0].rpartition("/")[2], words[1:]
+        targets = [w for w in rest if not w.startswith("-")]
+        if name in ADMIN:
+            return "It runs as the administrator of this computer"
+        if name in WIPES or name.startswith("mkfs"):
+            return "It can wipe a disk, or stop this computer"
+        if name == "rm" and any(RECURSIVE.fullmatch(w) for w in rest) and (not targets or any(_beyond(cwd, w) for w in targets)):
+            return "It deletes all of a folder that is not inside the project, or all of the project"
+        if name == "dd" and any(w.startswith("of=/dev/") for w in rest):
+            return "It writes straight onto a disk"
+        if name in ("chmod", "chown", "chgrp") and "-R" in rest and any(w in ("/", "~") or re.fullmatch(r"/\w+/?", w) for w in rest):
+            return "It changes who may use a whole tree of files"
+        if name == "git":
+            while rest and rest[0].startswith("-"):
+                rest = rest[2 if rest[0] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1:]
+            if rest[:1] == ["push"] and any(FORCE.fullmatch(w) for w in rest[1:]):
+                return "It forces a push, which can destroy the work of others"
+        if name in SHELLS and at and parts[at - 1][0] in ("curl", "wget"):
+            return "It runs a program that was just fetched from the web"
+    return None
+
+
+# ---- a push that would start programs of the repository -----------------------------------------------------------
+
+PUSH_HOOKS = ("pre-push", "reference-transaction")
+
+
+def push_hooks(cwd: str, command: str) -> dict | None:
+    """{"branch", "hooks"} when this command is a `git push` and the repository has programs that the push would start: hook files (also where
+    `core.hooksPath` points) and `hook.NAME.command` settings. None for any other command, and for a push that starts none."""
+    parts = segments(command)
+    if not (any(w[:1] == ["git"] and "push" in w[1:] for w in parts) if parts is not None else re.search(r"\bgit\b.*\bpush\b", command)):
+        return None
+
+    def git(*args):
+        return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL).stdout.strip()
+    try:
+        folder = git("rev-parse", "--path-format=absolute", "--git-path", "hooks")
+        found = [name for name in PUSH_HOOKS if folder and (Path(folder) / name).is_file() and os.access(Path(folder) / name, os.X_OK)]
+        config = [line.split(None, 1) for line in git("config", "--get-regexp", r"^hook\..*\.(command|event)$").splitlines()]
+        found += sorted({f"hook.{k[5:-8]}" for k, _ in config if k.endswith(".command")})
+        return {"branch": git("symbolic-ref", "--short", "-q", "HEAD") or None, "hooks": found} if found else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+# ---- what may be allowed for longer ------------------------------------------------------------------------------
+
+# Of these commands the first words may be allowed for the rest of a conversation or a project. Everything else is asked for each time: a program that
+# runs what it is given (`python script.py`, `sh`, `xargs`, `find -exec`) says nothing by its name. How many words make the prefix, and which come second.
+AMONG = {"pytest": 1, "ruff": 1, "mypy": 1, "tsc": 1, "eslint": 1, "prettier": 1, "black": 1, "jest": 1, "vitest": 1,
+         "make": 2, "cargo": 2, "go": 2, "git": 2, "npm": 2, "pnpm": 2, "yarn": 2, "bun": 2}
+SUBS = {"cargo": {"test", "build", "check", "clippy", "fmt"}, "go": {"test", "build", "vet", "fmt"},
+        "git": {"add", "commit", "status", "diff", "log", "show", "stash", "switch", "restore"},
+        "npm": {"test", "run", "ci"}, "pnpm": {"test", "run"}, "yarn": {"test", "run"}, "bun": {"test", "run"}}
+MODULES = {"pytest", "unittest", "mypy", "ruff", "black"}
+
+
+def prefix_of(command: str) -> list[str] | None:
+    """The first words of one plain command that may be allowed for longer, or None: more than one command, a variable, a redirection, a program
+    that says nothing by its name. `git commit -m x` gives ["git", "commit"]; `npm run test` gives ["npm", "run", "test"]."""
+    parts = segments(command, plain=True)
+    if not parts or len(parts) != 1:
+        return None
+    name, rest = parts[0][0], parts[0][1:]
+    if name in ("python", "python3") and rest[:1] == ["-m"] and rest[1:2] and rest[1] in MODULES:
+        return [name, "-m", rest[1]]
+    if name not in AMONG or dangerous(command):
+        return None
+    if name in SUBS and (not rest or rest[0] not in SUBS[name]):
+        return None
+    if name in ("npm", "pnpm", "yarn", "bun") and rest[0] == "run":
+        return [name, "run", rest[1]] if len(rest) > 1 and re.fullmatch(r"[\w:.-]+", rest[1]) else None
+    if AMONG[name] == 2 and not rest:
+        return None if name != "make" else ["make"]
+    return [name, *rest[:AMONG[name] - 1]] if not any(w.startswith("-") for w in rest[:AMONG[name] - 1]) else None
+
+
 # ---- commands that only look into the folder ---------------------------------------------------------------------
 
 # What each may be given; everything else that begins with "-" is unknown, so the person is asked.
@@ -283,9 +442,9 @@ def touches(kind: str, detail: dict, hidden: bool = False) -> dict:
         facts, said = [OUT], f"This {OUT}"
     else:
         said = CANNOT_TELL
-    fold = (kind == "command" and not facts and not hidden and not any(detail.get(k) for k in ("outside", "secret", "host", "typed", "sends"))
+    fold = (kind == "command" and not facts and not hidden and not any(detail.get(k) for k in ("outside", "secret", "host", "typed", "sends", "danger", "hooks"))
             and len(command) <= SHORT and bool(EVERYDAY.fullmatch(command)))
-    return {"touches": said, **({"alarm": True} if facts else {}), **({"fold": True} if fold else {})}
+    return {"touches": said, **({"alarm": True} if facts or detail.get("danger") or detail.get("hooks") else {}), **({"fold": True} if fold else {})}
 
 
 STEERS = {"agents.md", "claude.md", "gemini.md"}
@@ -301,3 +460,16 @@ def guarded(cwd: str, path: str) -> bool:
     if not full.is_relative_to(folder):
         return True
     return any(part.startswith(".") for part in full.relative_to(folder).parts) or full.name.lower() in STEERS | RUNS_LATER
+
+
+if __name__ == "__main__":
+    # The hook of a CLI that judges commands by itself (Work without asking, Auto): started as `python -I -S acts.py` before each command. It reads the call
+    # as the CLI writes it and says no to what `dangerous` names; for anything else it says nothing, and the CLI goes on as it decides.
+    import sys
+    try:
+        call = json.load(sys.stdin)
+        why = dangerous(str((call.get("tool_input") or {}).get("command") or ""), str(call.get("cwd") or "."))
+    except (ValueError, AttributeError, OSError):
+        why = None
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                              "permissionDecisionReason": f"{why}. OpenTeam refuses this in every mode. Ask the person to do it, or go on without it."}} if why else {}))

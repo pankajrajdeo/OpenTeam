@@ -10,6 +10,7 @@ import { app } from '../../app/state.js';
 import { editChecks } from '../panel/checks.js';
 import { blockedActs, blockedWords } from '../project/blocked.js';
 import { addProject, allowChanges, endChanges, removeProject } from '../project/projects.js';
+import { allowedHere } from './allowed.js';
 import { act, address, only, titled, wrongAt } from './page.js';
 
 export const live = true;
@@ -30,6 +31,11 @@ function project(p) {
         open
           ? { title: 'Ask before changes', act: () => act(`project ${p.name}`, () => endChanges(p.name)) }
           : { title: 'Work without asking…', about: 'For some hours', act: () => allowChanges(p.name) },
+        {
+          title: 'Always allowed…',
+          about: 'Commands and tools it does without asking',
+          act: () => allowedHere(p.name),
+        },
         p.own && { title: 'Remove from the list…', bad: true, act: () => removeProject(p) },
       ]),
     { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },

@@ -45,7 +45,7 @@ const touch = matchMedia('(pointer: coarse)');
 const saved = store.read('choices', (c) => c && typeof c === 'object', {});
 export const choice = {
   project: saved.project ?? store.get('project') ?? null,
-  access: saved.access ?? 'ask',
+  access: ['edits', 'auto'].includes(saved.access) ? 'ask' : (saved.access ?? 'ask'), // asking less is chosen again for each conversation
   lead: saved.lead ?? null,
   web: !saved.offline,
   copy: false,

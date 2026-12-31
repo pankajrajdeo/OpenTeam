@@ -28,6 +28,8 @@ The first version.
 
 - Agents are read-only unless you allow more: ask before changes, or work without asking for a limited time.
 - A card shows each action before you allow it.
+- Ask less, only on the page of this computer: "Auto-accept edits" (changes go through, every command asks) and "Auto" (the program's own reviewer decides, where it has one). Asking about everything stays the default; a phone or chat app in the work brings it back.
+- "Always allow" a kind of command or a tool for a conversation or a project, with a list in the project settings to take it back. The worst commands and a push that would start the repository's own programs always ask.
 - See every change, undo it, go back to an earlier answer, or branch from one. This works in any folder, not only in git.
 - Agents on this computer that you add run in an operating system sandbox.
 

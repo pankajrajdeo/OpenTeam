@@ -15,7 +15,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `work.py`, `runs.py`, `turns.py` | Start, continue and stop work; a run from start to end; the life of a turn |
 | `scheduler.py`, `runner.py` | Threads for queued turns; one CLI process from start to end |
 | `prompts.py`, `instructions/` | The text of a turn, and the instructions of seat, lead and MCP server |
-| `questions.py`, `approvals.py` | Questions to the person; actions that wait for a yes |
+| `questions.py`, `approvals.py`, `allowances.py` | Questions to the person; actions that wait for a yes; what is allowed for longer |
 | `seat_tools.py`, `steps.py`, `toolasks.py` | What a member does inside its turn; its steps; asking for a tool server |
 | `conversations.py`, `reading.py`, `posts.py` | A conversation as one; what is read back; what goes out to a chat app |
 | `sessions.py`, `shelf.py`, `yours.py` | Tokens; pin, archive, export; what waits for the person |
@@ -98,7 +98,7 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `POST /api/rooms/ID/say` `{text, to?, now?}` P | O L W C | Continue or answer a question |
 | `POST /api/rooms/ID/cancel` `{run?, seat?}` P | O L W C | Stop the run, one run, or one member |
 | `POST /api/rooms/ID/model` `{seat, model, effort}` P | O W | Change a member's model in this room from its next turn |
-| `POST /api/conversations/ID/access`, `/web`, `/rename` P | O W | Access, web on or off, name |
+| `POST /api/conversations/ID/access`, `/web`, `/rename` P | O W | Access (`read`, `ask`, `edits`, `auto`, `write`), web on or off, name. `edits` and `auto` only from the page of this computer (scope `web`, no phone) |
 | `POST /api/conversations/ID/delete` | O W | Delete all of it |
 | `POST /api/conversations/ID/hours` `{hours}` P | O W | 1, 2, 4, 8, 12 or 24 hours without a word of the person |
 | `POST /api/conversations/ID/shelf` `{archived?, pinned?}` P | O W | Archive (`busy` while at work) or pin; pinned ones are never pruned for age |
@@ -117,7 +117,8 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `GET /api/chats` | W | Places a routine can post to |
 | `GET /api/events?after=&room=` | O W C | Server-sent events; `Last-Event-ID` resumes; a comment line every 15 s |
 | `GET /api/deliveries`, `POST /api/deliveries/ID` `{state, remote_id?, error?}` | O C | A chat app takes and settles its own posts |
-| `POST /api/approvals/ID` `{allow, scope?, note?, edited?}` P | W C | Yes or no. An approval's `detail.undo`: whether a kept copy lets the change be undone (of a command: its changes to kept files) |
+| `POST /api/approvals/ID` `{allow, scope?, note?, edited?}` P | W C | Yes or no. `scope`: `once`, `run`, `every` (a routine), `room` or `project` (from `detail.always`, page of this computer only). An approval's `detail.undo`: whether a kept copy lets the change be undone (of a command: its changes to kept files); `detail.danger` and `detail.hooks` (with `branch`) mean it is never remembered |
+| `GET /api/projects/NAME/allowed`, `POST /api/allowed/ID/remove` | O W | What was allowed for longer in a project and its conversations (`engine/allowances.py`, table `allowances`); taking back is allowed from a phone |
 | `GET /api/approvals/ID/original` | H | The unmasked text of a cut or masked action |
 
 ### Members, groups, settings

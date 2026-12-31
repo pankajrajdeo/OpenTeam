@@ -69,6 +69,7 @@ class TurnSpec:
     web: bool = False
     ask: bool = False           # with write: the person is asked before each change and command
     edits: bool = False         # with ask: changes of files in the folder need no yes, except the guarded ones
+    mode: str = ""              # with ask, chosen by the person on this computer: "edits" (that, and each command asks) or "auto" (the CLI's own reviewer decides)
     commands: bool = False      # without write: it may run commands where a sandbox lets them change nothing, see Adapter.boxed
     tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, `allow`, `off` and `only`, see tools.of_seat
     sub: dict | None = None     # the sub-agents it may start, see check_sub; None: none
@@ -409,6 +410,7 @@ class Adapter:
     boxed = False             # does its own sandbox hold the commands of a seat that reads, or that changes files without a question?
     writes_confined = False   # does the operating system keep a writing seat in its folder?
     asks = False              # can it wait for the person's yes before it changes something? See Parser.ask
+    modes: tuple = ()         # of "edits" and "auto", those it keeps to; for another one it asks, as with "ask"
     tools = False             # can it use tool servers of the person, and ask before each call when it must?
     subs = False              # can it start sub-agents within the limits of check_sub, and tell what they do?
     subs_fixed = False        # does a session keep the choice it was made with?

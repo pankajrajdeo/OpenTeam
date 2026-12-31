@@ -19,10 +19,13 @@ import { brand } from '../../../parts/brand.js';
 import { running, stop } from '../../head.js';
 import { WAYS, figure, inOrder } from './ways.js';
 import { second } from './second.js';
+import { looser } from './looser.js';
 
 export const ACCESS = {
   read: ['Read only', 'eye'],
   ask: ['Ask before changes', 'asks'],
+  edits: ['Auto-accept edits', 'edits'],
+  auto: ['Auto', 'auto'],
   write: ['Work without asking', 'edit'],
 };
 const members = () => people().filter((p) => p.name !== 'crew' && !p.team && !p.seat);
@@ -445,6 +448,7 @@ function access() {
       checked: now === 'ask',
       act: () => setAccess('ask'),
     },
+    ...looser(now, setAccess),
     project.write
       ? {
           title: 'Work without asking',

@@ -291,7 +291,7 @@ class Reading:
                 "members": self.core.members(), "pictures": self.core.pictures.all(), "teams": self.core.groups.listed(), "organizations": self.core.organizations.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
                 "lead": self.core._setting("lead"), "leads": self.core.crew.usual_leads(), "keep_awake": self.core._setting("keep_awake", True) if awake.PROGRAM else None, "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
                 "limits": loaded["limits"], "paused": self.core._setting("paused"), "opens": p.scope == "web" and not p.device and can_open(), "home": config.shown_home() if p.scope == "web" and not p.device else None,
-                "needs_tools": p.scope == "web" and not p.device and projects.needs_apple_tools(), "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,
+                "needs_tools": p.scope == "web" and not p.device and projects.needs_apple_tools(), "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "modes": {n: list(self.core.adapters.modes(n)) for n in self.core._agents()}, "device": p.device,
                 "approvals": len(self.core.approvals.pending()), **self.core.yours.decisions(), "page_ready_ms": self.core._setting("page_ready_ms"),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM main.runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM main.turns WHERE started>?", day))}}

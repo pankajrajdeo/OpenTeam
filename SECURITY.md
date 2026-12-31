@@ -74,6 +74,22 @@ When members ask before changes, only commands that look run without asking:
 - OpenTeam says no to each request that it does not understand. If a tool ran without a question where one was due, the turn is ended and says so. **Not protected:** this is noticed only after the tool has run, and Antigravity updates itself, also between two turns.
 - Its own `--sandbox` is not used: with it, commands and the file tool still wrote outside the project.
 
+### Asking less
+
+"Ask before changes" is what every new conversation begins with, whatever was chosen last. Two ways ask less. You choose them only on the page of the computer that OpenTeam runs on, after a note that says what they let through. A phone, a chat app, an agent, a script and the owner's token of a coding agent that is connected as a client are refused (`POST /api/conversations/ID/access`). Nobody else can change them: an agent has no tool that changes rights.
+
+They count only while the whole work is yours, typed on the page. After a message from a phone or a chat app, a colleague's text, or in the code of somebody else's pull request, the rest of that run asks about everything again and says so. A routine and work that a lead hands to a team never get more than the conversation had.
+
+| Way | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| **Auto-accept edits** | Changes of files in the folder go through, except hidden files, those that steer agents or run later, and anything outside the folder. Every command asks (OpenTeam's sandbox is not used) | `apply_patch` inside the folder goes through. A command that needs more than its read-only sandbox asks | The same as Claude Code |
+| **Auto** | `--permission-mode auto`: Claude Code's own classifier decides. What it lets through runs with your rights, without the sandbox; what it passes on asks you. A hook refuses the worst commands | `approvalsReviewer: auto_review`: Codex's reviewer approves or refuses what its sandbox does not allow, and what it approves runs outside the sandbox | Not offered: its own auto mode reads outside the folder unasked |
+
+Where a program has no such way (also every added agent), it asks about everything.
+
+- **Dangerous commands ask in every mode**, never "for this task" and never "always": deleting everything below a place outside the project or all of the project, a forced push, `sudo`, wiping a disk, a program fetched and run at once. Where OpenTeam asks, the card says why. Where the program decides (Work without asking, Auto), a hook (Claude Code) refuses them, and a list of refused starts (Antigravity). **Not protected:** Codex's reviewer is the only judge there; the list does not know every spelling.
+- **Not protected:** the reviewers are models. In the test, both approved the deletion of a folder outside the project because the prompt asked for it. Judge what you ask for. The step that runs when you change the way ends with the rights it began with.
+
 ### The sandbox of Claude Code
 
 Claude Code can run commands in a sandbox of the operating system. OpenTeam switches it on, on macOS from version 2.1.311, for a member that only reads in a project (so that it can run tests it checks) and for one that works without asking. It is off for a read-only request from a chat app, for channel agents and for the code of somebody else's pull request; there a reading member has no commands.
@@ -135,6 +151,8 @@ It gets the text of the request, what was said in the conversation since, and th
 - An approval shows what OpenTeam itself knows the action touches, never what the agent says about it; an agent's reason is shown as its words. Only a short, plain command that tests, builds or saves (`pytest`, `make test`, `git commit`) waits behind "Show the command". **Not protected:** such a command runs the project's code, and these hints can be fooled by a script.
 - Known forms of secrets are removed before an approval is stored, and very long texts are cut. Then the card says so, and the action can be allowed only on the page on this computer, where all of it is shown and the secret marked. That text is held in memory, never stored. A phone and a chat app can then only refuse.
 - "Allow it for this task" keeps a fingerprint of the command, not the command.
+- "Always allow" (for the rest of a conversation, or in a project) exists only on the page of this computer, only for a plain command of an everyday program (`git commit`, `pytest`, `npm run test` and the like, [`acts.AMONG`](src/openteam/system/acts.py)) as its first words, or for one tool of a tool server, and only while the whole work is yours. It is not offered for a command that sends something out, names a file with keys, is dangerous, has a second command, a redirection, a variable, `~` or `..`, or names a guarded file. They are listed in the project's settings with "Take back". **Not protected:** `git commit` runs the repository's hooks, and what `pytest` runs is up to the project.
+- A `git push` that would start a program of the repository (a `pre-push` or `reference-transaction` hook, a `hook.NAME.command`) asks every time and names the branch and the hooks. OpenTeam's own push of a pull request starts none (`core.hooksPath=/dev/null`).
 - "Allow this command every time" exists only for a routine, only for exactly that text in the same folder, and only from the page on this computer. It is not offered for a command known to send something out, that names a file with keys, that has a variable, `~` or `..`, or that names a file outside the project, a hidden one, or one that steers agents or runs later. The routine lists each with "Remove", and all go when the routine gets another project or place. **Not protected:** what the text runs can change: if you allow `make test`, the Makefile and tests decide what happens, and an agent may change those.
 - A plan can say what leaves the computer. That is the lead's word: it allows nothing, and nobody checks that it is complete.
 - A question on a command that is known to send something out says so. A script can hide it, so no hint does not mean nothing leaves.

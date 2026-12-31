@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from functools import lru_cache
@@ -286,6 +287,7 @@ class Claude(Adapter):
     login, login_check = "claude auth login", ("auth", "status")
     parser = ClaudeParser
     asks = subs = tools = True
+    modes = ("edits", "auto")
     subs_note = ""
     sub_type = "helper"
     confines_reads = True
@@ -352,13 +354,15 @@ class Claude(Adapter):
                 "network": {"strictAllowlist": True}, "filesystem": {"denyRead": closed, "allowRead": open_, "denyWrite": kept if spec.write else [folder]}}
 
     @staticmethod
-    def settings(entry, asks=False, box=None) -> list[str]:
+    def settings(entry, asks=False, box=None, hook=False) -> list[str]:
         """The sign-in commands of a cloud login. Turns read no settings file, so they go on the command line; no secret is in them.
 
         With `asks` every command needs a yes, except inside the sandbox (`box`). By itself the CLI runs what it takes for reading, `xargs head` too, and that reads any file."""
         wanted = {"bedrock": (("refresh", "awsAuthRefresh"), ("export", "awsCredentialExport")),
                   "vertex": (("refresh", "gcpAuthRefresh"),)}.get(entry.get("kind"), ())
         found = {name: entry[key] for key, name in wanted if entry.get(key)} | ({"sandbox": box} if box else {"permissions": {"ask": ["Bash"]}} if asks else {})
+        if hook:     # no mode lets the worst commands run: this one runs before each, and a CLI that decides for itself cannot overrule it
+            found["hooks"] = {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "timeout": 10, "command": shlex.join([sys.executable, "-I", "-S", acts.__file__])}]}]}
         return ["--settings", json.dumps(found)] if found else []
 
     def limits(self, entry):
@@ -517,8 +521,8 @@ class Claude(Adapter):
         argv += ["--strict-mcp-config", "--mcp-config", given,
                  "--setting-sources", "", "--disable-slash-commands"]
         entry = account_entry(self.name, spec.account)
-        box = self.box(spec) if (spec.edits if spec.write else spec.commands) and self.boxed else None
-        argv += self.settings(entry, asks, box)
+        box = self.box(spec) if (spec.edits if spec.write else spec.commands) and self.boxed and not spec.mode else None
+        argv += self.settings(entry, asks and spec.mode != "auto", box, hook=spec.write and (not asks or spec.mode == "auto"))
         # Bedrock has no web search; a page that is named can still be opened.
         web = (",WebFetch" if entry.get("kind") == "bedrock" else ",WebFetch,WebSearch") if spec.web else ""
         agent, shut = "", ["mcp__openteam", *(rule for name, entry in spec.tools.items() for rule in self.tool_names(name, entry["off"]))]
@@ -531,7 +535,9 @@ class Claude(Adapter):
             shut += [f"Agent({name})" for name in self.OTHER_TYPES]
         if spec.write:
             # Asked for: a change, a command (see permission() for those that only look), and anything outside the folder.
-            argv += [*(["--permission-prompt-tool", "stdio", "--permission-mode", "default"] if asks else ["--permission-mode", "bypassPermissions"]),
+            if not asks or spec.mode == "auto":     # a CLI that judges by itself: a few starts of a command are refused whatever it thinks
+                shut += [f"Bash({rule})" for rule in acts.REFUSED]
+            argv += [*(["--permission-prompt-tool", "stdio", "--permission-mode", "auto" if spec.mode == "auto" else "default"] if asks else ["--permission-mode", "bypassPermissions"]),
                      "--tools", "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit" + web + agent,
                      "--allowedTools", f"mcp__{SERVER}" + allowed]
         else:

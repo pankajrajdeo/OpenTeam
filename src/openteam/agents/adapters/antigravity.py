@@ -127,6 +127,7 @@ class Antigravity(Adapter):
     login, login_check = "agy login", ("models",)
     forks = "answer"
     asks = True
+    modes = ("edits",)       # its "auto" reads outside the folder unasked; see SECURITY.md
     session_form = "2"       # older sessions of members that only read have no tool for writing
 
     def parser(self, spec):
@@ -247,6 +248,7 @@ class Antigravity(Adapter):
                                        (entry["allow"] if entry["ask"] or entry["only"] else "*"))]
         if spec.write:
             allow.append("command(*)")
+            deny += [f"command({rule})" for rule in acts.REFUSED]      # a few starts of a command are refused in every mode
             argv += ["--mode", "accept-edits"]
             if spec.web:
                 allow.append("execute_url(*)")
