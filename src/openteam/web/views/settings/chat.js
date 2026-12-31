@@ -1,5 +1,6 @@
 // The page of one chat app: the steps to connect it, or how it is connected and what the team may do from there.
 import { h } from '../../parts/element.js';
+import { beta, betaNote } from '../../parts/beta.js';
 import { brand } from '../../parts/brand.js';
 import { button, copyButton, iconButton, submitForGood } from '../../parts/button.js';
 import { toggle } from '../../parts/choice.js';
@@ -133,6 +134,6 @@ export function drawApp(name) {
   const s = channels.data?.[name];
   if (name === 'slack' && s?.linked && !slack.data && !slack.error) slack.load();
   const more = s?.configured ? iconButton('more', `More for ${APPS[name].name}`, () => pick(more, `More for ${APPS[name].name}`, [s.linked && { title: 'Link another account', act: () => send(name, 'code') }, { title: 'Disconnect…', bad: true, act: () => disconnect(name) }]), { title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }) : '';
-  return [backTo('chat', 'Phone and chat apps'), titled([brand(name), APPS[name].name], s ? standing(s) : '', more), h('p', { class: 'quiet' }, APPS[name].more),
+  return [backTo('chat', 'Phone and chat apps'), titled([brand(name), APPS[name].name, beta()], s ? standing(s) : '', more), h('p', { class: 'quiet' }, APPS[name].more), betaNote(APPS[name].name),
     notYet(channels, 'Loading') ?? (!s.sdk ? installing(name, s) : !s.configured ? steps(name, s) : connected(name, s))];
 }
