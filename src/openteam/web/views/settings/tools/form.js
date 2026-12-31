@@ -51,11 +51,19 @@ export function edit(tool, from = {}) {
   for (const one of now.keys ?? []) key(one, !(from.needs ?? []).includes(one));
   if (from.key) key('Authorization');
 
-  const client = clientFields(now);
-  const own = h('details', {}, h('summary', {}, 'Sign in with a client of my own'), h('div', { class: 'stacked' }, client.box));
-  own.open = Boolean(now.client);
+  // GitHub can use the sign-in that `gh` has on this computer. Then no key is written here.
+  let gh = Boolean(now.gh);
+  const byKey = h('div', { class: 'stacked' }, hint, keys, more);
+  const ghSaid = h('p', { class: 'small' }, 'Uses the sign-in of gh on this computer. Members then have all rights that gh has. Tools that write ask you first. The token is read when work begins and is not stored.');
+  const ghSwitch = plainButton('', () => { gh = !gh; draw(); });
+  const ghBox = h('div', { class: 'stacked', hidden: !(from.gh || now.gh) }, ghSaid, h('div', {}, ghSwitch));
+
+  const client = clientFields(now, from.steps);
+  const own = h('details', {}, h('summary', {}, from.steps ? 'Register your app there' : 'Sign in with a client of my own'), h('div', { class: 'stacked' }, client.box));
+  own.open = Boolean(now.client || from.steps);
   const draw = () => {
-    [places[0].hidden, places[1].hidden, own.hidden] = [near.checked, far.checked, near.checked];
+    [byKey.hidden, ghSaid.hidden, ghSwitch.textContent] = [gh, !gh, gh ? 'Use a key instead' : 'Use my gh sign-in'];
+    [places[0].hidden, places[1].hidden, own.hidden] = [near.checked, far.checked, near.checked || gh];
     url.required = far.checked && !kept;
     command.required = near.checked && !kept;
     hint.textContent = near.checked ? 'The command gets them as environment variables.' : from.key ?? 'Leave this empty to sign in in the browser. Else a key is sent as a header: for most services with the name Authorization and the value Bearer, a space and your key.';
@@ -71,7 +79,8 @@ export function edit(tool, from = {}) {
       const [called, value] = [...line.querySelectorAll('input')].map((i) => i.value.trim());
       if (called) values[called] = value; else if (value) throw new Error('One of the keys has a value and no name.');
     }
-    const place = near.checked ? { ...(kept ? {} : { line: command.value.trim() }), env: values } : { ...(kept ? {} : { url: url.value.trim() }), headers: values, client: client.value() };
+    const place = near.checked ? { ...(kept ? {} : { line: command.value.trim() }), env: values }
+      : { ...(kept ? {} : { url: url.value.trim() }), ...(gh ? { gh: true } : { headers: values, client: client.value() }) };
     if (!tool && known(name.value.trim())) throw wrong('name', `There is a tool server ${name.value.trim()} already. Choose another name.`);
     wait.replaceChildren(state('doing', near.checked ? 'Starting it. The first time can take a minute.' : 'Asking what it can do'));
     let saved;
@@ -81,11 +90,12 @@ export function edit(tool, from = {}) {
     await changed();
     if (!el.isConnected || !el.closest('dialog').open) return;       // the person has closed it meanwhile
     close();
-    show(saved.name);
+    // Opened from somewhere else (a member asked for it): the person stays there.
+    if (from.then) from.then(saved.name); else show(saved.name);
     if (saved.state === 'sign_in') signIn(saved);
   }, field('Name', name, tool ? '' : 'Members see the tools under this name.'), field('What it is for (optional)', about),
   h('fieldset', { class: 'where' }, h('legend', {}, 'Where it is'), h('label', { class: 'check' }, far, 'At an address'), h('label', { class: 'check' }, near, 'A program on this computer'), places),
-  h('fieldset', { class: 'where' }, h('legend', {}, 'Keys'), hint, keys, more), own, wait,
+  h('fieldset', { class: 'where' }, h('legend', {}, gh || from.gh ? 'Sign-in' : 'Keys'), ghBox, byKey), own, wait,
   h('div', { class: 'acts' }, cancel(), submit('Try and save')));
   dialog(tool ? `Change ${tool.name}` : from.title ? `Connect ${from.title}` : 'Add a tool server', el);
 }
