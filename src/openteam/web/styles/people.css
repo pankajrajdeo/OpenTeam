@@ -15,3 +15,5 @@
 @media (hover: hover) { .chart li:hover i { background: color-mix(in oklab, var(--work) 78%, var(--text)); } }
 @media (max-width: 560px) { .mate { grid-template-columns: minmax(0, 1fr) auto; } .mate > .f { grid-column: 1 / -1; } .mate > .f:first-child { grid-column: 1; } .mate > .b.only { grid-row: 1; grid-column: 2; } }
 @media (forced-colors: active) { .chart li i { border: 1px solid; } }
+/* what holds up an account is said in full */
+.acc > p > .st { white-space: normal; }
