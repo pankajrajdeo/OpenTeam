@@ -415,7 +415,8 @@ button.says::after {
   font-weight: 500;
 }
 .quoted-chips span {
-  flex: 0 1 20ch;
+  flex: 0 1000 auto; /* the beginning of the passage gives way before the name of where it is from */
+  max-width: 20ch;
   min-width: 0;
   color: var(--quiet);
 }
