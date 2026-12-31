@@ -57,6 +57,7 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 - **Share the work.** For something larger the team makes a plan. A board shows who does what and what waits for you. You can add a task, take one yourself, or stop one member.
 - **Choose where they work.** Pick the project, and whether they look only, ask first, or change files. A separate copy of the project leaves your files alone until you take the changes over.
 - **See everything they do:** each step and each changed file. PDF, Word, Excel, CSV and images open beside the conversation; drag the edge of that panel to change its width. A web page shows as it was written, with libraries from a few known hosts and the files beside it. A line above it names what was not loaded.
+- **Print, or save as PDF.** "Print…" in a conversation’s menu prints the conversation and nothing around it. "Save as PDF" is in the print window.
 - **See how full a conversation is.** From half full, a ring stands beside the model under the message box. A new conversation starts with an empty context.
 - **Keys.** Alt Shift N (⌥⇧N on a Mac) goes to the next conversation that waits for you, and / to the message box. A number and Enter answer a question, A and Enter allow something once. ? lists all keys.
 - **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo. It works in any folder. Files that are not kept, such as very large ones, are named.

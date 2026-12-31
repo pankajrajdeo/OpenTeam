@@ -256,6 +256,8 @@ export function talkMenu(anchor, t, place, at) {
       },
       { title: 'Copy link', icon: 'copy', act: () => copyLink(t) },
       { title: 'Export conversation', icon: 'save', act: () => exportAll([t]) },
+      // Only the conversation on the screen can be printed. The wait lets the menu close first.
+      place === 'head' ? { title: 'Print…', icon: 'read', act: () => setTimeout(() => print(), 0) } : null,
       here && ['done', 'partial'].includes(t.state)
         ? { title: 'Repeat on a schedule…', icon: 'repeat', act: () => doAgain(t.id) }
         : null,
