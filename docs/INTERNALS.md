@@ -120,7 +120,7 @@ Bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and o
 | Route | Purpose |
 |---|---|
 | `POST /api/session` `{code}` | Exchange the one-time code from `openteam open` for a cookie. It ends 30 days after its last use: `GET /api/state` renews it, at most once a day |
-| `GET /api/state` | `{version, me: {scope}, projects: [{name, write, blocked}], harnesses, members, lead, limits, usage_today}` |
+| `GET /api/state` | `{version, me: {scope}, projects: [{name, write, blocked, allow}], harnesses, members, lead, limits, usage_today}` |
 | `GET /api/rooms?limit=` | `[{id, name, origin, project, state, ask, seats: [name], parent_room, updated_at}]` |
 | `GET /api/rooms/ID` | `{room, seats, runs, turns, messages, children, last_event, steps, approvals, live}`. An approval has `until`: without an answer by then it is not done |
 | `POST /api/tasks` `{text, project?, request_id}` | Start a lead conversation. Returns `{room, run}` |
@@ -386,7 +386,7 @@ A turn keeps its `pid` until its process has ended, also when it is cancelled, a
 
 `install.install(folders)` and `uninstall(folders)` take more login folders by harness; `install.json` remembers them. Without launchd nothing is started, and the person is told what to keep running.
 
-`install.daemon_python()` is `venv/bin/openteamd`, the copy of the interpreter that launchd starts. `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
+`install.daemon_python()` is `venv/service/OpenTeam`, the copy of the interpreter that launchd starts; its file name is what macOS shows when it asks for a folder. It has a folder of its own because `venv/bin/OpenTeam` and `venv/bin/openteam` are one file on most Mac disks. Of a framework Python (python.org, Homebrew) the inner `Python.app` program is copied, or the process would show as "Python". Where no copy runs it is a link, and macOS shows the name of the Python. `older_python()`, `venv/bin/openteamd`, is removed once the new one is loaded. `install.start()` loads the existing plist without changing it (`openteam start`). `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
 
 `server/mcp.py` checks the types of all arguments against the tool schemas, so `"false"` is refused and never read as true.
 
@@ -415,6 +415,10 @@ On the page:
 - `views/panel/viewer.js`: `openFile({id, files?} | {room, path, line})`, `fileCards(files, {room})`, `fileContext(room, files, {root})`, `thumb(file, {onRemove})` with `.progress()`, `.done()`, `.fail()`, and `upload(file, onProgress)`.
 - `parts/diagram.js` with `frame.html` and `frame.js`: Mermaid, SVG and HTML previews run in `<iframe sandbox="allow-scripts">`, which has no origin, under a CSP of its own with `connect-src 'none'`. They get their text by `postMessage`. Its two scripts carry `Cross-Origin-Resource-Policy: cross-origin`, because a frame without an origin could not load them otherwise.
 - `vendor/`: Temml (formulas) and Mermaid, the only third-party JavaScript, pinned in `vendor/README.md`.
+
+**Getting a program** (`agents/programs.py`). All of it from the page on this computer only. `GET /api/logins` has `missing`: `[{name, label, maker, plan, address, page}]`, the built-in programs that are not here. `POST /api/programs/install` `{harness}` fetches the installer that the adapter names, whole, and runs it with the shell it is written for; the request holds a name and nothing else. `GET /api/programs/flow` is `{state: none|working|done|failed|cancelled, harness, message}`, `POST /api/programs/cancel` stops it. One at a time. Afterwards the program is told about OpenTeam as `openteam install` does. Signing in the usual login is the sign-in of the accounts with `account: null`.
+
+**A folder that is kept back.** A project in `GET /api/state` has `blocked`, a sentence or null, and `allow`, whether macOS is what keeps it. `POST /api/open-permissions` opens Files and Folders in System Settings, a fixed address, from the page on this computer only.
 
 **Opened on this computer** (`projects/opening.py`). `POST /api/open` `{what: open|finder, file | room, path}`, from the page on this computer only and on a Mac only (`me.opens`). It resolves a path as the viewer does, so nothing hidden, nothing outside the folder of the conversation and nothing that is not in OpenTeam's folder of results. `open` takes documents, tables and pictures by their ending and their first bytes, and no file that names its own program in an extended attribute; everything else is only shown in the Finder.
 

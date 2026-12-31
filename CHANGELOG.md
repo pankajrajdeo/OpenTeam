@@ -10,6 +10,9 @@ The first public version.
 - Everybody has a face: 103 ready-made pictures to choose from, or one of your own, for each member, the Team lead and yourself.
 - Other agents can join the team: OpenCode, Gemini CLI, Pi and more from a list, any program that speaks ACP, and any agent behind an address that speaks A2A, such as one on LangSmith. OpenCode and a local LangGraph server were tried with real turns, the others were not yet.
 - `openteam` alone sets everything up after one yes, or opens the page.
+- Nobody needs a coding program beforehand: the install line and the page ask which subscription you have and run the installer of its maker after your yes. "Sign in" on the page starts the program's own sign-in.
+- macOS now asks for folders in the name of OpenTeam instead of `openteamd`. After the update it asks once more.
+- A folder that macOS keeps back has "Open System Settings" and "Check again" on the page, and the Mac app can start OpenTeam when it is not running. `openteam start` does the same in Terminal, and `openteam --help` is short; `--help-all` lists every command.
 - MCP clients of the revision 2026-07-28 work too, beside the older ones. The repository is also a plugin for Claude Code and Codex, and `plugin/` one for Antigravity.
 - When a turn cannot use the sign-in of a plan, the page and `openteam doctor` say so, also after an update of the program.
 - Members read the web in what you begin yourself. You switch it off for a conversation below the message box.

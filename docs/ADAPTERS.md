@@ -35,6 +35,8 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 |---|---|
 | `name`, `label`, `aliases`, `icon` | What seats call it, the product's name, other names in chat, an emoji for Slack |
 | `program`, `fallbacks`, `needs` | The command, folders to look in, other programs it needs |
+| `maker`, `plan`, `installer`, `installer_env` | Who makes it and the subscription it works with, in people's words; the maker's own installer: its address, the shell it is written for, and the maker's page that names it. It must need no administrator password. `install.sh` holds the same addresses. Without `installer` the page does not offer to install it |
+| `sign_in`, `sign_in_ways` | The arguments that start its own login, for the page, and the choices it has |
 | `tested` | The newest version that somebody really tried. `doctor` says when the installed one is newer |
 | `kind`, `registers`, `outside` | `cli` is built in, `acp` and `url` were added by the person; whether `openteam install` can tell it about OpenTeam; whether it is on another computer, and so gets the words of a request and nothing else |
 | `experimental` | Why it cannot be relied on yet. Use this in place of `tested` until step 7 is done |

@@ -17,7 +17,7 @@ Slack, Microsoft Teams --(socket mode, outbound only)--------+      |
 
 - **One core, several front doors.** Every front door is a thin adapter over the core (`engine/core.py`), called as `core.start_team(principal, spec)`. A front door never writes to the database, never starts a process and never decides policy.
 - **Principals.** Every caller is a token with a scope: `owner`, `lead`, `seat`, `web`, or a chat app: `slack` or `teams`. The core resolves what that scope may do (write, projects, budget) and records the origin and the resolved policy on every room and run.
-- **One daemon**, kept alive by launchd, on 127.0.0.1:8790. It runs as its own copy of the Python interpreter (`openteamd`), so that macOS asks for folder permission for OpenTeam alone. State is in `~/.openteam` (override with `OPENTEAM_HOME`).
+- **One daemon**, kept alive by launchd, on 127.0.0.1:8790. It runs as its own copy of the Python interpreter, named `OpenTeam`, so that macOS asks for folder permission for OpenTeam alone. State is in `~/.openteam` (override with `OPENTEAM_HOME`).
 - **A stdio bridge** (`openteam stdio`) is what MCP clients install. It outlives daemon restarts: it retries with backoff, and attaches a request id to every call that changes something so a retry cannot run it twice.
 - **Standard library only.** Slack is an optional extra (`slack_sdk`, which has no dependencies of its own) and runs as a separate process with its own launchd label and a `slack` token, using the same local HTTP interface as the web page. A fault there cannot take the daemon down. Microsoft Teams works the same way with Microsoft's SDK, which brings about 30 packages; they are installed only by `openteam teams setup` or `on`.
 

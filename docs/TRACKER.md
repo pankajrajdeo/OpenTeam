@@ -27,6 +27,7 @@ Tried with the real programs: going back (Claude Code, Codex and Antigravity), l
 - A real phone, Safari, Firefox, a screen reader.
 - Sleep, a closed lid, a power cut.
 - The Mac app on Apple silicon, its menu bar, notices, dictation and start at login, and the one-line install from GitHub.
+- The way in on a new Mac: the install line where no coding program is there, the installers of Anthropic, OpenAI and Google started by it or by the page, a first sign-in from the page, the name in the macOS question for a folder, and "Open System Settings". All of it was tried with stand-ins only.
 - Added agents: all but OpenCode (no accounts), LangSmith's cloud with a key, the sandbox on Linux (`bwrap`), a sandboxed agent on Apple silicon.
 
 ## Known limits
