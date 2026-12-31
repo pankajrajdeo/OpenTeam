@@ -180,7 +180,7 @@ function decide(r, what, heading, about, words, asks) {
 
 // Why the last run that failed did: its first line.
 const lastReason = (r) => {
-  const why = r.paused === 'failures' && r.history.find((one) => one.error)?.error;
+  const why = r.paused === 'failures' && (r.why || r.history.find((one) => one.error)?.error);
   return why ? h('p', { class: 'cut quiet', dir: 'auto', title: visible(why) }, visible(why.split('\n')[0])) : '';
 };
 
@@ -214,7 +214,7 @@ export function waiting(r, go = (path, body) => send(r, path, body), card = fals
   const { until: goal, paused } = r;
   const who = r.to ? label(r.to) : 'The team';
   const title = {
-    failures: 'It paused itself after 3 runs failed in a row',
+    failures: 'It paused itself after 3 failed runs',
     reached: `${who} says the goal is reached`,
     blocked: `${who} needs something from you`,
     circles: 'Three runs in a row changed nothing',
@@ -255,7 +255,8 @@ export function waiting(r, go = (path, body) => send(r, path, body), card = fals
   return h(
     'div',
     { class: 'awaits' },
-    card ? lastReason(r) : state('yours', title),
+    card ? '' : state('yours', title),
+    lastReason(r),
     goal?.said ? said(r, goal.said) : '',
     r.checks?.length
       ? h(
@@ -293,6 +294,8 @@ function standing(r) {
     return `${goal.last === 'reached' ? 'Reached' : 'Stopped'} after ${count(goal.runs, 'run')}. To take it up again, change when it is reached.`;
   if (r.paused) return 'Paused';
   if (r.history[0]?.state === 'running') return state('doing', 'Working');
+  if (r.again) return `Failed. Tries again ${inWords(r.again)}`;
+  if (r.next && r.next * 1000 < Date.now() && r.note) return ''; // it waits, and the note says until when
   return `${r.next ? `${r.look ? 'Next look' : 'Next run'} ${inWords(r.next)}` : 'It ran its one time'}${goal ? `. ${goal.runs} of at most ${count(goal.most, 'run')} done${goal.next ? `. Next: ${goal.next}` : ''}` : ''}`;
 }
 
@@ -329,6 +332,7 @@ function routine(r) {
     about: [
       about.map((x) => h('span', {}, x)),
       waits ? '' : h('span', { class: 'now', dir: 'auto' }, standing(r)),
+      r.again && r.why ? h('span', { class: 'error', dir: 'auto' }, r.why) : '',
       r.note && !r.paused ? h('span', {}, r.note) : '',
     ],
     end: app.me.device

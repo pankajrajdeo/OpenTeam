@@ -7,13 +7,16 @@ import { pick } from '../../parts/menu.js';
 import { state } from '../../parts/state.js';
 import { app } from '../../app/state.js';
 import { act, notYet, only, part, redraw, titled, wrongAt } from './page.js';
-import { amount, logins, meters, onOrAt, reached, readUsage, usage } from './limits.js';
+import { amount, keepPart, logins, meters, onOrAt, pace, reached, readUsage, usage } from './limits.js';
 import { addLogin, changed, post, removeLogin, signAgain } from './login.js';
 import { byHand } from '../said.js';
 
 export const enter = () => {
   readUsage();
-  if (!app.me.device) logins.load();
+  if (!app.me.device) {
+    logins.load();
+    pace.load();
+  }
 };
 
 const checked = new Map(); // "claude paid": what came of trying it: { busy } or the answer
@@ -319,6 +322,6 @@ export function draw() {
       'What each program is signed in with. A member can have an account of its own; it is chosen where the member is changed.',
     ),
     app.me.device ? only('Accounts are changed') : logins.error ? notYet(logins) : '',
-    notYet(usage, 'Reading the accounts') ?? [agents.map(agentPart), used()],
+    notYet(usage, 'Reading the accounts') ?? [app.me.device ? '' : keepPart(), agents.map(agentPart), used()],
   ];
 }

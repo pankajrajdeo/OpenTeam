@@ -262,6 +262,9 @@ a.r {
   gap: var(--s16);
   min-height: var(--small);
 }
+#at-work-body > .pause-all {
+  margin-top: var(--s32);
+}
 #at-work-body > section + section {
   margin-top: var(--s32);
 }

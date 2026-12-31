@@ -184,6 +184,8 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `POST /api/routines` | H | Make or change one (`id`) |
 | `POST /api/routines/ID/goal` `{decide, text}`, `/allowed` `{remove}` | H | The person's word on a goal; drop an allowed command |
 | `POST /api/routines/ID/run\|pause\|resume\|delete`, `/checks/ID/cancel` | O H | Run, pause, delete; cancel a check-back |
+| `GET /api/pause`, `POST /api/pause` `{on}` | O W C | Since when everything is paused; who waits for the fifth; pause or go on |
+| `POST /api/keep-fifth` `{on}` | H | Keep a fifth of the plan for the person |
 | `GET /api/proposals`, `POST /api/proposals/ID` `{keep}` | W, H | Proposed routines and skills |
 | `GET /api/memory?project=` | O W | Lines, notes, waiting, history, settings |
 | `POST /api/memory`, `/erase`, `/tidy`, `/history/ID` | O W | Write, erase, tidy, restore |
@@ -329,6 +331,9 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - **Used-up limit.** The same turn is queued with the same session, login and rights, `not_before` the told time or `AGAIN_S`, at most `WAITS` times. It goes earlier if the program reports room more than five minutes after, or another turn of that login succeeded. An unfinished command that sends something out makes it a question. Lead-called members, terminals and routines are only told. A word of the person retries; stop, archive, delete or writing to someone else ends it.
 - `paused` of a turn may name `instead`: a ready member or program of another maker, on a subscription with room and the same rights; never another login of the same program. Using it keeps the files and loses what the first one read.
 - `usage.share` `{harness, percent}` is the difference of two meter readings and is left out when unsure.
+- **Pause everything** (`engine/pause.py`, setting `paused` = since when). The scheduler takes no turn, desks claim nothing, routines, check-backs and timers rest. Running turns are cancelled and queued again with their session; `go_on` is the only way back, so a turn that may write runs again only by the person's press, and one that may have sent something out is asked first. `go_on` adds the pause to deadlines (`core.slept`) and makes overdue routines due once. Project checks already running are not stopped.
+- **The fifth** (setting `keep_fifth`, default on): `pause.held(core, seats)` holds only work that nobody asked for just now (routines, goals, check-backs, waking a lead) while a window of a subscription login is over 80%. Windows of one model (", " in the name) do not count.
+- **Stall** (`crew/stall.py`): unsettled shared work with no turn, question, approval, check-back, join, open task of a person, `not_before` or full login for `STILL_S` wakes the lead once, then asks "Go on" or "Stop it". State is setting `stall:RUN`, keyed by what was done, so one standstill is asked about once.
 - `core.turns.waits(turn)` is the page's sentence; `lasting.in_vain(room)` is asked before a check-back or redo.
 
 ## Logins and limits
@@ -382,6 +387,7 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 
 - `routines.py` owns `routines`, `routine_runs`, `checks`; `tick()` runs every second (tests set `core.routines.clock`). The next time is claimed in a transaction before anything starts. A routine runs as `Principal("web")` with `read` or `ask`, never `write`. A check-back (`check_back`) wakes its room with no more rights than then and now.
 - Auto runs (`policy.auto`) are capped at `limits.auto_per_day` in 24 h (`limit_day`, retried in 5 minutes). A conversation may look again 6 times in a row without the person (`limit_chain`).
+- **Failed runs** wait 30 minutes, doubling to 6 hours (`routines.retry`, count in setting `routine_tries:ID`). Only failures that do not pass by themselves (not a used-up limit, an overload or no network) count toward the pause after 3. The first is told (`failed` in the event).
 - **Looks first** (`looks.py`): `{"kind": "files"|"git"|"command"}`; no model until something differs. `seen` moves only when the run started. Only such a routine may run every 5 to 59 minutes. `look` is taken from the page on this computer only, and a command runs outside every sandbox. A fetch is refused if repository settings could start a program.
 - **Goals** (`goals.py`): routine with `until`; only its runs get `goal` in `submit_result`. It pauses as `reached`, `blocked`, `circles` (3 runs with no change) or `most`; only the person goes on or ends it.
 - **Allowed every time** (`standing.py`): exact command and folder for that routine. Never offered for commands that send out or name a secret, contain a variable, `~` or `..`, are guarded, or for edits and tools. Gone if the routine's project or place changes.

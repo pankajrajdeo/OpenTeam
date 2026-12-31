@@ -110,6 +110,7 @@ def decide(routines, p, ident: int, what: str, text=None) -> dict:
         until.update(still=0, word=word, most=until["most"] + MORE if what == "more" else until["most"])
         schedule = json.loads(row["schedule"])
         stop = "most" if until["runs"] >= until["most"] else None
+        routines._works(ident)
         db.update("routines", ident, paused=stop, failures=0, retry=None, note=None, until=json.dumps(until),
                   next=routines.following(schedule))
     if word and not stop:       # what the person said goes on at once; else with the next run

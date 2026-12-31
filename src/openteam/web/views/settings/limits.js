@@ -4,10 +4,14 @@ import { clock, compact, date, label, list, weekday } from '../../parts/words.js
 import { brand } from '../../parts/brand.js';
 import { meter } from '../../parts/meter.js';
 import { app } from '../../app/state.js';
-import { address, source } from './page.js';
+import { api } from '../../app/server.js';
+import { act, address, line, source, wrongAt } from './page.js';
+import { toggle } from '../../parts/choice.js';
 
 export const usage = source('/api/usage');
 export const logins = source('/api/logins'); // only the computer itself may read it
+
+export const pace = source('/api/pause');
 
 const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' });
 const isToday = (t) => new Date(t * 1000).toDateString() === new Date().toDateString();
@@ -47,6 +51,37 @@ export const reached = (login, name) =>
   login.limits?.hit
     ? `The limit is used up. ${login.members.length ? list(login.members.map(label)) : name} cannot work ${login.limits.hit.until ? `until ${moment(login.limits.hit.until)}` : 'for now'}.`
     : '';
+
+/* ---------- the fifth that is kept ---------- */
+
+export function keepPart() {
+  const keep = pace.data?.keep;
+  if (!keep) return '';
+  const words = 'Keep a fifth of my plan for me';
+  const set = () => act('keep', () => api('/api/keep-fifth', { on: !keep.on }), pace.load);
+  return h(
+    'section',
+    {},
+    line(
+      words,
+      'Work that OpenTeam starts by itself (routines, goals, waking a lead) waits while more than 80% of a limit is used. What you start goes on.',
+      toggle(words, keep.on, set),
+    ),
+    wrongAt('keep'),
+    keep.on
+      ? keep.waits.map((w) =>
+          h('p', { class: 'small' }, `${label(w.name)}: such work waits now, until ${moment(w.until)}.`),
+        )
+      : '',
+    keep.on && keep.untold.length
+      ? h(
+          'p',
+          { class: 'quiet small' },
+          `${list(keep.untold.map(label))} ${keep.untold.length > 1 ? 'do' : 'does'} not tell how much is used, so nothing can be kept for you there.`,
+        )
+      : '',
+  );
+}
 
 /* ---------- at the upper right ---------- */
 

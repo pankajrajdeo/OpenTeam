@@ -174,6 +174,12 @@ def routine(args):
     return 0
 
 
+def pause_(args):
+    on = args.command == "pause"
+    post("/api/pause", {"on": on})
+    print("Everything is paused. Nothing is lost. `openteam go-on` lets it go on." if on else "It goes on.")
+
+
 def open_page(args):
     show_page(args.no_browser)
 
@@ -423,6 +429,8 @@ def parser() -> argparse.ArgumentParser:
             sub.add_argument("--open", action="store_true", help="then build the Mac app where that is possible, and open it")
             sub.add_argument("--now", action="store_true", help="restart even while agents are working")
     add("start", start, "start OpenTeam again when it does not answer")
+    add("pause", pause_, "pause everything: what is at work, routines and channel agents")
+    add("go-on", pause_, "let everything that was paused go on")
     add("app", app_, "the OpenTeam app for this Mac: a window, a menu bar item and notices").add_argument("action", choices=["install", "remove"])
     add("status", status, "whether OpenTeam answers, and recent conversations").add_argument("--limit", type=int, default=15)
     add("doctor", doctor, "check the installation and say how to fix it")

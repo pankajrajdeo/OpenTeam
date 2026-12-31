@@ -26,6 +26,7 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 - Have it checked with real agents was tried once on this Mac: Codex found a planted fault in Claude Code's change, Claude Code one in Codex's, Antigravity settled the repair. Not tried: the automatic check of shared work, a check that runs into a used-up limit, paid API logins. Codex's read-only sandbox could not start pytest (no temporary folder), so its checks rest on what it reads and on `python -c`.
 - AWS Bedrock, a really used-up limit, an overloaded service.
 - Going back with real agents for files only, conversation only, and undo (both together was tried with Claude Code).
+- Pausing with real programs in the middle of a turn, the wake-up of a stalled lead with a real model, the pause in the Mac menu bar (only compiled), and "pause" from a real chat app.
 - A real phone, Safari, Firefox, a screen reader, a printed page.
 - The list "Waits for you" on a real paired phone: tried only as a narrow window that is told it is one.
 - Opening a file in a real text editor or in the Finder from the page.

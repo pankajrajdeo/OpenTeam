@@ -72,6 +72,12 @@ class Bot(WaitingCards):
         command = re.sub(r"^@(?:team|crew)\s+", "", text.lower()).strip(" .!")
         if command == "help":
             return self.say(channel, self.help, thread)
+        if command in ("pause", "pause everything"):
+            self.api("POST", "/api/pause", on=True)
+            return self.say(channel, "Everything is paused. Nothing is lost. Reply `go on` to continue.", thread)
+        if command == "go on" and self.api("GET", "/api/pause")["since"]:     # else it is an answer for the team
+            self.api("POST", "/api/pause", on=False)
+            return self.say(channel, "It goes on.", thread)
         if command == "projects" and not only:
             names = self.projects()
             return self.say(channel, "\n".join(f"• `{n}`" for n in names) or

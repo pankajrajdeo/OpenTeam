@@ -727,3 +727,27 @@ body.keyboard .app {
     text-overflow: ellipsis;
   }
 }
+
+/* Everything is paused: see views/paused.js. The one in the list is for a phone, where the list is a page of its own. */
+.paused:empty,
+#paused-side {
+  display: none;
+}
+.paused > .note {
+  margin: var(--s8) var(--s16);
+  align-items: center;
+}
+.paused > .note.warn > p {
+  flex: 1;
+}
+@media (max-width: 700px) {
+  #paused-side:not(:empty) {
+    display: block;
+  }
+  .paused > .note.warn {
+    flex-wrap: wrap;
+  }
+  #paused-side > .note {
+    margin-inline: var(--s8);
+  }
+}

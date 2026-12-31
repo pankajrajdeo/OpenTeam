@@ -11,8 +11,9 @@ import threading
 import time
 
 from ..agents.adapters import TurnResult, TurnSpec
+from ..crew import stall
 from ..system import config
-from . import runner
+from . import pause, runner
 from .awake import Awake
 from .core import Core
 
@@ -49,9 +50,10 @@ class Scheduler:
         db = self.core.db
         while not self.stopping.is_set():
             seen = db.commits
-            if self.recovered.is_set():
+            if self.recovered.is_set() and not pause.since(self.core):
                 try:
                     self.core.tasks.tick()
+                    stall.look(self.core)
                 except Exception:
                     log.exception("the tasks failed; they go on")
             with db.changed:
@@ -72,7 +74,8 @@ class Scheduler:
             try:
                 self.core.search.index_old(self.stopping)
                 self.core.routines.tick()
-                self.core.memory.tick()
+                if not pause.since(self.core):
+                    self.core.memory.tick()
                 self.core.states.tick()
             except Exception:
                 log.exception("the routines failed; they go on")
@@ -117,11 +120,13 @@ class Scheduler:
                     self.threads.append(threading.Thread(target=self._work, args=turn, name=f"turn-{turn[0]}", daemon=True))
                     self.threads[-1].start()
                 slept, ahead = time.time() - time.monotonic() - ahead, time.time() - time.monotonic()
-                if slept > 5:
-                    self.core.slept(slept)
-                self.core.expire()
+                paused = pause.since(self.core)
+                if not paused:                  # a pause is added to the runs as a whole when it ends
+                    if slept > 5:
+                        self.core.slept(slept)
+                    self.core.expire()
                 if self.awake:
-                    self.awake.look()
+                    self.awake.end() if paused else self.awake.look()
                 self.beat = time.monotonic()
             except Exception:
                 log.exception("the scheduler failed; it goes on")
@@ -132,7 +137,7 @@ class Scheduler:
 
     def _take(self) -> tuple[int, threading.Event] | None:
         with self.core.db.changed:  # the signal exists before anyone can cancel the claimed turn
-            turn_id = None if self.stopping.is_set() else self.core.claim()
+            turn_id = None if self.stopping.is_set() or pause.since(self.core) else self.core.claim()
             if turn_id is None:
                 return None
             cancel = self.core.signals[turn_id] = threading.Event()
@@ -157,6 +162,8 @@ class Scheduler:
             core.states.turn_over(turn_id, now_tree)
             if self.stopping.is_set() and result.status == "cancelled":
                 core.interrupted(turn_id, now_tree, clean=True)
+            elif result.status == "cancelled" and pause.since(core):
+                pause.stopped(core, turn_id, now_tree)
             else:
                 core.finish_turn(turn_id, result, now_tree)
         except Exception:

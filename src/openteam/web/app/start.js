@@ -31,6 +31,7 @@ import { leaveDictation } from '../voice/dictate.js';
 import { jumpTo } from '../views/search.js';
 import { drawProject } from '../views/project/project.js';
 import { drawAtWork } from '../views/at-work.js';
+import { drawPaused } from '../views/paused.js';
 import { drawSettings, placeId } from '../views/settings/settings.js';
 import '../views/settings/limits.js';
 import '../views/settings/alerts.js';
@@ -50,6 +51,7 @@ function draw() {
   drawSettings();
   drawProject();
   drawAtWork();
+  drawPaused();
   drawBand();
   drawStart();
   underline();
@@ -137,7 +139,8 @@ const live = {
     if (type === 'room' && data?.data?.state === 'shelved') readArchived().then(drawList);
     if (type === 'room' && data?.data?.change && rooms().some((r) => r.room.id === data.room))
       memberRemembered(data.data);
-    if (type === 'run' || (type === 'room' && JSON.stringify(data).includes('"routine"'))) loadState();
+    if (type === 'run' || (type === 'room' && /"(routine|paused)"/.test(JSON.stringify(data))))
+      loadState().then(drawPaused);
     refresh(120);
   },
   up() {

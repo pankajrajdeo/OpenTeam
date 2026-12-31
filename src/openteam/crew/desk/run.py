@@ -9,7 +9,7 @@ import secrets
 import threading
 
 from ...agents.adapters import TurnSpec
-from ...engine import prompts
+from ...engine import pause, prompts
 from ...system.redact import redact
 from .team import ASKED, CHECKING, UNSURE
 from .text import ANSWER, TEXT, addresses, day, line, refuse
@@ -135,6 +135,10 @@ class Run:
                 self.db.run("DELETE FROM tokens WHERE scope='desk' AND turn=?", q_id)
         if cancel.is_set() and self.core.closing:
             return                         # it stays `running`; the next start puts it back
+        if cancel.is_set() and pause.since(self.core):
+            with self.db.tx():
+                self.db.run("UPDATE desk_questions SET state='queued', attempts=attempts-1 WHERE id=? AND state='running' AND turn=?", q_id, turn)
+            return
         with self.lock, self.db.tx():
             q = self.db.one("SELECT * FROM desk_questions WHERE id=?", q_id)
             if not q or q["state"] != "running" or q["turn"] != turn:

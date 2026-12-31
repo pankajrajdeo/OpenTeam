@@ -31,6 +31,7 @@ The first version.
 **Work that lasts**
 
 - Work goes on for hours, survives a restart, pauses at a used-up limit and continues by itself.
+- Nothing stalls in silence: a failing routine waits longer each time, stopped shared work wakes the lead and then asks you, a fifth of your plan can be kept for you, and "Pause everything" stops it all until you go on.
 - Run a project's checks; open a pull request; work from a GitHub issue or pull request.
 - Your own Claude Code or Codex can call the team over MCP, and take tasks from its list. The repository is also a plugin.
 
