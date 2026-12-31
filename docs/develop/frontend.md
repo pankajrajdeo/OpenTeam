@@ -83,7 +83,9 @@ People and agents work together on a project. Every view answers within seconds:
 
 - The person's message stands right on a soft surface, without face or name; everyone else left, with both, as plain text. Actions on a message are signs under it; on older and own messages they show on hover and focus, and always on touch.
 - A list section folds; the whole list hides (⌘B or Ctrl+B) with a button to bring it back. Both are remembered. A row has at most one sign: a ring (working) or a dot (unread).
-- List, work, one panel on the right. The panel (diffs, files, documents, details) never covers the message box; on a phone it is a full view with a way back.
+- List, work, one panel on the right. The panel (diffs, files, documents, details) never covers the message box; on a phone it is a full view with a way back. Its left edge can be dragged or moved with the arrows, the width is remembered, and the conversation keeps at least 480 px. One button that closes it is in view.
+- The message box shows the team and at most three faces, then "+N" for all; who gets the message, works or waits always shows.
+- How full a member's context is shows beside the model from 50 %, and in words from 80 %; only a figure that its program told.
 - Works 320 to 2560 px, both orientations, at 200 % zoom and wider text spacing, without sideways page scroll; wide tables and code scroll in themselves.
 - Long names wrap or are cut with the full text in reach; paths are cut in the middle, numbers and dates never. Flex children with text have `min-width: 0`; icons and avatars do not shrink.
 - `100dvh`, `env(safe-area-inset-*)`, `overscroll-behavior: contain` in lists and panels, `interactive-widget=resizes-content`. Zoom is never blocked.

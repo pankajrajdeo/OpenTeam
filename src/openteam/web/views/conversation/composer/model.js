@@ -17,7 +17,15 @@ const member = (name) => named().find((m) => same(m.name, name));
 
 // How full the context window of a member is in this conversation, in percent, when its program says so.
 const fill = (room, name) => { const c = room.context?.[name]; return c?.size ? Math.min(100, Math.round(100 * c.used / c.size)) : null; };
-const NEARLY = 80;
+const HALF = 50;          // from here the ring stands beside the model
+const NEARLY = 80;        // and from here it is said in words too
+
+function ring(part) {
+  const make = (tag, set) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(set)) el.setAttribute(k, v); return el; };
+  const svg = make('svg', { class: `gauge ctx${part >= NEARLY ? ' near' : ''}`, viewBox: '0 0 16 16', 'aria-hidden': 'true' });
+  svg.append(make('circle', { cx: 8, cy: 8, r: 6 }), make('circle', { cx: 8, cy: 8, r: 6, pathLength: 100, 'stroke-dasharray': `${part} 100` }));
+  return svg;
+}
 
 /* ---------- the people, each with what it works with ---------- */
 
@@ -49,6 +57,9 @@ function everyone() {
     set: async (next) => choose({ lead: Object.fromEntries(Object.entries(next).filter(([, v]) => v)) }) }, ...members.map((m) => asMember(m))];
 }
 
+// Of these, the one whose context is the fullest, from half on.
+const fullest = (some) => some.filter((p) => p.full >= HALF).sort((a, b) => b.full - a.full)[0];
+
 // Those who get what is written now.
 function getting(all) {
   const { to, team, question } = addressed();
@@ -63,7 +74,7 @@ function getting(all) {
 const bare = (model) => !model || model === 'default';
 const modelOf = ({ harness, model }) => (bare(model) ? 'Default model' : nameOf(harness, model));
 const small = (now) => [brand(now.harness, 'in'), modelOf(now), now.effort ? ` ${big(now.effort)}` : ''];
-const inFull = (p) => `${p.title}: ${label(p.now.harness)}, ${bare(p.now.model) ? 'its default model' : nameOf(p.now.harness, p.now.model)}${p.now.effort ? `, ${big(p.now.effort).toLowerCase()} effort` : ''}${p.full >= NEARLY ? `, context ${p.full}% full` : ''}`;
+const inFull = (p) => `${p.title}: ${label(p.now.harness)}, ${bare(p.now.model) ? 'its default model' : nameOf(p.now.harness, p.now.model)}${p.now.effort ? `, ${big(p.now.effort).toLowerCase()} effort` : ''}${p.full >= HALF ? `, context ${p.full}% full` : ''}`;
 const everybody = () => everyone().filter((p) => p.now.harness);
 
 export function drawModel() {
@@ -76,11 +87,12 @@ export function drawModel() {
   const [one] = some.length ? some : all;
   const words = some.length === 1 ? (bare(one.now.model) ? label(one.now.harness) : nameOf(one.now.harness, one.now.model)) : 'Models';
   const full = (some.length ? some : all).map(inFull).join('. ');
+  const held = fullest(some);
   const key = `${words}|${full}`;
   if (el.dataset.key !== key) {
     el.dataset.key = key;
     const marks = [...new Set((some.length ? some : all).map((p) => p.now.harness))];
-    el.replaceChildren(h('span', {}, marks.map((n) => brand(n, 'in')), h('span', { class: 'cut' }, words), some.length === 1 ? h('span', { class: 'effort' }, [bare(one.now.model) && 'Default model', one.now.effort && big(one.now.effort)].filter(Boolean).join(', ')) : '', some.length === 1 && one.full >= NEARLY ? h('span', { class: 'nearly' }, `${one.full}% full`) : ''), icon('chevron', 's'));
+    el.replaceChildren(h('span', {}, held ? ring(held.full) : '', marks.map((n) => brand(n, 'in')), h('span', { class: 'cut' }, words), some.length === 1 ? h('span', { class: 'effort' }, [bare(one.now.model) && 'Default model', one.now.effort && big(one.now.effort)].filter(Boolean).join(', ')) : '', held?.full >= NEARLY ? h('span', { class: 'nearly' }, `${held.full}% full`) : ''), icon('chevron', 's'));
     el.setAttribute('aria-label', `Models. ${full}`);
     el.title = full;
   }
@@ -122,7 +134,9 @@ function items() {
   const rest = every.filter((m) => !first.includes(m));
   const efforts = levels(offered, model);
   const away = ['claude', 'codex', 'antigravity'].filter((n) => !ready().includes(n));
-  return [who, { line: true }, ...first.map(row), rest.length ? { title: 'More models', more: () => [rest.length > 8 ? { find: 'Search models' } : null, ...rest.map(row)] } : null,
+  // What helps, where the ring shows.
+  const helps = person.full >= HALF ? { text: 'A new conversation starts with an empty context.' } : null;
+  return [who, helps, { line: true }, ...first.map(row), rest.length ? { title: 'More models', more: () => [rest.length > 8 ? { find: 'Search models' } : null, ...rest.map(row)] } : null,
     efforts.length || !person.fixed ? { line: true } : null,
     efforts.length ? { title: 'Effort', value: effort ? big(effort) : 'Default', more: () => [{ text: 'With more effort an answer is more thorough. It takes longer and uses more of your limit.' },
       ...['', ...efforts].map((e) => ({ title: e ? big(e) : 'Default', checked: (effort ?? '') === e, act: () => set(person, { harness, model: model || null, effort: e || null }) }))] } : null,
@@ -135,6 +149,7 @@ function items() {
 
 export function pickModel(button) {
   const all = everybody();
-  shown = (getting(all)[0] ?? all[0])?.key;
+  const some = getting(all);
+  shown = (fullest(some) ?? some[0] ?? all[0])?.key;
   pick(button, 'Models of the team', items);
 }

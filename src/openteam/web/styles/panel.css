@@ -1,7 +1,13 @@
 /* The panel at the right: its bar with the tabs, and what every tab shares. */
-.panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--ground); }
+.panel { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--ground); }
 .panel > .panel-bar { display: flex; align-items: center; gap: var(--s4); min-height: 56px; padding: env(safe-area-inset-top) var(--s8) 0; border-bottom: 1px solid var(--line); }
 #panel-tabs { flex: 1; min-width: 0; }
+/* The edge that is dragged: 8px wide, with a line that shows where the pointer or the focus is on it. */
+#panel-grip { position: absolute; z-index: var(--z-panel); inset: 0 auto 0 -4px; width: 8px; cursor: col-resize; touch-action: none; outline-offset: -2px; } #panel-grip:focus-visible { outline-color: transparent; }
+#panel-grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--accent); opacity: 0; transition: opacity var(--quick) ease; }
+#panel-grip:focus-visible::after, .sizing #panel-grip::after { opacity: 1; }
+/* One way to close is in view: the button at the head of the conversation. Where the panel is the whole page, it is this one. */
+@media (min-width: 861px) { .app:has(#panel-open:not([hidden])) #panel-close { display: none; } }
 #panel-close .at-phone { display: none; }
 #panel-wider[aria-pressed="true"] { background: none; } #panel-wider[aria-pressed="true"] svg { transform: scaleX(-1); }
 .fill { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -74,9 +80,9 @@ button.ov-row, a.ov-row { cursor: pointer; }
 .path-of { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); } .path-of svg { width: 16px; height: 16px; color: var(--quiet); }
 .task > summary { display: inline-flex; align-items: center; min-height: var(--small); color: var(--quiet); cursor: pointer; }
 
-@media (hover: hover) and (pointer: fine) { .ptab:not(.on):hover, button.ov-row:hover, a.ov-row:hover, .ptab-x:hover { background: var(--hover); } .ptab:hover, button.ov-more:hover { color: var(--text); } }
-@media (pointer: coarse) { .ptab-x { width: 44px; height: 44px; margin-left: -12px; margin-right: 0; } }
-@media (max-width: 860px) { .panel { border-left: 0; } #panel-close { order: -1; } #panel-close .at-side { display: none; } #panel-close .at-phone { display: block; } }
+@media (hover: hover) and (pointer: fine) { #panel-grip:hover::after { opacity: 1; } .ptab:not(.on):hover, button.ov-row:hover, a.ov-row:hover, .ptab-x:hover { background: var(--hover); } .ptab:hover, button.ov-more:hover { color: var(--text); } }
+@media (pointer: coarse) { #panel-grip { left: -12px; width: 24px; } .ptab-x { width: 44px; height: 44px; margin-left: -12px; margin-right: 0; } }
+@media (max-width: 860px) { .panel { border-left: 0; } #panel-grip { display: none; } #panel-close { order: -1; } #panel-close .at-side { display: none; } #panel-close .at-phone { display: block; } }
 @media (max-width: 420px) { .ptab > button { padding-inline: var(--s8); } .ptab-x { margin-left: -8px; } }
 @media (max-height: 480px) { .panel > .panel-bar { min-height: 44px; } }
 @media (forced-colors: active) { .ptab.on { outline: 2px solid Highlight; outline-offset: -2px; } .ov-stop svg rect { fill: ButtonText; } }

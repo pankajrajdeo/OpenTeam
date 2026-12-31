@@ -57,7 +57,7 @@ export function drawGround() {
 
 // Where the row is too narrow for all of it, words give way to their signs, the least needed first. In which folder the team works and what
 // it may do there always stay in words: a long name of a folder is cut, and what still does not fit goes to a second line.
-const LESS = ['#model .effort', '#second', '#branch', '#model', '#access .on-web'];
+const LESS = ['#model .effort', '#second', '#branch', '#model .nearly', '#model', '#access .on-web'];
 let fitted = '';
 function fit() {
   const row = $('ground');

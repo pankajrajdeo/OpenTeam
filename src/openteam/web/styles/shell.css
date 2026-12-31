@@ -1,7 +1,8 @@
 /* The frame: the list, the work, and one panel at the right. */
 .app { display: grid; grid-template-columns: 16.5rem minmax(0, 1fr); height: 100dvh; }
-.app.open { grid-template-columns: 16.5rem minmax(0, 1fr) minmax(0, min(46vw, 760px)); }
-.app.open.wider { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); } .app.open.wider .side { display: none; }
+/* The panel has the width the person dragged it to (views/panel/width.js). The conversation never gets less than 480px beside it. */
+.app.open { --panel-col: var(--panel-w, clamp(360px, 38vw, 640px)); grid-template-columns: 16.5rem minmax(0, 1fr) min(var(--panel-col), 100% - 16.5rem - 480px); }
+.app.sizing { user-select: none; } .app.sizing iframe { pointer-events: none; }
 .app:not(.open) > .panel { display: none; }
 .gate { max-width: 34rem; margin: 18vh auto 0; padding: 0 var(--s24); }
 .gate h1 { font-size: var(--t24); } .gate p { margin: var(--s8) 0 var(--s24); }
@@ -87,10 +88,13 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
   .app.nolist:not(.open) { grid-template-columns: minmax(0, 1fr); }
   .app.nolist:not(.wider) #list-show { display: inline-flex; margin-left: calc(-1 * var(--s12)); }
 }
-@media (min-width: 1241px) { .app.nolist.open:not(.wider) { grid-template-columns: minmax(0, 1fr) minmax(0, min(46vw, 760px)); } }
+@media (min-width: 1241px) {
+  .app.nolist.open:not(.wider) { grid-template-columns: minmax(0, 1fr) min(var(--panel-col), 100% - 480px); }
+  .app.open.wider { grid-template-columns: 480px minmax(0, 1fr); } .app.open.wider :is(.side, #panel-grip) { display: none; }
+}
 
 /* Not enough room for three: the list steps aside, and then the work does. */
-@media (max-width: 1240px) { .app.open #list-show { display: none; } .app.open { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); } .app.open .side, #panel-wider { display: none; } .app.open .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); } }
+@media (max-width: 1240px) { .app.open #list-show { display: none; } .app.open { grid-template-columns: minmax(0, 1fr) min(var(--panel-col), 100% - 480px); } .app.open .side, #panel-wider { display: none; } .app.open .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); } }
 @media (max-width: 860px) { .app.open { grid-template-columns: minmax(0, 1fr); } .app.open > .work { display: none; } }
 @media (max-width: 700px) {
   #list-hide { display: none; }

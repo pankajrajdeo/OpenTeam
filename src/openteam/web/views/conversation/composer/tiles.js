@@ -4,6 +4,7 @@ import { brand } from '../../../parts/brand.js';
 import { photo, pictureOf } from '../../../parts/face.js';
 
 const made = new Map();
+const FACES = 3;         // beside the team, before the others are counted
 
 // The first letter, or two where members share it: the first and the next one that nobody before has.
 function letters(members) {
@@ -51,14 +52,15 @@ function tile(m, press, short) {
 const buttons = () => [...$('tiles').querySelectorAll('button:not([hidden])')];
 const stopAt = (all, one) => { for (const b of all) b.tabIndex = b === one ? 0 : -1; };
 
-// `members`: { name, title, look, about, on, work, asks, away }. As many as there is room for: who gets it or works comes first, the others are counted.
+// `members`: { name, title, look, about, on, work, asks, away }. The team and at most three faces, and fewer where there is no room. Who gets it
+// or works comes first and is shown even beyond three; the others are counted, and the count opens the list of all.
 export function drawTiles(members, press, more) {
   const box = $('tiles');
   box.hidden = !members.length;
   if (!members.length) { box.replaceChildren(); return; }
   const short = letters(members);
   const wanted = members.map((m) => tile(m, press, short));
-  const rest = made.get('+') ?? h('button', { type: 'button', class: 'tile rest', tabindex: -1, onclick: more });
+  const rest = made.get('+') ?? h('button', { type: 'button', class: 'tile rest', tabindex: -1, 'data-tip': 'All members', onclick: more });
   made.set('+', rest);
   const row = [...wanted, rest];
   if (row.length !== box.children.length || row.some((el, i) => el !== box.children[i])) {
@@ -66,18 +68,29 @@ export function drawTiles(members, press, more) {
     box.replaceChildren(...row);
     if (row.includes(had)) had.focus({ preventScroll: true });
   }
-  for (const el of wanted) el.hidden = false;
-  rest.hidden = true;
-  const room = box.clientWidth;
+  const rank = (el) => (el.member.on ? 0 : el.member.work || el.member.asks ? 1 : 2);
+  const faces = wanted.filter((el) => el.member.look !== 'crew').sort((a, b) => rank(a) - rank(b));
+  const over = new Set(faces.filter((el, i) => i >= FACES && rank(el) === 2));
   const wide = (el) => el.offsetWidth + 2;
-  if (wanted.reduce((sum, el) => sum + wide(el), 0) > room) {
+  // How many are left out. Where one who gets the message would be among them, the names beside the faces go first.
+  const fit = (bare) => {
+    box.classList.toggle('bare', bare);
+    for (const el of wanted) el.hidden = over.has(el);
+    let gone = over.size;
+    rest.hidden = !gone;
+    const room = box.clientWidth;
+    const shown = wanted.filter((el) => !el.hidden);
+    if (shown.reduce((sum, el) => sum + wide(el), gone ? 48 : 0) <= room) return gone;
     rest.hidden = false;
     let left = room - 48;
-    const rank = (el) => (el.member.on ? 0 : el.member.work || el.member.asks ? 1 : 2);
-    let gone = 0;
-    for (const [el, w] of [...wanted].sort((a, b) => rank(a) - rank(b)).map((el) => [el, wide(el)])) { left -= w; if (left < 0) { el.hidden = true; gone++; } }
+    for (const [el, w] of shown.sort((a, b) => rank(a) - rank(b)).map((el) => [el, wide(el)])) { left -= w; if (left < 0) { el.hidden = true; gone++; } }
+    return gone;
+  };
+  let gone = fit(false);
+  if (wanted.some((el) => el.hidden && el.member.on)) gone = fit(true);
+  if (gone) {
     rest.textContent = `+${gone}`;
-    rest.setAttribute('aria-label', `${gone} more members`);
+    rest.setAttribute('aria-label', `${gone} more ${gone === 1 ? 'member' : 'members'}, show all`);
   }
   const all = buttons();
   stopAt(all, all.find((b) => b === document.activeElement) ?? all.find((b) => b.getAttribute('aria-pressed') === 'true') ?? all[0]);

@@ -13,6 +13,7 @@ import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { here, leavePanel, panelOf, toPanel } from '../../app/address.js';
 import { strip } from './strip.js';
+import './width.js';
 
 // On a phone the panel is the whole view, so it is the main part of the page and its name the first heading.
 const small = matchMedia('(max-width: 860px)');
@@ -21,6 +22,9 @@ let before = null;       // what had the focus when the panel opened
 let drawn = null;        // the panel that is in it now
 let trail = [];          // the panels that lead to this one, for a "back" without a step of the browser
 let following = false;   // the address opens it, not a press
+
+// Where the focus goes in a panel that just opened: the close button where it is in view, else the chosen tab.
+const way = () => ($('panel-close').getClientRects().length ? $('panel-close') : $('panel').querySelector('[role="tab"][aria-selected="true"]') ?? $('panel-close'));
 
 const offered = () => hooks.panelTabs.filter((t) => t.offered?.() ?? true);
 const kept = () => store.read('panel-tabs', Array.isArray, []);
@@ -44,6 +48,8 @@ function drawFrame() {
   if (is.contains('open') !== !!panel || is.contains('wider') !== (!!panel && wide)) slide(() => { is.toggle('open', !!panel); is.toggle('wider', !!panel && wide); }, () => { if (!app.panel) $('panel-body').replaceChildren(); });
   $('panel-wider').setAttribute('aria-pressed', String(wide));
   $('panel-open').setAttribute('aria-expanded', String(!!panel));
+  $('panel-open').title = panel ? 'Close the panel' : 'Show what this conversation made';
+  $('panel-open').setAttribute('aria-label', $('panel-open').title);
   if (!panel) return;
   $('panel').setAttribute('role', small.matches ? 'main' : 'complementary');
   $('panel').setAttribute('aria-label', panel.title);
@@ -92,11 +98,11 @@ function show(panel) {
   const find = (selector) => $('panel').querySelector(selector);
   if (following) {
     // Gone back: the focus is on what led away from here.
-    if (was && (inside || document.activeElement === document.body)) (find(`[data-open="${CSS.escape(was.id)}"]`) ?? $('panel-close')).focus();
+    if (was && (inside || document.activeElement === document.body)) (find(`[data-open="${CSS.escape(was.id)}"]`) ?? way()).focus();
   } else if (panel.focus && find(panel.focus)) find(`${panel.focus}:enabled`)?.focus();
-  else if (!was) $('panel-close').focus({ preventScroll: true });
+  else if (!was) way().focus({ preventScroll: true });
   else if (panel.under || panel.inner) find('.panel-back')?.focus({ preventScroll: true });
-  if ((was || !following) && document.activeElement === document.body) (find('.panel-back') ?? find('[role="tab"][aria-selected="true"]') ?? $('panel-close')).focus({ preventScroll: true });
+  if ((was || !following) && document.activeElement === document.body) (find('.panel-back') ?? way()).focus({ preventScroll: true });
 }
 
 function back() {
