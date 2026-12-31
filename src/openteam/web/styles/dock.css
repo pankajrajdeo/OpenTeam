@@ -20,7 +20,7 @@
 .yours-card textarea { width: 100%; }
 .yours-card textarea.mono { font: var(--t13)/1.5 var(--mono); }
 .yours-card .careful { display: flex; gap: var(--s8); font-weight: 500; } .yours-card .careful svg { color: var(--bad); }
-.yours-card .below { margin-inline: auto; color: var(--quiet); } .yours-card > .inner > .below { position: sticky; bottom: 0; justify-self: end; margin-inline: 0; margin-top: calc(-1 * var(--small) - var(--s8)); box-shadow: var(--float); }
+.yours-card .below { flex: none; margin-inline: auto; color: var(--quiet); }
 .yours-card > .acts { flex: none; justify-content: flex-end; padding: var(--s8) var(--s16) var(--s16); }
 .yours-card .inner > .more > .stacked > .acts { justify-content: flex-start; }
 .answers { display: grid; flex: 0 1 auto; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); grid-auto-rows: max-content; gap: var(--s8); min-height: 60px; padding: 2px var(--s16) var(--s16); overflow-y: auto; overscroll-behavior: contain; }

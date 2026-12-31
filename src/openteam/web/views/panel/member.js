@@ -29,7 +29,7 @@ function turn({ t: first, r: home }) {
     const steps = stepsOf(r, first.id);
     const live = t.state === 'running';
     const task = todo().tasks.find((x) => x.child_run === t.run);
-    keyed(title, [{ key: 'title', sign: `${t.state}${steps.length}${task?.title}`, make: () => h('span', {}, `${live ? 'Now' : t.started ? when(t.started) : 'Waiting'}${task ? `: ${task.title}` : ''}`,
+    keyed(title, [{ key: 'title', sign: `${t.state}${steps.length}${task?.title}`, make: () => h('span', {}, h('span', {}, live ? 'Now' : t.started ? when(t.started) : 'Waiting', task ? `: ${task.title}` : ''),
       h('span', { class: 'quiet small' }, live ? ticking(t.started) : steps.length ? summary(steps, t) : ENDED[t.state] ?? t.state)) }]);
     stepList(list, own(steps), r);
     list.hidden = !steps.length;
