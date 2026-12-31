@@ -1,47 +1,44 @@
-/* The message box. The crew stands behind it, small; below it are two words: where it works and what it may do. */
-:root { --stand: 30px; --sit: 24px; --slot: 36px; }          /* what is seen of a member who gets the message, and of one who does not; a control in the box */
+/* The message box: the text, and one row with everything that goes with it. The members stand in that row; who gets the message has its name.
+   Below the box are two words: where it works and what it may do. */
+:root { --slot: 34px; }
 @media (pointer: coarse) { :root { --slot: 44px; } }
 .composer { position: relative; min-width: 0; }
 
-/* The crew. What does not fit beside it stands above it. */
-.crew-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 var(--s8); padding: 0 var(--s12); }
-.tiles { display: flex; flex: none; gap: var(--s4); height: var(--stand); }
-.tile { position: relative; display: flex; justify-content: center; gap: 6px; flex: none; min-width: 32px; height: 40px; padding: 0 var(--s8); border: 0; border-radius: var(--r) var(--r) 0 0; background: var(--hover); color: var(--text); font-size: var(--t13); font-weight: 600; line-height: var(--sit); white-space: nowrap; cursor: pointer; touch-action: manipulation; transform: translateY(calc(var(--stand) - var(--sit))); transition: transform var(--quick) var(--ease); }
-.tile::after { content: ""; position: absolute; inset: -8px -2px 0; }
+.tiles { grid-area: who; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.tile { position: relative; display: flex; align-items: center; gap: 6px; flex: none; height: var(--slot); padding: 0 4px; border: 0; border-radius: var(--r-full); background: none; color: var(--text); font-size: var(--t13); font-weight: 500; white-space: nowrap; cursor: pointer; touch-action: manipulation; transition: transform var(--press) var(--ease); }
 /* Its whole name at once, without the delay of the browser. */
-.tile::before { content: attr(data-tip); position: absolute; bottom: calc(100% + 4px); left: 0; z-index: var(--z-float); display: none; max-width: 280px; padding: 4px var(--s8); overflow: hidden; border-radius: var(--r-in); background: var(--text); color: var(--ground); font-weight: 500; line-height: 1.4; text-overflow: ellipsis; pointer-events: none; }
+.tile::before { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 0; z-index: var(--z-float); display: none; max-width: 280px; padding: 4px var(--s8); overflow: hidden; border-radius: var(--r-in); background: var(--text); color: var(--ground); line-height: 1.4; text-overflow: ellipsis; pointer-events: none; }
 .tile:focus-visible::before { display: block; } .tile[aria-expanded="true"]::before { display: none; }
-.tile.m1 { background: var(--m1); color: var(--m1-text); } .tile.m2 { background: var(--m2); color: var(--m2-text); } .tile.m3 { background: var(--m3); color: var(--m3-text); } .tile.m4 { background: var(--m4); color: var(--m4-text); }
-.tile .full { display: none; max-width: 140px; } .tile .one { display: flex; align-items: center; height: var(--sit); }
-.tile[aria-pressed="true"] { padding: 0 var(--s12); line-height: var(--stand); transform: none; }
-.tile[aria-pressed="true"] .one { display: none; } .tile[aria-pressed="true"] .full { display: block; }
-.tile.away { background: none; box-shadow: inset 0 0 0 1px var(--edge); color: var(--quiet); }
-.tile .job { display: flex; align-items: center; height: var(--sit); } .tile[aria-pressed="true"] .job { height: var(--stand); } .tile .ring { width: 12px; height: 12px; }
-.tile[data-job="asks"] { background: var(--you); color: var(--on-you); }
-.tile:focus-visible { outline-offset: -2px; } .tile:active { filter: brightness(.95); }
+.tile .one { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r); background: var(--mine, var(--chosen)); color: var(--on-m); font-size: var(--t12); font-weight: 600; }
+.tile.crew .one { background: var(--text); color: var(--ground); }
+.tile.m1 { --mine: var(--m1); } .tile.m2 { --mine: var(--m2); } .tile.m3 { --mine: var(--m3); } .tile.m4 { --mine: var(--m4); } .tile.m5 { --mine: var(--m5); } .tile.m6 { --mine: var(--m6); } .tile.m7 { --mine: var(--m7); } .tile.m8 { --mine: var(--m8); }
+.tile .full { display: none; max-width: 140px; } .tile[aria-pressed="true"] { padding-right: 12px; background: var(--field); } .tile[aria-pressed="true"] .full { display: block; }
+.tile.rest { padding: 0 10px; color: var(--quiet); }
+.tile.away .one { background: var(--field); color: var(--quiet); } .tile.away { color: var(--quiet); }
+.tile .job { display: grid; place-items: center; } .tile .ring { width: 12px; height: 12px; color: var(--accent); }
+.tile[data-job="asks"] .job { width: 18px; height: 18px; border-radius: 5px; background: var(--you); color: var(--on-you); } .tile[data-job="asks"] svg { width: 14px; height: 14px; }
+.tile:focus-visible { outline-offset: -2px; } .tile:active { transform: scale(.97); }
 
-/* What happens when it is sent, if that is not the usual. */
-.says { display: flex; align-items: center; gap: var(--s4); min-width: 0; min-height: var(--stand); padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--quiet); font-size: var(--t13); line-height: 1.35; text-align: start; overflow-wrap: anywhere; }
+/* What happens when it is sent, if that is not the usual: over the box. */
+.crew-row:has(> :not([hidden])) { padding: 0 var(--s8) var(--s4); }
+.says { display: flex; align-items: center; gap: var(--s4); min-width: 0; min-height: 30px; padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--quiet); font-size: var(--t13); line-height: 1.35; text-align: start; overflow-wrap: anywhere; }
 button.says { position: relative; color: var(--text); cursor: pointer; } button.says::after { content: ""; position: absolute; inset: -7px 0; }
 .says svg { flex: none; color: var(--quiet); } .says.warn { color: var(--text); } .says.warn svg { color: var(--bad); }
-.tiles[hidden] + .says { margin-left: calc(-1 * var(--s8)); }
 
-/* The box: one row while the text is one line. */
-.compose-box { position: relative; border: 1px solid var(--edge); border-radius: var(--r-out); background: var(--raised); }
-.compose-box:has(textarea:focus) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.compose-box { position: relative; border: 1px solid var(--rim); border-radius: var(--r-box); background: var(--raised); box-shadow: var(--rest); }
+.compose-box:has(textarea:focus) { border-color: var(--edge); } .compose-box:has(textarea:focus-visible) { border-color: var(--accent); }
 .compose-box > .error { padding: var(--s8) var(--s16) 0; }
-.write { display: grid; grid-template: "plus text mic send" auto / auto minmax(0, 1fr) auto auto; align-items: end; gap: 0 var(--s4); padding: 6px; }
+.write { display: grid; grid-template: "text text text text" auto "plus who mic send" auto / auto minmax(0, 1fr) auto auto; align-items: center; gap: 2px var(--s4); padding: var(--s8); }
 #plus, #voice-cancel { grid-area: plus; } .compose-text { grid-area: text; } #mic, #meter { grid-area: mic; } #send { grid-area: send; }
-.write.tall { grid-template: "text text text text" auto "plus . mic send" auto / auto minmax(0, 1fr) auto auto; } .tall > .compose-text { margin: 0 var(--s4); }
 .compose-text { position: relative; min-width: 0; }
-.compose-text textarea, .mirror { display: block; width: 100%; padding: calc((var(--slot) - 24px) / 2) var(--s4); border: 0; background: none; font-size: var(--t16); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compose-text textarea, .mirror { display: block; width: 100%; padding: 6px var(--s8); border: 0; background: none; font-size: var(--t16); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .compose-text textarea { position: relative; min-height: var(--slot); max-height: min(264px, 34dvh); overflow-y: auto; overscroll-behavior: contain; outline: 0; resize: none; field-sizing: content; scrollbar-width: thin; }
 .compose-text textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mirror { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; }
-.mirror mark { margin: 0 -1px; padding: 1px; border-radius: 4px; background: var(--chosen); color: transparent; font-weight: inherit; } .mirror .m1 { background: var(--m1); } .mirror .m2 { background: var(--m2); } .mirror .m3 { background: var(--m3); } .mirror .m4 { background: var(--m4); }
+.mirror mark { margin: 0 -1px; padding: 1px; border-radius: 4px; background: var(--chosen); color: transparent; font-weight: inherit; } .mirror .m1 { background: color-mix(in oklab, var(--m1) 22%, transparent); } .mirror .m2 { background: color-mix(in oklab, var(--m2) 22%, transparent); } .mirror .m3 { background: color-mix(in oklab, var(--m3) 22%, transparent); } .mirror .m4 { background: color-mix(in oklab, var(--m4) 22%, transparent); } .mirror .m5 { background: color-mix(in oklab, var(--m5) 22%, transparent); } .mirror .m6 { background: color-mix(in oklab, var(--m6) 22%, transparent); } .mirror .m7 { background: color-mix(in oklab, var(--m7) 22%, transparent); } .mirror .m8 { background: color-mix(in oklab, var(--m8) 22%, transparent); }
 .slot { display: grid; place-items: center; width: var(--slot); height: var(--slot); padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--quiet); cursor: pointer; touch-action: manipulation; transition: transform var(--press) var(--ease); }
 .slot:active { transform: scale(.96); } .slot[aria-expanded="true"] { background: var(--chosen); } .slot:disabled { opacity: .5; cursor: default; }
-.send { background: var(--hover); } .send.on { background: var(--accent); color: var(--on-accent); }
+.send { border-radius: var(--r-full); background: var(--field); } .send.on { background: var(--main); color: var(--on-main); }
 .send.stop { color: var(--text); } .send[aria-disabled="true"] { cursor: default; transform: none; }
 .loud { display: flex; align-items: center; justify-content: center; gap: 3px; width: var(--slot); height: var(--slot); }
 .loud i { width: 3px; height: 20px; border-radius: 2px; background: var(--accent); transform: scaleY(.15); transition: transform var(--press) linear; }
@@ -53,6 +50,11 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .ground button::after { content: ""; position: absolute; inset: -2px 0 -6px; } .ground button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
 .ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .on-web { margin-inline-start: 10px; } .ground button > svg { opacity: .75; } #place { flex: none; max-width: 40%; } #access { flex: none; }
 @media (max-width: 480px) { .ground { gap: 0; } .ground .on-web .cut { display: none; } }
+
+/* Under the first conversations: what one can ask. */
+.ideas { display: grid; justify-items: start; gap: var(--s12); margin-top: var(--s24); padding: 0 var(--s8); }
+.ideas.spent { visibility: hidden; } .ideas ul { width: 100%; } .ideas li + li { border-top: 1px solid var(--line); }
+.ideas li button { width: 100%; min-height: 44px; padding: var(--s8); border: 0; background: none; color: var(--quiet); text-align: start; cursor: pointer; }
 
 /* The lists after @ and /, over the box. */
 .mentions { position: absolute; inset: auto auto calc(100% + 6px) 0; z-index: var(--z-float); width: min(420px, 100%); max-height: min(340px, 40dvh); padding: var(--s4); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-out); background: var(--raised); box-shadow: var(--float), 0 0 0 1px light-dark(transparent, var(--line)); }
@@ -67,15 +69,16 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .work:has(> .scroll:not([hidden]) .lead-in.new) > .scroll { flex: 0 1 auto; } .work:has(> .scroll:not([hidden]) .lead-in.new) > .dock { margin-bottom: 12vh; }
 
 @media (hover: hover) and (pointer: fine) {
+  .ideas li button:hover { color: var(--text); }
   .slot:enabled:not(.send):hover, .ground button:hover, button.says:hover { background: var(--hover); } .ground button:hover { color: var(--text); }
   .tile:hover:not([aria-expanded="true"])::before { display: block; }
-  .tile:hover:not([aria-pressed="true"]) { transform: translateY(calc(var(--stand) - var(--sit) - 3px)); }
-  .send.on:hover { background: color-mix(in oklab, var(--accent) 88%, var(--text)); } .send.stop:hover { background: var(--chosen); }
+  .tile:hover:not([aria-pressed="true"]) { background: var(--hover); }
+  .send.on:hover { background: color-mix(in oklab, var(--main) 86%, var(--ground)); } .send.stop:hover { background: var(--chosen); }
 }
 /* A card that waits for the person needs the room. Plus has what is below the box then. */
 @media (max-width: 700px), (max-height: 640px) { .dock:has(.yours-card) :is(.crew-row, .ground, .link-card, .attached) { display: none; } }
 @media (max-height: 480px) { .compose-text textarea { max-height: 84px; } .ground { display: none; } .work:has(> .scroll:not([hidden]) .lead-in.new) > .dock { margin-bottom: 0; } }
-@media (pointer: coarse) { .ground button { min-height: 36px; } .ground button::after { inset: -2px 0 -6px; } .tile::after { inset: -14px -2px 0; } button.says::after { inset: -14px 0 0; } }
+@media (pointer: coarse) { .ground button { min-height: 36px; } .ground button::after { inset: -2px 0 -6px; } button.says::after { inset: -14px 0 0; } }
 body.keyboard .compose-text textarea { max-height: calc(var(--seen) * .3); } body.keyboard .ground { display: none; }
 @media (prefers-reduced-motion: reduce) { .tile, .slot, .loud i { transition: none; } .slot:active { transform: none; } }
 @media (forced-colors: active) { .compose-box, .tile { border: 1px solid; } .tile[aria-pressed="true"], .mentions li[aria-selected="true"] { outline: 2px solid Highlight; } .mirror { display: none; } }

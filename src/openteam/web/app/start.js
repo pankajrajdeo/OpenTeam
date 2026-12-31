@@ -22,6 +22,7 @@ import { drawLive, drawLog } from '../views/conversation/log.js';
 import { drawAsks } from '../views/conversation/asks.js';
 import { drawWorking } from '../views/conversation/working.js';
 import { drawBox, openDraft } from '../views/conversation/compose.js';
+import { drawIdeas } from '../views/conversation/ideas.js';
 import { rooms, take } from '../views/conversation/talk.js';
 import '../views/conversation/typing.js';
 import { dropDictation } from '../voice/dictate.js';
@@ -56,6 +57,7 @@ function draw() {
   drawPanel();
   drawAsks();
   drawBox();
+  drawIdeas();
 }
 
 async function loadState() {

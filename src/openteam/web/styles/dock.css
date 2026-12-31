@@ -6,9 +6,9 @@
 .working li { display: flex; align-items: center; gap: var(--s8); min-height: var(--small); } .working .st { flex: 0 1 auto; font-weight: 400; white-space: normal; } .working .st.yours { font-weight: 500; } .working time { color: var(--quiet); font-size: var(--t13); } .working .b { margin-left: auto; }
 
 /* what waits for the person: a card directly over the box, the only gold on the page */
-.yours-card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--you-edge); border-radius: var(--r-out); background: var(--raised); }
-.yours-card > header { display: flex; flex: none; align-items: center; gap: 10px; min-height: 44px; padding: var(--s8) var(--s16); background: var(--you); color: var(--on-you); }
-.yours-card > header h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; } .yours-card > header h2:focus-visible { outline: 2px solid var(--on-you); }
+.yours-card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--you-edge); border-radius: var(--r-box); background: var(--raised); box-shadow: var(--rest); }
+.yours-card > header { display: flex; flex: none; align-items: center; gap: 10px; min-height: 44px; padding: var(--s8) var(--s16); background: var(--you-tint); } .yours-card > header > svg { width: 24px; height: 24px; padding: 3px; border-radius: var(--r-in); background: var(--you); color: var(--on-you); }
+.yours-card > header h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; } .yours-card > header h2:focus-visible { outline: 2px solid var(--accent); }
 .yours-card > header .small { white-space: nowrap; }
 .yours-card > .inner { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: var(--s8); min-height: 0; padding: var(--s12) var(--s16); overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
 .yours-card .inner > .diff { margin: var(--s4) calc(-1 * var(--s16)); max-height: none; overflow: auto hidden; }
@@ -20,7 +20,7 @@
 .yours-card > .acts { flex: none; justify-content: flex-end; padding: var(--s8) var(--s16) var(--s16); }
 .yours-card > .deny { display: grid; gap: var(--s8); flex: none; padding: 0 var(--s16) var(--s16); }
 .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--s8); }
-.answer { min-height: 44px; padding: var(--s8) var(--s12); border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); font-weight: 500; line-height: 1.4; text-align: start; overflow-wrap: anywhere; cursor: pointer; transition: transform var(--press) var(--ease); }
+.answer { min-height: 44px; padding: var(--s8) var(--s12); border: 1px solid var(--rim); border-radius: var(--r); background: var(--raised); font-weight: 500; line-height: 1.4; text-align: start; overflow-wrap: anywhere; cursor: pointer; transition: transform var(--press) var(--ease); }
 .answer:active { transform: scale(.98); }
 
 .work.dropping::after { content: "Drop the files to add them to the message"; position: absolute; inset: var(--s12); z-index: var(--z-float); display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: var(--r-out); background: color-mix(in oklab, var(--ground) 88%, transparent); font-weight: 500; pointer-events: none; }
