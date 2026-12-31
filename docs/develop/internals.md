@@ -43,6 +43,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `folders.py`, `begin.py`, `opening.py` | Projects, git, separate copies, changes; a new project; asking macOS to show or open |
 | `states.py`, `records.py` | Files before and after each change, and undo; the same for a folder without git |
 | `files.py`, `preview.py`, `search.py` | Uploads and shown files; what the page shows of a file; search |
+| `editing.py`, `listing.py` | A file in a conversation's folder: read, changed by hand, earlier versions; names for `@` and the files of a project |
 | `checks.py` | A project's setup and checks |
 | `pulls.py`, `github.py`, `pullwatch.py` | Sending a pull request; the `gh` and git calls; what comes back |
 | `links.py`, `github_in.py` | A conversation from an issue or pull request; comments and labels as a way in |
@@ -68,13 +69,14 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `channels/teams_places.py`, `project_channel.py`, `deskdoor.py`, `waiting_cards.py` | Teams channels; a project's channel; channel agents; others' requests |
 | `system/config.py`, `callers.py`, `routes.py` | `config.toml` and paths; `Principal` and `Refused` (uses no other module); the `@route` table |
 | `system/install.py`, `app.py`, `client.py` | launchd, registration, doctor; the Mac app (`macapp/*.swift`); the command line's calls to the daemon |
+| `system/checkup.py` | "Check everything" in the settings (the doctor) and the question for a newer version |
 | `system/acts.py` | Steps as people see them; judging commands; files whose change needs its own yes |
 | `system/redact.py`, `trust.py`, `processes.py`, `watch.py` | Secret patterns; certificates; process groups; `openteam watch` |
 | `__main__.py` | The `openteam` command |
 
 ## HTTP API
 
-Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and out. A POST from the page must send `Origin`. Errors are `{"error": {"code", "message", "allowed"?, "next"?}}`: 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit. Routes that start, stop or send work take `request_id`; repeating one returns the first result. A route is added with `@route` in the module that owns it.
+Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and out. A POST from the page must send `Origin`. Errors are `{"error": {"code", "message", "allowed"?, "next"?}}`, some with more fields (`Refused.more`): 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit. Routes that start, stop or send work take `request_id`; repeating one returns the first result. A route is added with `@route` in the module that owns it.
 
 **Who**: `O` owner token, `W` web (page; also a paired phone), `H` the page on this computer only, `C` chat apps (`slack`, `teams`, `telegram`), `L` lead. A paired phone may POST only the routes marked `P`; every other POST is refused.
 
@@ -128,8 +130,9 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `GET /api/voice/NAME` | any signed in | A file listed in `server/voice.py` |
 | `POST /api/pictures`, `GET /api/pictures/ID` | POST: H, GET: W | Profile pictures |
 | `POST /api/keep-awake` `{on}`, `/settings-file/show`, `/choose-folder` | O H | Keep awake; show `config.toml` in Finder; folder dialog (macOS) |
-| `POST /api/open`, `/open-permissions`, `/apple-tools` | H | Show or open a file; Files and Folders settings; Apple's command line tools |
-| `GET /api/notice`, `GET`/`POST /api/push` P | W | What a phone notice says; web push |
+| `POST /api/health`, `/health/version` | H | What the doctor finds; whether GitHub's public list has a newer release, asked only then |
+| `POST /api/open` `{room, path \| file, what?}`, `/open-permissions`, `/apple-tools` | H | `what`: `finder`, `editor` (`open -t`), `home` (OpenTeam's folder), else its program; Files and Folders settings; Apple's command line tools |
+| `GET /api/notice`, `GET`/`POST /api/push` P | W | What a phone notice says, `kind` `waits` or `ended`; web push |
 | `GET`/`POST /api/remote`, `POST /api/remote/code`, `/remote/devices/ID`, `/devices/ID/revoke` | H | Phone access |
 
 ### Projects and files
@@ -144,14 +147,17 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `POST /api/projects/NAME/crew` | O H | Lead, members and people of a project |
 | `GET /api/projects/NAME/checks`, `POST` `{setup, checks, after_join?}` or `{forget: ID}` | GET: O W, POST: H | Saved and proposed checks |
 | `GET /api/rooms/ID/checks`; `POST .../checks/run` `{names?, setup?}`, `/checks/stop` | GET: O W, POST: H | Run checks by name, never by command |
-| `GET /api/rooms/ID/changes` | O W | Changed files and their parts |
+| `GET /api/rooms/ID/changes` | O W | Changed files and their parts; without `run` also `mine: [{edit, name, at}]`, what the person changed by hand |
 | `POST /api/rooms/ID/seen` `{path, hashes, on}`, `/order` `{to, run?}` | O W | Seen marks; ask a member to order a diff |
 | `POST /api/rooms/ID/undo`, `/copy` | O W | Undo one run; save or remove the separate copy |
 | `POST /api/rooms/ID/bring` `{settle?}` | W | Bring the result into the project's folder |
 | `POST /api/findings/ID/dismiss` `{note}` | O W | Set a finding aside |
 | `POST /api/files` (body is the file) P | O W C | Upload |
 | `GET /api/files/ID` | O W C | A file of a message |
-| `GET /api/files/ID/preview[?sheet=N&from=ROW]`, `GET /api/rooms/ID/file?path=P[&preview&sheet=&from=&part=&download]` | O W | Preview, or the file itself |
+| `GET /api/files/ID/preview[?sheet=N&from=ROW]`, `GET /api/rooms/ID/file?path=P[&preview&sheet=&from=&part=&version=&text&download]` | O W | Preview, or the file itself; `text` gives the whole text and `hash` of a file that can be changed by hand |
+| `POST /api/rooms/ID/file` `{path, text, hash}`, `/file-undo` `{edit}` | H | Change a text by hand, take that back: `{path, hash, edit}`; 409 `changed` `{who, at, hash, text}` or `busy` `{who}` |
+| `GET /api/rooms/ID/file-versions?path=P`; `POST` `{path, version, hash}` | GET: O W, POST: H | Earlier versions of a file; put one back |
+| `GET /api/rooms/ID/file-names?q=`, `GET /api/projects/NAME/file-names?q=`, `GET /api/projects/NAME/files?q=` | O W | Up to 12 names for `@`; what the conversations of a project brought or made |
 
 ### Going back and branches
 
@@ -388,6 +394,9 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - Every change OpenTeam makes (writing turn, task join, `settle`, undo) has an `edits` row, with commits under `refs/openteam/e/ID/a` and `/b`: `begin` before, `end` while the folder is held. No change, no row. No state (over 200 MB unknown to git, over 20 s, a crash) puts the reason in `why`. States go after 60 days or with the conversation.
 - `states.fit` takes changes out, latest first, never restoring the folder as it was: an untouched file reverts, a later-changed one is `git merge-file`d, a conflict or binary stays and is named. `take_back` is all or nothing; `held(folder)` blocks other writers.
 - **Folder without git** (`records.py`): the same scheme in `records/HASH/`. `folders.*` know nothing of records, so copies, branches, pull requests and check validity need a repository; use `states.did` for what a turn changed. git runs without the person's settings and with conversions off. No link is followed. What is not kept sits in the tree as mode `160000` with a mark (reason, size, time hash), so a change still shows. Not kept: secret-looking names, hidden files, over 50 MB, cloud-only files (never opened), inner repositories, program folders, unreadable ones. No record at all for the home folder or above, `~/Library`, over 20,000 files or 1 GB, under 1 GB free, or no git. Above 5 GB the oldest half of states goes.
+- **A change by hand** (`editing.py`) is an `edits` row with `seat='human'` (`states.HAND`), made while `held` keeps every writer out; while a member writes it is refused (`busy`). It lands only on the content that the person began from, checked again just before the rename, by way of opened folders so that no link leads out. Mark, encoding, line endings, mode, owner and the Mac's extended attributes stay. Such a row is nobody's work: `Backs._changes` leaves it out, so going back keeps it (joined, or the file stays and is named), `States.not_its_own` keeps it out of what a run changed, and `prepare` tells each member with a session which files it was (`States.by_hand`). A file that no state holds (ignored by git, changed by a filter, named like a key) has a row without states: told, not undoable.
+- **Versions** are the states `ID` + `a` or `b` of `edits` rows whose content of that file differs. Nothing more is kept for them.
+- A lead does not begin a turn while OpenTeam itself holds its folder for a moment (`BRIEF`), since it would then only read.
 
 ## Going back and branches
 
@@ -429,4 +438,4 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - **Mac app:** `openteam app install` compiles `system/macapp` to `~/Applications/OpenTeam.app` (`com.openteam.app`). It relies on the first line `open --no-browser` prints, `/health`, the `openteam` cookie, `/api/at-work`, `/api/notice`, `#gate`, `#new`, `#settings`, `#work`, `#room=ID` and `OpenTeamApp` in the user agent. See [Mac app](../mac-app.md).
 - **MCP:** `/mcp` and `openteam stdio` serve both kinds of client. One that starts with `initialize` gets revisions up to 2025-11-25. A 2026-07-28 request needs no handshake, carries the version and `clientCapabilities` in `params._meta`, supports `server/discover`, `tools/list`, `tools/call`; results have `resultType`, lists `ttlMs: 0` and `cacheScope: private`; HTTP headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` must repeat the body.
 - **File viewer** (`preview.py`): data, never HTML. `kind`: `table`, `text`, `code`, `markdown`, `document`, `slides`, `image`, `pdf`, `none`. `masked` means secrets were removed, `held` means not sent as a file. Hidden files, `files.SECRET` names and links out of the folder are refused. PDF is the one download without CSP `sandbox`, framed by the page only. Mermaid, SVG and HTML previews run in a sandboxed `<iframe>` with no origin and `connect-src 'none'`; text arrives by `postMessage`. `vendor/` is the only third-party JavaScript, pinned in `vendor/README.md`.
-- `opening.py` opens only documents, tables and pictures checked by ending and first bytes, never a file that names its own program; anything else is only shown in Finder.
+- `opening.py` opens only documents, tables and pictures checked by ending and first bytes, never a file that names its own program. A text by its bytes can go to the text editor (`open -t`), but no HTML, RTF or Word file, which TextEdit draws. Anything else is only shown in Finder.

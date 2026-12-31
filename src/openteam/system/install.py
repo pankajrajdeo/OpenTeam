@@ -590,6 +590,11 @@ def _chat_checks(name: str):
         yield status["running"], f"{title} process " + ("is running" if status["running"] else "is not running"), f"`openteam {name} on`"
 
 
+def refused(harnesses: list[dict]) -> list[str]:
+    """What only the daemon has seen: a turn that could not use a sign-in, also where the program says it is signed in."""
+    return [login["limits"]["note"] for harness in harnesses for login in harness["logins"] if (login["limits"] or {}).get("refused")]
+
+
 def doctor() -> int:
     """ok, note (nothing to do unless you want it) or FIX. Exit code 1 when something needs fixing."""
     failed = 0

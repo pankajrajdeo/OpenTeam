@@ -11,7 +11,7 @@ const words = () => new URLSearchParams(location.hash.slice(1));
 export const address = (page, more = {}) => `#${new URLSearchParams({ settings: page, ...more })}`;
 export const place = () => {
   const at = words();
-  return { page: at.get('settings') || 'usage', of: at.get('of'), do: at.get('do'), with: at.get('with') };
+  return { page: at.get('settings') || 'page', of: at.get('of'), do: at.get('do'), with: at.get('with') };
 };
 export const go = (page, more) => {
   location.hash = address(page, more);

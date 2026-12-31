@@ -148,13 +148,14 @@ class Backs:
     # ---- files -----------------------------------------------------------------------------------------
 
     def _changes(self, point: dict, who: str | None = None) -> dict:
-        """The changes after the point, by folder; who made them; and why they cannot be taken out, if so."""
+        """The changes after the point, by folder; who made them; and why they cannot be taken out, if so. What the person changed by hand is
+        not among them: it stays, as what they change in another program does."""
         later = self._later(point, whole=True)
         after = {t["id"]: t for t in later["turns"]}
         kept = {states.top_of(r["cwd"]): r for r in reversed(later["stay"]) if Path(r["cwd"]).is_dir()}
         kept.pop("", None)
         rows = [e for e in self.db.all(f"SELECT * FROM edits WHERE room IN ({marks(later['ids'])}) ORDER BY id", *later["ids"])
-                if (e["turn"] in after if e["turn"] else e["at"] > point["at"])]
+                if e["seat"] != states.HAND and (e["turn"] in after if e["turn"] else e["at"] > point["at"])]
         out: dict = {"folders": {}, "who": [], "why": None, "git": bool(kept)}
         for e in rows:
             if "step" in point and e["turn"] == point["step"]["turn"]:

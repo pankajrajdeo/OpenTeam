@@ -1,4 +1,5 @@
-/* Tokens. The only file with literal colours, sizes and times. Inter and IBM Plex Mono: SIL Open Font License, see assets/fonts.
+/* Tokens. The only file with literal colours, sizes and times. Inter, IBM Plex Mono and Atkinson
+   Hyperlegible: SIL Open Font License, see assets/fonts.
    Blue is work going on and what is chosen. Gold is one thing only: it waits for you. Everything else is grey. */
 @font-face {
   font-family: 'Inter';
@@ -109,6 +110,35 @@
     U+201C-201E, U+2022, U+2026, U+202F, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212,
     U+FEFF;
 }
+/* the easier font: a browser fetches it only when it is chosen */
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-weight: 100 500;
+  font-display: swap;
+  src: url('../assets/fonts/atkinson-hyperlegible-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-weight: 600 900;
+  font-display: swap;
+  src: url('../assets/fonts/atkinson-hyperlegible-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: italic;
+  font-weight: 100 500;
+  font-display: swap;
+  src: url('../assets/fonts/atkinson-hyperlegible-400-italic.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: italic;
+  font-weight: 600 900;
+  font-display: swap;
+  src: url('../assets/fonts/atkinson-hyperlegible-700-italic.woff2') format('woff2');
+}
 :root {
   color-scheme: light dark;
   /* surfaces: grey without a tint, so that the few colours speak */
@@ -164,12 +194,13 @@
   /* type */
   --sans: Inter, system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
-  --t12: 0.75rem;
-  --t13: 0.8125rem;
-  --t14: 0.875rem;
-  --t16: 1rem;
-  --t20: 1.25rem;
-  --t24: 1.5rem;
+  --scale: 1; /* Settings > General: Text size */
+  --t12: max(0.75rem, calc(0.75rem * var(--scale))); /* never under 12 px */
+  --t13: calc(0.8125rem * var(--scale));
+  --t14: calc(0.875rem * var(--scale));
+  --t16: calc(1rem * var(--scale));
+  --t20: calc(1.25rem * var(--scale));
+  --t24: calc(1.5rem * var(--scale));
   /* space */
   --s4: 4px;
   --s8: 8px;
@@ -214,5 +245,39 @@
   :root {
     --control: 44px;
     --small: 44px;
+  }
+}
+
+/* ---------- what a person chooses for reading (Settings > General, set on the root by app/theme.js) ---------- */
+:root[data-text='small'] {
+  --scale: 0.9375;
+}
+:root[data-text='large'] {
+  --scale: 1.15;
+}
+@media (pointer: coarse) {
+  :root[data-text='small'] {
+    --t16: 1rem; /* under 16 px a phone zooms into the field that is written in */
+  }
+}
+:root[data-font='easy'] {
+  --sans: 'Atkinson Hyperlegible', Inter, system-ui, sans-serif;
+}
+/* Wide: the conversation and a document get 960 px for text, tables, code and changes. */
+:root[data-width='wide'] :is(.col, .notices:not(:empty), #at-work-body) {
+  max-width: 1008px;
+}
+:root[data-width='wide'] :is(.col .prose, .reading, .slides) {
+  max-width: 960px;
+}
+
+/* The system's "Increase contrast": stronger lines and quiet text, from the colours that are there. */
+@media (prefers-contrast: more) {
+  :root {
+    --quiet: color-mix(in srgb, var(--text) 85%, var(--ground));
+    --line: color-mix(in srgb, var(--text) 40%, var(--ground));
+    --rim: color-mix(in srgb, var(--text) 55%, var(--ground));
+    --edge: color-mix(in srgb, var(--text) 75%, var(--ground));
+    --you-edge: var(--you-text);
   }
 }

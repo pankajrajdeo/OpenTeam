@@ -117,7 +117,7 @@ def test_only_documents_are_opened_and_nothing_that_could_start_something(site, 
     started, own = [], []
     monkeypatch.setattr(opening, "OPEN", "open")
     monkeypatch.setattr(opening, "_run", lambda *args: started.append(args) or 0 if args[0] == "open" else int(args[-1] not in own))
-    for name, text in (("run.command", "#!/bin/sh"), ("page.html", "<script>"), ("tool.txt", "#!/bin/sh\n"), ("fake.pdf", "MZ"), ("macros.xlsm", "PK\x03\x04"), ("own.md", "# Hello")):
+    for name, text in (("run.command", "#!/bin/sh"), ("page.html", "<script>"), ("tool.txt", "#!/bin/sh\n"), ("fake.pdf", "MZ"), ("macros.xlsm", "PK\x03\x04"), ("own.md", "# Hello"), ("notes.rtf", "{\\rtf1 x}")):
         (site.repo / name).write_text(text)
     own.append(str(site.repo / "own.md"))              # it names the program that opens it
     path, scopes, here, _ = routes.find("POST", "/api/open")
@@ -133,6 +133,9 @@ def test_only_documents_are_opened_and_nothing_that_could_start_something(site, 
     assert started == [("open", str(site.repo / "r.pdf")), ("open", str(site.repo / "src" / "p.png")), ("open", "-R", str(site.repo / "run.command"))]
     assert not any(asked(name) for name in ("run.command", "page.html", "tool.txt", "fake.pdf", "macros.xlsm", "own.md", "src/price.py", "../outside.txt"))
     assert not any(asked(name, "finder") for name in ("way-out", ".env", "../outside.txt", "/etc/hosts")) and len(started) == 3
+    del started[:]
+    assert asked("src/price.py", "editor") and asked("run.command", "editor") and not any(asked(name, "editor") for name in ("page.html", "notes.rtf", "src/p.png", "macros.xlsm", ".env", "way-out"))
+    assert started == [("open", "-t", str(site.repo / "src" / "price.py")), ("open", "-t", str(site.repo / "run.command"))]
 
 
 def test_only_a_pdf_may_be_framed_and_the_frame_for_previews_cannot_reach_the_server(site):

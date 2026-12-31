@@ -133,14 +133,13 @@ def doctor(args):
     from .system import install
 
     failed = install.doctor()
-    try:      # what only the daemon has seen: a turn that could not use a sign-in, also where the program says it is signed in
-        logins = [login for harness in get("/api/usage")["harnesses"] for login in harness["logins"]]
+    try:
+        refused = install.refused(get("/api/usage")["harnesses"])
     except Failed:
         return failed      # `install.doctor` has said that the daemon does not answer
-    for limits in (login["limits"] for login in logins):
-        if limits and limits.get("refused"):
-            print(f"FIX  {printable(limits['note'])}")
-            failed = 1
+    for note in refused:
+        print(f"FIX  {printable(note)}")
+        failed = 1
     return failed
 
 

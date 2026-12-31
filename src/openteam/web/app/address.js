@@ -24,7 +24,7 @@ export function here() {
     view,
     id,
     project: at.get('project'),
-    page: at.has('project') ? at.get('tab') || 'work' : at.get('settings') || 'usage',
+    page: at.has('project') ? at.get('tab') || 'work' : at.get('settings') || 'page',
     jump: Number(at.get('at')) || null,
     panel: at.get('panel'),
     find: at.get('find') ?? '',
