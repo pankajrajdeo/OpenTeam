@@ -61,16 +61,20 @@ kbd { color: var(--quiet); font: 500 var(--t12)/1 var(--sans); }
 /* menu.js: a list of choices that grows from its button */
 .menu { position: fixed; inset: auto; min-width: 220px; max-width: min(380px, calc(100vw - 16px)); max-height: min(440px, calc(100dvh - 24px)); margin: 0; padding: var(--s4); overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: var(--r-out); background: var(--raised); color: inherit; box-shadow: var(--float), 0 0 0 1px light-dark(transparent, var(--line)); transform-origin: var(--from, top left); transition: opacity var(--quick) var(--ease), transform var(--quick) var(--ease); }
 @starting-style { .menu:popover-open { opacity: 0; transform: scale(.97); } }
-.menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--control); padding: var(--s4) var(--s8); border: 0; border-radius: var(--r-in); background: none; text-align: start; line-height: 1.4; cursor: pointer; outline-offset: -2px; }
-.menu > button > span:not(.face, .official, .value) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .menu .value { display: flex; flex: none; align-items: center; gap: 6px; color: var(--quiet); } .menu small .official { margin-right: 5px; vertical-align: -2px; }
-.menu > .says { max-width: 280px; padding-bottom: var(--s4); font-size: var(--t13); line-height: 1.45; } .menu > button[aria-expanded="true"] { background: var(--chosen); } .menu.beside { min-width: 200px; }
-.menu > button > svg { color: var(--quiet); } .menu > button.bad { color: var(--bad); } .menu > button.bad > svg { color: inherit; }
-.menu > button:disabled { color: var(--quiet); cursor: default; }
+.menu-rows button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--control); padding: var(--s4) var(--s8); border: 0; border-radius: var(--r-in); background: none; text-align: start; line-height: 1.4; cursor: pointer; outline-offset: -2px; }
+.menu-rows button > span:not(.face, .official, .value, .pill, .tick) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .menu .value { display: flex; flex: none; align-items: center; gap: 6px; color: var(--quiet); } .menu small .official { margin-right: 5px; vertical-align: -2px; }
+.menu-rows > .says { max-width: 280px; padding-bottom: var(--s4); font-size: var(--t13); line-height: 1.45; } .menu-rows button[aria-expanded="true"] { background: var(--chosen); } .menu.beside { min-width: 200px; } .menu-rows button.far, .menu-rows button.far > svg { color: var(--far); }
+.menu .tick { display: flex; flex: none; color: var(--accent); } .menu .pill { flex: none; padding: 1px var(--s8); border-radius: var(--r-full); background: var(--field); color: var(--quiet); font-size: var(--t12); }
+.menu > .seek { position: sticky; top: calc(-1 * var(--s4)); z-index: 1; display: block; width: calc(100% + 2 * var(--s4)); max-width: none; min-height: 40px; margin: calc(-1 * var(--s4)) calc(-1 * var(--s4)) var(--s4); padding: 0 var(--s12); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; outline: 0; background: var(--raised); box-shadow: none; font-size: var(--t14); }
+.menu-rows { outline: 0; } .menu-back { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--control); padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; font-weight: 600; text-align: start; cursor: pointer; } .menu-back + .seek { margin-top: 0; }
+.menu-foot { position: sticky; bottom: calc(-1 * var(--s4)); z-index: 1; margin: var(--s4) calc(-1 * var(--s4)) calc(-1 * var(--s4)); padding: var(--s4); background: var(--raised); } .menu-foot::before { content: ""; position: absolute; inset: 0 var(--s12) auto; height: 1px; background: var(--line); }
+.menu-rows button > svg { color: var(--quiet); } .menu-rows button.bad { color: var(--bad); } .menu-rows button.bad > svg { color: inherit; }
+.menu-rows button:disabled { color: var(--quiet); cursor: default; }
 .menu kbd { color: var(--quiet); font: inherit; font-size: var(--t12); }
 .menu small { display: block; color: var(--quiet); font-size: var(--t13); line-height: 1.4; }
-.menu > hr { height: 1px; margin: var(--s4) var(--s8); border: 0; background: var(--line); }
-.menu > h3 { padding: var(--s8) var(--s8) var(--s4); font-size: var(--t13); font-weight: 500; color: var(--quiet); }
-.menu > p { padding: var(--s8); color: var(--quiet); }
+.menu-rows > hr { height: 1px; margin: var(--s4) var(--s8); border: 0; background: var(--line); }
+.menu-rows > h3 { padding: var(--s8) var(--s8) var(--s4); font-size: var(--t13); font-weight: 500; color: var(--quiet); }
+.menu-rows > p { padding: var(--s8); color: var(--quiet); }
 
 /* dialog.js */
 dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: var(--s24); overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: var(--r-out); background: var(--raised); color: inherit; box-shadow: var(--float); opacity: 0; transform: translateY(8px); transition: opacity var(--panel-out) var(--ease), transform var(--panel-out) var(--ease), overlay var(--panel-out) allow-discrete, display var(--panel-out) allow-discrete; }
@@ -161,7 +165,7 @@ button.taskbar { cursor: pointer; touch-action: manipulation; transition: transf
 .counts { display: inline-flex; gap: 6px; font: var(--t13)/1.4 var(--mono); white-space: nowrap; } .plus { color: var(--good); } .minus { color: var(--bad); }
 
 @media (hover: hover) and (pointer: fine) {
-  .b:hover, .menu > button:enabled:hover, .pick:hover { background: var(--hover); } .b:disabled:hover { background: var(--side); } .b.plain:disabled:hover { background: none; }
+  .b:hover, .menu-rows button:enabled:hover, .pick:hover { background: var(--hover); } .b:disabled:hover { background: var(--side); } .b.plain:disabled:hover { background: none; }
   .b.main:enabled:hover, a.b.main:hover { background: color-mix(in oklab, var(--main) 86%, var(--ground)); } .b.main.bad:enabled:hover { background: color-mix(in oklab, var(--bad) 88%, var(--text)); }
   button.taskbar:hover { background: var(--hover); } button.taskbar.doing:hover { background: color-mix(in oklab, var(--work) 14%, var(--ground)); } button.taskbar.yours:hover { background: color-mix(in oklab, var(--you) 26%, var(--ground)); }
   .tabs :is(a, button):hover { color: var(--text); } .linkish:enabled:hover { text-decoration: underline; text-underline-offset: 3px; }

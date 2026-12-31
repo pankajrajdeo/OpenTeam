@@ -8,7 +8,7 @@ import { pick } from '../../../parts/menu.js';
 import { app, named, ready } from '../../../app/state.js';
 import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
-import { addProject, allowChanges, branches, endChanges } from '../../project/projects.js';
+import { addProject, allowChanges, branches, branchesNow, endChanges } from '../../project/projects.js';
 import { changesPanel } from '../../panel/changes.js';
 import { MOST, addressed, choice, choose, fail, mine, projectNow, setting, stoppable, write } from '../compose.js';
 import { handle, leadRoom, mentioned, people, working } from '../talk.js';
@@ -50,45 +50,44 @@ function work(way) {
   address(names);
 }
 
-export function pickWay(button) {
+function ways() {
   const { to, team, way } = addressed();
   const now = team ? null : to.length > 1 ? way ?? 'parallel' : !to.length || to[0] === 'crew' ? 'share' : null;
   const teams = app.me?.teams ?? [];
-  pick(button, 'How they work on it', [
-    { heading: 'How they work on it' },
+  return [
     ...Object.entries(WAYS).map(([key, [title, about]]) => ({ title, about, face: figure(key), checked: now === key, act: () => work(key) })),
     teams.length ? { heading: 'Your groups' } : null,
     ...teams.map((t) => ({ title: label(t.name), about: t.problem ?? list(inOrder(t.members).map((m) => label(m.name))), face: figure(t.way), off: !!t.problem, checked: team?.name === t.name, act: () => address([t.name]) })),
-  ]);
+  ];
 }
+export const pickWay = (button) => pick(button, 'How they work on it', ways());
 
 /* ---------- when a working member gets it ---------- */
 
-export function pickWhen(button) {
+function whens() {
   const { now } = mine();
   const set = (value) => () => { mine().now = value; hooks.redraw(); $('text').focus(); };
-  pick(button, 'When they get your message', [
+  return [
     { title: 'After this step', about: 'They finish what they are doing, then read it.', checked: !now, act: set(false) },
     { title: 'Now', about: 'Stops the step they are on. They keep what they know and go on with your message.', checked: now, act: set(true) },
     { heading: `${/Mac|iP/.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+Enter does the other once` },
-  ]);
+  ];
 }
+export const pickWhen = (button) => pick(button, 'When they get your message', whens());
 
 /* ---------- who leads a new conversation ---------- */
 
 export const leadWords = (lead) => (!lead ? '' : typeof lead === 'string' ? label(lead) : [label(lead.harness), lead.model].filter(Boolean).join(' '));
 
-function pickLead(button) {
+function leads() {
   const usual = app.me?.lead;
   const { lead } = choice;
   const one = (name, about) => ({ title: label(name), about, face: face(name), checked: lead === name, act: () => choose({ lead: name }) });
-  pick(button, 'Who leads this conversation', [
-    { heading: 'Who leads this conversation' },
+  return [
     { title: 'The usual lead', about: usual ? `${label(usual)}, as chosen in the settings` : 'OpenTeam chooses one that is ready', checked: !lead, act: () => choose({ lead: null }) },
     ...named().map((m) => one(m.name, label(m.harness))), ...ready().map((n) => one(n)),
     typeof lead === 'object' && lead ? { title: leadWords(lead), about: lead.effort ? `${lead.effort} effort` : '', checked: true } : null,
-    { title: 'Models and effort…', icon: 'settings', act: () => $('model').click() },
-  ]);
+  ];
 }
 
 /* ---------- the project, and where in it ---------- */
@@ -96,15 +95,17 @@ function pickLead(button) {
 export function pickPlace(button) {
   if (!app.id) {
     const project = projectNow();
-    return pick(button, 'Where your team works', project ? branches(project, true).then((found) => [...projects(project), ...places(project, found, button)], (error) => [{ heading: error.message }]) : projects(''));
+    if (project) branches(project, true).then(() => button.menu?.again());
+    return pick(button, 'Where your team works', () => [...projects(project), project ? { ...where(project), foot: true } : null, app.me?.device ? null : { title: 'Add a project…', icon: 'plus', foot: true, act: () => addProject((name) => choose({ project: name })) }]);
   }
   const { room } = setting();
   pick(button, 'Where your team works', [
     { heading: !room?.project ? 'Without a project, your team reads no files' : room.copy ? `A separate copy of ${room.project}, made from ${room.base}` : `The folder of ${room.project} itself` },
-    room?.project ? { title: 'See what changed in the files', icon: 'panel', act: () => changesPanel(room.id) } : null,
+    room?.project ? { title: 'See what changed', icon: 'panel', act: () => changesPanel(room.id) } : null,
     ...(room?.copy && !room.copy_gone ? [{ title: 'Save on the branch', about: `Commits everything in the copy on ${room.branch}`, icon: 'branch', act: () => copyWork(room, 'save') },
-      { title: 'Remove the copy', about: 'The branch and what is saved on it stay', icon: 'close', act: () => copyWork(room, 'remove') }] : []),
-    { title: 'New conversation in another project', about: 'A conversation stays in its project', icon: 'plus', act: () => { location.hash = 'new'; } },
+      { title: 'Remove the copy', about: 'The branch and what is saved on it stay', icon: 'trash', act: () => copyWork(room, 'remove') }] : []),
+    { line: true },
+    { title: 'New conversation in another project', icon: 'compose', act: () => { location.hash = 'new'; } },
   ]);
 }
 
@@ -112,24 +113,30 @@ export function pickPlace(button) {
 export function pickBranch(button) {
   if (app.id) return pickPlace(button);
   const project = projectNow();
-  pick(button, `Where in ${project}`, branches(project, true).then((found) => places(project, found, button), (error) => [{ heading: error.message }]));
+  pick(button, `Where in ${project}`, branches(project, true).then((found) => places(project, found), (error) => [{ heading: error.message }]));
 }
 
+const LONG = 8;       // a longer list has a search field
+
 const projects = (project) => [
-  { heading: 'Project' },
-  ...(app.me?.projects ?? []).map((p) => ({ title: p.name, icon: 'folder', about: p.blocked ? 'macOS does not let OpenTeam read it' : p.folder, checked: p.name === project, act: () => choose({ project: p.name }) })),
-  { title: 'No project', icon: 'folder', about: 'Your team answers but reads no files', checked: !project, act: () => choose({ project: '' }) },
-  app.me?.device ? null : { title: 'Add a project…', icon: 'plus', act: () => addProject((name) => choose({ project: name })) },
+  (app.me?.projects ?? []).length > LONG ? { find: 'Search projects' } : null,
+  ...(app.me?.projects ?? []).map((p) => ({ title: p.name, icon: 'folder', about: p.blocked ? 'macOS does not let OpenTeam read it' : null, tip: p.folder, checked: p.name === project, act: () => choose({ project: p.name }) })),
+  { title: 'No project', icon: 'say', about: 'Your team only talks', checked: !project, act: () => choose({ project: '' }) },
 ];
 
-function places(project, found, button) {
+function where(project) {
+  const found = branchesNow(project);
+  return { title: 'Work in', value: !choice.copy ? found?.current ?? 'The folder' : choice.branch ? `Copy of ${choice.branch}` : 'Separate copy', icon: choice.copy ? 'sheets' : 'branch', more: () => (found ? places(project, found) : [{ text: 'Reading its branches…' }]) };
+}
+
+function places(project, found) {
   const now = found.current ?? 'the current state';
   const others = found.branches.filter((b) => b !== found.current);
   return [
-    { heading: `Where in ${project}` },
-    { title: 'The folder itself', icon: 'folder', about: found.git ? `On ${now}.${found.changed ? ` ${count(found.changed, 'file is', 'files are')} changed and not committed.` : ''}` : 'It is not a git repository, so there are no separate copies.', checked: !choice.copy, act: () => choose({ copy: false, branch: null }) },
+    others.length > LONG ? { find: 'Search branches' } : null,
+    { title: 'The folder itself', icon: 'folder', about: found.git ? `On ${now}${found.changed ? `, ${count(found.changed, 'file', 'files')} not committed` : ''}` : 'It is not a git repository, so there are no copies.', checked: !choice.copy, act: () => choose({ copy: false, branch: null }) },
     found.git ? { title: 'A separate copy', icon: 'sheets', about: `A new branch from ${now}. Your folder stays as it is.`, checked: choice.copy && !choice.branch, act: () => choose({ copy: true, branch: null }) } : null,
-    others.length ? { title: 'A separate copy of another branch…', icon: 'sheets', about: choice.branch, checked: choice.branch ? true : undefined, act: () => pick(button, 'A separate copy of', [{ heading: 'A separate copy of' }, ...others.slice(0, 40).map((b) => ({ title: b, icon: 'branch', checked: choice.copy && choice.branch === b, act: () => choose({ copy: true, branch: b }) }))]) } : null,
+    ...(others.length ? [{ heading: 'A separate copy of' }, ...others.slice(0, 200).map((b) => ({ title: b, icon: 'branch', checked: choice.copy && choice.branch === b, act: () => choose({ copy: true, branch: b }) }))] : []),
   ];
 }
 
@@ -155,65 +162,70 @@ async function set(what, body, change) {
 const setAccess = (access) => set('access', { access }, { access });
 
 function web() {
-  const on = setting().web;
-  return { title: on ? 'Do not read the web' : 'Let your team read the web', about: on ? 'Your team may read the web here. An address can carry out what an agent has read.' : 'Your team does not read the web here.', icon: 'web', act: () => set('web', { on: !on }, { web: !on }) };
+  const on = !!setting().web;
+  return { title: 'Read the web', value: on ? 'On' : 'Off', tip: 'An address can carry out what an agent has read.', icon: 'web', stay: true, act: () => set('web', { on: !on }, { web: !on }) };
 }
 
-export function pickAccess(button) {
-  const { project, access } = setting();
-  if (!project) return pick(button, 'What your team may do', [{ heading: 'Without a project, your team only talks' }, web()]);
+function access() {
+  const { project, access: now } = setting();
+  if (!project) return [{ heading: 'Without a project, your team only talks' }, web()];
   const asks = app.me?.asks ?? [];
-  pick(button, 'What your team may do', [
-    { heading: 'What your team may do' },
-    { title: 'Only read', about: 'Reads the project and changes nothing.', icon: 'eye', checked: access === 'read', act: () => setAccess('read') },
-    { title: 'Ask first', about: asks.length ? `${list(asks.map(label))} ${asks.length > 1 ? 'wait' : 'waits'} for your yes before each change, and before each command that does more than look. Others only read.` : 'No program on this computer can wait for a yes.', icon: 'asks', off: !asks.length, checked: access === 'ask', act: () => setAccess('ask') },
-    project.write ? { title: `Change files without asking${project.until ? `, until ${clock.format(project.until * 1000)}` : ''}`, about: 'Codex works without asking, in its sandbox. Claude changes files of the project without asking, and asks before commands.', icon: 'edit', checked: access === 'write', act: () => setAccess('write') }
-      : app.me?.device ? null : { title: 'Change files without asking…', about: 'For some hours. Claude still asks before it runs a command.', icon: 'edit', act: () => allowChanges(project.name, () => setAccess('write')) },
+  const cannot = ready().filter((n) => !asks.includes(n));
+  const until = project.until ? clock.format(project.until * 1000) : '';
+  return [
+    { heading: 'How far may your team go?' },
+    { title: 'Only read', about: 'Reads the project and changes nothing', icon: 'eye', checked: now === 'read', act: () => setAccess('read') },
+    { title: 'Ask first', about: !asks.length ? 'No program on this computer can wait for a yes' : `Each change and command waits for your yes${cannot.length ? `. ${list(cannot.map(label))} only ${cannot.length > 1 ? 'read' : 'reads'}` : ''}`, icon: 'asks', off: !asks.length, checked: now === 'ask', act: () => setAccess('ask') },
+    project.write ? { title: 'Change files without asking', about: `${until ? `Until ${until}. ` : ''}Commands run in a sandbox or ask first`, icon: 'edit', far: true, checked: now === 'write', act: () => setAccess('write') }
+      : app.me?.device ? null : { title: 'Change files without asking…', about: 'For some hours. Commands run in a sandbox or ask first', icon: 'edit', far: true, act: () => allowChanges(project.name, () => setAccess('write')) },
     project.write && project.until && !app.me?.device ? { title: 'End that permission now', icon: 'close', act: () => endChanges(project.name) } : null,
-    { line: true }, web(), hours(button),
-  ]);
+    { line: true }, web(), hours(),
+  ];
 }
+export const pickAccess = (button) => pick(button, 'How far your team may go', access);
 
 // Work in a separate copy and shared work goes on for hours. A run that does so says until when.
 const HOURS = [1, 2, 4, 8, 12, 24];
 const spoken = (n) => count(n, 'hour', 'hours');
 
-function hours(button) {
+function hours() {
   const { room } = setting();
   if (!room?.hours) return null;
   const until = Math.max(0, ...running().map((r) => r.runs.at(-1).until ?? 0));
-  return { title: 'How long work goes on without you…', about: `${spoken(room.hours)}${until ? `, now until ${clock.format(until * 1000)}` : ''}. Each message of yours starts the time again.`, icon: 'after', act: () => pick(button, 'How long work goes on without you', [
-    { heading: 'In a separate copy, and for shared work' },
+  return { title: 'Works without you for', value: spoken(room.hours), icon: 'clock', more: () => [
+    { text: `In a separate copy, and for shared work. Each message of yours starts the time again.${until ? ` Now until ${clock.format(until * 1000)}.` : ''}` },
     ...HOURS.map((n) => ({ title: spoken(n), checked: n === room.hours, act: () => set('hours', { hours: n }) })),
-  ]) };
+  ] };
 }
 
 /* ---------- Plus and / ---------- */
 
-const files = () => ({ title: 'Add files', about: `Up to ${MOST}, each up to 50 MB`, icon: 'clip', act: () => $('file').click() });
+const files = () => ({ title: 'Add files', tip: `Up to ${MOST}, each up to 50 MB`, icon: 'clip', act: () => $('file').click() });
 export const together = () => members().length > 1;
 
 // After / one can also name a way directly.
 export const commands = () => [files(), ...(together() ? ['relay', 'review', 'deliberation', 'parallel'].map((way) => ({ title: WAYS[way][0], about: WAYS[way][1], way, act: () => work(way) })) : []),
-  ...(app.id ? [] : [{ title: 'Who leads', about: leadWords(choice.lead) || 'The usual lead', icon: 'say', act: () => pickLead($('plus')) }]), web()];
+  ...(app.id ? [] : [{ title: 'Who leads', about: leadWords(choice.lead) || 'The usual lead', icon: 'say', act: () => pick($('plus'), 'Who leads this conversation', leads()) }]),
+  { title: setting().web ? 'Do not read the web' : 'Read the web', about: 'Whether your team may open addresses', icon: 'web', act: web().act }];
 
-export function pickMore() {
-  const plus = $('plus');
+const more = () => {
   const { to, team, way } = addressed();
   const stops = stoppable();
   const shown = $('ground').checkVisibility();
-  pick(plus, 'Add files and more', [
+  return [
     files(),
-    { title: 'Write to someone', about: 'A member, a group or a program', icon: 'agent', keys: '@', act: () => put('@') },
-    together() ? { title: 'How they work…', about: team ? label(team.name) : WAYS[to.length > 1 ? way ?? 'parallel' : 'share'][0], icon: 'crew', keys: '/', act: () => pickWay(plus) } : null,
-    app.id || !ready().length ? null : { title: 'Who leads…', about: leadWords(choice.lead) || 'The usual lead', icon: 'say', act: () => pickLead(plus) },
-    working().length && app.id ? { title: 'When they get it…', about: mine().now ? 'Now' : 'After this step', icon: 'after', act: () => pickWhen(plus) } : null,
+    { title: 'Write to someone', icon: 'agent', keys: '@', act: () => put('@') },
+    { line: true },
+    together() ? { title: 'How they work', value: team ? label(team.name) : WAYS[to.length > 1 ? way ?? 'parallel' : 'share'][0], icon: 'people', more: ways } : null,
+    app.id || !ready().length ? null : { title: 'Who leads', value: leadWords(choice.lead) || 'The usual lead', icon: 'say', more: leads } ,
+    working().length && app.id ? { title: 'When they get it', value: mine().now ? 'Now' : 'After this step', icon: 'after', more: whens } : null,
+    shown ? null : { title: 'Project', value: setting().project?.name ?? 'None', icon: 'folder', act: () => pickPlace($('plus')) },
+    shown ? null : { title: 'How far they go', value: ACCESS[setting().access][0], icon: ACCESS[setting().access][1], more: access },
     web(),
-    shown ? null : { title: 'Where your team works…', about: setting().project?.name ?? 'No project', icon: 'folder', act: () => pickPlace(plus) },
-    shown ? null : { title: 'What your team may do…', about: ACCESS[setting().access][0], icon: ACCESS[setting().access][1], act: () => pickAccess(plus) },
-    stops.length ? { title: stops.length > 1 ? 'Stop all work here' : 'Stop the work', icon: 'stop', act: () => stops.forEach((s) => stop(s.room, s.run)) } : null,
-  ]);
-}
+    ...(stops.length ? [{ line: true }, { title: stops.length > 1 ? 'Stop all work here' : 'Stop the work', icon: 'stop', act: () => stops.forEach((s) => stop(s.room, s.run)) }] : []),
+  ];
+};
+export const pickMore = () => pick($('plus'), 'Add files and more', more);
 
 /* ---------- a member that works or waits ---------- */
 

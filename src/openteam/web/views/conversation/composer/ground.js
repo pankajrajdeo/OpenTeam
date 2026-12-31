@@ -15,7 +15,7 @@ function put(id, about, parts, full) {
   const key = `${full}|${parts.join()}`;
   if (el.dataset.key === key) return;
   el.dataset.key = key;
-  el.replaceChildren(...parts.map(([sign, words]) => h('span', { class: `on-${sign}` }, icon(sign, 's'), h('span', { class: 'cut' }, words))));
+  el.replaceChildren(...parts.map(([sign, words]) => h('span', { class: `on-${sign}` }, icon(sign, 's'), h('span', { class: 'cut' }, words))), icon('chevron', 's'));
   el.setAttribute('aria-label', `${about}: ${full}`);
   el.title = full;
 }
@@ -47,5 +47,6 @@ export function drawGround() {
   if (at) put('branch', 'Branch', [at.slice(0, 2)], at[2]);
   const [words, sign] = name ? ACCESS[access] : ['Only talks', 'say'];
   put('access', 'What your team may do', [[sign, words], ...(web ? [['web', 'Web']] : [])], `${words}${web ? ', reads the web' : ''}`);
+  $('access').classList.toggle('far', !!name && access === 'write');
   drawModel();
 }

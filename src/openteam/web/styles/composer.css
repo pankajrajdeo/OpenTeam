@@ -48,8 +48,8 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .ground { display: flex; gap: var(--s4); padding: 2px var(--s4) 0; }
 .ground button { position: relative; display: flex; min-width: 0; min-height: 28px; align-items: center; padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--text); font-size: var(--t13); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .ground button::after { content: ""; position: absolute; inset: -2px 0 -6px; } .ground button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
-.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .on-web { margin-inline-start: 10px; } .ground button svg { color: var(--quiet); } #place { flex: none; max-width: 40%; } #access { flex: none; } #model { margin-left: auto; } #model .effort { color: var(--quiet); }
-@media (max-width: 480px) { .ground { gap: 0; } .ground .on-web .cut, #place:has(~ #branch:not([hidden])) ~ #access .cut { display: none; } #model { flex: none; max-width: 45%; } #model .effort { display: none; } }
+.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .on-web { margin-inline-start: 10px; } .ground button svg { color: var(--quiet); } #place { flex: none; max-width: 40%; } #access { flex: none; } #model { margin-left: auto; } .ground .chev { margin-inline-start: 6px; } #access.far, #access.far svg { color: var(--far); } #model .effort { color: var(--quiet); }
+@media (max-width: 480px) { .ground { gap: 0; } .ground .on-web .cut, #place:has(~ #branch:not([hidden])) ~ #access .cut { display: none; } #model { flex: none; max-width: 45%; } .ground .chev { display: none; } #model .effort { display: none; } }
 
 /* Under the first conversations: what one can ask. */
 .ideas { display: grid; justify-items: start; gap: var(--s12); margin-top: var(--s24); padding: 0 var(--s8); }
@@ -63,11 +63,11 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .mentions li[aria-selected="true"] { background: var(--chosen); } .mentions li > span:not(.face) { flex: 1; min-width: 0; } .mentions li > svg.i { width: 48px; color: var(--quiet); }
 .mentions b, .mentions small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mentions b { font-weight: 500; } .mentions small { color: var(--quiet); font-size: var(--t13); }
 .way-fig { flex: none; width: 48px; height: 24px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .way-fig .full { fill: var(--accent); }
-.menu > button > .way-fig { color: inherit; }
+.menu-rows .way-fig { color: inherit; }
 
 /* A new conversation: the question and the box in the middle, nothing else. */
 .work.begins { justify-content: center; } .work.begins > .top { position: absolute; inset: 0 0 auto; }
-.work.begins > .scroll { flex: 0 1 auto; } .work.begins > .dock { margin-bottom: 12vh; }
+.work.begins > .scroll { flex: 0 1 auto; } .work.begins > .dock { margin-bottom: 20vh; } @media (min-height: 700px) { .work.begins .compose-text textarea { min-height: 64px; } }
 
 @media (hover: hover) and (pointer: fine) {
   .ideas li button:hover { color: var(--text); }

@@ -76,7 +76,7 @@ export function drawModel() {
   if (el.dataset.key !== key) {
     el.dataset.key = key;
     const marks = [...new Set((some.length ? some : all).map((p) => p.now.harness))];
-    el.replaceChildren(h('span', {}, marks.map((n) => brand(n, 'in')), h('span', { class: 'cut' }, words), some.length === 1 && one.now.effort ? h('span', { class: 'effort' }, big(one.now.effort)) : ''));
+    el.replaceChildren(h('span', {}, marks.map((n) => brand(n, 'in')), h('span', { class: 'cut' }, words), some.length === 1 ? h('span', { class: 'effort' }, [bare(one.now.model) && 'Default model', one.now.effort && big(one.now.effort)].filter(Boolean).join(', ')) : ''), icon('chevron', 's'));
     el.setAttribute('aria-label', `Models. ${full}`);
     el.title = full;
   }
@@ -118,7 +118,7 @@ function items() {
   const rest = every.filter((m) => !first.includes(m));
   const efforts = levels(offered, model);
   const away = ['claude', 'codex', 'antigravity'].filter((n) => !ready().includes(n));
-  return [who, { line: true }, ...first.map(row), rest.length ? { title: 'More models', more: () => rest.map(row) } : null,
+  return [who, { line: true }, ...first.map(row), rest.length ? { title: 'More models', more: () => [rest.length > 8 ? { find: 'Search models' } : null, ...rest.map(row)] } : null,
     efforts.length || !person.fixed ? { line: true } : null,
     efforts.length ? { title: 'Effort', value: effort ? big(effort) : 'Default', more: () => [{ text: 'With more effort an answer is more thorough. It takes longer and uses more of your limit.' },
       ...['', ...efforts].map((e) => ({ title: e ? big(e) : 'Default', checked: (effort ?? '') === e, act: () => set(person, { harness, model: model || null, effort: e || null }) }))] } : null,

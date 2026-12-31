@@ -45,6 +45,7 @@
   --good-tint: light-dark(#e4f5eb, #18302a);
   --bad:       light-dark(#b3291b, #ff9d91);
   --bad-tint:  light-dark(#fdeae7, #3a2224);
+  --far:       light-dark(#98400f, #f2a57d);                              /* a choice that lets others go far */
   /* members: avatar only, each with white on it */
   --on-m: #ffffff;
   --m1: light-dark(#a8447f, #b05490); --m2: light-dark(#0f7b83, #1b7e86); --m3: light-dark(#b4531c, #b65a26); --m4: light-dark(#6052c4, #7466d6);
