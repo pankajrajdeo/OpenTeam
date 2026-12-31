@@ -18,7 +18,7 @@ Thank you. [AGENTS.md](AGENTS.md) holds the layout, the commands and the rules t
 ## Before a pull request
 
 - Run `python -m pytest -q -n auto`. No account or model call is needed.
-- Run `ruff check` for Python and `npx prettier --write src/openteam/web` for the page. GitHub checks both.
+- Run `ruff check` for Python and `npx prettier@3.10.3 --write src/openteam/web` for the page. GitHub checks both.
 - Add no dependency and no build step. Ruff and Prettier are tools for you, not parts of OpenTeam.
 - Remove names, home folders, tokens and session ids.
 
