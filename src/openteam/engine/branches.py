@@ -334,7 +334,7 @@ class Branches:
                  (f" What was done here to {', '.join(lost[:20])} since {clock(look['at'])} was taken back for it." if lost else "") + " Read the files again.")
         for _, old in look["pairs"]:
             kept["seqs"].append(self.core._message(old["id"], None, "openteam", "notice", there))
-        kept["seqs"].append(self.core._message(branch["id"], None, "openteam", "notice", f"The person kept this branch: its changes are in the files of “{lead['name']}” now."))
+        kept["seqs"].append(self.core._message(branch["id"], None, "openteam", "notice", f"This branch was kept: its changes are in the files of “{lead['name']}” now."))
         self.db.update("rooms", branch["id"], updated=branch["updated"])         # nothing new was said there
 
 

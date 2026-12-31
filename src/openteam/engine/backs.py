@@ -253,7 +253,7 @@ class Backs:
         commands = [s["title"] for s in self.db.all(f"SELECT title FROM steps WHERE kind='command' AND state IN ('done','failed') AND id>? AND turn IN ({marks(after)}) ORDER BY id", point["step"]["id"] if "step" in point else 0, *after)]
         return {"sent": self.db.value(f"SELECT count(*) FROM deliveries WHERE state='sent' AND at>? AND room IN ({marks(ids)})", point["at"], *ids),
                 "commands": len(commands), "some": list(dict.fromkeys(commands))[:20],
-                "brought": bool(self.db.one(f"SELECT 1 FROM messages WHERE sender='openteam' AND seq>? AND room IN ({marks(ids)}) AND text LIKE 'The person brought the result into%'", point["seq"], *ids)),
+                "brought": bool(self.db.one(f"SELECT 1 FROM messages WHERE sender='openteam' AND seq>? AND room IN ({marks(ids)}) AND text LIKE 'The result was brought into %'", point["seq"], *ids)),
                 "branches": [r["branch"] for r in later["gone"] if r["branch"] and folders.is_copy(r["cwd"])]}
 
     # ---- going back ------------------------------------------------------------------------------------

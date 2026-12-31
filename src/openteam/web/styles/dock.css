@@ -27,7 +27,7 @@
 .asks.keyed .key-hint { display: block; flex: none; margin-top: calc(-1 * var(--s8)); padding: 0 var(--s16) var(--s8); font-size: var(--t12); text-align: end; }
 .asks.keyed .answer > kbd { display: inline; margin-right: var(--s8); font-weight: 400; }
 .yours-card .inner > .more > .stacked > .acts { justify-content: flex-start; }
-.answers { display: grid; flex: 0 1 auto; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); grid-auto-rows: max-content; gap: var(--s8); min-height: 60px; padding: 2px var(--s16) var(--s16); overflow-y: auto; overscroll-behavior: contain; }
+.answers { display: grid; flex: 0 1 auto; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); grid-auto-rows: max-content; gap: var(--s8); min-height: 62px; padding: 4px var(--s16) var(--s16); overflow-y: auto; overscroll-behavior: contain; }
 .answers.short { grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); } .answers.short > .answer { text-align: center; }
 .answer { min-height: 44px; padding: var(--s8) var(--s12); border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); font-weight: 500; line-height: 1.4; text-align: start; overflow-wrap: anywhere; cursor: pointer; transition: transform var(--press) var(--ease); }
 .answer:active { transform: scale(.98); }

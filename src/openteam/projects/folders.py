@@ -576,7 +576,7 @@ def _undo(call, ident):
     done = core.states.take_back(room, run)
     names = done.pop("names")
     with core.db.tx():
-        core._message(ident, None, "openteam", "notice", f"The person took back the changes of this work: {', '.join(names[:10])}. "
+        core._message(ident, None, "openteam", "notice", f"The changes of this work were taken back: {', '.join(names[:10])}. "
                       "What was changed in other places since then stays." + (f" {told(done['stays'])}" if "stays" in done else ""))
     return done
 

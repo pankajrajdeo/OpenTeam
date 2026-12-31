@@ -260,7 +260,7 @@ def bring(core, p, room_id: str) -> dict:
     finally:
         core.holding.pop(0, None)
     with core.db.tx():
-        core._message(room_id, None, "openteam", "notice", f"The person brought the result into {room['project']} ({here['current']}): {len(names)} {'file' if len(names) == 1 else 'files'}." if names else
+        core._message(room_id, None, "openteam", "notice", f"The result was brought into {room['project']} ({here['current']}): {len(names)} {'file' if len(names) == 1 else 'files'}." if names else
                       "Everything was in the project already.")
     return {"files": names, "branch": here["current"]}
 

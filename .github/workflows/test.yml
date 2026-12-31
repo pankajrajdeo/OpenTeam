@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# a newer push ends the run of the one before
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ${{ matrix.os }}

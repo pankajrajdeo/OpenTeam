@@ -3,7 +3,9 @@
 <p align="center"><b>Ask once. Claude and Codex answer separately, check each other, and show you where they disagree.</b><br>
 Your team of people and AI agents, on your own computer, with the subscriptions you already have.</p>
 
-![A tea shop asks whether to open on Sundays. Ada, who works with Claude, and Grace, who works with Codex, answer side by side](docs/images/page.png)
+![A tea shop asks whether to open on Sundays. Claude and Codex answer side by side, then check each other. After that the team asks before it changes a file, and the change is taken back](docs/images/demo.gif)
+
+<p align="center"><sub>Real answers of Claude Code and Codex. The waiting is cut.</sub></p>
 
 ## Install
 
