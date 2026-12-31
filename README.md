@@ -33,7 +33,7 @@ If something does not work, `openteam doctor` finds out why.
 - It is useful for letters, tables, PDFs and research with sources as well as for code.
 - You can use it as a page in your browser, as a Mac app, or from inside your own coding agent (MCP). Your phone, Slack, Telegram and Microsoft Teams are in beta.
 
-You can also [add other agents](docs/develop/adapters.md#agents-that-a-person-adds), such as OpenCode or Gemini CLI. On Linux the tests pass, but nobody has used it there with real agents yet. Windows is not supported. The [status page](docs/develop/status.md) lists what has been tried for real and what has not.
+You can also [add other agents](docs/develop/adapters.md#agents-that-a-person-adds), such as OpenCode or Gemini CLI. Linux, and Windows through WSL 2, are a beta: not yet tried on a real machine. The [status page](docs/develop/status.md) lists what has been tried for real and what has not.
 
 ## Safety
 

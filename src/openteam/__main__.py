@@ -81,7 +81,7 @@ def install_(args):
 
 def first_open():
     """The end of install.sh: the app where one can be built, else the page in the browser."""
-    from .system import app, install
+    from .system import app, install, unit
 
     if not install.ready():
         return print("Now start it with `openteam serve`, and open the page with `openteam open`.")
@@ -93,13 +93,14 @@ def first_open():
                 return print("Ready. OpenTeam is opening. Later you find it with Command and Space: type OpenTeam.")
         except install.InstallError as error:
             print(f"The Mac app was left out: {error}", file=sys.stderr)
-    print("Ready. OpenTeam is opening in your browser. Later type `openteam` in Terminal to open it again.")
+    print("Ready. This machine has no screen, so open the link below from your own." if unit.headless() else
+          "Ready. OpenTeam is opening in your browser. Later type `openteam` in Terminal to open it again.")
     show_page(quiet=True)
 
 
 def begin(args):
     """`openteam` alone: sets it up or updates it after a yes, then opens the page."""
-    from .system import install
+    from .system import install, unit
 
     if not sys.stdin.isatty():
         return parser().print_help()
@@ -112,7 +113,7 @@ def begin(args):
         install.install()          # a program that it could not be connected with is named, and stops nothing
         if not install.ready():
             return print("Now start it with `openteam serve`, and open the page with `openteam open`.")
-        print("Ready. OpenTeam is opening in your browser.")
+        print("Ready." if unit.headless() else "Ready. OpenTeam is opening in your browser.")
         return show_page(quiet=True)
     show_page()
 
@@ -179,14 +180,15 @@ def open_page(args):
 
 def show_page(no_browser: bool = False, quiet: bool = False) -> None:
     from .engine import core
+    from .system import unit
 
+    if unit.headless():       # there is no screen to open it on
+        no_browser, quiet = True, False
     link = f"{config.url()}/#code={core.open_core().login_code()}"
     if not quiet:
         print(f"{link}\nThe link works once, for ten minutes.")
     if not no_browser:
-        import webbrowser
-
-        webbrowser.open(link)
+        unit.browse(link)
 
 
 def describe(event: dict) -> str | None:
@@ -472,9 +474,9 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> None:
+    args = parser().parse_args(argv)         # `--version` and `--help` end here, on every system
     if sys.platform == "win32":
-        sys.exit("OpenTeam does not run on Windows yet. It needs macOS or Linux.")
-    args = parser().parse_args(argv)
+        sys.exit("On Windows, OpenTeam runs inside WSL 2: run `wsl --install`, then use the Linux install line there.")
     try:
         code = args.run(args)
     except (KeyboardInterrupt, EOFError):

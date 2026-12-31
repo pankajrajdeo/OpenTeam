@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sets up OpenTeam: gets uv (which brings its own Python), installs OpenTeam with it, starts it, and on a Mac builds the app.
+# Sets up OpenTeam: gets uv (which brings its own Python), installs OpenTeam with it, starts it (on Linux as a user service of systemd), and on a Mac builds the app.
 # Where none of the programs it works with is there, it asks which subscription you have and runs that maker's own installer.
 # It needs no administrator password. `sh install.sh --dry-run` only says what it would do; `--verbose` shows every step.
 set -eu
@@ -112,7 +112,8 @@ main() {
     done
     case "$(uname -s)" in
         Darwin | Linux) ;;
-        *) say "OpenTeam runs on macOS, and on Linux without a promise. This is $(uname -s)."; exit 1 ;;
+        MINGW* | MSYS* | CYGWIN*) say "On Windows, OpenTeam runs inside WSL 2: run wsl --install in PowerShell, then paste this line in the Linux window."; exit 1 ;;
+        *) say "OpenTeam runs on macOS and Linux, and on Windows inside WSL 2. This is $(uname -s)."; exit 1 ;;
     esac
     if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ]; then
         say "Run this without sudo. It installs into your own home folder and needs no administrator password."

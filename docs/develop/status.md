@@ -32,11 +32,12 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 - Sleep, a closed lid, a power cut.
 - The Mac app on Apple silicon, its menu bar, notices, dictation and start at login, and the one-line install from GitHub.
 - A new Mac: the install line with no coding program, the installers of Anthropic, OpenAI and Google (by it or from the page), a first sign-in from the page, the macOS folder question's name, "Open System Settings". Tried with stand-ins only.
+- Linux and WSL 2: the unit file, `xdg-open`, `systemd-inhibit`, `zenity`/`kdialog` and `wslview` are written from the documentation and tried with stand-in programs only; CI checks the unit with `systemd-analyze verify`. Not tried on a real Linux desktop, a server over SSH, or Windows. Native Windows: only `openteam --version` and the refusal in `install` run there (a CI job).
 - Added agents: all but OpenCode (no accounts), LangSmith's cloud with a key, the Linux sandbox (`bwrap`), a sandboxed agent on Apple silicon.
 
 ## Known limits
 
-- One person, one computer. It runs on macOS; on Linux the tests pass, but you start the daemon yourself.
+- One person, one computer. It runs on macOS; Linux and WSL 2 are a beta.
 - Files that a setup command creates and git does not ignore count as the team's work.
 - A memory over 6,000 characters is not tidied by itself.
 - Undo in a folder without git needs `git`, which a Mac without Apple's command line tools lacks (the page says how to get it). Empty folders do not come back, and a restored file has lost its Finder tags. Not tried with a real iCloud, OneDrive or Dropbox folder.

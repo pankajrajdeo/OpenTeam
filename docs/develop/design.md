@@ -15,7 +15,7 @@ Chat apps         --(outbound connections only)---+      |
 
 - **One core, several front doors.** A front door never writes to the database, starts a process or decides policy.
 - **Principals.** Every caller is a token with a scope (`owner`, `lead`, `seat`, `web`, `slack`, `teams`, `telegram`, `desk`). The core decides what the scope may do and records the origin and policy on every room and run.
-- **One daemon**, kept alive by launchd, on 127.0.0.1:8790, with its state in `~/.openteam` (`OPENTEAM_HOME`). It runs as its own copy of Python named `OpenTeam`, so that macOS asks for folder permission for OpenTeam alone.
+- **One daemon**, kept alive by launchd (a systemd user unit on Linux), on 127.0.0.1:8790, with its state in `~/.openteam` (`OPENTEAM_HOME`). It runs as its own copy of Python named `OpenTeam`, so that macOS asks for folder permission for OpenTeam alone.
 - **A stdio bridge** (`openteam stdio`) is what MCP clients install. It outlives daemon restarts and gives every changing call a request id, so a retry cannot run it twice.
 - **Standard library only.** The chat apps run as separate processes with their own launchd jobs and tokens, over the same HTTP API as the page, so a fault there cannot take the daemon down. Slack's and Microsoft Teams's SDKs are optional and installed only when you set them up.
 
@@ -138,7 +138,7 @@ Message kinds: `ask`, `answer`, `question`, `note`, `refused`, `notice`. Turn an
 
 ## Later
 
-Steering a turn in progress without stopping it, approval forms in MCP clients, Linux service files, one Slack app per member, more CLIs.
+Steering a turn in progress without stopping it, approval forms in MCP clients, one Slack app per member, more CLIs.
 
 ## Similar projects
 

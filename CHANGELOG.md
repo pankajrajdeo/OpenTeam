@@ -52,5 +52,5 @@ The first version.
 - Uses your own subscriptions, with no API key; more than one login per program; AWS Bedrock (not tried against AWS), Google Vertex and the Anthropic Console.
 - One install line, `openteam doctor`, and `openteam uninstall`.
 
-Needs macOS and Python 3.11 or later. On Linux the tests pass, but you start OpenTeam yourself.
+Needs macOS and Python 3.11 or later. Linux (a systemd user service, `xdg-open`, `systemd-inhibit`, `zenity` or `kdialog`) and Windows through WSL 2 are a beta, not yet tried on a real machine.
 Versions of the programs that were tried: claude 2.1.311, codex 0.180.0, antigravity 1.6.7.

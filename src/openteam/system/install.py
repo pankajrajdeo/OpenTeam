@@ -1,8 +1,8 @@
-"""Install on this machine: a private venv, launchd jobs, the bridge in each client, and `doctor`.
+"""Install on this machine: a private venv, the jobs that launchd or systemd keep running, the bridge in each client, and `doctor`.
 
 Everything can be repeated and reversed. `--dry-run` prints what would happen and changes nothing. A person sees a few plain lines;
 paths and files are said with `--verbose`.
-The clients' own `mcp add` commands write their settings; the only files edited here are our plists.
+The clients' own `mcp add` commands write their settings; the only files edited here are our plists and, on Linux, units.
 """
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import importlib
 import json
 import os
 import plistlib
-import pwd
 import shutil
 import sqlite3
 import subprocess
@@ -23,7 +22,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..agents import adapters
-from . import config
+from . import config, unit
 
 NAME = "openteam"
 DAEMON = "com.openteam.daemon"
@@ -158,7 +157,7 @@ def ensure_sdk(name: str, dry: bool = False) -> None:
         raise InstallError(f"pip could not install {package}: {done.stderr.strip()[-500:]}")
 
 
-# ---- launchd -------------------------------------------------------------------------------------------------
+# ---- launchd and systemd ---------------------------------------------------------------------------------------------
 
 def search_path() -> str:
     """launchd gives a job almost no PATH. Some CLIs need another program, and seats need the usual tools."""
@@ -184,8 +183,19 @@ def job(label: str) -> dict:
             "StandardOutPath": log, "StandardErrorPath": log}
 
 
-def has_launchd() -> bool:
-    return sys.platform == "darwin" or bool(os.environ.get("OPENTEAM_LAUNCHCTL"))
+def manager() -> str | None:
+    """What starts jobs here: "launchd", "systemd" or nothing."""
+    if os.environ.get("OPENTEAM_LAUNCHCTL"):
+        return "launchd"
+    if os.environ.get("OPENTEAM_SYSTEMCTL"):
+        return "systemd"
+    if sys.platform == "darwin":
+        return "launchd"
+    return "systemd" if unit.available() else None
+
+
+def job_file(label: str) -> Path:
+    return unit.path(label) if manager() == "systemd" else plist_path(label)
 
 
 def _launchctl(*args: str):
@@ -193,6 +203,7 @@ def _launchctl(*args: str):
     (a test or a trial run would otherwise replace the real job)."""
     tool = os.environ.get("OPENTEAM_LAUNCHCTL")
     if not tool:
+        import pwd
         if sys.platform != "darwin" or Path.home() != Path(pwd.getpwuid(os.getuid()).pw_dir):
             return None
         tool = "/bin/launchctl"
@@ -200,29 +211,45 @@ def _launchctl(*args: str):
 
 
 def load_job(label: str, dry: bool = False) -> None:
-    if not has_launchd():
+    how = manager()
+    if not how:
         args = " ".join(job(label)["ProgramArguments"][-2:] if label != DAEMON else ["serve"])
-        print(f"Nothing starts {label} on this system. Keep this running, for example as a user service, and start it "
-              f"again after an update:\n  {script()} {args}")
+        print(f"This system has no service manager that OpenTeam can use, so nothing starts {label} by itself. Start it yourself, "
+              f"also after an update and after a restart:\n  {script()} {args}" + (f"\n{unit.NO_SYSTEMD_IN_WSL}" if unit.wsl() else ""))
         return
-    path = plist_path(label)
-    data = plistlib.dumps(job(label))
+    path, wanted = job_file(label), job(label)
+    if how == "systemd":
+        data = unit.text(wanted["ProgramArguments"], wanted["EnvironmentVariables"], wanted["WorkingDirectory"], wanted["StandardOutPath"]).encode()
+    else:
+        data = plistlib.dumps(wanted)
     _say(dry, f"write {path} and start {label}")
     if dry:
         return
     (config.home() / "logs").mkdir(parents=True, exist_ok=True, mode=0o700)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists() and path.read_bytes() != data:
-        backup = config.home() / "backup" / f"{label}.{int(time.time())}.plist"
-        backup.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        shutil.copy2(path, backup)
-        _say(dry, f"keep the earlier {path.name} in {backup}")
-    path.write_bytes(data)
+    if not path.exists() or path.read_bytes() != data:
+        if path.exists():
+            backup = config.home() / "backup" / f"{label}.{int(time.time())}{path.suffix}"
+            backup.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            shutil.copy2(path, backup)
+            _say(dry, f"keep the earlier {path.name} in {backup}")
+        path.write_bytes(data)
+        if how == "systemd":
+            unit.systemctl("daemon-reload")
     _start_job(label)
 
 
 def _start_job(label: str) -> None:
     """Start it from its file, or start it again."""
+    if manager() == "systemd":
+        for verb in ("enable", "restart"):
+            done = unit.systemctl(verb, unit.name(label))
+            if done is None:
+                print("  systemd was left alone (not this user's real home); start it with `openteam serve`")
+                return
+            if done.returncode:
+                raise InstallError(f"systemd could not {verb} {unit.name(label)}: {done.stderr.strip()[-500:]}")
+        return
     path = plist_path(label)
     domain = f"gui/{os.getuid()}"
     if _launchctl("bootout", f"{domain}/{label}") is None:
@@ -238,13 +265,18 @@ def _start_job(label: str) -> None:
 
 def unload_job(label: str, dry: bool = False) -> None:
     path = plist_path(label)
-    if not path.exists():
-        return
-    _say(dry, f"stop {label} and remove {path}")
-    if dry:
-        return
-    _launchctl("bootout", f"gui/{os.getuid()}/{label}")
-    path.unlink()
+    if path.exists():
+        _say(dry, f"stop {label} and remove {path}")
+        if not dry:
+            _launchctl("bootout", f"gui/{os.getuid()}/{label}")
+            path.unlink()
+    path = unit.path(label)
+    if path.exists():       # also where systemd cannot be reached now, such as after `su`
+        _say(dry, f"stop {label} and remove {path}")
+        if not dry:
+            unit.systemctl("disable", "--now", unit.name(label))
+            path.unlink()
+            unit.systemctl("daemon-reload")
 
 
 # ---- registration with the clients ---------------------------------------------------------------------------
@@ -338,7 +370,7 @@ def install(folders: dict | None = None, dry: bool = False, now: bool = False) -
         if not dry:
             older_python().unlink()
     for name in config.CHATS:
-        if plist_path(chat_job(name)).exists():
+        if job_file(chat_job(name)).exists():
             ensure_sdk(name, dry)
             load_job(chat_job(name), dry)  # restart it on the new copy
     if found:
@@ -355,6 +387,8 @@ def install(folders: dict | None = None, dry: bool = False, now: bool = False) -
             todo = _allow(reason)
             print(f"{reason} {todo[0].upper()}{todo[1:]}")
         _say(dry, f"use the command {script()}")
+        if manager() == "systemd" and unit.note():
+            _plain(dry, unit.note())
     if not found:
         _plain(dry, f"None of {adapters.labels()} is on this computer yet. The page helps you to get one.")
     for problem in problems:
@@ -376,14 +410,15 @@ def start() -> int:
     """`openteam start`: what the button of the Mac app does. The job is started as it was set up: the app knows less than the
     Terminal about where programs are, so a new file would lose some."""
     if health() is None:
-        if not has_launchd():
+        how = manager()
+        if not how:
             raise InstallError(f"Nothing starts OpenTeam by itself on this system. Keep this running: {script()} serve")
         if not script().exists():
             raise InstallError("OpenTeam is not set up on this computer. Paste its install line into Terminal once.")
         make_daemon_python()       # an update of Python may have taken away what it was made from
-        job_file = plist_path(DAEMON)
         try:
-            known = Path(plistlib.loads(job_file.read_bytes())["ProgramArguments"][0]).exists()
+            known = (unit.path(DAEMON).exists() if how == "systemd"
+                     else Path(plistlib.loads(plist_path(DAEMON).read_bytes())["ProgramArguments"][0]).exists())
         except (OSError, ValueError, KeyError, IndexError, plistlib.InvalidFileException):
             known = False
         _start_job(DAEMON) if known else load_job(DAEMON)
@@ -549,17 +584,19 @@ def checks():
     state = health()
     yield ((True, f"the daemon answers at {config.url()}", "") if state is not None
            else (False, f"the daemon does not answer at {config.url()}",
-                 f"run `openteam install`, then look in {config.home() / 'logs'}" if has_launchd()
+                 f"run `openteam install`, then look in {config.home() / 'logs'}" if manager()
                  else f"start it: `{script()} serve`"))
     for reason in blocked_projects() if state is not None else ():
         yield False, reason, _allow(reason)
-    if plist_path(DAEMON).exists():
-        done = _launchctl("print", f"gui/{os.getuid()}/{DAEMON}")
+    how = manager()
+    if how and job_file(DAEMON).exists():
+        systemd = how == "systemd"
+        done = unit.systemctl("is-active", unit.name(DAEMON)) if systemd else _launchctl("print", f"gui/{os.getuid()}/{DAEMON}")
         if done is not None:
-            yield done.returncode == 0, f"launchd {'runs' if done.returncode == 0 else 'does not know'} {DAEMON}", \
-                "run `openteam install`"
-    elif has_launchd():
-        yield False, f"{plist_path(DAEMON)} is missing", "run `openteam install`"
+            yield done.returncode == 0, f"{how} {'runs' if done.returncode == 0 else 'does not run' if systemd else 'does not know'} " \
+                f"{unit.name(DAEMON) if systemd else DAEMON}", "run `openteam install`"
+    elif how:
+        yield False, f"{job_file(DAEMON)} is missing", "run `openteam install`"
     found = [(h, f) for h, f in targets() if available[h]["ok"]]
     with ThreadPoolExecutor(4) as pool:
         jobs = [pool.submit(check, h, f) for h, f in found for check in (_signed_in, _registered)]

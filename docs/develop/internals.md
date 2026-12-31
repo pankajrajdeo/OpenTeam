@@ -68,7 +68,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `channels/slack.py`, `teams.py`, `telegram.py` | The process of each chat app |
 | `channels/teams_places.py`, `project_channel.py`, `deskdoor.py`, `waiting_cards.py` | Teams channels; a project's channel; channel agents; others' requests |
 | `system/config.py`, `callers.py`, `routes.py` | `config.toml` and paths; `Principal` and `Refused` (uses no other module); the `@route` table |
-| `system/install.py`, `app.py`, `client.py` | launchd, registration, doctor; the Mac app (`macapp/*.swift`); the command line's calls to the daemon |
+| `system/install.py`, `unit.py`, `app.py`, `client.py` | launchd and systemd, registration, doctor; `unit.py` is the Linux part: the user unit, desktop and WSL detection, the browser in WSL; the Mac app (`macapp/*.swift`); the command line's calls to the daemon |
 | `system/checkup.py` | "Check everything" in the settings (the doctor) and the question for a newer version |
 | `system/acts.py` | Steps as people see them; judging commands; files whose change needs its own yes |
 | `system/redact.py`, `trust.py`, `processes.py`, `watch.py` | Secret patterns; certificates; process groups; `openteam watch` |
@@ -344,7 +344,7 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - `config.load()` rereads the whole config each call. `OPENTEAM_PORT` overrides the port.
 - `openteam serve` runs `server.main()` (SIGTERM stops cleanly); `bridge.main()` is `openteam stdio`. Token files in `OPENTEAM_HOME`, mode 0600: `token`, `slack-token`, `teams-token`, `telegram-token`.
 - Local commands use `core.open_core()` (login code, grant, revoke, grants, prune, delete_room, reads) and need no daemon. Everything that starts or stops work goes over HTTP.
-- Without launchd nothing is started; the person is told what to keep running. `install.json` remembers extra login folders.
+- `install.manager()` is `launchd`, `systemd` (a user unit, `unit.text`; `OPENTEAM_SYSTEMCTL` names a stand-in for tests) or nothing, and then the person is told what to keep running. Quoting of the unit: `:` before the program (no `$` substitution), `%` doubled, every word in double quotes; `Restart=on-failure`, `TimeoutStopSec` above `LEAVE_S`. Linux uses `xdg-open` (`projects/opening.py`; no text editor), `systemd-inhibit` with `cat` (`engine/awake.py`), `zenity` or `kdialog` (`projects/folders.py`); in WSL `wslview` or `cmd.exe /c start`. Unix-only imports (`fcntl`, `pwd`) sit inside the functions that use them, so that `openteam --version` runs on Windows, where `main` refuses everything else. `install.json` remembers extra login folders.
 - `install.daemon_python()` is `venv/service/OpenTeam`, a copy of the interpreter; its file name is what macOS shows when asking for a folder. It has its own folder because `venv/bin/OpenTeam` and `venv/bin/openteam` are one file on most Mac disks. Of a framework Python the inner `Python.app` is copied.
 - `plugin/` is what other programs install from the repository (`.claude-plugin/marketplace.json` names it). There is no `.agents/plugins/`, because Antigravity is not started in a project that has one.
 
