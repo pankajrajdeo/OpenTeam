@@ -7,6 +7,7 @@ from stage import AGENT, WEB, Stage
 from openteam.agents import adapters
 from openteam.agents.adapters import Invalid, TurnSpec, check_sub
 from openteam.engine import runner
+from openteam.system import processes
 from openteam.server import mcp
 
 can = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.subs])
@@ -15,7 +16,7 @@ can = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items(
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
-    monkeypatch.setattr(runner, "GRACE_S", 1.0)
+    monkeypatch.setattr(processes, "GRACE_S", 1.0)
     (tmp_path / "work").mkdir()
 
 

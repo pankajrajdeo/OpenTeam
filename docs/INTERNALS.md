@@ -29,7 +29,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `agents/adapters/` | One file per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
 | `agents/tools.py`, `agents/signin.py`, `agents/foreign.py`, `agents/bring.py` | Tool servers of the person (see Tool servers and skills) |
 | `crew/skills.py`, `crew/skill_sources.py`, `crew/giving.py` | Skills, where new ones come from, and who has what |
-| `engine/runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
+| `engine/runner.py` | One turn: streaming, timeout, cancel, orphan cleanup |
 | `projects/preview.py` | What the page shows of a file (see Files on the page) |
 | `engine/backs.py` | `core.backs`: going back to a point, undoing that, and what is set aside (see Going back) |
 | `projects/states.py` | `core.states`: the files before and after everything that OpenTeam changes, and taking a change out again (see States of files) |
@@ -50,6 +50,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `system/install.py`, `__main__.py` | launchd, client registration, doctor, command line |
 | `system/config.py` | `config.toml`, defaults, paths |
 | `system/callers.py` | `Principal` (who calls), `Refused` (the answer no), and the checks of a text and a number. It uses no other module |
+| `system/client.py` | How the command line asks the running daemon (`get`, `post`, `request`, `Failed`), and `printable` |
+| `system/processes.py` | `start_time(pid)` and `kill_group(pgid, proc)`, for turns, checks and the commands of routines. It uses no other module |
 
 ## Adapters and runner
 
