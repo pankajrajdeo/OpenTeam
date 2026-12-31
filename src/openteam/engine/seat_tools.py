@@ -28,9 +28,9 @@ class SeatTools:
         text = _text(text, "text")
         turn = self.core._turn(p)
         others = [s["name"] for s in self.core._seats(p.room) if s["name"] != p.seat]
-        elsewhere = self.core.tasks.peers(p.room)
+        elsewhere = self.core.peers.of(p.room)
         if to in elsewhere:
-            return self.core.tasks.tell(p, turn, to, text)
+            return self.core.peers.tell(p, turn, to, text)
         others += elsewhere
         if to not in others:
             raise Refused("unknown_seat", f"No teammate {to!r}.", allowed=others,
@@ -62,9 +62,11 @@ class SeatTools:
         """Not while a team answers independently: a message would give the thinking away, and the reply would
         come after the answer. A turn that answers a teammate cannot message others either."""
         run = self.core._run(turn["run"])
+        if run["policy"].get("answers"):
+            return False
         if run["flow"]:                   # in a saved team the way of working decides who hears whom
             return False
-        if self.core.tasks.peers(run["room"]):
+        if self.core.peers.of(run["room"]):
             return True
         opening = self.db.value("SELECT min(id) FROM runs WHERE room=?", run["room"]) == run["id"] or run["mode"] == "deliberation"
         alone = len(self.core._seats(run["room"])) < 2
@@ -79,7 +81,7 @@ class SeatTools:
         options = [redact(str(o).strip())[:200] for o in options or () if str(o).strip()][:6]
         with self.db.tx():
             turn = self.core._turn(p)
-            asked = self.core._messages("turn=? AND kind='question'", turn["id"])
+            asked = [q for q in self.core._open_questions(turn["run"]) if q["turn"] == turn["id"]]
             if asked:
                 return {"asked": False, "already_asked": asked[0]["text"], "next": "One question per turn. End your turn now."}
             seq = self.core._ask(self.core._run(turn["run"]), p.seat, question, turn=turn["id"], options=options or None)

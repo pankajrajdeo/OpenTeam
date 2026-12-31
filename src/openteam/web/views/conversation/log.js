@@ -4,6 +4,7 @@ import { label } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { ACTIVE, questions, rooms, stepsOf, timeline, waits, working } from './talk.js';
+import { did } from './did.js';
 import { doneSteps } from './steps.js';
 import { liveTurn } from './live.js';
 import { endRow, endWords, entry, quietRow, sendingRow } from './message.js';
@@ -88,7 +89,8 @@ export function drawLog() {
     for (const run of ends.get(m.seq) ?? []) {
       for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) { silent.splice(silent.indexOf(s), 1); tell(s); }
       const long = run.started && run.ended - run.started >= 10;
-      if (run.state !== 'done' || run.edits || run.findings || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}/${run.findings}`, () => endRow(run), run.id); before = null; }
+      const work = run.parent_run ? null : did(run);
+      if (run.state !== 'done' || run.edits || run.findings || work || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}/${run.findings}${work?.words}`, () => endRow(run, work), run.id); before = null; }
     }
   }
   quiet(Infinity);

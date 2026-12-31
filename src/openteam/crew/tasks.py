@@ -17,12 +17,12 @@ import threading
 import time
 from pathlib import Path
 
-from ..engine import interrupt
 from ..projects import folders as projects
 from ..projects.folders import tree
 from ..projects.links import REVIEW, strange
 from ..system import config
 from ..system.callers import OWNER, Principal, Refused, _text
+from . import used
 from .routines import ROOM_AGAIN, _time as clock
 from ..system.redact import redact
 from ..system.routes import route
@@ -38,7 +38,6 @@ REPAIRS = 2             # how often work that does not fit goes back to its memb
 WAITS = 3               # how often work goes on by itself after a limit, without a word of the person
 AGAIN_S = 30 * 60       # until then, when nobody says when a limit ends
 TRIES = 3               # how often a lead may have the same task done again; then a person has to look at it
-NOTES = 3               # messages a member may send in one turn to those who work on other tasks
 SETTLED = ("done", "failed", "stopped", "dropped")
 WORDS = {"planned": "waits for the person's yes", "open": "not begun", "doing": "at work", "joining": "being joined", "done": "done",
          "failed": "failed", "stopped": "stopped", "dropped": "left out"}
@@ -50,10 +49,6 @@ DONE_WHEN = (10, 600)   # characters
 
 def refuse(code: str, message: str, status: int = 400, **more):
     return Refused(code, message, status, **more)
-
-
-def _name(name: str) -> str:
-    return name[:1].upper() + name[1:]
 
 
 class Tasks:
@@ -155,6 +150,8 @@ class Tasks:
     def _word(self, task: dict, tasks: list[dict]) -> str:
         """How far a task is, in words for the lead and the person."""
         before = self._open_before(task, tasks) if task["state"] == "open" else []
+        if task["taken"] and task["state"] == "open":
+            return "the person does it, in the terminal"
         if before:
             return f"waits for {', '.join(map(str, before))}"
         if self._waits(task):
@@ -167,9 +164,9 @@ class Tasks:
         seat = self.db.value("SELECT name FROM seats WHERE room=? ORDER BY position LIMIT 1", task["child_room"]) if task["child_room"] else None
         before = self._open_before(task, tasks) if task["state"] == "open" else []
         return {**{k: task[k] for k in ("id", "project", "room", "number", "title", "text", "done_when", "kind", "who", "state", "result", "error", "child_room", "child_run",
-                                        "created", "started", "ended")},
+                                        "created", "started", "ended", "progress", "progress_at")},
                 "word": self._word(task, tasks), "by": seat, "from": task["by_who"], "after": json.loads(task["after"]), "waits_for": before, "files": json.loads(task["files"] or "[]"),
-                "yours": task["kind"] == "person" and task["state"] == "open" and not before, "write": bool(task["write"]), "checked": bool(task["checked"])}
+                "yours": task["kind"] == "person" and task["state"] == "open" and not before and not task["taken"], "terminal": bool(task["taken"]) and task["state"] == "open", "write": bool(task["write"]), "checked": bool(task["checked"])}
 
     def list(self, p, project=None, room=None) -> dict:
         """The tasks of a conversation, or everything open in a project and what was settled there in the last two weeks."""
@@ -180,7 +177,7 @@ class Tasks:
             core._room(p, room)
             top = self.db.one(f"SELECT room FROM tasks WHERE room IN ({','.join('?' * len(family))}) LIMIT 1", *family)
             tasks = self.of(top["room"]) if top else []
-            return {"tasks": [self.shown(t, tasks) for t in tasks], "doubt": bool(top) and self._doubt(top["room"], tasks)}
+            return {"tasks": self._with_used([self.shown(t, tasks) for t in tasks]), "used": used.of_rooms(self.db, core.family(top["room"])) if top else None, "doubt": bool(top) and self._doubt(top["room"], tasks)}
         core._allow(p, "owner", "web")
         rows = self.db.all("SELECT t.*, r.name talk FROM tasks t LEFT JOIN rooms r ON r.id=t.room WHERE t.project=? AND (t.state NOT IN "
                            "('done','dropped','failed','stopped') OR t.ended>?) ORDER BY t.room IS NOT NULL, t.room, t.number, t.id", project, time.time() - 14 * 86400)
@@ -188,7 +185,11 @@ class Tasks:
         for row in rows:
             by_room.setdefault(row["room"], []).append(row)
         whole = {room: self.of(room) if room else [] for room in by_room}
-        return {"crew": self.crew(project), "tasks": [{**self.shown(t, whole[t["room"]]), "talk": t["talk"]} for t in rows]}
+        return {"crew": self.crew(project), "tasks": self._with_used([{**self.shown(t, whole[t["room"]]), "talk": t["talk"]} for t in rows])}
+
+    def _with_used(self, tasks: list[dict]) -> list[dict]:
+        found = used.of_tasks(self.db, [t["id"] for t in tasks])
+        return [{**t, "used": found.get(t["id"])} for t in tasks]
 
     def count(self, room: str) -> dict | None:
         tasks = self.of(room)
@@ -196,9 +197,11 @@ class Tasks:
             return None
         counted = [t for t in tasks if t["state"] != "dropped"]
         waits = [t["not_before"] for t in counted if self._waits(t)]
-        return {**({"until": min(waits)} if waits else {}), **({"joins": True} if any(t["state"] == "joining" for t in counted) else {}),
+        said = max((t["progress_at"] or 0 for t in counted if t["state"] == "doing"), default=0)
+        taken = sum(bool(t["taken"]) and t["state"] == "open" for t in tasks)
+        return {**({"until": min(waits)} if waits else {}), **({"terminal": taken} if taken else {}), **({"said": said} if said else {}), **({"joins": True} if any(t["state"] == "joining" for t in counted) else {}),
                 "all": len(counted), "done": sum(t["state"] == "done" for t in counted),
-                "yours": sum(t["kind"] == "person" and t["state"] == "open" and not self._open_before(t, tasks) for t in tasks)}
+                "yours": sum(t["kind"] == "person" and t["state"] == "open" and not t["taken"] and not self._open_before(t, tasks) for t in tasks)}
 
     def words(self, room: str) -> str:
         """The list as text, for a prompt."""
@@ -211,12 +214,17 @@ class Tasks:
     def _for(task: dict) -> str:
         return task["who"] or ("the person" if task["kind"] == "person" else "the crew")
 
+    def _runs(self, ident: int, run: int, **values) -> None:
+        """This run is the work on a task from now on. The earlier ones stay its own, for what it used."""
+        self.db.update("tasks", ident, child_run=run, **values)
+        self.db.update("runs", run, task=ident)
+
     def _changed(self, room: str | None) -> None:
         self.core._event("task", room or "", None, {"room": room, **(room and self.count(room) or {})})      # no room: a task that stays on the list of its project
 
     # ---- what the lead does ------------------------------------------------------------------------------------
 
-    def plan(self, p, *, tasks=None, request_id=None) -> dict:
+    def plan(self, p, *, tasks=None, goes_out=None, request_id=None) -> dict:
         """The lead splits the work. The tasks begin when its turn has ended."""
         core = self.core
         core._allow(p, "lead")
@@ -224,6 +232,8 @@ class Tasks:
         room = self.db.one("SELECT * FROM rooms WHERE id=?", p.room)
         if not isinstance(tasks, list) or not 1 <= len(tasks) <= MOST or not all(isinstance(t, dict) for t in tasks):
             raise refuse("invalid", f"`tasks` must be a list of 1 to {MOST} tasks.")
+        out = [" ".join(redact(str(one)).split())[:200] for one in goes_out or [] if str(one).strip()][:MOST]
+        leaves = "\n\nThis leaves the computer, as the lead says:\n" + "\n".join(f"- {one}" for one in out) if out else ""
 
         def action():
             for old in self.of(room["id"]):                 # the person asked for another plan
@@ -241,12 +251,13 @@ class Tasks:
                                by_who="lead", created=time.time())
             listed = "\n".join(f"{r['number']}. {r['title']} ({self._for(r)})" + (f", after {', '.join(map(str, json.loads(r['after'])))}" if r["after"] != "[]" else "") for r in rows)
             if first:
-                seq = core._ask(run, "openteam", f"The lead has split the work:\n\n{listed}\n\nShall the crew begin? Anything else you write changes the plan.", options=["Begin", "Stop"])
+                silent = "\n\n" + ("The lead did not say whether anything leaves this computer." if goes_out is None else "Nothing leaves this computer, as the lead says.")
+                seq = core._ask(run, "openteam", f"The lead has split the work:\n\n{listed}{leaves or silent}\n\nShall the crew begin? Anything else you write changes the plan.", options=["Begin", "Stop"])
                 self.db.run("UPDATE tasks SET asked=? WHERE room=? AND state='planned'", seq, room["id"])
             else:
-                core._message(room["id"], run["id"], "openteam", "notice", f"The work is split into {len(rows)} {'task' if len(rows) == 1 else 'tasks'}:\n{listed}")
+                core._message(room["id"], run["id"], "openteam", "notice", f"The work is split into {len(rows)} {'task' if len(rows) == 1 else 'tasks'}:\n{listed}{leaves}")
                 if core._chat(room):
-                    core._deliver(room["id"], run["id"], "plan", f"The work is split:\n{listed}" + self._yours_in_chat(rows))
+                    core._deliver(room["id"], run["id"], "plan", f"The work is split:\n{listed}{leaves}" + self._yours_in_chat(rows))
             self._changed(room["id"])
             return {"planned": [{"number": r["number"], "title": r["title"], "for": self._for(r)} for r in rows],
                     "next": "End your turn now with one short sentence, without submit_result. The tasks begin then, and you are woken when they are settled or one failed."}
@@ -362,7 +373,7 @@ class Tasks:
         return core._once(p, request_id, action)
 
     def act(self, p, ident: int, do: str, **more) -> dict:
-        """The person's buttons: start, done, open, again, drop, stop, change."""
+        """The person's buttons: start, done, open, again, drop, stop, change, give_back."""
         core = self.core
         core._allow(p, "owner", "web")
         task = self.db.one("SELECT * FROM tasks WHERE id=?", ident)
@@ -380,7 +391,7 @@ class Tasks:
             made = core.say_in_thread(p, origin_ref=f"web:task-{ident}-{task['tries']}", text=said, to=[task["who"]] if task["who"] else None, project=task["project"],
                                       request_id=f"task-{ident}-{task['tries']}")
             with self.db.tx():
-                self.db.update("tasks", ident, state="doing", child_room=made["room"], child_run=made["run"], started=time.time(), ended=None, error=None, tries=task["tries"] + 1)
+                self._runs(ident, made["run"], state="doing", child_room=made["room"], started=time.time(), ended=None, error=None, tries=task["tries"] + 1)
             return made
         with self.db.tx():
             return self._do(p, self.db.one("SELECT * FROM tasks WHERE id=?", ident), do, **more)
@@ -389,6 +400,10 @@ class Tasks:
         now, room = time.time(), self.db.one("SELECT * FROM rooms WHERE id=?", task["room"]) if task["room"] else None
         if task["state"] in ("doing", "joining") and do != "change":
             raise refuse("busy", f"Task {task['number']} is at work.", 409, next="Stop it first.")
+        if task["taken"] and do != "give_back" and (p.scope == "lead" or do not in ("done", "drop")):
+            raise refuse("busy", f"The person does task {task['number']} in the terminal.", 409, next="Wait until it is finished or given back.")
+        if do == "give_back" and p.scope != "lead":
+            return self.core.terminal.give_back(p, task)
         active = self.core._active(room["id"]) if room and p.scope != "lead" and do != "drop" else None
         if active:                                   # what this person writes reaches the crew
             self.core._restrict(active, p.scope, bool(p.device))
@@ -418,14 +433,14 @@ class Tasks:
                     raise refuse("limit_tries", f"Task {task['number']} does not get further: {vain}.", 429,
                                  next="Cut it differently with `plan_tasks` and leave this one out, or tell the person what stands in the way.")
                 tries = task["tries"] + 1 if p.scope == "lead" or not room else 0       # a person looked at it, so the count begins anew
-                values |= {"state": "open", "ended": None, "error": None, "result": None, "told": 1, "tries": tries, "repairs": 0, "not_before": None, "checked": None, "started": now, "reminded": None,
+                values |= {"state": "open", "ended": None, "error": None, "result": None, "told": 1, "tries": tries, "repairs": 0, "not_before": None, "checked": None, "started": now, "reminded": None, "progress": None,
                            "waits": task["waits"] if p.scope == "lead" else 0}
                 if text:
                     values["text"] = "\n\n".join(filter(None, [task["text"], redact(str(text))]))[:20_000]
         else:
-            raise refuse("invalid", f"{do!r} is not possible.", allowed=("start", "done", "open", "again", "drop", "stop", "change"))
+            raise refuse("invalid", f"{do!r} is not possible.", allowed=("start", "done", "open", "again", "drop", "stop", "change", "give_back"))
         if values:
-            self.db.update("tasks", task["id"], **values)
+            self.db.update("tasks", task["id"], **values, taken=None, taken_from=None)
         self.later.pop(task["id"], None)
         self.asks.pop(task["id"], None)
         if room and p.scope != "lead" and do in ("done", "again", "open", "drop") and not self.core._active(room["id"]) and self._worth(room["id"], do):
@@ -477,7 +492,7 @@ class Tasks:
                 self._changed(run["room"])
             last = self._of_child(run["room"])
             if last and last["room"] and state == "done" and last["state"] in ("done", "failed", "stopped"):   # the person went on with the member: that work counts too
-                self.db.update("tasks", last["id"], child_run=run["id"])
+                self._runs(last["id"], run["id"])
                 task = self.db.one("SELECT * FROM tasks WHERE id=?", last["id"])
             else:
                 self._lead_ended(run, state)
@@ -616,7 +631,7 @@ class Tasks:
         """What waits for a person says so once more, a day after it could begin."""
         core, tasks = self.core, self.of(room["id"])
         for t in tasks:
-            if t["kind"] != "person" or t["state"] != "open" or t["reminded"] or self._open_before(t, tasks):
+            if t["kind"] != "person" or t["state"] != "open" or t["taken"] or t["reminded"] or self._open_before(t, tasks):
                 continue
             since = max(t["started"] or t["created"], *(u["ended"] or 0 for u in tasks if u["number"] in json.loads(t["after"])), 0)
             if time.time() - since < REMIND_S:
@@ -668,6 +683,8 @@ class Tasks:
         seat = json.loads(task["seat"])
         if self.db.one("SELECT 1 FROM tasks WHERE room=? AND who=? AND state='doing'", room["id"], task["who"]) and core._member(task["who"]):
             return                           # a named member does one thing at a time; a coding agent may be there several times
+        if core.peers.answering(t["child_room"] for t in self.of(room["id"]) if t["who"] == task["who"]):
+            return                           # its session answers a question of another member just now
         login = self._login(seat)
         busy = self.db.all("SELECT seat FROM tasks WHERE state='doing' AND room IS NOT NULL AND seat IS NOT NULL")
         if sum(self._login(json.loads(t["seat"])) == login for t in busy) >= config.load()["limits"]["tasks_at_once"]:
@@ -690,7 +707,7 @@ class Tasks:
             rules = {"door": policy["door"], "write": write, **({"ask": True} if write and policy.get("ask") else {})}
             before = tree(where["cwd"]) if room["project"] else {}
             with self.db.tx():
-                if self.db.value("SELECT state FROM tasks WHERE id=?", task["id"]) != "open" or core._run(run["id"])["state"] not in ("queued", "running", "needs_input"):
+                if self.db.value("SELECT state FROM tasks WHERE id=? AND taken IS NULL", task["id"]) != "open" or core._run(run["id"])["state"] not in ("queued", "running", "needs_input"):
                     return
                 if own:
                     child = own["id"]
@@ -701,7 +718,7 @@ class Tasks:
                                            access=room["access"], branch=where["branch"], base=where["base"], web=room["web"])
                 names = [s["name"] for s in core._seats(child)]
                 begun = core._begin(child, "lead", self._told(room, task), names, "parallel", rules, before, parent_run=run["id"])
-                self.db.update("tasks", task["id"], state="doing", child_room=child, child_run=begun, started=time.time(), ended=None, not_before=None)
+                self._runs(task["id"], begun, state="doing", child_room=child, started=time.time(), ended=None, not_before=None)
                 self._changed(room["id"])
         except Refused as error:
             if error.code == "limit_hour":
@@ -738,7 +755,7 @@ class Tasks:
         parts.append(f"## The whole job, for orientation\n{goal[:3_000]}")
         parts.append(f"## The tasks of the crew\n{self.words(room['id'])}\n\nDo only yours. The others work at the same time" +
                      (", each in a separate copy. Finished work is joined with yours afterwards, so stay with the files that your task needs, and leave the committing to OpenTeam." if task["write"] else ".") +
-                     " If something in your task depends on what another one does, agree on it with `message_teammate`. Hand in what you did, how you checked it, and what is still open or should become a task of its own.")
+                     " If something in your task depends on what another one does or did, agree on it with `message_teammate`. If your task has several steps, say after each with `progress` how far you are; it disturbs nobody. Hand in what you did, how you checked it, and what is still open or should become a task of its own.")
         return "\n\n".join(filter(None, parts))
 
     def _handed_on(self, task: dict) -> str:
@@ -755,7 +772,7 @@ class Tasks:
         there, own = Path(room["cwd"]).is_dir(), bool(child) and Path(child["cwd"]).is_dir()
         if not there or not own:
             return self._settle(task, "failed", "The separate copy was removed before its work was joined.")
-        if core.writing(room["cwd"]) or core.writing(child["cwd"]):
+        if core.writing(room["cwd"]) or core.writing(child["cwd"]) or core.peers.answering([child["id"]]):
             return None
         core.holding[-task["id"]] = room["cwd"]          # nobody begins to change it meanwhile
         checks, run = core.checks.by_itself(room), core._active(room["id"])
@@ -882,8 +899,10 @@ class Tasks:
             if not self._joins(task):
                 self.asks.pop(task["id"], None)
                 return
+            if core.peers.answering([child["id"]]):           # the task stays to be joined, so this is tried again
+                return
             begun = core._begin(child["id"], "lead", ask, [s["name"] for s in core._seats(child["id"])], "parallel", rules, before, parent_run=run["id"])
-            self.db.update("tasks", task["id"], state="doing", child_run=begun, repairs=task["repairs"] + 1, onto=None)
+            self._runs(task["id"], begun, state="doing", repairs=task["repairs"] + 1, onto=None)
             self.asks.pop(task["id"], None)
             self._changed(task["room"])
 
@@ -911,33 +930,6 @@ class Tasks:
             self.db.update("runs", run["id"], deadline=core.lasting.deadline(run))
             if not core._queue(run, "lead", "inbox", seqs):
                 core.advance(run["id"])
-
-    # ---- messages between those who work on tasks ---------------------------------------------------------------------
-
-    def peers(self, room_id: str) -> dict[str, str]:
-        """Who else is in the shared work: their name and their room. The lead is one of them."""
-        parent = self.db.value("SELECT room FROM tasks WHERE child_room=? AND room IS NOT NULL LIMIT 1", room_id)
-        if not parent:
-            return {}
-        rows = self.db.all("SELECT DISTINCT s.name, s.room FROM seats s JOIN tasks t ON t.child_room=s.room WHERE t.room=? AND s.room!=?", parent, room_id)
-        return {**{r["name"]: r["room"] for r in rows}, "lead": parent}
-
-    def tell(self, p, turn: dict, to: str, text: str) -> dict:
-        """A message to somebody who works on another task. It reaches them after the step they are on, or with their next task."""
-        core, target = self.core, self.peers(p.room)[to]
-        with self.db.tx():
-            sent = core._messages("turn=? AND kind='note'", turn["id"])
-            if any(m["text"] == redact(text) for m in sent):
-                return {"sent": False, "next": "This was sent already."}
-            if len(sent) >= NOTES:
-                raise refuse("limit_messages", f"{NOTES} messages in one turn are the limit.", 429, next="Finish your task with what you know, and say what is unsettled.")
-            core._message(p.room, turn["run"], p.seat, "note", text, [to], turn=turn["id"])
-            active = core._active(target)
-            seq = core._message(target, active["id"] if active else None, p.seat, "note", text, [to])
-            core._speak(self.db.one("SELECT * FROM rooms WHERE id=?", p.room), core._run(turn["run"]), p.seat, text, to)
-            if active:
-                interrupt.tell(core, active, [to], seq, [], now=False)
-        return {"sent": True, "next": f"Do not wait. {_name(to)} reads it " + ("after the step they are on" if active else "when they work again") + ", and an answer comes in a later turn of yours."}
 
 
 # ---- git -------------------------------------------------------------------------------------------------------------------

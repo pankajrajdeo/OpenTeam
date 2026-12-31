@@ -45,6 +45,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 | `writes_confined` | Whether the operating system keeps a writing seat in its folder. Only such a seat may write for Slack or the web page. Say `True` only if you tried to get out |
 | `account_var`, `account_option` | The variable for another login folder, and the option of `openteam install` for it |
 | `private_env` | Variables that change how the CLI behaves. No seat inherits them |
+| `paid_env` | Variables that can make it use, and bill, another account than its login, such as an API key. A turn gets them only from `[env]` or the login itself |
 | `login`, `login_check`, `signed_in()` | How to sign in, and how `doctor` finds out without a model call |
 | `registration()` | The CLI's own commands to add, remove and look up an MCP server |
 | `servers()` | The tool servers a person set up in this CLI and in a project, for Settings > Tools. Read only when the person asks |
@@ -61,6 +62,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 - [ ] An unknown session gives `session_lost`, never a new session in silence.
 - [ ] A copy of a session has a new id, and does not know what came after its mark. A mark that is not there gives `session_lost`.
 - [ ] An empty answer, a quota error and a missing sign-in are not `done`.
+- [ ] Nothing that the CLI starts by itself is left to run behind the turn, and news about it is not taken for the answer.
 - [ ] Usage is of this turn only, or `None` where the CLI does not say.
 - [ ] No other model is ever used in place of the one asked for.
 - [ ] `tested` names the version you tried, and the comment at each surprising option says what happened without it.

@@ -186,19 +186,27 @@ def _add(call):
         files = found.skills.get(call.args.get("path") or "")
         if not files:
             raise sources.Trouble("Choose one of the skills that were shown.")
-        shown = _preview(call.args.get("path") or "", files, found.source, find())
+    except sources.Trouble as error:
+        raise _refused(error) from None
+    return {"added": keep(files, found.source, call.args.get("path") or "", call.args.get("replace") is True)}
+
+
+def keep(files: dict[str, sources.File], source: dict, path: str = "", replace: bool = False) -> str:
+    """Put one into our folder, after the person has read it and said yes. Gives its name."""
+    try:
+        shown = _preview(path, files, source, find())
         if shown["problem"]:
             raise sources.Trouble(shown["problem"])
         target = _own() / shown["folder"]
-        if (shown["there"] == "OpenTeam" or os.path.lexists(target)) and call.args.get("replace") is not True:
+        if (shown["there"] == "OpenTeam" or os.path.lexists(target)) and not replace:
             raise sources.Trouble(f"There is a skill {shown['name']} in OpenTeam already.")
     except sources.Trouble as error:
         raise _refused(error) from None
     _own().mkdir(parents=True, exist_ok=True, mode=0o700)
     fresh = _own() / f".new-{secrets.token_hex(6)}"
     try:
-        for path, file in files.items():
-            place = fresh / path
+        for name, file in files.items():
+            place = fresh / name
             place.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             with open(os.open(place, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700 if file.runs else 0o600), "wb") as out:
                 out.write(file.data)
@@ -206,9 +214,9 @@ def _add(call):
         os.replace(fresh, target)
     finally:
         shutil.rmtree(fresh, ignore_errors=True)
-    at = "/".join(filter(None, (found.source.get("path"), call.args.get("path")))) if found.source["from"] == "github" else found.source.get("path")
-    _note(target.name, {**found.source, **({"path": at} if at is not None else {}), "at": time.time()})
-    return {"added": shown["name"]}
+    at = "/".join(filter(None, (source.get("path"), path))) if source["from"] == "github" else source.get("path")
+    _note(target.name, {**source, **({"path": at} if at is not None else {}), "at": time.time()})
+    return shown["name"]
 
 
 def _drop(target: Path) -> None:

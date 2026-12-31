@@ -12,6 +12,7 @@ import { board, counted, doneWords } from '../crew/board.js';
 import { goingRow, goingSign, waitsForPerson } from '../crew/going.js';
 import { addTask, openTask } from '../crew/task.js';
 import { inWords, needsYou, often } from '../settings/routines.js';
+import { forYou, waitingPart } from '../waiting.js';
 
 export async function load(project) {
   const at = `?project=${encodeURIComponent(project)}`;
@@ -74,6 +75,7 @@ function routinesPart() {
 }
 
 export function draw(box, data, again, project) {
-  keyed(box, [{ key: 'tasks', sign: '', make: tasksPart }, { key: 'halves', sign: '', make: () => { const parts = [talksPart(), routinesPart()]; const el = h('div', { class: 'halves' }, parts); el.update = (now) => parts.forEach((p) => p.update(now)); return el; } }]);
+  keyed(box, [{ key: 'asked', sign: '', make: () => waitingPart() }, { key: 'tasks', sign: '', make: tasksPart }, { key: 'halves', sign: '', make: () => { const parts = [talksPart(), routinesPart()]; const el = h('div', { class: 'halves' }, parts); el.update = (now) => parts.forEach((p) => p.update(now)); return el; } }]);
+  box.kept.get('asked').el.update(forYou(project));
   for (const key of ['tasks', 'halves']) box.kept.get(key).el.update({ ...data, again, project });
 }

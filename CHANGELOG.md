@@ -8,10 +8,23 @@ The first public version.
 
 - Teams of Claude Code, Codex and Antigravity in a saved room, in parallel or with one checking round. Rooms can be continued days later.
 - Channel agents answer questions in a Slack channel, a Telegram group, or a team channel or group chat of Microsoft Teams (a preview, not yet tried in a real organisation) from sources you name, and ask your core team when they are not sure. Slack apps made before this need more permissions.
+- What waits can also reach you in Slack, Teams or Telegram, and a routine can post its result there. A colleague's message in a project channel, and (off until you switch it on) a comment or label on GitHub, wait for your "Run". A member can ask you for a tool.
+- About thirty services to connect from a list with search, each with how one signs in. GitHub tools can use the sign-in of `gh`.
 - Tool servers (MCP) of your own, such as Linear or Notion: connect them under Settings, Tools, sign in in the browser once, and give them to members of any coding agent.
 - A project can have a setup command and up to six checks. Members run the checks before they hand in changes, and you can run them beside the changed files.
 - Shared work: each task says how anybody can see that it is finished; with your consent the checks run after each join, and work that breaks one goes back to its member; a used-up limit is a pause and no failure; at the end you get the facts beside what the lead says.
+- A question to a member that has finished its task is answered: in one short turn that only reads, once for each asker and task. Question and answer stand in the conversation
+- Each task shows one line on how far it is, written by the member that does it. It gets the line back after a break or a used-up limit
+- Members can propose a routine or a skill. You see all of it and press "Add" or "No"; nothing of it counts before
+- For a routine you can allow one command every time. It is listed at the routine, where you take it back
+- What a task and the whole work used: tokens and time. Where a program does not tell it, that is said. No money is guessed
+- Your own Claude Code or Codex in a terminal can take an open task of a project with `take_task` and hand it in with `finish_task`. The page shows "You, in the terminal", and there you can give the task back
+- The plan says what will leave this computer, before you say yes
+- At the end of a piece of work one line says how many commands ran, how many files changed and how often you were asked. It opens the list
+- The list after "/" names the skills of the crew. Files can be shown in the Finder, and documents opened, from the page on the Mac it runs on
 - Work that lasts: in a separate copy and for shared work the crew goes on for hours without you (4, or what you choose for the conversation), also after the computer or OpenTeam was stopped, and ends when it stands still. More work than there are places waits in line, and each project gets its turn. A lost connection is a pause. One member can be stopped alone. The limit `active_runs` is gone; `hours` is new.
+- When a tool server needs to know one simple thing in the middle of its work, it is shown as a question, and your answer goes back into the same step (Claude Code and Codex). Passwords, long forms and links are refused.
+- A command that hangs is named. A limit, a model that your account cannot use and a program that is too old each say what to do. An API key that happens to be in the environment does not make Codex or Antigravity bill it.
 - Go back to an earlier answer, edit a message of yours and send it again, or try an answer again: the conversation, the files, or both. Each member that worked since goes back in its own memory, the others stay as they are, and one click undoes it. Works for what was said from this version on.
 - Inside the steps of an answer you can put the files back to how one step left them. The member keeps what it knows and is told.
 - Branch from any answer or message of yours: a new conversation with the same members, who remember everything up to there, and a copy of the files as they were then. The original goes on untouched. Compare the two side by side and keep one: the files of the branch take the place of what the original changed since, all of it or nothing, and that can be undone.

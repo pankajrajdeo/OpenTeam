@@ -1,4 +1,5 @@
 """Routines, check-backs, search and the message that interrupts."""
+import json
 import threading
 import time
 from datetime import datetime
@@ -8,7 +9,7 @@ from stage import SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
 from openteam.agents.adapters import TurnResult
-from openteam.crew import goals
+from openteam.crew import goals, skills
 from openteam.engine import interrupt
 from openteam.system import routes
 from openteam.system.callers import OWNER, Principal, Refused
@@ -115,7 +116,7 @@ def test_never_write_without_asking(stage, repo, home):
     ident = add(stage, project="site", access="ask")
     done = stage.core.routines.run_now(WEB, ident)
     stage.finish(done["room"])
-    assert stage.turns[0][1].write and stage.core.db.one("SELECT policy FROM runs")["policy"] == '{"door": "web", "write": true, "ask": true}'
+    assert stage.turns[0][1].write and stage.core.db.one("SELECT policy FROM runs")["policy"] == '{"door": "web", "write": true, "ask": true, "routine": %d}' % ident
 
 
 def test_a_missed_time_runs_once_or_not_at_all(berlin, stage):
@@ -351,6 +352,72 @@ def test_a_check_back_never_gets_more_rights_than_its_run_had(stage, repo, home)
     stage.core.routines.tick()
     stage.finish(room)
     assert [spec.write for _, spec in stage.turns] == [False, False]
+
+
+def test_what_a_member_proposes_waits_for_the_page_and_never_gets_more_rights(stage, repo, home):
+    """Neither counts before the yes; the yes is the person's on this computer; and a routine keeps to what its conversation may do then."""
+    configure(home, repo)
+    core, said = stage.core, []
+
+    def act(seat, spec, tools):
+        said.append(core.proposals.routine(tools.p, name="Links", text="Look for dead links.", when={"every": "day", "at": "09:00"}, access="ask"))
+        said.append(core.proposals.skill(tools.p, name=f"notes-{len(said)}", about="How notes are written.", text="1. Read the log.\n2. Write."))
+        return "ok"
+    stage.act = act
+    stage.start()
+    for access in ("read", "ask"):
+        room = core.start_task(WEB, text="Look.", project="site", access=access)["room"]
+        stage.finish(room)
+    assert [s.get("access") for s in said] == ["read", None, "ask", None]
+    waiting = core.proposals.list()
+    assert [(w["kind"], w.get("access"), w["project"]) for w in waiting] == [("routine", "read", "site"), ("skill", None, "site"), ("routine", "ask", "site"), ("skill", None, "site")]
+    assert not core.routines.list(WEB)["routines"] and "notes-1" not in skills.find()
+    assert routes.find("POST", "/api/proposals/1")[1:3] == (("web",), True)      # not a chat, a phone, or the owner's token that a coding agent has
+    core.set_access(WEB, room, "read")                      # the person took it back in between
+    assert core.proposals.settle(WEB, waiting[2]["id"], True) == {"kept": True, "name": "Links"}
+    core.proposals.settle(WEB, waiting[1]["id"], True)
+    assert (one(stage)["name"], one(stage)["access"]) == ("Links", "read") and skills.find()["notes-1"]["from"] == "OpenTeam"
+    core.proposals.settle(WEB, waiting[3]["id"], False)
+    assert "notes-3" not in skills.find() and [w["name"] for w in core.proposals.list()] == ["Links"]
+
+
+def test_a_command_can_be_allowed_every_time_for_one_routine_on_this_computer(stage, repo, home):
+    """Exactly this text, for this routine. Never what sends something out, names keys, or reaches a guarded file."""
+    configure(home, repo)
+    core, heard = stage.core, []
+    say = lambda text: dict(kind="command", title=text, detail={"command": text}, wide=True)
+    waiting = lambda: until(core.approvals.pending)[0]
+    asked = []
+
+    def act(seat, spec, tools):
+        heard.append([tools.ask(**say(text))["allow"] for text in asked])
+        return "ok"
+    stage.act = act
+    ident = add(stage, project="site", access="ask")
+    core.routines.save(WEB, name="Other", text="Run them too.", when={"every": "day", "at": "10:00"}, project="site", access="ask")
+    other = core.routines.named("Other")["id"]
+    stage.start()
+
+    asked[:] = ["git push", "cat keys/server.pem", "python -m pytest -c../x.ini", "cat -- .github/workflows/ci.yml", "python setup.py build", "ls $HOME", "make -f/etc/x", "make test > /tmp/out", "make test"]
+    room = core.routines.run_now(WEB, ident)["room"]
+    for text in asked[:-1]:
+        until(lambda: core.approvals.pending() and waiting()["title"] == text)
+        assert "every" not in waiting()["scopes"], text
+        refused("invalid", core.approvals.decide, WEB, waiting()["id"], True, "every")
+        core.approvals.decide(WEB, waiting()["id"], False)
+    until(lambda: core.approvals.pending() and waiting()["title"] == "make test")
+    refused("only_here", core.approvals.decide, Principal("web", device="phone"), waiting()["id"], True, "every")
+    core.approvals.decide(WEB, waiting()["id"], True, "every")
+    stage.finish(room)
+
+    asked[:] = ["make test"]
+    stage.finish(core.routines.run_now(WEB, ident)["room"])                    # nobody is asked
+    assert heard[-1] == [True] and [a["command"] for a in core.routines.list(WEB)["routines"][0]["allowed"]] == ["make test"]
+    for go in (lambda: core.routines.run_now(WEB, other), lambda: core.start_task(WEB, text="Look.", project="site", access="ask")):
+        room = go()["room"]                                                     # another routine and the person's own work still ask
+        core.approvals.decide(WEB, waiting()["id"], False)
+        stage.finish(room)
+        assert heard[-1] == [False]
 
 
 # ---- search -----------------------------------------------------------------------------------------
@@ -634,3 +701,20 @@ def test_a_quiet_routine_run_is_marked_and_one_with_a_file_is_not(stage, repo, h
     run_due(stage, clock, at(2026, 3, 2, 9, 0))
     found = run_due(stage, clock, at(2026, 3, 3, 9, 0))
     assert [r["quiet"] for r in stage.core.room(WEB, found["history"][0]["room"])["runs"]] == [True, False]
+
+
+def test_a_result_is_posted_to_a_chosen_chat_and_waiting_is_told_when_asked(stage, repo, home):
+    configure(home, repo)
+    stage.start()
+    (home / "telegram.json").write_text(json.dumps({"on": True, "link": {"user": 1, "channel": 1}}))
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    refused("not_connected", add, stage, post="slack")
+    add(stage, post="telegram")
+    found = run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    [one_delivery] = stage.core.posts.deliveries(Principal("telegram"))
+    assert one_delivery["room"] == found["history"][0]["room"]
+
+    room = stage.core.say_in_thread(WEB, origin_ref="web:q", text="short", project="site")["room"]
+    stage.finish(room)
+    stage.core.posts.set_tell(Principal("web"), "telegram", True)
+    assert len(stage.core.posts.deliveries(Principal("telegram"))) == 1, "a short answer on the page stays on the page"

@@ -8,6 +8,7 @@ import { STATES } from '../conversation/talk.js';
 
 export const waitsForPerson = (r) => !!(r.questions || r.approvals || r.tasks?.yours);
 
+const SOME = 3;             // of those who say how far they are
 const short = (text) => { const line = (visible(text).split('\n').find((l) => l.trim()) ?? '').replace(/:\s*$/, ''); return line.length > 120 ? `${line.slice(0, 120).trim()}…` : line; };
 
 // What it waits for, or who works. The same words as in the list.
@@ -27,8 +28,9 @@ export function goingRow(r, { where = false, stop = null } = {}) {
   const far = r.tasks?.all ? h('span', {}, `${r.tasks.done} of ${count(r.tasks.all, 'task')} done`) : '';
   const project = where ? r.project ? h('a', { class: 'with-icon', href: projectHref(r.project) }, icon('folder', 's'), r.project) : h('span', {}, 'No project') : '';
   return h('li', { class: 'going' }, icon('say'),
-    h('div', { class: 'what' }, h('a', { class: 'name', href: hrefOf(r.room), dir: 'auto' }, r.name), h('div', { class: 'stands' }, project, says(r), far)),
+    h('div', { class: 'what' }, h('a', { class: 'name', href: hrefOf(r.room), dir: 'auto' }, r.name), h('div', { class: 'stands' }, project, says(r), far),
+      r.progress?.length ? h('ul', { class: 'far' }, r.progress.slice(0, SOME).map((p) => h('li', { dir: 'auto' }, r.progress.length > 1 || r.busy?.length > 1 ? h('b', {}, `${label(p.who)}: `) : '', visible(p.text))), r.progress.length > SOME ? h('li', {}, `${r.progress.length - SOME} more at work`) : '') : ''),
     r.since && r.busy?.length ? ticking(r.since) : '',
     stop && r.active !== false ? button('Stop', (e) => stop(e.currentTarget, r), { class: 'low', 'aria-label': `Stop “${r.name}”` }) : '');
 }
-export const goingSign = (r) => JSON.stringify([r.name, r.state, r.busy, r.tasks, r.approvals, r.questions?.map((q) => q.question), r.people, r.project, r.active]);
+export const goingSign = (r) => JSON.stringify([r.name, r.state, r.busy, r.tasks, r.progress, r.approvals, r.questions?.map((q) => q.question), r.people, r.project, r.active]);

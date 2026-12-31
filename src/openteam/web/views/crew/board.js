@@ -22,11 +22,12 @@ export function standing(task, all, now = () => ({})) {
   const { ask, step } = now(task);
   const words = visible(task.error ?? '');
   if (ask) return ['now', 'yours', 'Waits for your yes'];
+  if (task.terminal) return ['now', 'doing', 'You, in the terminal'];
   if (task.yours) return ['now', task.who ? 'waits' : 'yours', task.who ? `Waits for ${task.who}` : 'Waits for you'];
   switch (task.state) {
     case 'done': return ['done', 'done', task.word === 'done, not checked' ? 'Not checked' : ''];
     case 'dropped': return ['done', 'stopped', 'Left out'];
-    case 'doing': return ['now', 'doing', step ?? ''];
+    case 'doing': return ['now', 'doing', visible(task.progress ?? '') || step || ''];
     case 'joining': return ['now', 'doing', 'Its changes are joined with the others'];
     case 'failed': return ['now', 'failed', words || 'It did not come through'];
     case 'stopped': return ['now', 'stopped', 'Stopped'];
@@ -76,7 +77,7 @@ export function counted(tasks, now = () => ({})) {
   const kinds = Map.groupBy(kept, (t) => standing(t, kept, now)[1]);
   const of = (kind) => kinds.get(kind) ?? [];
   const others = [...new Set(kept.filter((t) => t.yours && t.who).map((t) => t.who))];
-  return { all: kept.length, done: of('done').length, yours: of('yours').length, failed: of('failed').length, busy: [...new Set(of('doing').map(doer))], others: others.length ? list(others) : '',
+  return { all: kept.length, done: of('done').length, yours: of('yours').length, failed: of('failed').length, busy: [...new Set(of('doing').filter((t) => !t.terminal).map(doer))], others: others.length ? list(others) : '',
     planned: kept.length > 0 && kept.some((t) => t.state === 'planned') };
 }
 export const doneWords = (c) => (c.done === c.all ? c.all === 1 ? 'The task is done' : c.all === 2 ? 'Both tasks are done' : `All ${c.all} tasks are done` : c.done ? `${c.done} of ${c.all} tasks done` : count(c.all, 'task'));

@@ -256,6 +256,30 @@ ALTER TABLE rooms ADD COLUMN hours REAL;
 ALTER TABLE turns ADD COLUMN not_before REAL;
 ALTER TABLE turns ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
 """, """
+ALTER TABLE tasks ADD COLUMN progress TEXT;
+ALTER TABLE tasks ADD COLUMN progress_at REAL;
+ALTER TABLE tasks ADD COLUMN taken REAL;
+ALTER TABLE tasks ADD COLUMN taken_from TEXT;
+ALTER TABLE runs ADD COLUMN task INTEGER;
+UPDATE runs SET task=(SELECT id FROM tasks WHERE child_run=runs.id);
+CREATE INDEX runs_task ON runs(task);
+ALTER TABLE routines ADD COLUMN allowed TEXT;
+CREATE TABLE proposals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, data TEXT NOT NULL, project TEXT, by TEXT NOT NULL, room TEXT NOT NULL,
+  seq INTEGER, cleaned INTEGER NOT NULL DEFAULT 0, at REAL NOT NULL);
+""",
+# Reaching further: what colleagues and GitHub ask for, the tools a member asked for, where a routine posts, and into which chat a post goes.
+"""
+CREATE TABLE waiting (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, door TEXT, channel TEXT NOT NULL, ref TEXT NOT NULL, key TEXT NOT NULL UNIQUE,
+  who TEXT NOT NULL, text TEXT NOT NULL, names TEXT NOT NULL DEFAULT '[]', earlier TEXT NOT NULL DEFAULT '[]', project TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}',
+  state TEXT NOT NULL DEFAULT 'waiting', room TEXT, replied TEXT, at REAL NOT NULL);
+CREATE TABLE tool_asks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, top TEXT NOT NULL, room TEXT NOT NULL, seat TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, why TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'open', at REAL NOT NULL, UNIQUE (top, name));
+ALTER TABLE routines ADD COLUMN post TEXT;
+ALTER TABLE deliveries ADD COLUMN place TEXT;
+""", """
 ALTER TABLE messages ADD COLUMN copied INTEGER;
 ALTER TABLE rooms ADD COLUMN branch_of TEXT;
 ALTER TABLE rooms ADD COLUMN branch_seq INTEGER;

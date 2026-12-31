@@ -32,7 +32,7 @@
 
 .with-i { position: relative; display: block; }
 .with-i > svg { position: absolute; left: 10px; top: 50%; translate: 0 -50%; color: var(--quiet); pointer-events: none; }
-.with-i > input { width: 100%; padding-left: 38px; }
+.with-i > :is(input, select) { width: 100%; padding-left: 38px; } .with-i > .official { position: absolute; left: 12px; top: 50%; margin: 0; translate: 0 -50%; pointer-events: none; }
 .with-i > kbd { position: absolute; right: 10px; top: 50%; translate: 0 -50%; pointer-events: none; } .with-i > input:not(:placeholder-shown) ~ kbd { display: none; }
 kbd { color: var(--quiet); font: 500 var(--t12)/1 var(--sans); }
 @media (pointer: coarse) { kbd { display: none; } }
@@ -95,6 +95,13 @@ dialog .acts { justify-content: flex-end; margin-top: var(--s8); }
 .face svg { width: 16px; height: 16px; stroke-width: 2; }
 .face.tiny { width: 22px; height: 22px; border-radius: var(--r-in); font-size: var(--t12); } .face.tiny:is(.me, .person) { border-radius: var(--r-full); } .face.tiny svg { width: 14px; height: 14px; }
 .face.big { width: 40px; height: 40px; font-size: var(--t16); } .face.big svg { width: 20px; height: 20px; }
+.face.program { background: none; }
+.official { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; color: var(--quiet); } .official img { display: block; width: 24px; height: 24px; object-fit: contain; } .official img[src$=".png"] { border-radius: var(--r-in); }
+.official.in { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; } .official.in img { width: 14px; height: 14px; }
+h2 > .official { margin: -4px 8px -4px 0; vertical-align: middle; }
+.official.fill { width: 100%; height: 100%; } .official.fill img { width: 86%; height: 86%; }
+.by-night { display: none !important; } :root[data-theme="dark"] :is(.by-day, .by-night) { display: none !important; } :root[data-theme="dark"] .by-night { display: block !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .by-day { display: none !important; } :root:not([data-theme="light"]) .by-night { display: block !important; } }
 .faces { display: inline-flex; gap: var(--s4); }
 
 /* state.js: a sign and a word */

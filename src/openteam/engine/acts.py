@@ -1,10 +1,11 @@
-"""Puts what a CLI reports about its tools into the few kinds of steps that people see. Pure functions, used by adapters.py."""
+"""Puts what a CLI reports about its tools into the few kinds of steps that people see, and judges commands. Used by the adapters."""
 from __future__ import annotations
 
 import difflib
 import json
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 DIFF_FILE = 400_000      # a larger file is not compared, only its new text is shown
@@ -185,3 +186,50 @@ def _sends(words: list[str], depth: int) -> bool:
     if name in ("scp", "rsync", "sftp"):
         return any(ELSEWHERE.match(w) for w in plain)
     return bool(plain) and (name, plain[0]) in UPLOADS
+
+
+# ---- commands that only look into the folder ---------------------------------------------------------------------
+
+# What each may be given; everything else that begins with "-" is unknown, so the person is asked.
+LOOKING = {"ls": r"-[aAlhrtRS1dFp]+", "pwd": r"-[LP]", "cat": r"-[nbsvet]+", "head": r"-[nc]?\d+|-[ncq]", "tail": r"-[nc]?\d+|-[ncq]", "wc": r"-[clmw]+"}
+GIT_COMMON = r"--|-\d+|-n\d*|-p|--patch|--stat|--numstat|--shortstat|--summary|--name-only|--name-status|--no-color|--oneline|-w|-b"
+GIT_LOOKING = {"status": r"--|-[sb]+|--short|--branch|--porcelain|--long", "diff": GIT_COMMON + r"|--cached|--staged|-U\d+",
+               "log": GIT_COMMON + r"|--graph|--all|--decorate|--reverse|--merges|--no-merges|--follow", "show": GIT_COMMON}
+# The settings of a repository that start no program and lead nowhere else.
+HARMLESS = re.compile(r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|user\.(name|email)"
+                      r"|remote\..+\.(url|fetch|pushurl)|branch\..+\.(remote|merge|rebase)|init\.defaultbranch", re.I)
+
+
+def only_looks(cwd: str, command: str) -> bool:
+    """Does this command do nothing but show what is in the folder? Only then it needs no yes. When in doubt: no."""
+    folder = Path(cwd).resolve()
+    if not re.fullmatch(r"[\w./@:+,= -]+", command) or re.search(r"(^| )=", command):    # no sign that means something to a shell
+        return False
+    name, *rest = command.split() or [""]
+    options = LOOKING.get(name)
+    if name == "git" and rest:
+        options, rest = GIT_LOOKING.get(rest[0]), rest[1:]
+    if not options:
+        return False
+
+    def fits(word):
+        if word.startswith("-"):
+            return re.fullmatch(options, word)
+        return all((folder / path).resolve().is_relative_to(folder) for path in (word, word.rpartition(":")[2]))    # also HEAD:path
+    try:
+        return all(map(fits, rest)) and (name != "git" or _starts_nothing(folder))
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        return False
+
+
+def _starts_nothing(folder: Path) -> bool:
+    """While git only looks, it can still start programs that the repository names. And in a folder inside a repository it shows the rest too."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL).stdout
+    top, _, hook = git("rev-parse", "--show-toplevel", "--git-path", "hooks/post-index-change").strip().partition("\n")
+    if not hook or Path(top).resolve() != folder or (folder / hook).exists():
+        return False
+    if "160000 " in {entry[:7] for entry in git("ls-files", "--stage", "-z").split("\0")}:      # a repository inside this one has settings of its own
+        return False
+    fields = git("config", "--list", "--show-scope", "-z").split("\0")
+    return "local" in fields and all(scope not in ("local", "worktree") or HARMLESS.fullmatch(entry.partition("\n")[0]) for scope, entry in zip(fields[::2], fields[1::2]))

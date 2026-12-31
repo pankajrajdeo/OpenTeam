@@ -4,7 +4,7 @@ OpenTeam starts coding agents on your computer, with your own logins. This page 
 
 ## Report a problem
 
-Please report in private: [open a security advisory](https://github.com/OWNER/openteam/security/advisories/new). Say which version you use, what you did and what could happen. Please do not open a public issue before there is a fix. Only the latest version gets fixes.
+Please report in private: [open a security advisory](https://github.com/pankajrajdeo/OpenTeam/security/advisories/new). Say which version you use, what you did and what could happen. Please do not open a public issue before there is a fix. Only the latest version gets fixes.
 
 These count above all: a read-only agent that writes, runs a command or reads outside its folder in a way that this page does not name; a message from Slack or the web page that gets write access without a grant; a token or a prompt that others can read; a page or a program without a token that reaches the daemon.
 
@@ -33,11 +33,17 @@ At most one at a time in a folder, only when it was asked for, and always in a f
 | | Can write and run | Options |
 |---|---|---|
 | Claude Code | **Anything that you can**: it has a shell without a sandbox | `--permission-mode bypassPermissions --tools Bash,Read,Edit,Write,Glob,Grep,NotebookEdit` |
-| Codex | In the working folder and the temporary folders; no network from its shell | `--sandbox workspace-write` |
+| Codex | In the working folder and the temporary folders; no network from its shell, also where your own Codex settings open more | `--sandbox workspace-write` |
 | Antigravity | **Anything that you can** | `--mode accept-edits`, rule `allow: command(*)` |
 | GitHub Copilot (experimental) | **Anything that you can** | `--allow-tool=shell,write,room` |
 
 For work from a chat app or the page, changes without a question need a grant that was made on the computer: `openteam grant --project NAME --write`, or the switch on the page there. Codex then works in its sandbox. Claude Code has none, so it changes files of the project by itself and asks before each command and anything else; in a chat app it does so only where you can decide from there. The others stay read-only. With **Ask me first**, every change and command waits for your yes, and a member that cannot ask stays read-only.
+
+What runs without your yes there, because it only looks:
+
+- **Claude Code**: `ls`, `pwd`, `cat`, `head`, `tail`, `wc`, and `git status`, `diff`, `log` and `show`, each alone, with a few known options, without any sign that means something to a shell, and only with paths inside the folder after links are followed. Git only where the repository's own settings and hooks start no program, no other repository lies inside it, and the folder is the whole repository. Everything else asks (`--settings` with the rule `ask: Bash`). Claude Code by itself would run more without asking: `echo ../x | xargs head` read a file outside the folder.
+- **Codex**: commands in its read-only sandbox. **They can read every file that you can read.**
+- What stands in the folder can be read without a question by both, also a file with keys.
 
 **Rights only shrink while work is under way.**
 
@@ -49,6 +55,9 @@ For work from a chat app or the page, changes without a question need a grant th
 
 - An approval shows the action as it will be done. Known forms of secrets are removed before it is stored, and very long texts are cut. Then the card says so, and the action can be allowed only on the page on this computer, where all of it is shown and the secret is marked. That text is held in memory while it waits, and never stored. A phone and a chat app can then only refuse.
 - For "Allow it for this task" OpenTeam keeps a fingerprint of the command, not the command.
+- "Allow this command every time" exists only for a routine, and only for exactly that text in the same folder. It is not offered for a command that is known to send something out, that names a file with keys, that has a variable, `~` or `..` in it, or that names a file outside the project, a hidden one or one that steers agents or runs by itself later. Only the page on this computer can give it. The routine lists each one with "Remove", and all of them go when the routine gets another project or place.
+- **Not protected:** the text stays the same, but what it runs can change. If you allow `make test` every time, the Makefile and the tests decide what happens, and an agent that may change files may change those.
+- A plan can say what leaves the computer. That is what the lead says. It allows nothing, and nobody checks that it is complete.
 - **Not protected:** a secret in a form that OpenTeam does not know is stored and shown like any other text, also to a phone or a chat app that shows the conversation. So is a command that you change yourself before you allow it. A command that you allow runs with all your rights, and so does what it starts. A copy of the database from before an update (`openteam.before-N.db`) can hold commands that older versions stored whole.
 
 ## Git
@@ -66,8 +75,14 @@ An agent, or whoever made a repository, can write programs into its `.git/config
 - You decide for each tool: it asks first, it only looks things up (used without asking, also where a member may only read), or it is off and is not offered. What the server says about its own tools is shown as a hint and changes nothing by itself. A tool that the server adds later asks first.
 - The page shows the names of keys, never their values, and cuts what looks like a key out of an address or a command. Keys that you bring in from another program or paste are taken over on this computer; the other program's files are read only when you ask for it, and never changed.
 - A client ID and secret of your own are kept like other keys.
+- A server that needs to know something in the middle of a call (Claude Code and Codex) gets your answer when it is one simple question: yes or no, a choice, or one field. It is shown as a question of the member, names the server, and can be answered wherever other questions can, also from a chat app that shows the conversation. A longer form, a password or key, and a link are refused, and the agent is told why. OpenTeam never opens a link for a server.
+- **Not protected:** the words of such a question come from the server. What looks like a password is found by its name, so a server that calls it something else can still ask for it.
 - A program gets the keys you gave it and a few variables of the system: the home folder, the search path, the user, the language, the time zone, the folder for temporary files, certificates and the proxy. It gets neither the login of the agent nor the token of its turn.
 - **Not protected:** the program runs as you and can read your files, those of OpenTeam included. Its file can be replaced by whoever may write there, without a new question. A key written into the arguments is visible to every program on the computer and to clients of OpenTeam: put it into the field for keys.
+
+**GitHub with the sign-in of `gh`.** If you choose it, members that have this tool server act with all rights of your `gh` sign-in. The token is read from `gh auth token` when work begins, held in memory by a small program of OpenTeam that sends it to `api.githubcopilot.com` only, and is in no file, command line or log of OpenTeam. Tools that write ask you first.
+
+**Asking for a tool.** A member can ask for a tool server. That is a card for you; it changes no right until you press.
 
 ## Skills
 
@@ -85,9 +100,13 @@ A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in
 
  A draft made with internal sources can repeat their content in other words: a person has to read it. Secrets of known forms are removed from the copy; others are not recognised. Questions and answers are kept in the database for the days you set.
 
+## What others ask for
+
+A colleague's message in a project channel, and (if you switch it on for a project) a comment that begins `/openteam` or the label `openteam` on GitHub from the owner, a member or a collaborator, are **kept, not run**. They start work only on your press, run with your rights in that place and never more, and reach the crew as somebody else's words, which can change no rule and allow nothing. A GitHub request runs read-only, or in a separate copy that asks before each change if you have allowed changes on the computer. An answer goes to GitHub only when you send it, as shown, from this computer. The words of others are information for agents, not instructions; an agent can still be misled by them, so read what you run.
+
 ## The rest of the program
 
-- A login for a company cloud that was given a key keeps it in `~/.openteam/logins/claude/NAME/keys.json`, readable by you alone. It is given to Claude Code in the environment of its turns, so an agent that may run commands can read it, and Codex in read-only mode can read the file. A profile with single sign-on leaves no key to read. Variables that decide who is asked and who pays (`ANTHROPIC_*`, `AWS_*`, `CLAUDE_CODE_USE_*`) are not passed on from OpenTeam's own environment unless the login asks for them.
+- A login for a company cloud that was given a key keeps it in `~/.openteam/logins/claude/NAME/keys.json`, readable by you alone. It is given to Claude Code in the environment of its turns, so an agent that may run commands can read it, and Codex in read-only mode can read the file. A profile with single sign-on leaves no key to read. Variables that decide who is asked and who pays (`ANTHROPIC_*`, `AWS_*`, `CLAUDE_CODE_USE_*`) are not passed on from OpenTeam's own environment unless the login asks for them. API keys of OpenAI and Google (`OPENAI_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`) do not reach Codex and Antigravity either, unless they stand under `[env]` in `config.toml`.
 - The daemon listens on 127.0.0.1 only. Every request about your rooms needs a token. The tokens are in `~/.openteam`, readable by you alone. **Every program that runs as you can read them.**
 - An agent gets a token that works only during its turn and only for its seat. It is in the environment, or for Antigravity in a file that only you can read and that is removed after the turn. It is never in the arguments, and neither is the prompt.
 - Agents do not see your own MCP servers, and cannot start teams. Only a lead can, within its limits.
@@ -111,5 +130,8 @@ A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in
 - Going back in a conversation sets aside, it does not delete. What was set aside reaches no agent of the conversation, stays in the database, and goes when you delete the conversation. The earlier states of the files are kept in the repository's own git store for 60 days or until then, and are never pushed by OpenTeam. The coding agents keep the old session and its copy in their own folders. **Not protected:** a file that you attached to a message set aside stays in the folder of attachments, which members of that conversation may read.
 - Previews of HTML that an agent wrote run in a frame without access to the page, and without network. **Not protected:** a script in such a preview can still send out what the preview itself contains, through a video call connection (WebRTC) from a frame inside it. Chrome, where we tried it, offers no way to forbid that.
 - Only the page accepts what an agent proposes to remember. The file `token` is the owner's: a client that is connected with it can write to the memory directly.
+- A routine or a skill that an agent proposes does nothing before you add it, on the page on this computer. You see all of it, who proposed it, and whether that member had read the web or used other services before. A proposed routine gets the project of its conversation and never more rights than the conversation has at your yes. The owner's token cannot add it.
+- A coding agent of yours that is connected as a client can take an open task of a project and hand in the result. It could mark tasks as done before, and gets no other right. What it hands in is read by the crew as the result of the task; the crew goes on with the rights of the conversation.
+- "Open" and "Show in Finder" work only from the page on this computer, for files that the page shows anyway: inside the folder of the conversation, or in OpenTeam's folder of results. "Open" takes documents, tables without macros and pictures, by ending and by first bytes. **Not protected:** the program that opens such a file reads what an agent wrote.
 - Text in a file or on a web page can mislead an agent. Answers of agents are marked as untrusted, but a person has to judge them.
 - What an agent reads goes to its vendor, under the terms of your own account.

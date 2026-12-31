@@ -21,7 +21,7 @@ from ..system import config
 from ..system.callers import Principal, Refused, _int, _text
 from ..system.redact import redact
 from ..system.routes import route
-from . import goals, looks
+from . import goals, looks, standing
 
 log = logging.getLogger("openteam")
 
@@ -199,7 +199,7 @@ class Routines:
             out.append({"id": row["id"], "name": row["name"], "text": row["text"], "to": row["target"], "project": row["project"],
                         "access": row["access"], "place": row["place"], "same": bool(row["same"]), "when": json.loads(row["schedule"]),
                         "next": row["next"], "paused": row["paused"], "note": row["note"], "history": history,
-                        "look": row["look"] and json.loads(row["look"]), "until": row["until"] and json.loads(row["until"])})
+                        "post": row["post"], "look": row["look"] and json.loads(row["look"]), "until": row["until"] and json.loads(row["until"]), "allowed": standing.of(row)})
             if row["paused"] == "reached":
                 out[-1]["checks"] = self._checks_of(p, row)
         return {"routines": out, "checks": self.checks(), "targets": self.targets(), "full": self.full_today()}
@@ -212,7 +212,7 @@ class Routines:
         return [{"name": c["name"], "state": c["last"] and c["last"]["state"]} for c in found]
 
     def save(self, p, *, id=None, name=None, text=None, to=None, project=None, access=None, place=None, same=False, when=None,
-             look=None, until=None) -> dict:
+             look=None, until=None, post=None) -> dict:
         """A new routine, or a change of the one `id`. Only the person makes them, on the page."""
         self.core._allow(p, "web")
         name = redact(_text(name, "name")).split("\n")[0].strip()[:60]
@@ -243,6 +243,9 @@ class Routines:
         if until:
             old = self._get(id)["until"] if id is not None else None
             until, same = goals.check(until, old and json.loads(old)), True      # a goal stays in one conversation
+        post = str(post) if post else None
+        if post and not any(x["id"] == post and x["project"] in (None, project) for x in self.core.posts.places()):
+            raise _refuse("not_connected", "That chat is not connected, or belongs to another project.", field="post")
         now = self.clock()
         schedule = check_schedule(when, now, bool(look))
         if until and schedule["every"] == "once":
@@ -251,7 +254,7 @@ class Routines:
             raise _refuse("invalid", "Something that runs once does not look first. Choose how often.", field="every")
         values = {"name": name, "text": text, "target": to, "project": project, "access": access, "place": place, "same": int(bool(same)),
                   "schedule": json.dumps(schedule), "look": json.dumps(look) if look else None,
-                  "until": json.dumps(until) if until else None}
+                  "until": json.dumps(until) if until else None, "post": post}
         with self.db.tx():
             taken = self.db.one("SELECT id FROM routines WHERE name=? COLLATE NOCASE", name)
             if taken and taken["id"] != id:
@@ -264,7 +267,9 @@ class Routines:
                     values.update(next=following(schedule, now), retry=None, note=None)
                 if (old["look"], old["project"]) != (values["look"], values["project"]):
                     values["seen"] = None       # the next look only remembers how it is
-                if any(old[k] != values[k] for k in ("target", "project", "place", "same")):
+                if any(old[k] != values[k] for k in ("project", "place")):
+                    values["allowed"] = None    # the same command does something else in another folder
+                if any(old[k] != values[k] for k in ("target", "project", "place", "same", "post")):
                     values["room"] = None       # another conversation from now on
                 # Taking the goal away frees it, and another end takes a finished one up again.
                 reopened = until and old["paused"] == "done" and any(json.loads(old["until"])[k] != until[k] for k in ("done_when", "most"))
@@ -406,7 +411,7 @@ class Routines:
     def _start(self, row: dict, entry: int, due: float, auto: bool = True, told: str | None = None) -> dict | None:
         web = Principal("web")  # a routine has the rights of the page, never more
         ref = f"web:routine-{row['id']}" if row["same"] else f"web:routine-{row['id']}-{int(due)}"
-        text, marks, until = row["text"], {"auto": True} if auto else {}, row["until"] and json.loads(row["until"])
+        text, marks, until = row["text"], {"routine": row["id"], **({"auto": True} if auto else {})}, row["until"] and json.loads(row["until"])
         if until:
             if until["runs"] >= until["most"]:
                 with self.db.tx():
@@ -414,6 +419,8 @@ class Routines:
                     self.db.update("routines", row["id"], paused="most")
                 return None
             text, marks["goal"] = goals.prompt(text, until), row["id"]
+        if row["post"] and any(x["id"] == row["post"] for x in self.core.posts.places()):
+            marks["post"] = row["post"]
         if told:
             text += "\n\n" + prompts.frame("What changed since the last look", told, FOUND)
         try:
@@ -586,7 +593,7 @@ def _list(call):
 
 @route("POST", r"/api/routines", "web", here=True)
 def _save(call):
-    keys = ("id", "name", "text", "to", "project", "access", "place", "same", "when", "look", "until")
+    keys = ("id", "name", "text", "to", "project", "access", "place", "same", "when", "look", "until", "post")
     return call.core.routines.save(call.p, **{k: call.args.get(k) for k in keys})
 
 

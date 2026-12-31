@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from ...system import config
+from .asked import as_question, choices, chosen
 
 ADAPTERS: dict[str, Adapter] = {}  # by name; __init__.py fills it. It is here because clean_env must know all of them
 MAX_TEXT = 200_000
@@ -61,6 +62,7 @@ class TurnResult:
     error: str | None = None
     denied: list[str] = field(default_factory=list)
     mcp_connected: bool | None = None
+    began: bool = False         # with "session_lost": work was done before that, so the turn must not simply be run again
     mark: str | None = None     # the place in the CLI's own session where this turn ended, see Adapter.forks
 
 
@@ -111,13 +113,38 @@ def clean_env() -> dict:
 def classify(message: str) -> str:
     """quota and auth are final: the core never retries them or changes model."""
     text = message.lower()
-    if re.search(r"usage limit|rate.?limit|hit your .{0,20}limit|quota|out of credits|insufficient credits"
+    if "not your usage limit" in text:        # the service itself is short of room
+        return "failed"
+    if re.search(r"usage limit|rate.?limit|(hit|reached) your .{0,40}(limit|budget)|quota|out of (usage |extra )?(credits|usage)|insufficient credits"
                  r"|too many requests|\b429\b|resource.?exhausted", text):
         return "quota"
     if re.search(r"not logged in|not signed in|please (run )?/?(log|sign).?in|authentication (failed|error|timed out)"
                  r"|no authentication information|authentication_error|invalid api key|oauth token|refresh token|unauthorized|\b401\b", text):
         return "auth"
     return "failed"
+
+
+# What the saved history of a session holds and the model refuses each time: a thinking block whose signature does not fit, a
+# picture or file that cannot be read, a call without its result, or more than fits. No later turn of that session can succeed.
+SPOILED = re.compile(r"signature.{0,40}thinking|thinking.{0,40}(signature|cannot be modified)|encrypted.content.{0,60}(could not|invalid)|invalid_encrypted_content"
+                     r"|could not process (image|pdf|document)|(image|pdf|media|audio)( data| file)?\b.{0,60}(not valid|corrupted|malformed|not represent a valid|unsupported)"
+                     r"|image (exceeds|dimensions exceed)|tool_(use|result).{0,80}without|unexpected .?tool_use_id|subscription_sharing_unsupported_capability"
+                     r"|prompt is too long|ran out of room in the model|exceeds? the context window|context.length.exceeded", re.I | re.S)
+
+
+# What the person can do about an error that a CLI tells in its own words, which stay behind it: `lasting.PASSES` looks for some of them.
+HELP = tuple((re.compile(pattern, re.I | re.S), words) for pattern, words in (
+    (r"requires? a newer version|needs a newer (version|claude|codex)|or newer is required|older than the minimum version",
+     "{label} on this computer is too old for this model. Update {label}, then send your message again."),
+    (r"not supported when using codex with|may not exist or you may not have access|(model|context) .{0,80}is not available (on|for|with) your|requires usage credits"
+     r"|not have access to (the )?(\S+ )?model|to use codex with your chatgpt plan",
+     "This account cannot use the model that was chosen. Choose another model for this member, or another account."),
+    (r"already has an active writer", "This conversation is open in another window of {label}. Close it there, then send your message again.")))
+
+
+def advised(label: str, error: str) -> str:
+    words = next((words for pattern, words in HELP if pattern.search(error)), None)
+    return f"{words.format(label=label)} {label} says: {error}" if words else error
 
 
 def _add(*values):
@@ -161,11 +188,13 @@ class Parser:
         self.text = ""
         self.error: str | None = None
         self.status: str | None = None
+        self.limited = False               # did the CLI say in this turn, beside its error, that a limit is used up?
         self.denied: list[str] = []
         self.mcp: bool | None = None
         self.usage: dict = {}
         self.finished = False
         self.abort = False
+        self.began = not (spec.session_id or spec.copy_of)   # did it do anything yet, in a session that was there before?
 
     def feed(self, line: str) -> None:
         try:
@@ -195,6 +224,7 @@ class Parser:
 
     def step(self, key, kind=None, title=None, state=None, *, picture=None, parent=None, **detail) -> None:
         """Tell about a step, or how one with the same key goes on. `picture` is bytes or a path."""
+        self.began = self.began or kind not in (None, "say", "think", "plan")
         given = {"key": str(key), "kind": kind, "title": title, "state": state, "picture": picture, "parent": parent, "detail": detail}
         self.on_step({k: v for k, v in given.items() if v})
 
@@ -224,6 +254,32 @@ class Parser:
             self.on_ask(reply, dict(kind=kind, title=title, detail=detail, key=key, wide=wide, edit=edit))
         else:
             reply({"allow": False, "message": "Nobody can be asked now.", "edited": None})
+
+    def put(self, words: str, options, heard, later: bool = False) -> None:
+        """A question to the person, who takes one of `options` or writes. heard(their words, or None without an answer) is called like
+        `reply`. With `later` nobody waits: the answer comes in a later turn."""
+        self.ask(lambda said: heard(said["message"] if said["allow"] else None), "question", words, {"options": list(options), "later": later})
+
+    def asked_by(self, server: str, asked: dict, settle, tell) -> None:
+        """A tool server asks the person something. settle(the content, or None for no), tell(words for the agent) before it."""
+        words, answers = as_question(server, asked)
+        if answers is None:
+            self.words += 1
+            self.step(f"asks-{self.words}", "tool", f"{server}: a question that was not shown", "denied", output=words)
+            self.deny(f"a question of {server}")
+            tell(words)
+            settle(None)
+            return
+
+        def heard(said):
+            fits, content = (True, None) if said is None else chosen(answers, said)
+            if not fits:
+                self.put(f"That was none of the possible answers. {words}", choices(answers), heard)
+                return
+            if content is None:
+                tell(f"The person did not answer the question of {server}, or said no. Go on without it.")
+            settle(content)
+        self.put(words, choices(answers), heard)
 
     @staticmethod
     def helped(tokens) -> dict:
@@ -258,9 +314,15 @@ class Parser:
                 error = "the seat tool server did not connect"
             else:
                 status, error = "done", None
+        if status == "failed" and self.limited:
+            status = "quota"
+        elif status == "failed" and SPOILED.search(error or ""):
+            status, error = "session_lost", f"it holds something that the model does not take any more: {error}"
+        elif status == "failed":
+            error = advised(ADAPTERS[self.spec.harness].label, error or "")
         return TurnResult(status=status, text=self.text[:MAX_TEXT], session_id=self.session_id,
                           model_used=self.model, usage=self.usage, error=error, denied=self.denied,
-                          mcp_connected=self.mcp, mark=self.mark if self.finished else None)
+                          mcp_connected=self.mcp, began=self.began, mark=self.mark if self.finished else None)
 
 
 class Registration(NamedTuple):
@@ -311,6 +373,7 @@ class Adapter:
     account_var = ""          # the variable that names another login folder, if there is one
     account_option = ""       # the option of `openteam install` for such a folder
     private_env = ""          # variables (a pattern) that change how the CLI behaves; no seat inherits them
+    paid_env = ""             # variables (a pattern) that can make the CLI use, and bill, another account than its login
     login = ""                # the command that signs in
     login_check: tuple = ()   # arguments that tell whether it is signed in, without a model call; empty if there are none
 
@@ -330,7 +393,9 @@ class Adapter:
 
     def login_env(self, entry: dict) -> dict:
         """The environment of anything that runs under one login."""
-        env = clean_env()
+        env, given = clean_env(), config.load()["env"]
+        if self.paid_env:
+            env = {key: value for key, value in env.items() if key in given or not re.match(self.paid_env, key)}
         if self.account_var and entry.get("dir"):
             env[self.account_var] = str(Path(entry["dir"]).expanduser())
         return env
@@ -471,13 +536,14 @@ def _window(name: str, used, resets) -> dict | None:
         return None
 
 
-def _status(argv: list[str], env: dict, timeout: float = 30) -> tuple[int, str]:
+def _status(argv: list[str], env: dict, timeout: float = 30) -> tuple[int | None, str]:
+    """The exit code and the output. A check that was not finished has no code: it says nothing about the sign-in."""
     try:
         done = subprocess.run(argv, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout,
                               cwd=str(Path.home()), start_new_session=True)
     except (OSError, subprocess.SubprocessError):
-        return 1, ""
-    return done.returncode, done.stdout + done.stderr
+        return None, ""
+    return done.returncode if done.returncode >= 0 else None, done.stdout + done.stderr
 
 
 def _ask(argv: list[str], env: dict, messages: list, which, wanted: tuple, timeout: float = 45) -> dict:

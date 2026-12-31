@@ -65,6 +65,17 @@ def test_a_turn_that_may_last_ends_when_nothing_new_comes(tmp_path):
     assert result.status == "timeout" and "nothing new came" in result.error
 
 
+@pytest.mark.parametrize("prompt,limits,words", [
+    ("[[fake hang]]", {"silent": 1}, "nothing new came from it for"),
+    ("[[fake do=sleep 60]]", {"silent": 1}, "still running: `sleep 60`"),
+    ("[[fake do=sleep 60]]", {"timeout_s": 2}, "no result within 2 s. This was still running: `sleep 60`"),
+    ("[[fake do=sleep 1.5]]", {"silent": 1}, None)])
+def test_a_silent_turn_ends_and_names_what_hangs(tmp_path, monkeypatch, prompt, limits, words):
+    monkeypatch.setattr(runner, "SILENT_S", limits.pop("silent", 60))
+    result, _ = turn(tmp_path, "claude", prompt, write=True, **limits)
+    assert (result.status == "timeout" and words in result.error) if words else result.status == "done", result
+
+
 def test_large_prompt_does_not_deadlock(tmp_path):
     result, _ = turn(tmp_path, "claude", "x" * 2_000_000 + "[[fake answer=ok]]", timeout_s=30)
     assert result.text == "ok"

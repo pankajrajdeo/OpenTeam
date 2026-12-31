@@ -316,6 +316,20 @@ def test_lost_session_starts_again_from_the_brief(stage, repo):
     assert stage.core._seats(room)[1]["session_id"] not in lost
 
 
+def test_a_turn_that_changed_files_is_not_run_again_when_its_session_breaks(stage, repo):
+    room = stage.start().team(repo, {"harness": "claude", "write": True})["room"]
+    stage.finish(room)
+    old = stage.core._seats(room)[0]["session_id"]
+    stage.act = lambda *_: TurnResult("session_lost", error="a file cannot be read", began=True)
+    stage.core.say(AGENT, room, text="go on")
+    before = len(stage.turns)
+    assert stage.finish(room)["state"] == "failed" and len(stage.turns) == before + 1
+    stage.act = lambda *_: "fresh"
+    stage.core.say(AGENT, room, text="and now")
+    stage.finish(room)
+    assert old and stage.turns[-1][1].session_id is None
+
+
 def test_a_changed_account_is_a_lost_session(stage, repo, home):
     configure(home, repo, **{"accounts.claude": {"work": "/one"}})
     room = stage.start().team(repo, {"harness": "claude", "account": "work"})["room"]
@@ -378,7 +392,8 @@ def test_quota_and_sign_in_errors_are_final(stage, repo, status):
     room = stage.start().team(repo, "a", "b")["room"]
     result = stage.finish(room)
     assert len(stage.turns) == 2 and result["state"] == "done"
-    assert result["not_done"] == [{"seat": "a", "state": "failed", "error": f"{status}: no more"}]
+    [left] = result["not_done"]
+    assert (left["seat"], left["state"]) == ("a", "failed") and left["error"].startswith(f"{status}: ") and left["error"].endswith("no more")
     assert status in result["error"]
 
 

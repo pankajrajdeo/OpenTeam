@@ -11,8 +11,10 @@ import pytest
 from stage import Stage
 from test_server import Client
 
-from openteam.projects import preview
+from openteam.projects import opening, preview
 from openteam.server.http import WEB, Server
+from openteam.system import routes
+from openteam.system.callers import Principal, Refused
 
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x02\x00\x00\x00\x03\x08\x02\x00\x00\x00\x00\x00\x00\x00")
 MAIN = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
@@ -204,6 +206,28 @@ def test_nothing_hidden_secret_or_outside_is_shown(site):
     assert status == 200 and "hunter2" not in body["text"] and body["masked"] and body["held"]
     assert site.get("settings.py")[0] == 403 and site.get("settings.py", download=1)[0] == 403
     assert Client(site.port).call("GET", f"/api/rooms/{site.room}/file?path=src/price.py")[0] == 401
+
+
+def test_only_documents_are_opened_and_nothing_that_could_start_something(site, monkeypatch):
+    started, own = [], []
+    monkeypatch.setattr(opening, "OPEN", "open")
+    monkeypatch.setattr(opening, "_run", lambda *args: started.append(args) or 0 if args[0] == "open" else int(args[-1] not in own))
+    for name, text in (("run.command", "#!/bin/sh"), ("page.html", "<script>"), ("tool.txt", "#!/bin/sh\n"), ("fake.pdf", "MZ"), ("macros.xlsm", "PK\x03\x04"), ("own.md", "# Hello")):
+        (site.repo / name).write_text(text)
+    own.append(str(site.repo / "own.md"))              # it names the program that opens it
+    path, scopes, here, _ = routes.find("POST", "/api/open")
+    assert scopes == ("web",) and here
+
+    def asked(name, what="open"):
+        call = routes.Call(None, site.core, Principal("web"), {"room": site.room, "path": name, "what": what})
+        try:
+            return bool(path(call))
+        except Refused:
+            return False
+    assert asked("r.pdf") and asked("src/p.png") and asked("run.command", "finder")
+    assert started == [("open", str(site.repo / "r.pdf")), ("open", str(site.repo / "src" / "p.png")), ("open", "-R", str(site.repo / "run.command"))]
+    assert not any(asked(name) for name in ("run.command", "page.html", "tool.txt", "fake.pdf", "macros.xlsm", "own.md", "src/price.py", "../outside.txt"))
+    assert not any(asked(name, "finder") for name in ("way-out", ".env", "../outside.txt", "/etc/hosts")) and len(started) == 3
 
 
 def test_pdf_and_pictures_are_shown_in_place_and_only_a_pdf_may_be_framed(site):

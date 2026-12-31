@@ -3,7 +3,7 @@
 # It needs no administrator password. `sh install.sh --dry-run` only says what it would do.
 set -eu
 
-FROM="${OPENTEAM_FROM:-https://github.com/OWNER/openteam/archive/refs/heads/main.tar.gz}"
+FROM="${OPENTEAM_FROM:-https://github.com/pankajrajdeo/OpenTeam/archive/refs/heads/main.tar.gz}"
 DRY=""
 
 say() { printf '%s\n' "$*"; }

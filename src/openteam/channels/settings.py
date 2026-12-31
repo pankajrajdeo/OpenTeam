@@ -75,7 +75,7 @@ def overview(core) -> dict:
         saved, status = module._load(), module.link_status()
         who = {"slack": " in ".join(filter(None, [saved.get("bot"), saved.get("workspace")])),
                "telegram": f"@{saved['bot']}" if saved.get("bot") else "", "teams": ""}[name]
-        out[name] = {**status, "problem": status.get("problem"), "who": who, "decide": name in decide,
+        out[name] = {**status, "problem": status.get("problem"), "who": who, "decide": name in decide, "tell": core.posts.told_to() == name,
                      "sdk": has_sdk(name), "install": INSTALLS.get(name), "starts": installed()}
     scopes = app("slack")._load().get("scopes")
     out["slack"]["outdated"] = bool(scopes) and "files:write" not in scopes
@@ -104,6 +104,7 @@ def _connect(call, name):
         raise refuse(f"That could not be checked ({type(error).__name__}). Look at your network and try again.", "not_accepted") from None
     if not module._load().get("link"):
         call.core.set_decide_from(call.p, name, False)       # another person or bot: deciding is off until switched on
+        call.core.posts.set_tell(call.p, name, False)
     start(name)
     return {"code": done["code"], "url": done.get("url"), "apps": overview(call.core)}
 
@@ -142,12 +143,19 @@ def _disconnect(call, name):
     app(name)._save(**{key: None for key in FORGET[name]}, on=False, link=None, code=None, problem=None, channels={}, access={},
                     progress={}, cards={}, posting=None)
     call.core.set_decide_from(call.p, name, False)
+    call.core.posts.set_tell(call.p, name, False)
     return overview(call.core)
 
 
 @route("POST", f"/api/channels/{APPS}/decide", "web", here=True)
 def _decide(call, name):
     call.core.set_decide_from(call.p, name, call.args.get("on"))
+    return overview(call.core)
+
+
+@route("POST", f"/api/channels/{APPS}/tell", "web", here=True)
+def _tell(call, name):
+    call.core.posts.set_tell(call.p, name, call.args.get("on"))
     return overview(call.core)
 
 

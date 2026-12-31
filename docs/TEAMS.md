@@ -116,6 +116,10 @@ One message shows who is working, the plan as a checklist (☐ to do, ☑ done) 
 
 When a member asks you something and offers choices, they are buttons. You can also reply in your own words.
 
+## When something waits elsewhere
+
+Settings, **Phone and chat apps**, Teams, **Also tell me in Teams when something waits** sends you questions, things to allow and finished work that took five minutes or more, also of conversations begun on the page. Your first answer counts, wherever you give it, under the same rules as below: allowing from here needs **Say yes from Teams**, and what may be allowed only on the computer stays so. One chat app at a time. A routine can also post its result to your chat or a project's channel (the field **Also post the result in**). When a colleague writes to the crew in a channel of a project, nothing starts: it waits for your **Run** or **Ignore**, here and on the page, for 7 days, at most 20 per channel. Run is your request, with your rights in that channel. Up to six earlier lines of a thread go along with your request where the app may read every message.
+
 ## Saying yes from here
 
 On the computer, open the page, Settings, **Phone and chat apps**, Microsoft Teams, and turn on **Say yes from Microsoft Teams**. It is off until you do. With it on, the crew may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.

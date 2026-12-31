@@ -7,6 +7,7 @@
 .halves { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--s32) var(--s48); }
 .r .what > small:has(> *) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s12); } .r .came { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .r > svg, .going > svg { align-self: start; margin-top: 1px; color: var(--quiet); } .r .st, .going .st { font-size: var(--t13); font-weight: 400; } :is(.r, .going) .st.yours { font-weight: 500; white-space: normal; }
+#project-tab > section > .rows > .r { grid-template-columns: 28px minmax(0, 1fr) auto; } #project-tab > section > .rows > .r > svg { justify-self: center; } .r > .official { align-self: start; }
 a.r { margin: 0 calc(-1 * var(--s8)); padding-inline: var(--s8); border-radius: var(--r-in); }
 #project-tab:has(> .rows, > .add-line), #project-tab:has(.project-end) { max-width: 760px; gap: var(--s24); } #project-tab > section > h2 { margin-bottom: var(--s4); }
 .r > .acts { justify-content: flex-end; }
@@ -14,6 +15,7 @@ a.r { margin: 0 calc(-1 * var(--s8)); padding-inline: var(--s8); border-radius: 
 .add-line form { display: flex; flex-wrap: wrap; gap: var(--s8); } .add-line input { flex: 1; min-width: 0; } .add-line .error { order: 1; flex-basis: 100%; }
 
 .going { display: flex; align-items: center; gap: 0 var(--s12); min-height: 52px; padding: var(--s8) 0; } .going > .what { flex: 1; min-width: 0; line-height: 1.4; } .going time { color: var(--quiet); font-size: var(--t13); }
+.going .far { display: grid; gap: 2px; margin-top: var(--s4); font-size: var(--t13); overflow-wrap: anywhere; } .going .far b { font-weight: 500; }
 .going .name { position: relative; color: inherit; font-weight: 500; overflow-wrap: anywhere; text-decoration: none; } .going .name::after { content: ""; position: absolute; inset: -8px -8px; }
 .going .stands { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s12); margin-top: 2px; color: var(--quiet); font-size: var(--t13); overflow-wrap: anywhere; } .going .stands > span { min-width: 0; } .going .stands a { position: relative; min-height: 24px; color: inherit; }
 .with-icon { display: inline-flex; align-items: center; gap: 4px; }
@@ -33,3 +35,7 @@ dialog > .seg { margin-top: var(--s16); }
 }
 @media (pointer: coarse) { .folders button { min-height: 44px; } .going .name::after { inset: -13px -8px; } .going .stands a::after { content: ""; position: absolute; inset: -10px -8px; } }
 @media (hover: hover) and (pointer: fine) { a.r:hover, .folders button:hover { background: var(--hover); } .going .name:hover { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* waiting.js: what others ask for, with the whole of what they wrote */
+.waiting-rows .what > small { display: grid; gap: var(--s4); } .asked-text { max-height: 8lh; overflow-y: auto; color: var(--text); white-space: pre-wrap; unicode-bidi: plaintext; text-align: start; }
+@media (max-width: 560px) { .waiting-rows .r { grid-template-columns: auto minmax(0, 1fr); } .waiting-rows .r > .acts { grid-column: 2; } }

@@ -402,6 +402,8 @@ def _signed_in(harness: str, folder: str | None):
     try:
         done = _run([adapter.binary(), *adapter.login_check], env, timeout=40)
         good = adapter.signed_in(done.returncode, done.stdout)
+    except subprocess.TimeoutExpired:
+        return None, f"{label}: the check of its sign-in took too long, so nothing is known", adapter.login_help(folder)
     except (OSError, subprocess.SubprocessError):
         good = False
     return good, f"{label} is signed in" if good else f"{label}: sign-in check failed", adapter.login_help(folder)

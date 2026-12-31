@@ -10,6 +10,7 @@ from ..agents import tools as toolbox
 from ..crew.members import SEAT_FIELDS
 from ..projects import folders as projects
 from ..projects.folders import blocked
+from ..projects.opening import OPEN
 from ..system import config
 from ..system.callers import Principal, Refused, _int
 from ..system.config import CHATS
@@ -50,7 +51,7 @@ class Reading:
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self.core._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
                                                "started", "ended", "error", "until")}, "team": self.core.teams.shown(json.loads(r["flow"] or "null")),
-                          "quiet": self._quiet(r, turns),
+                          "quiet": self._quiet(r, turns), "answers": bool(json.loads(r["policy"]).get("answers")),
                           "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
                                                 "error", "started", "ended")}, **({"behind": self.core.turns.behind(t), "waits": self.core.turns.waits(t)} if t["state"] == "queued" and p.scope not in CHATS else {}),
@@ -58,7 +59,7 @@ class Reading:
                            **{k: json.loads(t[k] or "[]") for k in ("seqs", "told")}} for t in turns],
                 "steps": self.core.steps.of_room(room_id), "approvals": self.core.approvals.of_room(room_id),
                 "live": {str(t): v for t, v in self.core.live.items() if any(x["id"] == t for x in turns)},
-                "messages": messages, "backs": self.core.backs.of_room(room_id), "children": [self.summary(c) for c in children if self.core._visible(p, c)],
+                "messages": messages, "backs": self.core.backs.of_room(room_id), "tool_asks": self.core.toolasks.of_room(room_id) if p.scope not in CHATS else [], "children": [self.summary(c) for c in children if self.core._visible(p, c)],
                 "last_event": self.db.value("SELECT coalesce(max(id),0) FROM events")}
 
     def summary(self, room: dict) -> dict:
@@ -241,8 +242,8 @@ class Reading:
                               for name, s in self.core._agents().items()},
                 "members": self.core.members(), "teams": self.core.teams.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
                 "lead": self.core._setting("lead"), "keep_awake": self.core._setting("keep_awake", True) if awake.PROGRAM else None, "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
-                "limits": loaded["limits"], "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,
-                "approvals": len(self.core.approvals.pending()), "proposals": self.core.memory.count(), "check_proposals": [w["project"] for w in self.core._setting("check_proposals", [])], "routines_stuck": self.core.routines.stuck(),
+                "limits": loaded["limits"], "opens": bool(OPEN) and p.scope == "web" and not p.device, "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,
+                "approvals": len(self.core.approvals.pending()), "proposals": self.core.memory.count(), "proposed": self.core.proposals.count(), "check_proposals": [w["project"] for w in self.core._setting("check_proposals", [])], "routines_stuck": self.core.routines.stuck(),
                 "questions": 0 if p.device else self.db.value("SELECT count(*) FROM desk_questions WHERE state='waiting' AND channel!=''"),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM main.runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM main.turns WHERE started>?", day))}}

@@ -3,7 +3,7 @@ import { $, h, icon } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
 import { keyed } from '../../parts/keyed.js';
 import { state } from '../../parts/state.js';
-import { clock, label, list, visible } from '../../parts/words.js';
+import { clock, label, list, used, visible } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { homeOf, rooms, stepsOf } from '../conversation/talk.js';
@@ -51,8 +51,9 @@ function build() {
   const words = h('span', { class: 'sum' });
   const fold = h('button', { type: 'button', class: 'fold', 'aria-controls': 'crewboard', onclick: () => { chosen.set(app.id, parts.box.hidden); drawBand(); } }, icon('chevron', 's'), words);
   const add = button([icon('plus', 's'), 'Add a task'], () => { const { tasks } = todo(); addTask({ room: tasks[0].room, project: tasks[0].project, tasks, done: again }); }, { class: 'plain low' });
-  const box = h('div', { id: 'crewboard', role: 'region', 'aria-label': 'Who does what', tabindex: '0' }, all.el, h('div', { class: 'acts' }, add));
-  parts = { all, words, fold, box };
+  const spent = h('p', { class: 'small quiet' });
+  const box = h('div', { id: 'crewboard', role: 'region', 'aria-label': 'Who does what', tabindex: '0' }, all.el, h('div', { class: 'acts' }, add), spent);
+  parts = { all, words, fold, box, spent };
   $('crewband').append(fold, box);
 }
 
@@ -70,5 +71,8 @@ export function drawBand() {
   keyed(parts.words, bits.map((bit, i) => ({ key: String(i), sign: `${bit.className}${bit.textContent}`, make: () => bit })));
   parts.fold.setAttribute('aria-expanded', String(!!shown));
   parts.box.hidden = !shown;
-  if (shown) parts.all.update(tasks, now);
+  if (!shown) return;
+  parts.all.update(tasks, now);
+  const whole = used(todo().used);
+  parts.spent.textContent = whole && `Everything together. ${whole}`;
 }

@@ -14,7 +14,7 @@ import { panelId } from '../../app/address.js';
 import { api } from '../../app/server.js';
 import { homeOf, rooms } from '../conversation/talk.js';
 import { changed, workRoom } from './changed.js';
-import { GROUP_ICONS, addresses, groupOf, kindName, shownName, size } from './file-names.js';
+import { GROUP_ICONS, addresses, groupOf, kindName, opensHere, shownName, size } from './file-names.js';
 import { SHOW } from './kinds.js';
 
 const MANY = 12;             // from here on the list can be searched
@@ -69,9 +69,11 @@ function showFile(target, siblings, back) {
   const more = iconButton('more', `More for ${name}`, () => pick(more, `More for ${name}`, [
     ...(whole ? [] : [{ title: 'Fill the window', icon: 'wider', act: () => fill(true) }]),
     { title: 'Open in a new tab', icon: 'web', off: held || !box.tab, about: box.tab || held ? '' : 'Only pictures and PDF', act: () => open(where.raw, '_blank', 'noopener') },
+    ...(app.me?.opens ? [...(opensHere(name) ? [{ title: 'Open', icon: 'read', about: 'In its program on this computer', act: () => outside('open') }] : []), { title: 'Show in Finder', icon: 'folder', act: () => outside('finder') }] : []),
     { title: 'Copy link', icon: 'copy', about: 'It opens on this computer, or on a phone that is paired', act: () => copy(link(), 'The link is copied.') },
     ...(target.path ? [{ title: 'Copy path', icon: 'copy', act: () => copy(target.path, 'The path is copied.') }] : [])]), { class: 'low', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   const copy = async (text, words) => { try { await navigator.clipboard.writeText(text); say(words); } catch { say(`It could not be copied: ${text}`); } };
+  const outside = async (what) => { try { await api('/api/open', { what, ...(target.id ? { file: target.id } : { room: target.room, path: target.path }) }); } catch (error) { say(error.message); } };
   const say = (words) => { $('announce').textContent = words; meta.textContent = words; };
   box.append(h('header', { class: 'viewer-bar' }, back ?? '', h('div', { class: 'viewer-name' }, h('h2', { class: 'cut', title: target.path ?? name, dir: 'auto' }, name), meta), extra,
     h('span', { class: 'group' }, back && siblings.length > 1 && at >= 0 ? [step(-1, 'back', 'File before'), step(1, 'right', 'Next file')] : '', download, full, more)), bar, body);

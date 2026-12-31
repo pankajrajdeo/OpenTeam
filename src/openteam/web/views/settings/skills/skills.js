@@ -1,16 +1,17 @@
 // Settings > Skills: instructions that members can be given, and where new ones come from.
 import { h } from '../../../parts/element.js';
-import { count } from '../../../parts/words.js';
+import { count, visible } from '../../../parts/words.js';
 import { button, linkButton, mainButton } from '../../../parts/button.js';
 import { search } from '../../../parts/field.js';
 import { row, rows } from '../../../parts/row.js';
-import { bones, empty, failed } from '../../../parts/notice.js';
+import { bones, empty, failed, note } from '../../../parts/notice.js';
 import { pick } from '../../../parts/menu.js';
 import { app } from '../../../app/state.js';
 import { address, backTo, only, titled } from '../page.js';
+import { loadProposed, proposals } from '../proposed.js';
 import { having } from '../giving.js';
 import { fromFolder, fromGitHub, fromZip, write } from './add.js';
-import { load, origin, skills } from './data.js';
+import { changed, load, origin, show, skills, where } from './data.js';
 import { paintReading } from './reading.js';
 import { paintSkill } from './skill.js';
 
@@ -49,15 +50,21 @@ function list() {
 }
 
 export const title = (at) => (at.do === 'read' ? 'Read a skill' : at.of ?? 'Skills');
-export const enter = () => { if (!app.me.device) load(); };
+export const enter = () => { loadProposed(); if (!app.me.device) load(); };
+
+// The whole of a proposed one, as it would be written. Once it is kept, its page says who has it.
+const inFull = (p) => [h('p', { dir: 'auto' }, p.about), h('pre', { class: 'skill-text', tabindex: '0', role: 'region', 'aria-label': `SKILL.md of ${p.name}` }, visible(p.text)),
+  p.there ? note(`There is a skill ${p.name} ${where(p.there)} too. Members would use this one from then on.`) : ''];
+const proposed = () => proposals('skill', inFull, async (p) => { await changed(); show(p.name); });
 
 export function draw(at) {
-  if (app.me.device) return [titled('Skills'), only('Skills are added and given to members')];
+  if (app.me.device) return [titled('Skills'), only('Skills are added and given to members'), proposed()];
   if (at.do === 'read' || (at.of && skills.all)) { const box = h('div', {}); if (at.do === 'read') paintReading(box); else paintSkill(box, at.of); return [...box.childNodes]; }
   return [
     at.of ? backTo('skills', 'Skills') : backTo('crew', 'Crew'), titled(at.of ?? 'Skills', skills.all && !at.of ? mainButton('Add', add, { 'aria-label': 'Add a skill', 'aria-haspopup': 'menu' }) : ''),
     skills.error ? failed(skills.error, load) : !skills.all ? bones('Looking for skills', 5) : [
       h('p', { class: 'quiet' }, 'A skill is a folder of instructions for one kind of work, such as how you review a change. A member with a skill reads it when the work calls for it.'),
+      proposed(),
       skills.all.length ? list() : empty('No skill yet', 'Skills of Claude Code and Codex show up here by themselves. You can also write one, or fetch one from GitHub.', button('Write a skill', write))],
   ];
 }

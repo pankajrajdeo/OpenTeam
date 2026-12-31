@@ -1,5 +1,6 @@
 // Pull requests: a dialog that shows everything that would leave this computer, and one button that sends it.
 import { $, h, icon } from '../../parts/element.js';
+import { brand } from '../../parts/brand.js';
 import { button, busy, linkButton, plainButton } from '../../parts/button.js';
 import { toggle } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
@@ -109,7 +110,7 @@ function draw(room, path, seen) {
       } catch (problem) { fail(problem.message); }
     });
   });
-  dialog(pull ? `Send new commits to #${pull.number}` : 'Open a pull request', form);
+  dialog([brand('github'), pull ? `Send new commits to #${pull.number}` : 'Open a pull request'], form);
   (pull ? send : title).focus();
 }
 
@@ -152,7 +153,7 @@ export function drawStrip() {
         : p.next === 'review' && here ? act('Send as a review…', () => openReview(p)) : p.next === 'ready' && here ? act('Mark as ready…', () => ready(p)) : out(p.url, 'Open on GitHub');
   const said = [...p.parts, p.next === 'send' ? 'New work here is not sent yet' : ''].filter(Boolean);
   box.replaceChildren(h('button', { type: 'button', class: 'strip-what', 'aria-label': `See pull request #${p.number}: ${said.join(', ')}`, onclick: () => pullPanel(p.id) },
-    icon('branch', 's'), h('strong', {}, name(p)), h('span', {}, p.note ? 'GitHub cannot be read' : said.length ? said.flatMap((x, i) => [i ? ' · ' : '', h('span', { class: i ? '' : p.tone }, x)]) : p.kind === 'review' ? 'A pull request to look through' : 'Sent')), step, wrong);
+    brand('github', 'in'), h('strong', {}, name(p)), h('span', {}, p.note ? 'GitHub cannot be read' : said.length ? said.flatMap((x, i) => [i ? ' · ' : '', h('span', { class: i ? '' : p.tone }, x)]) : p.kind === 'review' ? 'A pull request to look through' : 'Sent')), step, wrong);
   if (held) box.querySelector('button').focus();
 }
 

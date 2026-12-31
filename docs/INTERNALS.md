@@ -20,6 +20,10 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `crew/members.py` | `core.crew`: named members, which agents may be used, who leads, and the check of seats (`_roster`) |
 | `crew/saved_teams.py` | Saved teams: the list, who may be in them, the ways of working and the questions to the person (see Saved teams). `channels/teams.py` is Microsoft Teams |
 | `crew/tasks.py` | Shared work: the crew of a project, its lead, and the list of tasks (see Shared work) |
+| `crew/proposals.py` | Routines and skills that a member proposes, until the person says yes or no |
+| `crew/standing.py` | Commands that the person allowed every time for one routine |
+| `crew/terminal.py`, `crew/used.py`, `crew/progress.py` | A task that the person's own terminal session does; what the work used; the one line on how far it is |
+| `crew/peers.py` | Messages between members on different tasks, and the answer of one who has finished |
 | `engine/scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `engine/prompts.py`, `engine/instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
 | `agents/adapters/` | One file per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
@@ -77,6 +81,7 @@ class TurnResult:
     error: str | None = None
     denied: list[str] = field(default_factory=list)
     mcp_connected: bool | None = None
+    began: bool = False          # with session_lost: work was done before that, so the turn is not simply run again
     mark: str | None = None      # the place in the CLI's own session where this turn ended; kept in turns.mark
 
 runner.run_turn(spec, *, on_start=(pid, pid_started), on_session=(session_id), cancel=threading.Event) -> TurnResult
@@ -88,6 +93,8 @@ adapters.read_only(harness) -> str | None    # what read-only means for this CLI
 adapters.lists_files(harness), adapters.reads_web(harness, write), adapters.writes_confined(harness) -> bool
 adapters.newer(version, tested) -> bool; adapters.labels() -> str    # the products, without the experimental ones
 ```
+
+A turn without `still_s` ends at `timeout_s`, and earlier when no line at all came from the CLI for `SILENT_S`. The error then names the command that was still running. An error in the words of a CLI gets one sentence on what to do in front (`HELP` in `base.py`); the CLI's own words stay behind it, because `lasting.PASSES` looks for some of them.
 
 Every process a turn starts has `OPENTEAM_CHILD=openteam` in its environment, so `openteam` is the marker to pass to `kill_orphan`. `pid_started` is Unix seconds.
 
@@ -173,6 +180,8 @@ All routes that change something are for the page on this computer only.
 
 **The page.** `web/views/settings/map.js` names the pages and their groups, `finds.js` what the search finds. A page is a module with `draw(at)` and, when it needs them, `enter(at)`, `tick(at)`, `title(at)` and `live`; it has an address of its own (`#settings=tools&of=linear`). `page.js` holds what they share: the head, a line with a control, reading from the server, what went wrong, undo. `views/find/` is Cmd-K and the list of keys.
 
+A tool server entry with `gh: true` (GitHub's address only) stores no key. `tools.of_seat` turns it into a program entry, `agents/ghbridge.py`, which reads `gh auth token` itself and passes messages to the server, because an adapter writes headers into files of a turn. The seat tool `ask_for_tool` (`engine/toolasks.py`, table `tool_asks`, one per top room and name) puts a card into `room.tool_asks`; `POST /api/toolasks/ID {do: give|later, tool?}` is the person's answer.
+
 ## Saved teams
 
 `core.teams` is a `SavedTeams`. A team is a row of `saved_teams`: name, about, a `spec` and a `version` that changes with each save.
@@ -211,6 +220,12 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 - **Again.** The lead may have a task done again three times (`limit_tries`). The person's "again" sets that count and the pauses back.
 - **The end.** When a run of the lead ends in which tasks were settled, a notice gives the facts from the list: how many are done, what failed or was left out, how the checks stood, and which work nobody but its author looked at.
 - **A person's task** counts under "Needs you" once it can begin. After 24 hours it says so once more, in the chat thread or by a notice to the phone.
+- **A question to one who has finished** (`crew/peers.py`). `message_teammate` with a question mark to a member whose task is done begins a run in the room of that member: one `handoff` turn, read-only, in its own session, ten minutes at most, with `policy.answers` `{seat, note, task}`. Its `parent_run` is the run of the one who asked, which stays open until then and gets the answer in a `followup` turn. Once for each asker and each task that was asked about. Where it cannot begin (a limit, no copy any more) the message is only kept, and the one who asked is told why.
+- **What leaves the computer.** `plan_tasks` takes `goes_out`, a list of short lines. They stand in the question before the plan begins and in the notice of the split. An empty list says that nothing leaves; without the field the question says that the lead did not tell. It is what the lead says and changes no right.
+- **What was done** (`web/views/conversation/did.js`). The page counts it from the steps and the approvals that it has, over the run and all runs below it. The server gives the steps of the last 40 turns of a room, so nothing is said when a part of the work is older than that.
+- **A person's own terminal** (`crew/terminal.py`). The owner's tools `take_task` and `finish_task`. Taking is one `UPDATE … WHERE state='open' AND taken IS NULL`, which makes the task the person's (`kind` person, `taken`, and in `taken_from` whose it was); `_ready` and `_begin` then pass it by. Only a task that nothing holds up and that is not another person's. The client gets the text, what the tasks before it brought, and the folder where the crew's work comes together. `terminal` in a task and in `count` says so, `give_back` on the page undoes it. After `finish_task` the crew goes on with the door that the conversation had, never with the owner's.
+- **What it used** (`crew/used.py`). `runs.task` says for which task a run works; `Tasks._runs` sets it wherever a task gets a run, so the time before a pause and a repair count too. `used` of a task and of the whole answer has `input`, `cached`, `output`, `helpers`, `seconds` (of turns, with the time they waited for a yes), `parts` and `untold`: turns of which the program told nothing. What was set aside by going back is counted. No money.
+- **Progress** (`crew/progress.py`). The tool `progress` keeps one line (`tasks.progress`, `progress_at`) of a task that is being done. It wakes nobody; `count` has `said`, so the page reads the list again, and `at-work` has `progress` `[{who, text}]`. `prepare` gives the line back to a turn that has a note, to one without a session and after a limit. "Again" clears it.
 - **Stop** on the conversation ends the runs of all its members, the checks of a join, and everything that had not begun.
 
 | Route | Purpose |
@@ -227,7 +242,7 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 ## Work that lasts (`engine/lasting.py`)
 
 - **`runs.until`** makes a run a lasting one: it works in a separate copy, or it became shared work (`lasting.shares`, called by `tasks` when the first task begins), and its door is no chat app. A child has the `until` of its parent. Behind it `_begin` refuses with `limit_time`, and `lasting.deadline(run)` still leaves `limits.minutes` for a last turn. `lasting.heard(run)` moves it on with each word of the person, `set_hours` at once. Sleep, time away, open approvals and a pause for a used-up limit are added to it.
-- **The end of a lasting turn** comes from `TurnSpec.still_s` in the runner (nothing new for `turn_minutes`), or from `Runs.expire`, which ends the process when the time of the run is over.
+- **The end of a lasting turn** comes from `TurnSpec.still_s` in the runner (nothing new for `turn_minutes`; twice as long while a command or tool runs), or from `Runs.expire`, which ends the process when the time of the run is over.
 - **Cut off.** `turns.interrupted` gives a turn that had `tree` to `lasting.cut_off`. It is queued again under the same number with `attempt + 1` (so `_once` and the messages know what it did), and the keys of its old steps get a suffix, because a CLI counts from the start. Else the turn is `lost` and `core._ask` puts the question of OpenTeam with `turn`; `questions._close` finds it with `lasting.asked`. Any answer but "Stop" lets it go on.
 - **`turns.not_before`, `turns.waits`** (columns): a pause after a failure that matches `PASSES`. `claim` leaves such a turn out until then.
 - **`core.turns.waits(turn)`** is the sentence of a queued turn for the page: when it goes on, or that no place is free (`full`). `core.turns.waiting` has the runs whose time stands still.
@@ -330,6 +345,8 @@ A write from the web page or a chat app needs a grant for that project and door,
 
 A lead also has `ask_user` and `submit_result`. A question asked in a child room is copied to its lead's room, and an answer in either place closes both. Without `to` an answer goes to the oldest open question of the run, with `to` to the oldest of each named seat; `say` returns `answered` and `still_open`. A question gets its delivery only when it is the oldest one open.
 
+A CLI can also ask by itself in the middle of a turn: a tool server that wants to know something (`adapters/asked.py` says which forms are shown), or `request_user_input` of Codex. The parser calls `put`, the runner `on_ask` with the kind `question`, and `core.questions.put` posts an ordinary question of that member and waits. The answer goes back into the same turn (`held`). When nobody waits any more, or with `later` (Codex asks without waiting), it begins a turn like any other answer.
+
 A turn keeps its `pid` until its process has ended, also when it is cancelled, and `recover` stops every process that still has one. `start_team` and `continue_team` of a lead turn that runs again return `already_started` with what the earlier attempt started.
 
 `continue_team` is `core.say`. A deliberation has two rounds (`ROUNDS` in `engine/runs.py`). `core.seat_tools.may_message` decides whether a turn is offered `message_teammate`. `blocked(folder)` in `projects/folders.py` says why the daemon cannot read a folder; `start_team` and `say` turn that into `folder_blocked` (503).
@@ -362,6 +379,8 @@ On the page:
 - `parts/diagram.js` with `frame.html` and `frame.js`: Mermaid, SVG and HTML previews run in `<iframe sandbox="allow-scripts">`, which has no origin, under a CSP of its own with `connect-src 'none'`. They get their text by `postMessage`. Its two scripts carry `Cross-Origin-Resource-Policy: cross-origin`, because a frame without an origin could not load them otherwise.
 - `vendor/`: Temml (formulas) and Mermaid, the only third-party JavaScript, pinned in `vendor/README.md`.
 
+**Opened on this computer** (`projects/opening.py`). `POST /api/open` `{what: open|finder, file | room, path}`, from the page on this computer only and on a Mac only (`me.opens`). It resolves a path as the viewer does, so nothing hidden, nothing outside the folder of the conversation and nothing that is not in OpenTeam's folder of results. `open` takes documents, tables and pictures by their ending and their first bytes, and no file that names its own program in an extended attribute; everything else is only shown in the Finder.
+
 ## Routines, check-backs, search, interrupting
 
 `crew/routines.py` owns `routines`, `routine_runs` and `checks`. A thread of the scheduler calls `core.routines.tick()` every second; tests set `core.routines.clock`. The next time is claimed in one transaction before anything starts. A routine starts through `core.say_in_thread` as `Principal("web")` with access `read` or `ask`, never `write`; its conversation is `web:routine-ID` or `web:routine-ID-TIME`. A check-back (seat tool `check_back`) continues its room through `core.work.wake`, with no more rights than the run that set it had and the room has now; it waits while the conversation is at work.
@@ -371,6 +390,10 @@ On the page:
 **Looking first** (`crew/looks.py`). A routine with `look` asks no model at its time. `look` is `{"kind": "files", "paths"}`, `{"kind": "git", "ref"}` or `{"kind": "command", "run"}`; `looks.look(folder, spec, seen)` gives `{same, seen, told}` or refuses with `look_failed`. The history entry is `looking`, then `nothing` (entries in a row are one row with `looks`), `failed`, or a run whose prompt holds `told` inside a frame. `seen` moves only when that run has started, and the first look only remembers. Only a routine that looks first may run every 5 to 59 `minutes`. `look` is taken from the page on this computer alone, and a command runs outside every sandbox with the person's rights. A fetch is refused when the repository's own settings could start a program.
 
 **Goals** (`crew/goals.py`). A routine with `until` (`{done_when, most, runs, still, last, said, next, word}`) stays in one conversation. Its runs have `policy.goal`, and only there does `submit_result` take `goal` (`going`, `reached`, `blocked`). After a run that ended `done`, `goals.ran` counts it and pauses the routine as `reached`, `blocked`, `circles` (3 runs of a member that may change files with the same files before and after and no task touched) or `most`. Only the person goes on or ends it, with `goals.decide` from the page of this computer (`done` is the end); `resume` and `run` refuse with `decide`. A check of the project runs by itself after `reached` only where `core.checks.automatic(project)` exists and says so.
+
+**Allowed every time** (`crew/standing.py`). A run that a routine starts has `policy.routine`; the runs of its shared work find it over `parent_run`. An approval of a command there offers the scope `every`, and the yes puts `{key, command, folder, at}` into `routines.allowed`. `approvals.ask` then answers without a card: the same text in the same folder, for this routine. The scope is not offered for a command that `acts.sends_out` or `names_secret` knows, that has a variable, `~` or `..` in it, that has a word which `guarded` holds back, or whose card says anything that the module does not know; nor for edits and tools. Given on the page on this computer only, removed with `POST /api/routines/ID/allowed` `{remove: key}`, and gone when the routine gets another project or place.
+
+**Proposed by a member** (`crew/proposals.py`). The tools `propose_routine` and `propose_skill` put a row into `proposals`; nothing reads that table but the page. A routine is for the project of its conversation, asks before changes only where the run may change files, and works in a separate copy where the conversation does. `_seen` looks at that again for the page and at the yes, so rights that were taken back in between are gone. Five may wait from one conversation; they go with it when it is deleted. `me.proposed` has the counts, `GET /api/proposals` all of it, `POST /api/proposals/ID` `{keep}` the answer: the page on this computer only, not the owner's token, which a coding agent has.
 
 | Route | Purpose |
 |---|---|
@@ -389,6 +412,8 @@ On the page:
 A message of the person waits while its `seq` is in the `seqs` or `told` of a turn that never began; `core.room` returns both for each turn. `POST /api/messages/SEQ/now` does for it what `now` would have done, and `/take-back` removes it from those turns and returns `{text, files}` (scope `web`, refused with `too_late` once a member read it). The message stays in the transcript with the notice `interrupt.TAKEN_BACK` in reply to it, and `interrupt.withdrawn(room)` keeps both out of prompts and of `read_room`. An inbox turn that is left empty is deleted, so it does not count as the member's last turn.
 
 A run that OpenTeam started (the message it began with is from `openteam`, or it stands in `routine_runs`) offers `submit_result` the argument `quiet`: there is nothing new. `core.room` marks a run `quiet` when every turn said so, it ended `done`, and it left no question, file, changed file or team. The page folds two or more quiet runs in a row into one row.
+
+A routine may name `post`, a place from `GET /api/chats` (`door` or `door:channel`); its runs are delivered there (`deliveries.place`). The setting `tell_me` names one chat app that also gets questions, approvals and results of runs of five minutes or more from conversations of the page (`rooms.shared = 2`; `engine/posts.py`), switched by `POST /api/channels/APP/tell {on}`.
 
 ## Changes: remarks and seen marks (`projects/folders.py`, `web/views/panel/changes.js`)
 
@@ -494,6 +519,8 @@ A wake is a row in `checks` with `about` `{pull, head, checks: [event], comments
 | `GET`, `POST /api/pulls/ID/review` `{head, text, findings: [{path, line, end, text}], request_id}` | What would be sent, and sending it. The page on this computer only |
 
 **Commands that send.** `acts.sends_out(command)` knows usual ways out (`git push`, `gh pr create`, `npm publish`, `curl -d`, `scp`). `approvals.ask` then sets `detail.sends`, and the card on the page says so. It is a hint and decides nothing.
+
+**What others ask for** (`engine/waiting.py`, table `waiting`): `POST /api/waiting` (chat apps: a colleague's message in a project channel), `GET /api/waiting`, `POST /api/waiting/ID {do: run|ignore}`; at most 20 per channel, 7 days; a run is `say_in_thread` with the person's rights in that place. `projects/github_in.py` asks `gh` every three minutes for comments and labels of insiders (setting `github_in`, `GET/POST /api/github-in`); `GET/POST /api/waiting/ID/reply` shows and sends the answer. Events: `room` with state `waiting` or `tool`. `say_in_thread(..., earlier=[[who, text]])` adds up to six quoted lines of a thread.
 
 ## Phone access (`server/remote.py`, `server/qr.py`)
 

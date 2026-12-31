@@ -11,6 +11,10 @@ export const size = (bytes) => (bytes == null ? '' : bytes < 1000 ? `${bytes} by
 const KINDS = { pdf: 'PDF', docx: 'Word document', xlsx: 'Excel workbook', xlsm: 'Excel workbook', pptx: 'PowerPoint slides', csv: 'CSV table', tsv: 'TSV table', md: 'Markdown', ipynb: 'Notebook', png: 'Picture', jpg: 'Picture', jpeg: 'Picture', gif: 'Picture', webp: 'Picture', svg: 'SVG picture', html: 'Web page', htm: 'Web page', mmd: 'Diagram', txt: 'Text' };
 export const kindName = (name) => KINDS[ending(name)] ?? (ending(name) ? `${ending(name).toUpperCase()} file` : 'File');
 
+// What this computer opens on a click. The server looks at the file itself too.
+const OPENS = ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'tsv', 'md', 'txt', ...DRAWN];
+export const opensHere = (name) => OPENS.includes(ending(name));
+
 // What the tab "Files" puts together. A file of another ending, such as source code, belongs to the changes.
 const GROUPS = { 'Pages to try': ['html', 'htm'], Documents: ['pdf', 'docx', 'pptx', 'md', 'txt', 'ipynb', 'mmd', 'rtf', 'odt'], Tables: ['csv', 'tsv', 'xlsx', 'xlsm'], Images: [...DRAWN, 'svg'] };
 export const groupOf = (name) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(ending(name))) ?? null;

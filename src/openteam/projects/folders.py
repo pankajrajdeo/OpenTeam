@@ -447,7 +447,7 @@ def shown(core, room: dict, run_id: int = 0) -> dict:
         found = core.states.of_run(room["cwd"], run)
         out["undo"] = bool(found["saved"] and found["names"] and run["state"] not in ("queued", "running", "needs_input"))
     else:
-        base = room["start"] or (git(room["cwd"], "merge-base", room["base"], "HEAD").stdout.strip() if out["copy"] and room["base"] else "HEAD")
+        base = room.get("start") or (git(room["cwd"], "merge-base", room["base"], "HEAD").stdout.strip() if out["copy"] and room["base"] else "HEAD")
         found = diff(room["cwd"], base or "HEAD")
     return {**out, "files": [{**f, "parts": orders.parts(top, f)} for f in found["files"]], "cut": found["cut"]}
 

@@ -33,6 +33,8 @@ export function questions() {
   return out.sort((a, b) => a.seq - b.seq);
 }
 
+// Tool servers that a member asked for and that nobody has answered.
+export const toolAsks = () => rooms().flatMap((room) => room.tool_asks ?? []).filter((a) => a.state === 'open' && !a.has);
 export const approvals = () => rooms().flatMap((room) => (room.approvals ?? []).filter((a) => a.state === 'pending').map((a) => ({ ...a, home: room }))).sort((a, b) => a.id - b.id);
 
 export const TAKEN_BACK = 'Taken back before anyone read it.';
@@ -55,6 +57,9 @@ export function timeline() {
   const seqs = new Set(all.map((m) => m.seq));
   const copies = new Set(all.filter((m) => m.kind === 'question' && m.reply_to && seqs.has(m.reply_to)).map((m) => m.seq));
   const shown = new Set(rooms().flatMap((r) => r.runs.map((run) => run.id)));
+  const answers = new Set(rooms().flatMap((r) => r.runs.filter((run) => run.answers).map((run) => run.id)));      // a question to one who has finished
+  const wrote = new Map();
+  for (const m of all) if (['note', 'answer'].includes(m.kind)) { const key = `${m.sender}|${m.text}`; if (!(wrote.get(key) < m.seq)) wrote.set(key, m.seq); }
   const errors = new Map(rooms().flatMap((r) => r.runs.filter((run) => run.state === 'failed').map((run) => [run.id, run.error ?? ''])));
   const backs = rooms().flatMap((room) => (room.backs ?? []).map((back) => ({ seq: back.seq, at: back.at, kind: 'notice', sender: 'openteam', recipients: [], text: '', home: room, back })));
   const told = new Set(backs.flatMap((m) => m.back.seqs));       // the same words for the members, in each of their rooms
@@ -62,6 +67,8 @@ export function timeline() {
   const began = branches.map((b) => ({ seq: b.seq + .5, at: b.at, kind: 'notice', sender: 'openteam', recipients: [], text: '', home: rooms()[0], branched: b }));
   for (const seq of branch?.notices.slice(1) ?? []) told.add(seq);
   return [...backs, ...began, ...all.filter((m) => !told.has(m.seq))].filter((m) => !copies.has(m.seq) && !(m.sender === 'human' && copies.has(m.reply_to))
+    && !(m.kind === 'note' && wrote.get(`${m.sender}|${m.text}`) < m.seq)      // it stands in the room of the one who gets it too
+    && !(m.kind === 'ask' && m.sender === 'openteam' && answers.has(m.run))
     && !(m.kind === 'notice' && m.text === TAKEN_BACK)            // the message itself says it
     && !(m.kind === 'notice' && m.ref_run && shown.has(m.ref_run))
     && !(m.kind === 'notice' && / did not answer \(/.test(m.text) && errors.get(m.run)))   // the end of the run says it

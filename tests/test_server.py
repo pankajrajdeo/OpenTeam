@@ -106,7 +106,7 @@ def test_web_session(site):
     assert status == 200 and guest.call("POST", "/api/tasks", {"text": "hello", "request_id": "2"}, **crumb)[1] == first
     site.finish(first["room"])
     room = guest.call("GET", f"/api/rooms/{first['room']}", **crumb)[1]
-    assert set(room) == {"room", "seats", "runs", "turns", "messages", "children", "last_event", "steps", "approvals", "live", "backs"}
+    assert set(room) == {"room", "seats", "runs", "turns", "messages", "children", "last_event", "steps", "approvals", "live", "backs", "tool_asks"}
     assert guest.call("POST", f"/api/rooms/{first['room']}/say", {"text": "more", "request_id": "3"}, **crumb)[0] == 200
 
 
@@ -174,7 +174,7 @@ def test_mcp_basics(site):
     assert rpc("ping")["result"] == {} and rpc("nope")["error"]["code"] == -32601
     names = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
     assert names == ["list_models", "start_team", "continue_team", "team_status", "team_result", "read_transcript", "team_cancel", "list_teams",
-                     "project_overview", "recall", "remember"]
+                     "project_overview", "recall", "remember", "take_task", "finish_task"]
     assert site.owner.call("POST", "/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"})[0] == 202
     wrong = site.owner.tool("start_team", tsak="x")["error"]
     assert wrong["code"] == "invalid" and "tsak" in wrong["message"] and "task" in wrong["allowed"]
@@ -230,7 +230,8 @@ def test_token_scopes_over_http(site):
     site.act = act
     result = site.owner.tool("start_team", task="x", seats=SEATS, cwd=site.repo, wait_seconds=10)
     assert result["answers"][0]["answer"] == "handed in"
-    assert seen["tools"] == ["read_room", "recall", "ask_user", "share_file", "remember", "propose_check", "check_back", "submit_result"]  # message_teammate only when there is one to ask
+    assert seen["tools"] == ["read_room", "recall", "ask_user", "ask_for_tool", "share_file", "remember", "propose_check", "propose_routine", "propose_skill",
+                             "check_back", "submit_result"]  # message_teammate only when there is one to ask
     assert (seen["start"], seen["read"], seen["room"]) == ("not_allowed", "not_allowed", "invalid")
     assert seen["api"] == [403] * 5
     assert Client(site.port, seen["token"]).call("POST", "/mcp", {})[0] == 401  # over with the turn
@@ -461,7 +462,7 @@ def test_bridge_outlives_the_daemon(daemon):
     try:  # nothing runs yet
         assert bridge.ask("initialize", protocolVersion="2025-06-18")["result"]["serverInfo"]["name"] == "openteam"
         assert bridge.ask("ping")["result"] == {}
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 11
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 13
         call = bridge.send("tools/call", name="start_team", arguments={"task": "x", "seats": [{"harness": "claude"}]})
         time.sleep(1)
         daemon.start(FAKE_CLI="[[fake hang]]")
@@ -486,7 +487,7 @@ def test_bridge_always_answers(daemon):
     bridge = Bridge(daemon)
     try:
         assert bridge.ask("initialize", protocolVersion="2025-06-18")["result"]["serverInfo"]["name"] == "openteam"
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 11
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 13
         reply = bridge.ask("tools/call", name="list_teams", arguments={})
         assert reply["result"]["isError"] and tool_body(reply)["error"]["code"] == "bad_config"
         assert "config.toml" in tool_body(reply)["error"]["next"]
@@ -510,7 +511,7 @@ def test_bridge_uses_a_seat_token(daemon):
     db.close()
     bridge = Bridge(daemon, OPENTEAM_TOKEN="seat-token")
     try:
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 8
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 11
         reply = tool_body(bridge.ask("tools/call", name="start_team", arguments={"task": "x"}))
         assert reply["error"]["code"] == "not_allowed"
         assert tool_body(bridge.ask("tools/call", name="submit_result", arguments={"answer": "x"}))["accepted"]

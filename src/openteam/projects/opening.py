@@ -1,0 +1,62 @@
+"""“Show in Finder” and “Open” for a file of a conversation: only from the page on this computer, only for what the page may show anyway.
+
+A file that an agent wrote is opened only when its ending and its first bytes say that it is a document, a table or a picture. Whatever
+could run when it is opened (programs, scripts, web pages, workbooks with macros) is only shown in the Finder."""
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+from ..system.callers import Refused
+from ..system.routes import route
+from .files import PICTURES, picture
+from .preview import inside
+
+OPEN = "/usr/bin/open" if sys.platform == "darwin" else None
+TEXTS = {".txt", ".md", ".csv", ".tsv"}
+MARKS = {".pdf": b"%PDF-", ".docx": b"PK\x03\x04", ".xlsx": b"PK\x03\x04", ".pptx": b"PK\x03\x04"}
+FINDER = "Show it in the Finder instead."
+
+
+def opens(path: Path) -> bool:
+    """Is it a document that its program only shows?"""
+    kind = path.suffix.lower()
+    with open(path, "rb") as file:
+        head = file.read(65536)
+    if kind in TEXTS:
+        return b"\0" not in head and not head.startswith(b"#!")
+    if kind in MARKS:
+        return head.startswith(MARKS[kind])
+    return PICTURES.get(picture(head)) == (".jpg" if kind == ".jpeg" else kind)
+
+
+def _run(*args: str) -> int:
+    return subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15).returncode
+
+
+@route("POST", "/api/open", "web", here=True)
+def _open(call):
+    core, args = call.core, call.args
+    if not OPEN:
+        raise Refused("not_here", "This works only on a Mac.")
+    if args.get("file"):
+        row = core.db.one("SELECT * FROM files WHERE id=?", str(args["file"]))
+        path = row and core.files.path(row)
+        if not path or not path.is_file():
+            raise Refused("not_found", "This file is not here any more.", 404)
+        if row["room"]:
+            core._room(call.p, row["room"])
+    else:
+        path = inside(core._room(call.p, str(args.get("room")))["cwd"], str(args.get("path") or ""))
+    if args.get("what") == "finder":
+        failed = _run(OPEN, "-R", str(path))
+    elif not opens(path):
+        raise Refused("not_opened", f"A file of this kind could start something, so it is not opened from here. {FINDER}", 403)
+    elif not _run("/usr/bin/xattr", "-p", "com.apple.LaunchServices.OpenWith", str(path)):      # the file itself names the program that opens it
+        raise Refused("not_opened", f"This file asks for a program of its own choice, so it is not opened from here. {FINDER}", 403)
+    else:
+        failed = _run(OPEN, str(path))
+    if failed:
+        raise Refused("not_opened", "The computer found no program for this file.", 409)
+    return {"opened": path.name}

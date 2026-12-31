@@ -32,7 +32,7 @@ dialog:has(.pull-form) { width: min(640px, calc(100vw - 32px)); }
 .link-starts button { min-height: 32px; padding: 4px 12px; font-size: var(--t14); }
 .review-found { display: grid; gap: 16px; margin: 8px 0 0; padding: 0; list-style: none; }
 .review-found li { display: grid; gap: 4px; }
-.review-found .check .mono { min-width: 0; overflow-wrap: anywhere; font-size: var(--t13); }
+.review-found .pick .mono { min-width: 0; overflow-wrap: anywhere; font-size: var(--t13); }
 .review-found textarea:disabled { opacity: .55; }
 @media (pointer: coarse) { .link-starts button { min-height: 44px; } }
 .review-found textarea { field-sizing: content; min-height: 100px; }

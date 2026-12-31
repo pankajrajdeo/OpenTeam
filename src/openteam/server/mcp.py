@@ -6,7 +6,7 @@ import logging
 
 from .. import __version__
 from ..agents import adapters
-from ..crew import desk, findings as notes, orders
+from ..crew import desk, findings as notes, orders, progress
 from ..engine import prompts
 from ..engine.core import Core
 from ..engine.reading import WAIT_S
@@ -123,7 +123,7 @@ LIST_TEAMS = _tool("list_teams", "Teams at work and earlier ones, each with its 
                    limit=_n("Default 20."))
 MESSAGE = _tool(
     "message_teammate", "Tell or ask one teammate something. You do not wait: a reply comes in a later turn of yours. "
-    "Only for what the teammate has to know, or can settle and you cannot.",
+    "Only for what the teammate has to know, or can settle and you cannot. In shared work a question, with a question mark, is also answered by one who has finished: once for each task of theirs.",
     ["to", "text"], IN_ROOM, to=_s("Exact name. In shared work, \"lead\" is the one who gave out the tasks."), text=_s("A question that can be understood without your answer."))
 TASK = {"type": "object", "required": ["title", "for"], "additionalProperties": False, "properties": {
     "title": _s("What will be there when it is done, in a few words."),
@@ -138,7 +138,9 @@ TASK = {"type": "object", "required": ["title", "for"], "additionalProperties": 
     "write": _b("false for a task that only looks and reports, such as research or a check. Default: it may change files if this conversation allows it.")}}
 PLAN_TASKS = _tool("plan_tasks", "Split the work into tasks for the crew. All that do not wait for another begin at once, each member in its own separate copy of a git "
                    "project, and finished work is joined for you. End your turn after it: you are woken when all is settled, or when a task failed.",
-                   ["tasks"], STARTS, tasks={"type": "array", "items": TASK, "description": "1 to 12. Few and whole ones: each a result that can be checked by itself."})
+                   ["tasks"], STARTS, tasks={"type": "array", "items": TASK, "description": "1 to 12. Few and whole ones: each a result that can be checked by itself."},
+                   goes_out={"type": "array", "items": {"type": "string"}, "description": "What of this will leave the computer, one short line each, such as \"push the branch to GitHub\" "
+                             "or \"write to the issue\". An empty list when nothing does. The person reads it before they say yes. It allows nothing."})
 CHANGE_TASK = _tool("change_task", "Settle a task that failed, was stopped or is no longer needed.", ["number", "do"], IN_ROOM, number=_n("Its number."),
                     do=_s("again: it is done once more. leave_out: the work goes on without it. done: a person's task is done, as they told you.", enum=["again", "leave_out", "done"]),
                     text=_s("With again: what is different this time. It is added to the task."), result=_s("With done: what came out of it."),
@@ -149,6 +151,9 @@ ASK_USER = _tool("ask_user", "Ask the person something only they can decide. The
                  ["question"], IN_ROOM, question=_s("One clear question."),
                  options={"type": "array", "description": "The choices, if there are any: up to six short texts, the one you advise first. "
                           "The person can always write something else.", "items": {"type": "string"}})
+ASK_TOOL = _tool("ask_for_tool", "Ask the person for a tool server (MCP) that you need and do not have, such as the one of an issue tracker. They see a card "
+                 "and decide; you get nothing by asking. Once for each tool in a conversation. Then go on without it and say what is missing.",
+                 ["name", "why"], IN_ROOM, name=_s("The service or tool, such as Linear or GitHub."), why=_s("In one sentence, what you would do with it."))
 SHARE = _tool("share_file", "Show the person a picture or a file from the working folder together with your answer, such as a plot, a screenshot or a "
               "report. Do not paste its content.", ["path"], IN_ROOM, path=_s("Path of the file."), caption=_s("What it shows, in a few words."))
 PROJECT = _s("A project of the user's crew. Default: the one of the current folder.")
@@ -166,6 +171,11 @@ RECALL = _tool("recall", "Search what was asked and answered in earlier conversa
 OVERVIEW = _tool("project_overview", "Where a project of the user's crew stands: who is at work on what, what waits for the user, what was finished lately "
                  "and what the crew remembers. Its conversations can be continued with continue_team, also those that began in a chat app or on the page.",
                  project=PROJECT)
+TAKE = _tool("take_task", "Take an open task from the list of the user's crew, to do it in this session. Only when the user asks for it. Without `task` it lists what is open in the "
+             "project of the current folder. With it the crew leaves the task to the user, whose page says that it is done here; you get what it is about and the folder "
+             "to work in. It gives you no other rights.", [], IN_ROOM, task=_n("The number from the list."), project=PROJECT)
+FINISH = _tool("finish_task", "Hand in what came of a task that this session took. The crew reads it and goes on.", ["task", "result"], IN_ROOM, task=_n("Its number."),
+               result=_s("What you did and what came of it, with the names of the files you changed. For somebody who saw nothing of this session."))
 REWRITE = _tool("remember_rewrite", "Propose a tidied text for the whole memory of this project. The person sees the difference and decides.", ["text"], IN_ROOM,
                 text=_s("All lines of the new text."), why=_s("What you changed, in a few words."))
 PROPOSE_CHECK = _tool("propose_check", "Propose a command that checks this project, such as its tests, or `setup` for what brings its dependencies. The "
@@ -176,6 +186,21 @@ CHECK_BACK = _tool(
     "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them. "
     "Not for waiting on something you can be told about: when a task ends you are woken anyway.",
     ["in_minutes", "note"], IN_ROOM, in_minutes=_n("From 5 to 1440."), note=_s("What to check, understandable on its own."))
+WHEN = {"type": "object", "required": ["every"], "additionalProperties": False, "description": "How often, such as {\"every\": \"weekdays\", \"at\": \"09:00\"}.", "properties": {
+    "every": _s("hours, day, weekdays, week or once.", enum=["hours", "day", "weekdays", "week", "once"]), "at": _s("The time of day, such as 09:00. For all but hours."),
+    "hours": _n("For hours: how many lie between, 1 to 168."), "day": _n("For week: 0 is Monday, 6 is Sunday."), "date": _s("For once: the day, such as 2026-03-31.")}}
+PROPOSE_ROUTINE = _tool("propose_routine", "Propose a task that runs by itself at set times, when the person asks for one, or when you have done the same thing for them several "
+                        "times. The person sees all of it and decides; nothing runs before. It works in the project of this conversation and never with more "
+                        "rights.", ["name", "text", "when"], IN_ROOM, name=_s("A few words, such as Morning check."), text=_s("The task, understandable without this conversation."),
+                        when=WHEN, to=_s("Who does it: a member, or crew. Default: you."), access=_s("read (default), or ask: it asks before each change.", enum=["read", "ask"]),
+                        same=_b("True when it goes on in one conversation each time. Default: a new one."))
+PROPOSE_SKILL = _tool("propose_skill", "Propose a way of working that should be done the same way each time, as a skill for the crew: when the person asks for one, or when you had "
+                      "to find out something laborious that will be needed again. The person reads all of it and decides; no member has it before. For a single "
+                      "fact use `remember`.", ["name", "about", "text"], IN_ROOM, name=_s("Short, in small letters with hyphens, such as release-notes."),
+                      about=_s("One sentence: what it is for and when to use it. Members choose it by that."), text=_s("The instructions, in Markdown: the steps, what to watch for, how to check."))
+PROGRESS = _tool("progress", "Say in one line how far your task is, such as \"3 of 5 pages done, now the tests\". The person sees it at the task; nobody is woken, and you "
+                 "go on at once. You get the last line back if you are interrupted. Say what is finished, not what you intend.", ["text"], IN_ROOM,
+                 text=_s(f"At most {progress.MOST} characters."))
 SUMMARY = _s("At most three sentences that can be read on a phone.")
 GOAL = _s("Only in a run that works on a goal. going: there is more to do; say the next step in your answer. reached: every part of 'Done when' is "
           "met; hand in the proof for each. blocked: you need something from the person; say exactly what.", enum=["going", "reached", "blocked"])
@@ -213,11 +238,13 @@ def _without(tool: dict, *names: str) -> dict:
 
 COORDINATOR = [LIST_MODELS, START_TEAM, CONTINUE_TEAM, TEAM_STATUS, TEAM_RESULT, READ_TRANSCRIPT, TEAM_CANCEL, LIST_TEAMS, OVERVIEW, RECALL]
 TOOLS = {
-    "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR] + [REMEMBER],
+    "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR] + [REMEMBER, TAKE, FINISH],
     # A lead never waits, and names projects instead of folders.
     "lead": [_without(t, "wait_seconds", "cwd", "share", *(["project"] if t in (OVERVIEW, RECALL) else [])) for t in COORDINATOR] + [
-        PLAN_TASKS, CHANGE_TASK, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, PROPOSE_CHECK, CHECK_BACK, ORDER, LEAD_SUBMIT],
-    "seat": [MESSAGE, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), PROPOSE_CHECK, CHECK_BACK, ORDER, SUBMIT],
+        PLAN_TASKS, CHANGE_TASK, PROGRESS, ASK_USER, ASK_TOOL, SHARE, _without(REMEMBER, "project"), REWRITE, PROPOSE_CHECK, PROPOSE_ROUTINE, PROPOSE_SKILL,
+        CHECK_BACK, ORDER, LEAD_SUBMIT],
+    "seat": [MESSAGE, PROGRESS, READ_ROOM, _without(RECALL, "project"), ASK_USER, ASK_TOOL, SHARE, _without(REMEMBER, "project"), PROPOSE_CHECK, PROPOSE_ROUTINE, PROPOSE_SKILL,
+             CHECK_BACK, ORDER, SUBMIT],
     "desk": [desk.SUBMIT],         # a channel agent has this one and nothing else
 }
 
@@ -233,7 +260,7 @@ def tools(core: Core, p: Principal) -> list[dict]:
         submit = {**submit, "inputSchema": {**submit["inputSchema"], "required": ["answer", "findings"]}}
     swap = {SUBMIT["name"]: submit} if p.scope == "seat" else {SUBMIT["name"]: _without(LEAD_SUBMIT, *hidden)} if p.scope == "lead" else {}
     ordering = bool(turn and orders.asked(core, turn))
-    return [swap.get(t["name"], t) for t in TOOLS[p.scope] if (t is not MESSAGE or core.may_message_now(p)) and (t is not ORDER or ordering)
+    return [swap.get(t["name"], t) for t in TOOLS[p.scope] if (t is not MESSAGE or core.may_message_now(p)) and (t is not ORDER or ordering) and (t is not PROGRESS or progress.offered(core, turn))
             and (t is not REWRITE or core.memory.tidying(p))]
 
 
@@ -321,8 +348,18 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         return core.recall.recall(p, **args, room=room, folder=meta.get("openteam/cwd"))
     elif name == "project_overview":
         return core.recall.overview(p, **args, folder=meta.get("openteam/cwd"))
+    elif name == "progress":
+        return progress.note(core, p, **args)
     elif name == "propose_check":
         return core.checks.propose(p, **args)
+    elif name == "take_task":
+        return core.terminal.take(p, **args, folder=meta.get("openteam/cwd"))
+    elif name == "finish_task":
+        return core.terminal.finish(p, **args)
+    elif name == "propose_routine":
+        return core.proposals.routine(p, **args)
+    elif name == "propose_skill":
+        return core.proposals.skill(p, **args)
     elif name == "check_back":
         return core.routines.check_back(p, **args)
     elif name == "order_changes":

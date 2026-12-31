@@ -1,6 +1,6 @@
 // An action that waits for a yes: all that will happen, and the answers to it.
 import { h, icon } from '../../parts/element.js';
-import { button, mainButton, plainButton, unread } from '../../parts/button.js';
+import { button, linkButton, mainButton, plainButton, unread } from '../../parts/button.js';
 import { clock, label, since, visible } from '../../parts/words.js';
 import { diffView } from '../../parts/diff.js';
 import { field } from '../../parts/field.js';
@@ -75,6 +75,7 @@ export function approvalCard(a, many) {
   const once = mainButton('Allow once', decide(true, 'once'));
   const acts = h('div', { class: 'acts' }, plainButton('Deny…', () => { acts.hidden = true; deny.hidden = false; why.focus(); }, { class: 'first' }), edit,
     a.scopes.includes('run') && !app.me?.device ? button(a.kind === 'edit' ? 'Allow all changes in this task' : 'Allow it for this task', decide(true, 'run'), { class: 'wide-b' }) : '', once);
+  const every = linkButton(h('span', {}, 'Allow this every time for “', h('bdi', {}, detail.routine?.name), '”'), decide(true, 'every'));
   const all = detail.hidden ? whole(a, [...acts.children].slice(1), problem) : '';
   const deny = h('div', { class: 'deny', hidden: true }, field(`Tell ${label(a.seat)} why not (optional)`, why),
     h('div', { class: 'acts' }, plainButton('Back', () => { deny.hidden = true; acts.hidden = false; once.focus(); }), button('Deny', decide(false))));
@@ -89,6 +90,7 @@ export function approvalCard(a, many) {
       detail.outside ? careful('This file is outside the project, hidden, tells agents what to do, or runs by itself later. Look twice.') : '',
       detail.sends ? careful('This sends something out of this computer.') : '',
       detail.secret ? careful('It names a file that looks like it holds keys or passwords. Allow it only if you know why it has to leave.') : '',
+      a.scopes.includes('every') && !app.me?.device ? h('div', {}, every, h('p', { class: 'quiet small' }, 'Only this very command. You can take it back under Settings, Routines.')) : '',
       detail.host ? careful(`It connects to ${visible(detail.host)}.`) : '',
       h('p', { class: 'quiet small' }, place?.project ? `In ${[place.project, place.copy ? `separate copy ${place.branch}` : place.branch, detail.folder].filter(Boolean).join(', ')}. ` : '',
         `Asked ${since(a.at)}. Without an answer by ${clock.format(a.until * 1000)} it is not done.`), problem),

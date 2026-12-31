@@ -13,7 +13,7 @@ from openteam.agents.adapters import TurnResult
 from openteam.crew import tasks
 from openteam.projects import folders as projects
 from openteam.system import config
-from openteam.system.callers import Principal, Refused
+from openteam.system.callers import OWNER, Principal, Refused
 
 
 def mine(spec):
@@ -232,16 +232,48 @@ def test_a_used_up_limit_is_a_pause_and_no_failure(stage, repo, home):
         ran.append(number)
         if ran == [1]:
             write(spec, "half.py", "half\n")
+            tools.call("progress", text="2 of 5 parts are done")
             return used_up(stage, "codex", 2)
         if number == 1:
-            assert Path(spec.cwd, "half.py").exists() and "go on from it" in spec.prompt
+            assert Path(spec.cwd, "half.py").exists() and "go on from it" in spec.prompt and "2 of 5 parts are done" in spec.prompt
     room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Ada", "write": False}, {"title": "Three", "for": "Ada", "write": False}], work)
     until(lambda: any(t["word"].startswith("waits for the limit until ") for t in listed(stage, room).values()))
     until(lambda: all(stage.core.tasks._waits(t) for t in stage.core.tasks.of(room)))        # the others are not started into it
     assert ran == [1] and stage.seats().count("lead") == 1
     stage.finish(room, 20)
     assert sorted(ran) == [1, 1, 2, 3] and {t["state"] for t in listed(stage, room).values()} == {"done"} and stage.seats().count("lead") == 2
+    spent = listed(stage, room)[1]["used"]
+    assert (spent["input"], spent["output"], spent["parts"], spent["untold"]) == (10, 2, 2, 1)           # both runs of it count, and what was not told is said
     assert len([m for m in stage.messages(room, "notice") if m["text"].startswith("Paused: the limit of Codex is used up until")]) == 1
+
+
+def test_a_task_that_the_terminal_took_is_no_ones_else_until_it_is_given_back(stage, repo, home):
+    ran, core = [], stage.core
+
+    def work(number, spec, tools):
+        ran.append(number)
+        if number == 1:
+            core.db.run("UPDATE tasks SET not_before=? WHERE number>1", time.time() + 60)
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace", "after": [1], "write": False},
+                                    {"title": "Three", "for": "Lin", "after": [1], "write": False}, {"title": "Four", "for": "Ada", "after": [2, 3], "write": False}], work)
+    until(lambda: listed(stage, room).get(1, {}).get("state") == "done")
+    ids = {n: t["id"] for n, t in listed(stage, room).items()}
+    assert [t["title"] for t in core.terminal.take(OWNER, folder=str(repo))["open"]] == ["Two", "Three"]          # not the one that waits for others
+    refused("not_allowed", core.terminal.take, WEB, task=ids[2], project="site")
+    for number in (2, 3):
+        given = core.terminal.take(OWNER, task=ids[number], project="site")
+        assert given["folder"] == core.room(WEB, room)["room"]["cwd"] and "done by Ada" in given["done_before"][0]
+        refused("not_open", core.terminal.take, OWNER, task=ids[number], project="site")
+    core.db.run("UPDATE tasks SET not_before=NULL")                 # they could begin now, and nobody does
+    core.tasks.tick()
+    assert ran == [1] and core.room(WEB, room)["room"]["tasks"]["terminal"] == 2 and not listed(stage, room)[2]["yours"]
+    core.tasks.act(WEB, ids[2], "give_back")
+    until(lambda: listed(stage, room)[2]["state"] == "done")
+    refused("not_yours", core.terminal.finish, OWNER, task=ids[2], result="Too late.")
+    core.terminal.finish(OWNER, task=ids[3], result="I did it by hand.")
+    stage.finish(room, 20)
+    assert ran == [1, 2, 4] and {t["state"] for t in listed(stage, room).values()} == {"done"}
+    assert {r["door"] for r in core.db.all("SELECT json_extract(policy,'$.door') door FROM runs")} == {"web"}      # no more rights than the conversation had
 
 
 def test_the_fourth_limit_is_a_failure_and_the_lead_goes_on_after_its_own(stage, repo, home):
@@ -303,7 +335,7 @@ def test_the_person_sees_the_plan_first_if_they_want(stage, repo, home):
             return "ok"
         if plans:
             assert "Ana Lima (statistics)" in spec.prompt
-            tools.call("plan_tasks", tasks=told(*plans.pop(0)))
+            tools.call("plan_tasks", tasks=told(*plans.pop(0)), **({} if plans else {"goes_out": ["push the branch to GitHub"]}))
             return "planned"
         return "All is there."
     stage.act = act
@@ -314,8 +346,10 @@ def test_the_person_sees_the_plan_first_if_they_want(stage, repo, home):
     stage.core.say(WEB, room, text="Smaller, please")
     until(lambda: len(stage.messages(room, "question")) == 2 and stage.core.room(WEB, room)["room"]["state"] == "needs_input")
     assert not seen and [t["title"] for t in listed(stage, room).values()] == ["Enough", "Read it"]
+    silent, said = (m["text"] for m in stage.messages(room, "question"))
+    assert "did not say whether anything leaves" in silent and "as the lead says:\n- push the branch to GitHub\n" in said
     stage.core.say(WEB, room, text="Begin")
-    until(lambda: listed(stage, room)[1]["state"] == "done")
+    until(lambda: listed(stage, room).get(1, {}).get("state") == "done")
     assert seen == [1] and listed(stage, room)[2]["who"] == "Ana Lima"
 
 
@@ -328,7 +362,7 @@ def test_members_tell_each_other_what_matters(stage, repo, home):
             return "I use price_cents now."
         if number == 1:
             assert "message_teammate" in spec.prompt
-            until(lambda: "Grace" in stage.core.tasks.peers(tools.p.room))
+            until(lambda: "Grace" in stage.core.peers.of(tools.p.room))
             assert tools.message_teammate(to="Grace", text="The column is called price_cents.")["sent"]
             refused("unknown_seat", tools.message_teammate, to="Nobody", text="x")
             told.set()
@@ -337,6 +371,31 @@ def test_members_tell_each_other_what_matters(stage, repo, home):
     room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace"}], work)
     stage.finish(room, 20)
     assert listed(stage, room)[2]["result"] == "I use price_cents now."
+
+
+def test_a_question_to_one_who_has_finished_is_answered_once(stage, repo, home):
+    asked = []
+
+    def work(number, spec, tools):
+        now = spec.prompt.split("## Now")[1]
+        if "sent you the question below" in now:
+            assert "In which unit?" in now and not spec.write and spec.session_id
+            refused("limit_depth", tools.message_teammate, to="Grace", text="And you?")
+            return "In cents."
+        if number == 1:
+            return "I wrote the column price."
+        if "replied to the messages" in now:
+            assert "In cents." in now
+            return "I use cents."
+        asked.append(tools.message_teammate(to="Ada", text="In which unit?")["next"])
+        asked.append(tools.message_teammate(to="Ada", text="Are you sure?")["next"])
+        return "I do not know the unit."
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace", "after": [1]}], work)
+    stage.finish(room, 20)
+    assert "answers this" in asked[0] and "once already" in asked[1]
+    tasks = listed(stage, room)
+    assert tasks[1]["result"] == "I wrote the column price." and tasks[2]["result"] == "I use cents."
+    assert [s for s in stage.seats() if s != "lead"] == ["Ada", "Grace", "Ada", "Grace"]
 
 
 def test_without_git_one_member_changes_the_folder_after_the_other(stage, tmp_path, home):

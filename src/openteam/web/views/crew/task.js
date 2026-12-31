@@ -5,7 +5,7 @@ import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form } from '../../parts/field.js';
 import { state } from '../../parts/state.js';
 import { markdown } from '../../parts/text.js';
-import { label, lasted, list, visible, when } from '../../parts/words.js';
+import { label, lasted, list, used, visible, when } from '../../parts/words.js';
 import { app, named, ready } from '../../app/state.js';
 import { hrefOf } from '../../app/address.js';
 import { api } from '../../app/server.js';
@@ -45,13 +45,14 @@ function facts(task, all, told) {
   const spent = task.state === 'done' && task.started && task.ended && task.kind === 'member' ? `, took ${lasted(task.started, task.ended)}` : '';
   const talk = task.room ? h('a', { href: hrefOf(task.room), onclick: close }, task.talk ?? 'its conversation') : '';
   return [
-    h('p', { class: 'task-state' }, state(kind === 'waits' ? 'next' : kind, says), task.yours && !task.who ? '' : h('span', { class: 'quiet' }, `${who}${spent}`)),
+    h('p', { class: 'task-state' }, state(kind === 'waits' ? 'next' : kind, says), (task.yours && !task.who) || task.terminal ? '' : h('span', { class: 'quiet' }, `${who}${spent}`, kind === 'doing' && task.progress ? [', said at ', when(task.progress_at)] : '')),
     task.text ? h('div', { class: 'prose', dir: 'auto' }, markdown(task.text)) : '',
     task.done_when ? h('div', { class: 'prose', dir: 'auto' }, markdown(`**Finished when** ${task.done_when}`)) : '',
     task.after.length && kind !== 'waits' ? h('p', { class: 'small quiet' }, afterWords({ ...task, waits_for: task.after }, all)) : '',
     task.error && kind !== 'done' ? h('p', { class: 'error' }, visible(task.error)) : '',
     task.result ? h('section', { class: 'task-result' }, h('h3', {}, 'What came of it'), h('div', { class: 'prose', dir: 'auto' }, markdown(task.result))) : '',
     task.files.length ? h('p', { class: 'small', dir: 'auto' }, h('b', {}, 'Changed: '), list(task.files.slice(0, 8)), task.files.length > 8 ? ` and ${task.files.length - 8} more` : '', task.word === 'done, not checked' ? '. Nobody checked it yet.' : '') : '',
+    used(task.used) ? h('p', { class: 'small quiet' }, used(task.used)) : '',
     told && talk ? h('p', { class: 'small quiet' }, 'From ', talk) : '',
   ];
 }
@@ -72,8 +73,9 @@ export async function openTask(task, all, { done, see, told = false, again = fal
   if (going) return box(foot(task.state === 'doing' ? plainButton([icon('stop', 's'), 'Stop'], (e) => tried(e, act(task, { do: 'stop' })), { class: 'first bad' }) : '', work, shut()));
   if (task.state === 'planned') return box(h('p', { class: 'quiet small' }, 'To change the plan, write in the message box what should be different.'), foot(shut()));
   if (task.kind === 'person' && !finished) {
+    const aside = task.terminal ? plainButton('Give it back', (e) => tried(e, act(task, { do: 'give_back' })), { class: 'first' }) : leave();
     return box(form((data) => after(act(task, { do: 'done', result: data.get('result') })),
-      field(task.who ? `${task.who}’s answer, or what came of it (optional)` : 'Your answer, or what came of it (optional)', h('textarea', { name: 'result', rows: 3, maxlength: 20000, dir: 'auto' }), task.room ? 'The crew reads it and goes on.' : ''), foot(leave(), cancel(), submit('Mark as done'))));
+      field(task.who ? `${task.who}’s answer, or what came of it (optional)` : 'Your answer, or what came of it (optional)', h('textarea', { name: 'result', rows: 3, maxlength: 20000, dir: 'auto' }), task.room ? 'The crew reads it and goes on.' : ''), foot(aside, cancel(), submit('Mark as done'))));
   }
   if (finished && (task.kind === 'person' || dropped)) return box(foot(button('Take it up again', (e) => tried(e, act(task, { do: 'open' })), { class: 'first' }), work, shut()));
   const options = await hands(task.project, task.kind === 'crew');
