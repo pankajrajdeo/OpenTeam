@@ -1,36 +1,304 @@
 /* the services: a tile for each, with its mark */
-.services > .sechead > .with-i { flex: 0 1 240px; } .gallery { display: grid; gap: var(--s24); margin-top: var(--s16) !important; } .gallery h3 { color: var(--quiet); font-size: var(--t13); font-weight: 500; }
-.tiles-of { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: var(--s8); }
-.service { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s12); min-height: 64px; padding: 10px var(--s12); border: 1px solid var(--line); border-radius: var(--r); background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.service b { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; } .service small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; color: var(--quiet); font-size: var(--t13); line-height: 1.4; overflow-wrap: anywhere; } .service > svg:last-child { color: var(--quiet); }
+.services > .sechead > .with-i {
+  flex: 0 1 240px;
+}
+.gallery {
+  display: grid;
+  gap: var(--s24);
+  margin-top: var(--s16) !important;
+}
+.gallery h3 {
+  color: var(--quiet);
+  font-size: var(--t13);
+  font-weight: 500;
+}
+.tiles-of {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
+  gap: var(--s8);
+}
+.service {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s12);
+  min-height: 64px;
+  padding: 10px var(--s12);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.service b {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.service small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  color: var(--quiet);
+  font-size: var(--t13);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.service > svg:last-child {
+  color: var(--quiet);
+}
 /* Tools and skills: what was found somewhere, who may use what, the text of a skill. Routines and memory: the few things of their own. */
-.clientsteps { display: grid; gap: var(--s4); padding-left: 20px; list-style: decimal; }
-.findbar input { width: 100%; } .nothing { padding: var(--s24) 0; color: var(--quiet); }
-.facts.terms { grid-template-columns: 152px minmax(0, 1fr); font-size: var(--t13); } .facts.terms dt { color: inherit; font-weight: 500; } .facts.terms dd { color: var(--quiet); }
-.tickrow { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: 0 var(--s8); min-height: var(--control); cursor: pointer; } .tickrow small { overflow: hidden; color: var(--quiet); font-size: var(--t13); text-overflow: ellipsis; white-space: nowrap; }
-.uses > li { display: grid; grid-template-columns: minmax(0, 1fr) 176px; align-items: start; gap: var(--s4) var(--s16); padding: var(--s12) 0; } .uses > li + li, .finds > li + li, .contents li + li { border-top: 1px solid var(--line); }
-.uses b { display: block; font-size: var(--t13); font-weight: 600; overflow-wrap: anywhere; } .uses small { display: block; color: var(--quiet); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; } .uses .off b { color: var(--quiet); text-decoration: line-through; }
-.uses summary { list-style: none; cursor: pointer; } .uses details[open] > summary { display: none; }
-.finds > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--s4) var(--s12); padding: var(--s12) 0; } .foundrow input { margin-top: 2px; } .foundrow b { font-weight: 500; overflow-wrap: anywhere; } .foundrow small { display: block; color: var(--quiet); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; } .foundrow small.error { color: var(--bad); }
-.result:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s12); margin-top: var(--s4); font-size: var(--t13); }
-.lookline { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s12); } .lookline .f { flex: 0 1 280px; }
-.skill-text { max-height: 480px; padding: var(--s16); overflow: auto; border-radius: var(--r); background: var(--side); font-size: var(--t13); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.contents li { display: flex; align-items: baseline; gap: var(--s12); padding: 6px 0; font-size: var(--t13); } .contents .mono { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.filechange .diff { border-radius: var(--r); }
+.clientsteps {
+  display: grid;
+  gap: var(--s4);
+  padding-left: 20px;
+  list-style: decimal;
+}
+.findbar input {
+  width: 100%;
+}
+.nothing {
+  padding: var(--s24) 0;
+  color: var(--quiet);
+}
+.facts.terms {
+  grid-template-columns: 152px minmax(0, 1fr);
+  font-size: var(--t13);
+}
+.facts.terms dt {
+  color: inherit;
+  font-weight: 500;
+}
+.facts.terms dd {
+  color: var(--quiet);
+}
+.tickrow {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--s8);
+  min-height: var(--control);
+  cursor: pointer;
+}
+.tickrow small {
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: var(--t13);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uses > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  align-items: start;
+  gap: var(--s4) var(--s16);
+  padding: var(--s12) 0;
+}
+.uses > li + li,
+.finds > li + li,
+.contents li + li {
+  border-top: 1px solid var(--line);
+}
+.uses b {
+  display: block;
+  font-size: var(--t13);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.uses small {
+  display: block;
+  color: var(--quiet);
+  font-size: var(--t13);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.uses .off b {
+  color: var(--quiet);
+  text-decoration: line-through;
+}
+.uses summary {
+  list-style: none;
+  cursor: pointer;
+}
+.uses details[open] > summary {
+  display: none;
+}
+.finds > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s4) var(--s12);
+  padding: var(--s12) 0;
+}
+.foundrow input {
+  margin-top: 2px;
+}
+.foundrow b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.foundrow small {
+  display: block;
+  color: var(--quiet);
+  font-size: var(--t13);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.foundrow small.error {
+  color: var(--bad);
+}
+.result:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4) var(--s12);
+  margin-top: var(--s4);
+  font-size: var(--t13);
+}
+.lookline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s12);
+}
+.lookline .f {
+  flex: 0 1 280px;
+}
+.skill-text {
+  max-height: 480px;
+  padding: var(--s16);
+  overflow: auto;
+  border-radius: var(--r);
+  background: var(--side);
+  font-size: var(--t13);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.contents li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s12);
+  padding: 6px 0;
+  font-size: var(--t13);
+}
+.contents .mono {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.filechange .diff {
+  border-radius: var(--r);
+}
 
-#settings-body .now { color: var(--text); }
-.history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s12); }
-.gone-new { display: grid; gap: 2px; width: 100%; } .gone-new li { padding: var(--s4) var(--s12); overflow-wrap: anywhere; } .gone-new .plus { border-radius: var(--r-xs); background: var(--good-tint); color: inherit; } .gone-new .minus { border-radius: var(--r-xs); background: var(--bad-tint); color: inherit; text-decoration: line-through; }
+#settings-body .now {
+  color: var(--text);
+}
+.history li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--s12);
+}
+.gone-new {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+}
+.gone-new li {
+  padding: var(--s4) var(--s12);
+  overflow-wrap: anywhere;
+}
+.gone-new .plus {
+  border-radius: var(--r-xs);
+  background: var(--good-tint);
+  color: inherit;
+}
+.gone-new .minus {
+  border-radius: var(--r-xs);
+  background: var(--bad-tint);
+  color: inherit;
+  text-decoration: line-through;
+}
 
-@media (max-width: 560px) { .sechead:has(> .quiet) { flex-wrap: wrap; } .sechead > .quiet { flex: 1 1 100%; } .uses > li, .facts.terms { grid-template-columns: minmax(0, 1fr); } .finds > li { grid-template-columns: auto minmax(0, 1fr); } .finds > li > .linkish { grid-column: 2; justify-self: start; } }
-@media (pointer: coarse) { .tickrow { min-height: 44px; } }
-@media (hover: hover) and (pointer: fine) { .service:hover { background: var(--hover); } .tickrow:hover span { text-decoration: underline; text-underline-offset: 3px; } }
-@media (forced-colors: active) { .skill-text { border: 1px solid; } }
+@media (max-width: 560px) {
+  .sechead:has(> .quiet) {
+    flex-wrap: wrap;
+  }
+  .sechead > .quiet {
+    flex: 1 1 100%;
+  }
+  .uses > li,
+  .facts.terms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .finds > li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .finds > li > .linkish {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+@media (pointer: coarse) {
+  .tickrow {
+    min-height: 44px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .service:hover {
+    background: var(--hover);
+  }
+  .tickrow:hover span {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@media (forced-colors: active) {
+  .skill-text {
+    border: 1px solid;
+  }
+}
 /* one line for each skill: its name, what it is for, and who has it; on a phone the sentence goes under the name */
-#settings-body .skills .rows .r > .what { display: flex; align-items: baseline; gap: var(--s12); min-width: 0; }
-.skills .what > b { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#settings-body .skills .rows .what > small { flex: 1 1 0; min-width: 0; }
-#settings-body .skills .rows .what > small > span, .skills .r > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skills .r > small { max-width: 12rem; font-size: var(--t13); }
-.skills li { content-visibility: auto; contain-intrinsic-size: auto 44px; }
-@media (max-width: 560px) { #settings-body .skills .rows .r > .what { display: grid; gap: 0; } }
+#settings-body .skills .rows .r > .what {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s12);
+  min-width: 0;
+}
+.skills .what > b {
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#settings-body .skills .rows .what > small {
+  flex: 1 1 0;
+  min-width: 0;
+}
+#settings-body .skills .rows .what > small > span,
+.skills .r > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skills .r > small {
+  max-width: 12rem;
+  font-size: var(--t13);
+}
+.skills li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+@media (max-width: 560px) {
+  #settings-body .skills .rows .r > .what {
+    display: grid;
+    gap: 0;
+  }
+}

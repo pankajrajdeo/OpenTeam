@@ -11,7 +11,9 @@ const chosen = new Set();
 let on = false;
 
 export const choosing = {
-  get on() { return on; },
+  get on() {
+    return on;
+  },
   has: (t) => chosen.has(t.id),
   begin(id) {
     on = true;
@@ -27,14 +29,21 @@ export const choosing = {
     hooks.redraw();
     if (held) $('list-more').focus();
   },
-  turn(t, yes) { yes ? chosen.add(t.id) : chosen.delete(t.id); drawChoosing(); },
+  turn(t, yes) {
+    yes ? chosen.add(t.id) : chosen.delete(t.id);
+    drawChoosing();
+  },
 };
 
 export function drawChoosing() {
   const bar = $('choosing');
   bar.hidden = !on;
   $('foot').hidden = on;
-  if (!on) { bar.replaceChildren(); delete bar.dataset.sign; return; }
+  if (!on) {
+    bar.replaceChildren();
+    delete bar.dataset.sign;
+    return;
+  }
   const all = [...chosen].map(talkOf).filter(Boolean);
   const back = all.length > 0 && all.every((t) => t.archived);
   const sign = JSON.stringify([all.map((t) => t.id), back]);
@@ -42,15 +51,38 @@ export function drawChoosing() {
   bar.dataset.sign = sign;
   const held = bar.contains(document.activeElement) ? document.activeElement.dataset.do : null;
   const none = !all.length;
-  const act = (id, words, work, more = {}) => button(words, () => work(all), { class: 'low', 'data-do': id, disabled: none, ...more });
+  const act = (id, words, work, more = {}) =>
+    button(words, () => work(all), { class: 'low', 'data-do': id, disabled: none, ...more });
   bar.replaceChildren(
-    h('div', { class: 'acts' }, h('p', { role: 'status' }, none ? 'Choose conversations' : `${all.length} chosen`), plainButton('Done', choosing.end, { class: 'low', 'data-do': 'end' })),
-    h('div', { class: 'acts' }, act('archive', back ? 'Bring back' : 'Archive', async (those) => { choosing.end(); await archive(back ? those : those.filter((t) => !t.archived), !back); }),
+    h(
+      'div',
+      { class: 'acts' },
+      h('p', { role: 'status' }, none ? 'Choose conversations' : `${all.length} chosen`),
+      plainButton('Done', choosing.end, { class: 'low', 'data-do': 'end' }),
+    ),
+    h(
+      'div',
+      { class: 'acts' },
+      act('archive', back ? 'Bring back' : 'Archive', async (those) => {
+        choosing.end();
+        await archive(back ? those : those.filter((t) => !t.archived), !back);
+      }),
       act('export', all.length > 1 ? `Export ${count(all.length, 'conversation')}` : 'Export conversation', exportAll),
-      app.me?.device ? '' : act('delete', 'Delete…', remove, { class: 'low bad' })));
+      app.me?.device ? '' : act('delete', 'Delete…', remove, { class: 'low bad' }),
+    ),
+  );
   if (held) (bar.querySelector(`[data-do="${held}"]:enabled`) ?? bar.querySelector('[data-do="end"]')).focus();
 }
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && on && !e.defaultPrevented && $('side').contains(document.activeElement) && !document.querySelector('dialog[open], :popover-open')) { e.preventDefault(); choosing.end(); }
+  if (
+    e.key === 'Escape' &&
+    on &&
+    !e.defaultPrevented &&
+    $('side').contains(document.activeElement) &&
+    !document.querySelector('dialog[open], :popover-open')
+  ) {
+    e.preventDefault();
+    choosing.end();
+  }
 });

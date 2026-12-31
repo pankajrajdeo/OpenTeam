@@ -22,16 +22,51 @@ function put(el, stays) {
   box.append(el);
   const me = { el, timer: 0 };
   last = me;
-  const go = () => { if (last === me) hush(); };
-  const later = () => { clearTimeout(me.timer); if (!stays) me.timer = setTimeout(() => (el.matches(':hover') || el.querySelector(':focus-visible') ? later() : go()), LONG); };
+  const go = () => {
+    if (last === me) hush();
+  };
+  const later = () => {
+    clearTimeout(me.timer);
+    if (!stays)
+      me.timer = setTimeout(() => (el.matches(':hover') || el.querySelector(':focus-visible') ? later() : go()), LONG);
+  };
   later();
   // What was pressed is gone: the way back is what comes next, also with the keyboard.
   if (adrift()) el.querySelector('button')?.focus({ preventScroll: true });
 }
 
-export const say = (words, undo) => { announce(words); put(note(words, undo ? button('Undo', async () => { hush(); await undo(); if (document.activeElement === document.body) $('title').focus({ preventScroll: true }); }, { class: 'low' }) : '', iconButton('close', 'Close', hush, { class: 'low' })), false); };
+export const say = (words, undo) => {
+  announce(words);
+  put(
+    note(
+      words,
+      undo
+        ? button(
+            'Undo',
+            async () => {
+              hush();
+              await undo();
+              if (document.activeElement === document.body) $('title').focus({ preventScroll: true });
+            },
+            { class: 'low' },
+          )
+        : '',
+      iconButton('close', 'Close', hush, { class: 'low' }),
+    ),
+    false,
+  );
+};
 export const sayBad = (words) => put(badNote(words, iconButton('close', 'Close', hush, { class: 'low' })), true);
 
 // What can only be changed by hand. "Show file" opens it in Finder, so it is offered only on that computer.
-export const byHand = () => h('p', { class: 'small quiet' }, 'Set by hand in the settings file. ', app.me.device ? ''
-  : button('Show file', () => api('/api/settings-file/show', {}).catch((error) => sayBad(error.message)), { class: 'low' }));
+export const byHand = () =>
+  h(
+    'p',
+    { class: 'small quiet' },
+    'Set by hand in the settings file. ',
+    app.me.device
+      ? ''
+      : button('Show file', () => api('/api/settings-file/show', {}).catch((error) => sayBad(error.message)), {
+          class: 'low',
+        }),
+  );

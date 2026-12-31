@@ -23,7 +23,8 @@ function put(words) {
   const names = [...people().map((p) => label(p.name)), ...(app.me?.projects ?? []).map((p) => p.name)];
   let text = correct(words, names);
   const first = !d.before.trim() && text.match(/^(?:at|ask) ([\p{L}\d-]+)[,.]?\s+/iu);
-  if (first && /^at/i.test(text) && people().some((p) => label(p.name).toLowerCase() === first[1].toLowerCase())) text = `@${first[1].toLowerCase()} ${text.slice(first[0].length)}`;
+  if (first && /^at/i.test(text) && people().some((p) => label(p.name).toLowerCase() === first[1].toLowerCase()))
+    text = `@${first[1].toLowerCase()} ${text.slice(first[0].length)}`;
   const gap = text && d.before && !/\s$/.test(d.before) ? ' ' : '';
   $('text').value = d.before + gap + text + (text && d.after && !/^\s/.test(d.after) ? ' ' : '') + d.after;
   d.end = d.before.length + gap.length + text.length;
@@ -34,7 +35,16 @@ function put(words) {
 
 function dictating(on) {
   const box = $('text');
-  app.dictating = on ? { before: box.value.slice(0, box.selectionStart), after: box.value.slice(box.selectionEnd), was: box.value, at: box.selectionStart, end: box.selectionStart, state: 'wait' } : null;
+  app.dictating = on
+    ? {
+        before: box.value.slice(0, box.selectionStart),
+        after: box.value.slice(box.selectionEnd),
+        was: box.value,
+        at: box.selectionStart,
+        end: box.selectionStart,
+        state: 'wait',
+      }
+    : null;
   box.readOnly = !!on;
   $('announce').textContent = on ? 'Dictation started.' : 'Dictation ended.';
   suggest();
@@ -45,17 +55,28 @@ function dictating(on) {
 export async function dictate() {
   if (app.dictating) return endDictation();
   fail('');
-  if (!supported()) return fail('This browser cannot dictate here. Open the page at 127.0.0.1 in a current browser, or use the dictation of your system.');
+  if (!supported())
+    return fail(
+      'This browser cannot dictate here. Open the page at 127.0.0.1 in a current browser, or use the dictation of your system.',
+    );
   let state;
   try {
-    state = await api(`/api/voice?language=${encodeURIComponent(language())}`).catch(() => api('/api/voice?language=en'));
-  } catch (error) { return fail(error.message); }
-  if (!state.ready && app.me?.device) return fail('Dictation is set up on the computer first. Until then, use the microphone on your keyboard.');
+    state = await api(`/api/voice?language=${encodeURIComponent(language())}`).catch(() =>
+      api('/api/voice?language=en'),
+    );
+  } catch (error) {
+    return fail(error.message);
+  }
+  if (!state.ready && app.me?.device)
+    return fail('Dictation is set up on the computer first. Until then, use the microphone on your keyboard.');
   if (!state.ready) return setUpVoice(state);
   dictating(true);
   const mine = app.dictating;
   try {
-    if (await voice.start(state.pack, state.language) && app.dictating === mine) { mine.state = 'on'; drawBox(); }
+    if ((await voice.start(state.pack, state.language)) && app.dictating === mine) {
+      mine.state = 'on';
+      drawBox();
+    }
   } catch (error) {
     if (app.dictating !== mine) return;
     dictating(false);
@@ -90,14 +111,27 @@ export function dropDictation() {
 voice.onwords = put;
 voice.onlevel = (level) => {
   const size = Math.min(1, Math.sqrt(level) * 2.6);
-  [...$('meter').querySelectorAll('i')].forEach((bar, i) => { bar.style.transform = `scaleY(${Math.max(0.15, size * [0.55, 0.85, 1, 0.8, 0.5][i])})`; });
+  [...$('meter').querySelectorAll('i')].forEach((bar, i) => {
+    bar.style.transform = `scaleY(${Math.max(0.15, size * [0.55, 0.85, 1, 0.8, 0.5][i])})`;
+  });
 };
-voice.onfail = (error) => { if (app.dictating) { dictating(false); fail(error.message); } };
+voice.onfail = (error) => {
+  if (app.dictating) {
+    dictating(false);
+    fail(error.message);
+  }
+};
 
 function setUpVoice(state) {
   const names = new Intl.DisplayNames(undefined, { type: 'language' });
-  const nameOf = (code) => (code === 'ba' ? 'Bashkir' : names.of(code));  // browsers have no name for that one
-  const select = h('select', { name: 'language' }, [...state.languages].sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map((code) => h('option', { value: code }, nameOf(code))));
+  const nameOf = (code) => (code === 'ba' ? 'Bashkir' : names.of(code)); // browsers have no name for that one
+  const select = h(
+    'select',
+    { name: 'language' },
+    [...state.languages]
+      .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+      .map((code) => h('option', { value: code }, nameOf(code))),
+  );
   select.value = state.language;
   const size = h('p', { class: 'quiet small' });
   const bar = h('progress', { max: 1, value: 0, hidden: true, 'aria-label': 'Download' });
@@ -105,30 +139,54 @@ function setUpVoice(state) {
   let now = state;
   const draw = () => {
     const mb = (n) => Math.max(0, Math.round(n / 1e6));
-    size.textContent = now.ready ? 'Already on this computer.' : bar.hidden ? `Downloads ${mb(now.bytes - now.done)} MB once, from GitHub and Hugging Face.` : `${mb(now.done)} of ${mb(now.bytes)} MB`;
+    size.textContent = now.ready
+      ? 'Already on this computer.'
+      : bar.hidden
+        ? `Downloads ${mb(now.bytes - now.done)} MB once, from GitHub and Hugging Face.`
+        : `${mb(now.done)} of ${mb(now.bytes)} MB`;
     bar.value = now.done / now.bytes;
     button.textContent = now.ready ? 'Start dictating' : bar.hidden ? 'Download' : 'Downloading…';
   };
-  select.addEventListener('change', async () => { now = await api(`/api/voice?language=${select.value}`); draw(); });
-  dialog('Set up dictation', form(async () => {
-    store.set('language', select.value);
-    if (!now.ready) {
-      bar.hidden = false;
-      select.disabled = true;
-      try {
-        now = await api('/api/voice', { language: select.value });
-        while (!now.ready) {
-          draw();
-          await new Promise((r) => setTimeout(r, 500));
-          if (!dialogOpen()) return;
-          now = await api(`/api/voice?language=${encodeURIComponent(store.get('language'))}`);
-          if (!now.downloading && !now.ready) throw new Error(now.error || 'The download stopped. Try again.');
+  select.addEventListener('change', async () => {
+    now = await api(`/api/voice?language=${select.value}`);
+    draw();
+  });
+  dialog(
+    'Set up dictation',
+    form(
+      async () => {
+        store.set('language', select.value);
+        if (!now.ready) {
+          bar.hidden = false;
+          select.disabled = true;
+          try {
+            now = await api('/api/voice', { language: select.value });
+            while (!now.ready) {
+              draw();
+              await new Promise((r) => setTimeout(r, 500));
+              if (!dialogOpen()) return;
+              now = await api(`/api/voice?language=${encodeURIComponent(store.get('language'))}`);
+              if (!now.downloading && !now.ready) throw new Error(now.error || 'The download stopped. Try again.');
+            }
+          } finally {
+            bar.hidden = true;
+            select.disabled = false;
+            draw();
+          }
         }
-      } finally { bar.hidden = true; select.disabled = false; draw(); }
-    }
-    close();
-    dictate();
-  }, h('p', {}, 'You speak, and the words appear in the message box. Your voice stays on this computer: the page itself turns it into text, with TinyASR, a small model by Telegram.'),
-  h('label', { class: 'f' }, 'Language you speak', select), size, bar, h('div', { class: 'acts' }, cancel(), button)));
+        close();
+        dictate();
+      },
+      h(
+        'p',
+        {},
+        'You speak, and the words appear in the message box. Your voice stays on this computer: the page itself turns it into text, with TinyASR, a small model by Telegram.',
+      ),
+      h('label', { class: 'f' }, 'Language you speak', select),
+      size,
+      bar,
+      h('div', { class: 'acts' }, cancel(), button),
+    ),
+  );
   draw();
 }

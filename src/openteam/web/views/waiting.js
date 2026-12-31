@@ -16,12 +16,20 @@ import { say, sayBad } from './said.js';
 import { CHAT } from './conversation/talk.js';
 
 // Those that want something from the person: to be run or ignored, or an answer to GitHub that was not sent.
-export const forYou = (project) => (app.waiting ?? []).filter((w) => (w.state === 'waiting' || (w.kind === 'github' && !w.replied)) && (!project || w.project === project));
+export const forYou = (project) =>
+  (app.waiting ?? []).filter(
+    (w) => (w.state === 'waiting' || (w.kind === 'github' && !w.replied)) && (!project || w.project === project),
+  );
 
 async function decide(el, item, choice) {
   await busy(el, async () => {
     let done = true;
-    try { await api(`/api/waiting/${item.id}`, { do: choice }); } catch (error) { done = false; sayBad(error.message); }
+    try {
+      await api(`/api/waiting/${item.id}`, { do: choice });
+    } catch (error) {
+      done = false;
+      sayBad(error.message);
+    }
     await hooks.reload();
     if (!done) return;
     if (choice === 'ignore') say(`What ${item.who} asked is ignored.`, () => decide(el, item, 'back'));
@@ -31,36 +39,82 @@ async function decide(el, item, choice) {
 
 async function answer(item) {
   let found;
-  try { found = await api(`/api/waiting/${item.id}/reply`); } catch (error) { sayBad(error.message); return; }
+  try {
+    found = await api(`/api/waiting/${item.id}/reply`);
+  } catch (error) {
+    sayBad(error.message);
+    return;
+  }
   const id = crypto.randomUUID();
-  dialog(`Send the answer to #${found.number}`, form(async () => {
-    await api(`/api/waiting/${item.id}/reply`, { text: found.text, request_id: id });
-    close();
-    await hooks.reload();
-  }, h('p', {}, `This is posted as a comment on ${found.repo}, under your GitHub account. Whoever can read the issue can read it.`),
-  h('pre', { class: 'skill-text', tabindex: '0', 'aria-label': 'The comment', dir: 'auto' }, found.text),
-  h('div', { class: 'acts' }, cancel(), submit('Send comment'))));
+  dialog(
+    `Send the answer to #${found.number}`,
+    form(
+      async () => {
+        await api(`/api/waiting/${item.id}/reply`, { text: found.text, request_id: id });
+        close();
+        await hooks.reload();
+      },
+      h(
+        'p',
+        {},
+        `This is posted as a comment on ${found.repo}, under your GitHub account. Whoever can read the issue can read it.`,
+      ),
+      h('pre', { class: 'skill-text', tabindex: '0', 'aria-label': 'The comment', dir: 'auto' }, found.text),
+      h('div', { class: 'acts' }, cancel(), submit('Send comment')),
+    ),
+  );
 }
 
 function line(item) {
   const github = item.kind === 'github';
   const where = github ? `on GitHub, #${item.number}` : `in ${CHAT[item.door]}`;
-  const run = button('Run', (e) => decide(e.currentTarget, item, 'run'), { class: 'low', 'aria-label': `Run what ${item.who} asked` });
-  const drop = button('Ignore', (e) => decide(e.currentTarget, item, 'ignore'), { class: 'low', 'aria-label': `Ignore what ${item.who} asked` });
-  const after = [item.room ? h('a', { class: 'b low', href: hrefOf(item.room) }, 'Open') : '',
-    item.replied ? '' : app.me?.device ? h('span', { class: 'small quiet' }, 'Send the answer from the computer.') : button('Send the answer…', () => answer(item), { class: 'low' })];
-  return row({ front: brand(github ? 'github' : item.door), title: `${item.who} asks ${where} · ${item.project}`,
-    about: [clamped(`asked-${item.id}`, item.text), item.url ? h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title || item.url) : ''],
-    end: h('span', { class: 'acts' }, item.state === 'waiting' ? [run, drop] : after) });
+  const run = button('Run', (e) => decide(e.currentTarget, item, 'run'), {
+    class: 'low',
+    'aria-label': `Run what ${item.who} asked`,
+  });
+  const drop = button('Ignore', (e) => decide(e.currentTarget, item, 'ignore'), {
+    class: 'low',
+    'aria-label': `Ignore what ${item.who} asked`,
+  });
+  const after = [
+    item.room ? h('a', { class: 'b low', href: hrefOf(item.room) }, 'Open') : '',
+    item.replied
+      ? ''
+      : app.me?.device
+        ? h('span', { class: 'small quiet' }, 'Send the answer from the computer.')
+        : button('Send the answer…', () => answer(item), { class: 'low' }),
+  ];
+  return row({
+    front: brand(github ? 'github' : item.door),
+    title: `${item.who} asks ${where} · ${item.project}`,
+    about: [
+      clamped(`asked-${item.id}`, item.text),
+      item.url ? h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title || item.url) : '',
+    ],
+    end: h('span', { class: 'acts' }, item.state === 'waiting' ? [run, drop] : after),
+  });
 }
 
 // A section with its rows; `update` takes the items.
 export function waitingPart(title = 'Asked by others') {
   const list = h('ul', { class: 'rows waiting-rows' });
-  const el = h('section', {}, h('h2', {}, title), h('p', { class: 'quiet small' }, 'Nothing here runs until you say so. It then runs with your rights in that place.'), list);
+  const el = h(
+    'section',
+    {},
+    h('h2', {}, title),
+    h(
+      'p',
+      { class: 'quiet small' },
+      'Nothing here runs until you say so. It then runs with your rights in that place.',
+    ),
+    list,
+  );
   el.update = (items) => {
     el.hidden = !items.length;
-    keyed(list, items.map((w) => ({ key: String(w.id), sign: `${w.state}${w.replied}`, make: () => line(w) })));
+    keyed(
+      list,
+      items.map((w) => ({ key: String(w.id), sign: `${w.state}${w.replied}`, make: () => line(w) })),
+    );
   };
   return el;
 }

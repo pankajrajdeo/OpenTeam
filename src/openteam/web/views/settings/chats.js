@@ -17,15 +17,36 @@ export function enter(at) {
   channels.load();
   if (!at.of) remote.load();
 }
-export const tick = () => { if (!app.me.device) channels.load(); };       // a code that is used, a connection that comes up
+export const tick = () => {
+  if (!app.me.device) channels.load();
+}; // a code that is used, a connection that comes up
 
-const way = (href, title_, about, now, front, tried = true) => row({ href, front, title: tried ? title_ : [title_, ' ', beta()], about: [h('span', {}, about), now ?? ''], end: icon('right', 's') });
+const way = (href, title_, about, now, front, tried = true) =>
+  row({
+    href,
+    front,
+    title: tried ? title_ : [title_, ' ', beta()],
+    about: [h('span', {}, about), now ?? ''],
+    end: icon('right', 's'),
+  });
 
 function phone() {
   const { data } = remote;
   const n = data?.devices.length ?? 0;
-  const now = !data ? '' : !data.on ? state('next', n ? 'Off' : 'Not set up') : n ? state('done', `${count(n, 'phone')} paired`) : state('next', 'On, no phone yet');
-  return way(address('phone'), 'Your phone', 'This page, over your own private network', now, h('span', { class: 'official' }, icon('phone')));
+  const now = !data
+    ? ''
+    : !data.on
+      ? state('next', n ? 'Off' : 'Not set up')
+      : n
+        ? state('done', `${count(n, 'phone')} paired`)
+        : state('next', 'On, no phone yet');
+  return way(
+    address('phone'),
+    'Your phone',
+    'This page, over your own private network',
+    now,
+    h('span', { class: 'official' }, icon('phone')),
+  );
 }
 
 export function draw(at) {
@@ -33,8 +54,37 @@ export function draw(at) {
   if (APPS[at.of]) return drawApp(at.of);
   const waits = app.me.questions;
   return [
-    part('Reach your team', null, h('p', { class: 'quiet' }, 'From elsewhere, while this computer is on. Messages go out from here, so it needs no public address.'),
-      rows(phone(), notYet(channels) ? '' : Object.entries(APPS).map(([id, one]) => way(address('chat', { of: id }), one.name, one.about, standing(channels.data[id]), brand(id), false))), notYet(channels, 'Loading the chat apps') ?? ''),
-    part('Let it answer others', null, rows(way(address('channel-agents'), 'Channel agents', 'Answer questions of other people in a channel, from the files you name', waits ? state('yours', `${count(waits, 'question')} to decide`) : '', h('span', { class: 'brand' }, icon('say')), false))),
+    part(
+      'Reach your team',
+      null,
+      h(
+        'p',
+        { class: 'quiet' },
+        'From elsewhere, while this computer is on. Messages go out from here, so it needs no public address.',
+      ),
+      rows(
+        phone(),
+        notYet(channels)
+          ? ''
+          : Object.entries(APPS).map(([id, one]) =>
+              way(address('chat', { of: id }), one.name, one.about, standing(channels.data[id]), brand(id), false),
+            ),
+      ),
+      notYet(channels, 'Loading the chat apps') ?? '',
+    ),
+    part(
+      'Let it answer others',
+      null,
+      rows(
+        way(
+          address('channel-agents'),
+          'Channel agents',
+          'Answer questions of other people in a channel, from the files you name',
+          waits ? state('yours', `${count(waits, 'question')} to decide`) : '',
+          h('span', { class: 'brand' }, icon('say')),
+          false,
+        ),
+      ),
+    ),
   ];
 }

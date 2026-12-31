@@ -3,4 +3,5 @@ import { h, icon } from './element.js';
 
 const SIGN = { yours: 'hand', done: 'done', failed: 'warn' };
 export const ring = () => h('span', { class: 'ring', 'aria-hidden': 'true' });
-export const state = (kind, ...words) => h('span', { class: `st ${kind}` }, kind === 'doing' ? ring() : SIGN[kind] ? icon(SIGN[kind], 's') : '', words);
+export const state = (kind, ...words) =>
+  h('span', { class: `st ${kind}` }, kind === 'doing' ? ring() : SIGN[kind] ? icon(SIGN[kind], 's') : '', words);

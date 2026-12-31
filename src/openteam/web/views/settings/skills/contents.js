@@ -6,11 +6,27 @@ import { size } from '../../../parts/words.js';
 
 export function programs(s) {
   const n = s.files.filter((f) => f.program).length;
-  return n ? note(`${n === 1 ? 'One of its files is a program' : `${n} of its files are programs`}. A member with this skill may run ${n === 1 ? 'it' : 'them'} on this computer.`) : '';
+  return n
+    ? note(
+        `${n === 1 ? 'One of its files is a program' : `${n} of its files are programs`}. A member with this skill may run ${n === 1 ? 'it' : 'them'} on this computer.`,
+      )
+    : '';
 }
 
 export function contents(s) {
-  const files = h('ul', { class: 'contents' }, s.files.map((f) => h('li', {}, h('span', { class: 'mono' }, visible(f.path)), f.program ? h('strong', {}, 'Program') : '', h('span', { class: 'quiet' }, size(f.size)))));
+  const files = h(
+    'ul',
+    { class: 'contents' },
+    s.files.map((f) =>
+      h(
+        'li',
+        {},
+        h('span', { class: 'mono' }, visible(f.path)),
+        f.program ? h('strong', {}, 'Program') : '',
+        h('span', { class: 'quiet' }, size(f.size)),
+      ),
+    ),
+  );
   return [
     h('h3', {}, 'What it tells a member'),
     h('pre', { class: 'skill-text', tabindex: '0', role: 'region', 'aria-label': 'SKILL.md' }, visible(s.text)),

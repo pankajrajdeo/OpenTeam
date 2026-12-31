@@ -6,16 +6,25 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Text comes in uneven pieces. It is let out a few words at a time, and each word fades in softly, one a little after the other.
 const PACE = 90;
-const APPEAR = 700;      // --appear in tokens.css
+const APPEAR = 700; // --appear in tokens.css
 export class Writing {
-  constructor(box, context) { Object.assign(this, { box, context, text: '', shown: 0, phrases: [], timer: 0 }); }
+  constructor(box, context) {
+    Object.assign(this, { box, context, text: '', shown: 0, phrases: [], timer: 0 });
+  }
 
   set(text) {
     if (text === this.text) return;
-    if (!text.startsWith(this.text.slice(0, this.shown))) { this.shown = 0; this.phrases = []; }
+    if (!text.startsWith(this.text.slice(0, this.shown))) {
+      this.shown = 0;
+      this.phrases = [];
+    }
     this.text = text;
     this.box.hidden = !text;
-    if (still.matches || !this.box.isConnected && this.shown) { this.shown = text.length; this.draw(); return; }
+    if (still.matches || (!this.box.isConnected && this.shown)) {
+      this.shown = text.length;
+      this.draw();
+      return;
+    }
     if (!this.timer) this.timer = setInterval(() => this.step(), PACE);
   }
 
@@ -27,9 +36,14 @@ export class Writing {
       const from = this.shown;
       this.shown = Math.min(to, this.text.length);
       const words = [...this.text.slice(from, this.shown).matchAll(/\s*\S+\s*/g)];
-      words.forEach((w, i) => this.phrases.push({ from: from + w.index, at: performance.now() + PACE * i / words.length }));
+      words.forEach((w, i) =>
+        this.phrases.push({ from: from + w.index, at: performance.now() + (PACE * i) / words.length }),
+      );
       this.draw();
-    } else if (!this.phrases.length) { clearInterval(this.timer); this.timer = 0; }
+    } else if (!this.phrases.length) {
+      clearInterval(this.timer);
+      this.timer = 0;
+    }
     this.phrases = this.phrases.filter((p) => performance.now() - p.at < APPEAR + PACE);
   }
 

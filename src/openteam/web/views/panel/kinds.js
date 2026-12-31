@@ -11,9 +11,13 @@ import { table } from './table.js';
 function picture({ body, extra, where, name }) {
   body.classList.add('stage-body');
   const img = h('img', { class: 'fit', src: where.raw, alt: name, draggable: 'false' });
-  const stage = h('div', { class: 'stage', tabindex: '0', role: 'group', 'aria-label': `${name}. Plus and minus zoom, 0 fits it.` }, img);
+  const stage = h(
+    'div',
+    { class: 'stage', tabindex: '0', role: 'group', 'aria-label': `${name}. Plus and minus zoom, 0 fits it.` },
+    img,
+  );
   const level = plainButton('Fit', () => show(zoom ? 0 : 1), { class: 'low level num' });
-  let zoom = 0;         // 0 means: fitted
+  let zoom = 0; // 0 means: fitted
   const show = (next, x = stage.clientWidth / 2, y = stage.clientHeight / 2) => {
     const before = img.getBoundingClientRect();
     const box = stage.getBoundingClientRect();
@@ -21,7 +25,8 @@ function picture({ body, extra, where, name }) {
     const ry = before.height ? (box.top + y - before.top) / before.height : 0.5;
     zoom = next && Math.min(16, Math.max(0.05, next));
     img.classList.toggle('fit', !zoom);
-    if (zoom) img.width = Math.round(img.naturalWidth * zoom); else img.removeAttribute('width');
+    if (zoom) img.width = Math.round(img.naturalWidth * zoom);
+    else img.removeAttribute('width');
     level.textContent = zoom ? `${Math.round(zoom * 100)}%` : 'Fit';
     level.title = zoom ? 'Fit it into the window' : 'Show it in its real size';
     level.setAttribute('aria-label', `Size: ${level.textContent}. ${level.title}`);
@@ -32,28 +37,53 @@ function picture({ body, extra, where, name }) {
     }
   };
   const now = () => zoom || img.clientWidth / (img.naturalWidth || 1);
-  extra.append(h('span', { class: 'group' },
-    plainButton('−', () => show(now() / 1.25), { class: 'only low', 'aria-label': 'Zoom out', title: 'Zoom out' }), level,
-    plainButton('+', () => show(now() * 1.25), { class: 'only low', 'aria-label': 'Zoom in', title: 'Zoom in' })));
-  stage.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const box = stage.getBoundingClientRect();
-    show(now() * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - box.left, e.clientY - box.top);
-  }, { passive: false });
+  extra.append(
+    h(
+      'span',
+      { class: 'group' },
+      plainButton('−', () => show(now() / 1.25), { class: 'only low', 'aria-label': 'Zoom out', title: 'Zoom out' }),
+      level,
+      plainButton('+', () => show(now() * 1.25), { class: 'only low', 'aria-label': 'Zoom in', title: 'Zoom in' }),
+    ),
+  );
+  stage.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const box = stage.getBoundingClientRect();
+      show(now() * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - box.left, e.clientY - box.top);
+    },
+    { passive: false },
+  );
   stage.addEventListener('keydown', (e) => {
     const next = { '+': now() * 1.25, '=': now() * 1.25, '-': now() / 1.25, 0: 0, 1: 1 }[e.key];
-    if (next !== undefined) { e.preventDefault(); show(next); }
+    if (next !== undefined) {
+      e.preventDefault();
+      show(next);
+    }
   });
   let from = null;
-  stage.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.pointerType === 'mouse') { from = [e.clientX, e.clientY]; stage.setPointerCapture(e.pointerId); stage.classList.add('dragging'); } });
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button === 0 && e.pointerType === 'mouse') {
+      from = [e.clientX, e.clientY];
+      stage.setPointerCapture(e.pointerId);
+      stage.classList.add('dragging');
+    }
+  });
   stage.addEventListener('pointermove', (e) => {
     if (!from) return;
     stage.scrollLeft -= e.clientX - from[0];
     stage.scrollTop -= e.clientY - from[1];
     from = [e.clientX, e.clientY];
   });
-  for (const type of ['pointerup', 'pointercancel']) stage.addEventListener(type, () => { from = null; stage.classList.remove('dragging'); });
-  img.addEventListener('error', () => body.replaceChildren(h('p', { class: 'viewer-state error' }, 'The picture could not be loaded. Open it again.')));
+  for (const type of ['pointerup', 'pointercancel'])
+    stage.addEventListener(type, () => {
+      from = null;
+      stage.classList.remove('dragging');
+    });
+  img.addEventListener('error', () =>
+    body.replaceChildren(h('p', { class: 'viewer-state error' }, 'The picture could not be loaded. Open it again.')),
+  );
   body.append(stage);
   show(0);
 }
@@ -61,7 +91,14 @@ function picture({ body, extra, where, name }) {
 function pdf({ body, where, name, tell }) {
   // Phones often show no PDF, or only its first page, inside a page.
   if (navigator.pdfViewerEnabled === false) {
-    body.append(h('div', { class: 'viewer-state' }, h('p', {}, 'This browser cannot show a PDF here.'), h('a', { class: 'b', href: where.raw, target: '_blank', rel: 'noopener' }, 'Open in a new tab')));
+    body.append(
+      h(
+        'div',
+        { class: 'viewer-state' },
+        h('p', {}, 'This browser cannot show a PDF here.'),
+        h('a', { class: 'b', href: where.raw, target: '_blank', rel: 'noopener' }, 'Open in a new tab'),
+      ),
+    );
     return;
   }
   if (matchMedia('(pointer: coarse)').matches) tell('If only the first page shows, open it in a new tab.');
@@ -72,8 +109,18 @@ function pdf({ body, where, name, tell }) {
 function source(view, text, language, line) {
   const lines = highlightLines(text, language);
   if (lines.length > 1 && text.endsWith('\n')) lines.pop();
-  const code = h('div', { class: 'lines', tabindex: '0', role: 'region', 'aria-label': `Contents of ${view.name}`, dir: 'ltr' },
-    lines.map((nodes, i) => h('div', { class: 'ln' }, h('span', { class: 'no', 'data-n': i + 1 }), h('span', { class: 'src' }, nodes.length ? nodes : ' '))));
+  const code = h(
+    'div',
+    { class: 'lines', tabindex: '0', role: 'region', 'aria-label': `Contents of ${view.name}`, dir: 'ltr' },
+    lines.map((nodes, i) =>
+      h(
+        'div',
+        { class: 'ln' },
+        h('span', { class: 'no', 'data-n': i + 1 }),
+        h('span', { class: 'src' }, nodes.length ? nodes : ' '),
+      ),
+    ),
+  );
   code.classList.toggle('long', lines.length > 999);
   const jump = (n) => {
     const row = code.children[n - 1];
@@ -84,12 +131,23 @@ function source(view, text, language, line) {
     code.scrollLeft = 0;
     return true;
   };
-  const field = h('input', { type: 'number', min: 1, max: lines.length, inputmode: 'numeric', 'aria-label': 'Go to line', placeholder: 'Line' });
-  field.addEventListener('keydown', (e) => { if (e.key === 'Enter') jump(+field.value); });
+  const field = h('input', {
+    type: 'number',
+    min: 1,
+    max: lines.length,
+    inputmode: 'numeric',
+    'aria-label': 'Go to line',
+    placeholder: 'Line',
+  });
+  field.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') jump(+field.value);
+  });
   field.addEventListener('change', () => jump(+field.value));
   if (line) {
     field.value = line;
-    requestAnimationFrame(() => { if (!jump(line)) view.tell(`There is no line ${line}; the file shown has ${lines.length}.`); });
+    requestAnimationFrame(() => {
+      if (!jump(line)) view.tell(`There is no line ${line}; the file shown has ${lines.length}.`);
+    });
   }
   return { code, field };
 }
@@ -104,16 +162,40 @@ function both(view, drawn, data, language) {
       holder.replaceChildren(h('div', { class: 'jump-line' }, field), code);
     } else holder.replaceChildren(drawn());
   };
-  view.extra.append(segments('How to show it', [['drawn', 'Preview'], ['source', 'Source']], first, set));
+  view.extra.append(
+    segments(
+      'How to show it',
+      [
+        ['drawn', 'Preview'],
+        ['source', 'Source'],
+      ],
+      first,
+      set,
+    ),
+  );
   view.body.append(holder);
   set(first);
 }
 
 function text(view, data) {
   const kind = ending(data.name);
-  if (!data.text) { view.body.append(h('p', { class: 'viewer-state' }, 'This file is empty.')); return; }
-  if (kind === 'html' || kind === 'htm') { both(view, () => frame('html', data.text, { title: `Preview of ${data.name}` }), data, 'html'); return; }
-  if (kind === 'svg' || kind === 'mmd') { both(view, () => h('div', { class: 'pad' }, diagram(kind === 'svg' ? 'svg' : 'mermaid', data.text, { large: true })), data, 'html'); return; }
+  if (!data.text) {
+    view.body.append(h('p', { class: 'viewer-state' }, 'This file is empty.'));
+    return;
+  }
+  if (kind === 'html' || kind === 'htm') {
+    both(view, () => frame('html', data.text, { title: `Preview of ${data.name}` }), data, 'html');
+    return;
+  }
+  if (kind === 'svg' || kind === 'mmd') {
+    both(
+      view,
+      () => h('div', { class: 'pad' }, diagram(kind === 'svg' ? 'svg' : 'mermaid', data.text, { large: true })),
+      data,
+      'html',
+    );
+    return;
+  }
   const { code, field } = source(view, data.text, data.language, view.target.line);
   view.extra.append(field);
   view.body.append(code);
@@ -130,7 +212,12 @@ function besides(view) {
     picture(target, words) {
       if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(target)) return null;
       const parts = [...(target.startsWith('/') ? [''] : folder), ...target.split('/')];
-      return h('img', { class: 'in-doc', src: addresses({ room, path: parts.join('/') }).raw, alt: words, loading: 'lazy' });
+      return h('img', {
+        class: 'in-doc',
+        src: addresses({ room, path: parts.join('/') }).raw,
+        alt: words,
+        loading: 'lazy',
+      });
     },
   };
 }
@@ -146,13 +233,15 @@ function runs(list) {
     let node = run.text;
     if (run.b) node = h('strong', {}, node);
     if (run.i) node = h('em', {}, node);
-    return run.href && /^(https?|mailto):/i.test(run.href) ? h('a', { href: run.href, target: '_blank', rel: 'noopener noreferrer' }, node) : node;
+    return run.href && /^(https?|mailto):/i.test(run.href)
+      ? h('a', { href: run.href, target: '_blank', rel: 'noopener noreferrer' }, node)
+      : node;
   });
 }
 
 function blocks(view, list) {
   const out = [];
-  let lists = [];       // the open lists, one for each level
+  let lists = []; // the open lists, one for each level
   for (const block of list) {
     if (block.t === 'li') {
       const tag = block.ordered ? 'OL' : 'UL';
@@ -160,25 +249,73 @@ function blocks(view, list) {
       if (lists.length === block.level + 1 && lists.at(-1).tagName !== tag) lists.pop();
       while (lists.length < block.level + 1) {
         const next = h(tag);
-        if (lists.length) (lists.at(-1).lastElementChild ?? lists.at(-1).appendChild(h('li'))).append(next); else out.push(next);
+        if (lists.length) (lists.at(-1).lastElementChild ?? lists.at(-1).appendChild(h('li'))).append(next);
+        else out.push(next);
         lists.push(next);
       }
       lists.at(-1).append(h('li', { dir: 'auto' }, runs(block.runs)));
       continue;
     }
     lists = [];
-    if (block.t === 'h') out.push(h(`h${Math.min(6, block.level + 2)}`, { class: `h${block.level}`, dir: 'auto' }, runs(block.runs)));
-    else if (block.t === 'p') out.push(h('p', { class: block.level ? `level-${block.level}` : null, dir: 'auto' }, runs(block.runs)));
+    if (block.t === 'h')
+      out.push(h(`h${Math.min(6, block.level + 2)}`, { class: `h${block.level}`, dir: 'auto' }, runs(block.runs)));
+    else if (block.t === 'p')
+      out.push(h('p', { class: block.level ? `level-${block.level}` : null, dir: 'auto' }, runs(block.runs)));
     else if (block.t === 'table') {
-      out.push(h('div', { class: 'table', tabindex: '0', role: 'group', 'aria-label': 'Table' }, h('table', {}, h('tbody', {}, block.rows.map((row) => h('tr', {},
-        row.map((cell) => h('td', { colspan: cell.colspan, rowspan: cell.rowspan }, blocks(view, cell.blocks)))))))));
+      out.push(
+        h(
+          'div',
+          { class: 'table', tabindex: '0', role: 'group', 'aria-label': 'Table' },
+          h(
+            'table',
+            {},
+            h(
+              'tbody',
+              {},
+              block.rows.map((row) =>
+                h(
+                  'tr',
+                  {},
+                  row.map((cell) =>
+                    h('td', { colspan: cell.colspan, rowspan: cell.rowspan }, blocks(view, cell.blocks)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
     } else if (block.t === 'img') {
-      out.push(h('img', { class: 'in-doc', src: view.where.preview({ part: block.part }), alt: 'Picture in the document', loading: 'lazy', width: block.width, height: block.height }));
+      out.push(
+        h('img', {
+          class: 'in-doc',
+          src: view.where.preview({ part: block.part }),
+          alt: 'Picture in the document',
+          loading: 'lazy',
+          width: block.width,
+          height: block.height,
+        }),
+      );
     } else if (block.t === 'md') out.push(h('div', { class: 'cell md' }, markdown(block.text, besides(view))));
     else if (block.t === 'code') {
-      out.push(h('figure', { class: 'code cell' }, h('figcaption', {}, h('span', {}, [block.language, block.count != null && `number ${block.count}`].filter(Boolean).join(', ') || 'text')),
-        h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, highlight(block.text, block.language)))));
-    } else if (block.t === 'out') out.push(h('pre', { class: `output${block.bad ? ' bad' : ''}`, tabindex: '0' }, block.text));
+      out.push(
+        h(
+          'figure',
+          { class: 'code cell' },
+          h(
+            'figcaption',
+            {},
+            h(
+              'span',
+              {},
+              [block.language, block.count != null && `number ${block.count}`].filter(Boolean).join(', ') || 'text',
+            ),
+          ),
+          h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, highlight(block.text, block.language))),
+        ),
+      );
+    } else if (block.t === 'out')
+      out.push(h('pre', { class: `output${block.bad ? ' bad' : ''}`, tabindex: '0' }, block.text));
     else if (block.t === 'math') out.push(math(block.text.trim().replace(/^\$\$?([\s\S]*?)\$\$?$/, '$1'), true));
     else if (block.t === 'svg') out.push(diagram('svg', block.text));
   }
@@ -187,21 +324,67 @@ function blocks(view, list) {
 
 function documentView(view, data) {
   view.body.tabIndex = 0;
-  view.body.append(data.blocks.length ? h('article', { class: 'prose md reading' }, blocks(view, data.blocks)) : h('p', { class: 'viewer-state' }, 'This document has no text.'));
+  view.body.append(
+    data.blocks.length
+      ? h('article', { class: 'prose md reading' }, blocks(view, data.blocks))
+      : h('p', { class: 'viewer-state' }, 'This document has no text.'),
+  );
 }
 
 function slides(view, data) {
   view.body.tabIndex = 0;
-  if (!data.slides.length) { view.body.append(h('p', { class: 'viewer-state' }, 'There are no slides in this file.')); return; }
-  view.body.append(h('ol', { class: 'slides' }, data.slides.map((slide, i) => h('li', {},
-    h('p', { class: 'quiet small' }, `Slide ${i + 1}`),
-    h('div', { class: 'slide prose md' }, slide.title ? h('h3', {}, slide.title) : '', blocks(view, slide.blocks)),
-    slide.notes.length ? h('details', {}, h('summary', {}, 'Speaker notes'), h('div', { class: 'prose md' }, blocks(view, slide.notes))) : ''))));
+  if (!data.slides.length) {
+    view.body.append(h('p', { class: 'viewer-state' }, 'There are no slides in this file.'));
+    return;
+  }
+  view.body.append(
+    h(
+      'ol',
+      { class: 'slides' },
+      data.slides.map((slide, i) =>
+        h(
+          'li',
+          {},
+          h('p', { class: 'quiet small' }, `Slide ${i + 1}`),
+          h(
+            'div',
+            { class: 'slide prose md' },
+            slide.title ? h('h3', {}, slide.title) : '',
+            blocks(view, slide.blocks),
+          ),
+          slide.notes.length
+            ? h(
+                'details',
+                {},
+                h('summary', {}, 'Speaker notes'),
+                h('div', { class: 'prose md' }, blocks(view, slide.notes)),
+              )
+            : '',
+        ),
+      ),
+    ),
+  );
 }
 
 function none(view, data) {
-  view.body.append(h('div', { class: 'viewer-state' }, h('p', {}, data.why ?? 'This kind of file cannot be shown here.'),
-    data.held ? '' : h('a', { class: 'b', href: view.where.download, download: view.name }, 'Download')));
+  view.body.append(
+    h(
+      'div',
+      { class: 'viewer-state' },
+      h('p', {}, data.why ?? 'This kind of file cannot be shown here.'),
+      data.held ? '' : h('a', { class: 'b', href: view.where.download, download: view.name }, 'Download'),
+    ),
+  );
 }
 
-export const SHOW = { image: picture, pdf, table, text, code: text, markdown: prose, document: documentView, slides, none };
+export const SHOW = {
+  image: picture,
+  pdf,
+  table,
+  text,
+  code: text,
+  markdown: prose,
+  document: documentView,
+  slides,
+  none,
+};

@@ -17,7 +17,10 @@ const small = matchMedia('(max-width: 860px)');
 // To the card over the message box, where the answer is given.
 export function toAsks() {
   if (small.matches) hooks.closePanel();
-  setTimeout(() => (document.querySelector('#asks h2') ?? document.getElementById('text')).focus(), small.matches ? 60 : 0);
+  setTimeout(
+    () => (document.querySelector('#asks h2') ?? document.getElementById('text')).focus(),
+    small.matches ? 60 : 0,
+  );
 }
 
 // In one line: the task, else the last step, else the phase of the group.
@@ -37,7 +40,12 @@ function stopping(one) {
   if (!run) return '';
   const alone = r.seats.length === 1 || one.name === 'crew';
   const whole = !alone && ['plan', 'work', 'repair'].includes(run.team?.phase);
-  return iconButton('stop', whole ? 'Stop the work of the group' : `Stop ${who(one.name)}`, () => stop(r.room.id, run.id, alone || whole ? undefined : one.name), { class: 'ov-stop' });
+  return iconButton(
+    'stop',
+    whole ? 'Stop the work of the group' : `Stop ${who(one.name)}`,
+    () => stop(r.room.id, run.id, alone || whole ? undefined : one.name),
+    { class: 'ov-stop' },
+  );
 }
 
 export const atWork = () => crew().filter((one) => one.now);
@@ -47,7 +55,27 @@ export function workRow(one) {
   const words = ask ? 'Waits for your yes or no' : doing(one);
   const name = who(one.name, 'Team');
   const open = () => (ask ? toAsks() : memberPanel(one.now.r.room.id, one.name));
-  return { key: `work ${one.name}`, sign: `${one.now.t.id}${words}${face(one.name).className}${ask ? 'ask' : ''}`, make: () => h('div', { class: 'ov-item' },
-    h('button', { type: 'button', class: `ov-row${ask ? ' yours' : ''}`, onclick: open, 'data-open': ask ? null : panelId('member', one.now.r.room.id, one.name) }, face(one.name, 'tiny'), h('b', {}, name), h('span', { class: 'ov-say', title: words, dir: 'auto' }, ask ? icon('hand', 's') : '', words), ask ? '' : ticking(one.now.t.started)),
-    stopping(one)) };
+  return {
+    key: `work ${one.name}`,
+    sign: `${one.now.t.id}${words}${face(one.name).className}${ask ? 'ask' : ''}`,
+    make: () =>
+      h(
+        'div',
+        { class: 'ov-item' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: `ov-row${ask ? ' yours' : ''}`,
+            onclick: open,
+            'data-open': ask ? null : panelId('member', one.now.r.room.id, one.name),
+          },
+          face(one.name, 'tiny'),
+          h('b', {}, name),
+          h('span', { class: 'ov-say', title: words, dir: 'auto' }, ask ? icon('hand', 's') : '', words),
+          ask ? '' : ticking(one.now.t.started),
+        ),
+        stopping(one),
+      ),
+  };
 }

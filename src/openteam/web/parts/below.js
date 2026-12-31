@@ -3,8 +3,17 @@ import { icon } from './element.js';
 import { button } from './button.js';
 
 export function below(box) {
-  const more = button([icon('down', 's'), 'More below'], () => { box.scrollBy({ top: box.clientHeight * .8 }); box.focus({ preventScroll: true }); }, { class: 'low below', hidden: true, tabindex: '-1' });
-  const draw = () => { more.hidden = box.scrollHeight - box.scrollTop - box.clientHeight < 12; };
+  const more = button(
+    [icon('down', 's'), 'More below'],
+    () => {
+      box.scrollBy({ top: box.clientHeight * 0.8 });
+      box.focus({ preventScroll: true });
+    },
+    { class: 'low below', hidden: true, tabindex: '-1' },
+  );
+  const draw = () => {
+    more.hidden = box.scrollHeight - box.scrollTop - box.clientHeight < 12;
+  };
   box.addEventListener('scroll', draw, { passive: true });
   const sees = new ResizeObserver(draw);
   sees.observe(box);

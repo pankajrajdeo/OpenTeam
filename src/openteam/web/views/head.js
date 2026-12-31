@@ -14,10 +14,20 @@ import { waitCount } from './yours.js';
 
 /* ---------- where one is ---------- */
 
-const nameOf = () => ({ settings: app.view === 'settings' && placeName(), project: app.project, work: 'At work', talk: straight(leadRoom()?.room.name) || talks().find(isOpen)?.name || 'Conversation' }[app.view] ?? 'New conversation');
+const nameOf = () =>
+  ({
+    settings: app.view === 'settings' && placeName(),
+    project: app.project,
+    work: 'At work',
+    talk: straight(leadRoom()?.room.name) || talks().find(isOpen)?.name || 'Conversation',
+  })[app.view] ?? 'New conversation';
 
 // The work that runs here by itself; what a team does for it ends with it.
-export const running = () => rooms().filter((r) => { const run = active(r); return run && !(run.parent_run && rooms().some((x) => active(x)?.id === run.parent_run)); });
+export const running = () =>
+  rooms().filter((r) => {
+    const run = active(r);
+    return run && !(run.parent_run && rooms().some((x) => active(x)?.id === run.parent_run));
+  });
 
 export function drawHead() {
   const name = nameOf();
@@ -31,24 +41,44 @@ export function drawHead() {
   if (field && !field.isConnected) $('title').after(field);
   const project = talk ? projectRoom()?.room.project : null;
   const from = lead && { ...CHAT, cli: 'a terminal' }[lead.room.origin];
-  const about = [project ? h('a', { href: `#project=${encodeURIComponent(project)}` }, icon('folder', 's'), project) : talk ? 'No project' : '', from ? `, from ${from}` : '', talk && leadRoom().room.archived ? ', archived' : ''].filter(Boolean);
+  const about = [
+    project
+      ? h('a', { href: `#project=${encodeURIComponent(project)}` }, icon('folder', 's'), project)
+      : talk
+        ? 'No project'
+        : '',
+    from ? `, from ${from}` : '',
+    talk && leadRoom().room.archived ? ', archived' : '',
+  ].filter(Boolean);
   if ($('about').textContent !== about.map((x) => x.textContent ?? x).join('')) $('about').replaceChildren(...about);
   $('panel-open').hidden = $('more').hidden = !talk;
   const waiting = waitCount();
-  const page = app.view === 'settings' ? placeId() ? sectionName() : `${sectionName()} · Settings` : app.view === 'list' ? '' : name;
+  const page =
+    app.view === 'settings'
+      ? placeId()
+        ? sectionName()
+        : `${sectionName()} · Settings`
+      : app.view === 'list'
+        ? ''
+        : name;
   document.title = `${waiting ? `(${waiting}) ` : ''}${page ? `${page} · ` : ''}OpenTeam`;
 }
 
 // With `seat` only that member stops, and the others go on where they can.
 export async function stop(room, run, seat) {
   fail('');
-  try { await api(`/api/rooms/${encodeURIComponent(room)}/cancel`, { run, seat, request_id: crypto.randomUUID() }); } catch (error) {
+  try {
+    await api(`/api/rooms/${encodeURIComponent(room)}/cancel`, { run, seat, request_id: crypto.randomUUID() });
+  } catch (error) {
     if (error.code !== 'not_active' && error.code !== 'idle') fail(error.message);
   }
   hooks.refresh();
 }
 
-$('more').addEventListener('click', () => { const t = talkOf(app.id); if (t) talkMenu($('more'), t, 'head'); });
+$('more').addEventListener('click', () => {
+  const t = talkOf(app.id);
+  if (t) talkMenu($('more'), t, 'head');
+});
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'F2' || e.defaultPrevented || app.view !== 'talk' || !app.talk || dialogOpen()) return;
   e.preventDefault();
@@ -57,5 +87,9 @@ document.addEventListener('keydown', (e) => {
 
 // A line under the head as soon as something has gone below it.
 const sheets = [...document.querySelectorAll('.work > .scroll')];
-export const underline = () => $('main').classList.toggle('scrolled', sheets.some((el) => !el.hidden && el.scrollTop > 2));
+export const underline = () =>
+  $('main').classList.toggle(
+    'scrolled',
+    sheets.some((el) => !el.hidden && el.scrollTop > 2),
+  );
 for (const el of sheets) el.addEventListener('scroll', underline, { passive: true });

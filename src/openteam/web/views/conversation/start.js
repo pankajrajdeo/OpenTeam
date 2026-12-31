@@ -7,16 +7,27 @@ import { hooks } from '../../app/hooks.js';
 import { connects } from './first.js';
 
 function fresh() {
-  return h('div', { class: 'lead-in new' },
-    h('h2', {}, connects() ? (app.me.device ? 'Connect an AI on your computer' : 'Which of these do you pay for?') : 'What should your team do?'),
-    app.stateError && !app.me ? failed(app.stateError, () => hooks.reload()) : '');
+  return h(
+    'div',
+    { class: 'lead-in new' },
+    h(
+      'h2',
+      {},
+      connects()
+        ? app.me.device
+          ? 'Connect an AI on your computer'
+          : 'Which of these do you pay for?'
+        : 'What should your team do?',
+    ),
+    app.stateError && !app.me ? failed(app.stateError, () => hooks.reload()) : '',
+  );
 }
 
 // The question and the box stand in the middle of a new conversation. A class says so: Safari does not notice when a rule
 // with :has() no longer counts because a view was hidden.
 export function drawStart() {
   drawWords();
-  $('main').classList.toggle('connects', !app.id && connects());         // nobody could read a message yet
+  $('main').classList.toggle('connects', !app.id && connects()); // nobody could read a message yet
   $('main').classList.toggle('begins', !$('scroll').hidden && !!$('status').querySelector('.lead-in.new'));
 }
 
@@ -25,15 +36,33 @@ let sign = '';
 function drawWords() {
   const box = $('status');
   const lost = app.id && app.talkError && !app.talk;
-  const now = JSON.stringify([app.id ?? '', !!app.talk, app.talkError?.message, app.sending.has(''), !app.id && [!!app.me, connects(), app.stateError?.message]]);
+  const now = JSON.stringify([
+    app.id ?? '',
+    !!app.talk,
+    app.talkError?.message,
+    app.sending.has(''),
+    !app.id && [!!app.me, connects(), app.stateError?.message],
+  ]);
   if (now === sign) return;
   sign = now;
   if (lost) {
     const gone = app.talkError.status === 404;
-    return box.replaceChildren(h('div', { class: 'lead-in' }, h('h2', {}, gone ? 'This conversation is not here' : 'This conversation could not be opened'),
-      h('p', {}, gone ? 'It was deleted, or the link is wrong.' : app.talkError.message), h('div', { class: 'acts' }, gone ? h('a', { class: 'b', href: '#new' }, 'New conversation') : button('Try again', () => hooks.refresh()))));
+    return box.replaceChildren(
+      h(
+        'div',
+        { class: 'lead-in' },
+        h('h2', {}, gone ? 'This conversation is not here' : 'This conversation could not be opened'),
+        h('p', {}, gone ? 'It was deleted, or the link is wrong.' : app.talkError.message),
+        h(
+          'div',
+          { class: 'acts' },
+          gone ? h('a', { class: 'b', href: '#new' }, 'New conversation') : button('Try again', () => hooks.refresh()),
+        ),
+      ),
+    );
   }
-  if (app.id && !app.talk) return box.replaceChildren(h('div', { class: 'lead-in' }, bones('Loading the conversation', 6)));
+  if (app.id && !app.talk)
+    return box.replaceChildren(h('div', { class: 'lead-in' }, bones('Loading the conversation', 6)));
   if (app.id) return box.replaceChildren(app.talkError ? failed(app.talkError, () => hooks.refresh()) : '');
   return box.replaceChildren(app.sending.has('') ? '' : fresh());
 }

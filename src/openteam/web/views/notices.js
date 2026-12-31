@@ -9,12 +9,15 @@ export function tell(key, words, ...actions) {
   if (old && words && old.dataset.words === words) return;
   const el = words ? (['connection', 'team'].includes(key) ? note : badNote)(words, ...actions) : null;
   if (el) Object.assign(el.dataset, { key, words });
-  if (old) el ? old.replaceWith(el) : old.remove(); else if (el) box.append(el);
+  if (old) el ? old.replaceWith(el) : old.remove();
+  else if (el) box.append(el);
 }
 hooks.tell = tell;
 
 // What changed, for those who do not see it. The same words said twice are read twice.
 export function announce(words) {
   $('announce').textContent = '';
-  requestAnimationFrame(() => { $('announce').textContent = words; });
+  requestAnimationFrame(() => {
+    $('announce').textContent = words;
+  });
 }

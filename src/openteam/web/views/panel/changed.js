@@ -5,9 +5,9 @@ import { api } from '../../app/server.js';
 import { drawPanel } from './frame.js';
 import { homeOf, rooms } from '../conversation/talk.js';
 
-const kept = new Map();         // place: { found, error, sign, asks }
+const kept = new Map(); // place: { found, error, sign, asks }
 const placeOf = (room, run) => `${room}:${run ?? ''}`;
-const PAUSE = 1500;             // between two readings while somebody writes
+const PAUSE = 1500; // between two readings while somebody writes
 
 // The room whose folder the conversation works in: that of the lead, else the first one. It stays the same when others join.
 export const workRoom = () => {
@@ -18,8 +18,20 @@ export const workRoom = () => {
 // Changes when files may have changed: a step that edited, a piece of work that ended, a notice such as "taken back".
 function signOf(id) {
   const cwd = homeOf(id)?.room.cwd;
-  return rooms().filter((r) => r.room.cwd === cwd).map((r) => [(r.steps ?? []).filter((s) => s.kind === 'edit' && s.state === 'done').length, r.runs.map((x) => x.state[0]).join(''), r.runs.length,
-    r.messages.findLast((m) => m.kind === 'notice')?.seq, app.me?.needs_tools, r.room.tasks?.done, r.runs.reduce((n, x) => n + (x.findings ?? 0), 0)].join('.')).join('|');
+  return rooms()
+    .filter((r) => r.room.cwd === cwd)
+    .map((r) =>
+      [
+        (r.steps ?? []).filter((s) => s.kind === 'edit' && s.state === 'done').length,
+        r.runs.map((x) => x.state[0]).join(''),
+        r.runs.length,
+        r.messages.findLast((m) => m.kind === 'notice')?.seq,
+        app.me?.needs_tools,
+        r.room.tasks?.done,
+        r.runs.reduce((n, x) => n + (x.findings ?? 0), 0),
+      ].join('.'),
+    )
+    .join('|');
 }
 
 const addressOf = (room, run) => `/api/rooms/${encodeURIComponent(room)}/changes${run ? `?run=${run}` : ''}`;
@@ -35,7 +47,11 @@ export async function readChanged(room, run) {
   one.at = Date.now();
   let found = null;
   let error = null;
-  try { found = await api(addressOf(room, run)); } catch (problem) { error = problem; }
+  try {
+    found = await api(addressOf(room, run));
+  } catch (problem) {
+    error = problem;
+  }
   if (mine !== one.asks) return;
   Object.assign(one, { found: found ?? one.found, error, asks: mine });
   if (app.panel) drawPanel();
@@ -45,6 +61,12 @@ export async function readChanged(room, run) {
 export function lookAgain(room, run) {
   const one = changed(room, run);
   if (one.sign === signOf(room) || one.due) return;
-  if (!one.at || Date.now() - one.at > PAUSE) { readChanged(room, run); return; }
-  one.due = setTimeout(() => { one.due = 0; if (homeOf(room)) readChanged(room, run); }, PAUSE);
+  if (!one.at || Date.now() - one.at > PAUSE) {
+    readChanged(room, run);
+    return;
+  }
+  one.due = setTimeout(() => {
+    one.due = 0;
+    if (homeOf(room)) readChanged(room, run);
+  }, PAUSE);
 }

@@ -14,7 +14,10 @@ export function h(tag, props = {}, ...kids) {
 }
 
 // The focus is on nothing that can be used: what had it is gone, or it was moved to a heading.
-export const adrift = () => { const at = document.activeElement; return !at || at.matches('body, h1, h2') || !!at.closest('dialog:not([open])'); };
+export const adrift = () => {
+  const at = document.activeElement;
+  return !at || at.matches('body, h1, h2') || !!at.closest('dialog:not([open])');
+};
 
 // Where a file of assets/ is. The page has the mark of its version in its addresses, and what it loads by itself has it too.
 export const asset = (name) => new URL(`../assets/${name}`, import.meta.url).pathname;

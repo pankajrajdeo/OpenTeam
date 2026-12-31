@@ -9,10 +9,15 @@ import { api } from '../../../app/server.js';
 import { address, redraw, source } from '../page.js';
 
 // A command in a sentence of the server stands between backticks.
-export const spoken = (text) => capital(text).split(/(`[^`]+`)/).map((x) => (x.startsWith('`') ? h('code', {}, x.slice(1, -1)) : x));
+export const spoken = (text) =>
+  capital(text)
+    .split(/(`[^`]+`)/)
+    .map((x) => (x.startsWith('`') ? h('code', {}, x.slice(1, -1)) : x));
 export const agents = source('/api/agents');
 export const markOf = (id) => brand(id, '', 'agent');
-export const show = (id) => { location.hash = address('programs', id ? { of: id } : {}); };
+export const show = (id) => {
+  location.hash = address('programs', id ? { of: id } : {});
+};
 export const mine = () => (agents.data ? [...agents.data.known.filter((a) => a.added), ...agents.data.own] : []);
 export const changed = () => Promise.all([agents.load(), hooks.reload()]);
 
@@ -22,7 +27,11 @@ export async function look(id) {
   looks.set(id, { asking: true });
   redraw();
   let found;
-  try { found = await api(`/api/agents/${id}/check`, {}); } catch (error) { found = { ok: false, reason: error.message, models: [], can: {} }; }
+  try {
+    found = await api(`/api/agents/${id}/check`, {});
+  } catch (error) {
+    found = { ok: false, reason: error.message, models: [], can: {} };
+  }
   looks.set(id, found);
   await changed();
   redraw();

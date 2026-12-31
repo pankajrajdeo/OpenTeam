@@ -3,7 +3,7 @@ import { api } from '../../app/server.js';
 import { hooks } from '../../app/hooks.js';
 import { rooms } from '../conversation/talk.js';
 
-const kept = new Map();       // the room that has the list: { tasks, used, doubt, sign }
+const kept = new Map(); // the room that has the list: { tasks, used, doubt, sign }
 const home = () => rooms().find((r) => r.room.tasks);
 
 export const todo = () => kept.get(home()?.room.id) ?? { tasks: [], doubt: false };
@@ -22,5 +22,7 @@ export async function lookAtTodo(now = false) {
     if (one.sign !== sign) return;
     Object.assign(one, { tasks, used, doubt: !!doubt });
     hooks.redraw();
-  } catch { one.sign = ''; /* the next change asks again */ }
+  } catch {
+    one.sign = ''; /* the next change asks again */
+  }
 }

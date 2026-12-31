@@ -12,7 +12,30 @@ const radios = (options, value, onpick, draw) => {
 };
 
 // options: [[value, words, sentence?], …]
-export const segments = (name, options, value, onpick) => h('fieldset', { class: 'seg' }, h('legend', { class: 'sr' }, name), radios(options, value, onpick, (input, words) => h('label', {}, input, words)));
-export const choices = (name, options, value, onpick) => h('fieldset', {}, h('legend', { class: 'sr' }, name), radios(options, value, onpick, (input, words, about) => h('label', { class: 'pick' }, input, h('span', {}, words), about ? h('small', {}, about) : '')));
+export const segments = (name, options, value, onpick) =>
+  h(
+    'fieldset',
+    { class: 'seg' },
+    h('legend', { class: 'sr' }, name),
+    radios(options, value, onpick, (input, words) => h('label', {}, input, words)),
+  );
+export const choices = (name, options, value, onpick) =>
+  h(
+    'fieldset',
+    {},
+    h('legend', { class: 'sr' }, name),
+    radios(options, value, onpick, (input, words, about) =>
+      h('label', { class: 'pick' }, input, h('span', {}, words), about ? h('small', {}, about) : ''),
+    ),
+  );
 
-export const toggle = (name, on, act, more = {}) => h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(!!on), 'aria-label': name, onclick: act, ...more });
+export const toggle = (name, on, act, more = {}) =>
+  h('button', {
+    type: 'button',
+    role: 'switch',
+    class: 'sw',
+    'aria-checked': String(!!on),
+    'aria-label': name,
+    onclick: act,
+    ...more,
+  });

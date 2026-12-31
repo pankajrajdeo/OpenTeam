@@ -2,4 +2,5 @@
 import { h } from './element.js';
 
 export const beta = () => h('span', { class: 'badge' }, 'Beta');
-export const betaNote = (what) => h('p', { class: 'small quiet' }, `Beta: ${what} has not been tried in real work yet, so something may not work.`);
+export const betaNote = (what) =>
+  h('p', { class: 'small quiet' }, `Beta: ${what} has not been tried in real work yet, so something may not work.`);

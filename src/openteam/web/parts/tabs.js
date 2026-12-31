@@ -2,8 +2,26 @@
 import { h } from './element.js';
 
 export function tabs(name, all, chosen, onpick, controls) {
-  const box = h('div', { class: 'tabs', role: 'tablist', 'aria-label': name }, all.map((t) => h('button', { type: 'button', role: 'tab', 'data-tab': t.id, 'aria-selected': String(t.id === chosen), 'aria-controls': controls, tabindex: t.id === chosen ? '0' : '-1',
-    onclick: () => onpick(t.id) }, t.words, t.count ? h('span', { class: 'count' }, String(t.count)) : '')));
+  const box = h(
+    'div',
+    { class: 'tabs', role: 'tablist', 'aria-label': name },
+    all.map((t) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          'data-tab': t.id,
+          'aria-selected': String(t.id === chosen),
+          'aria-controls': controls,
+          tabindex: t.id === chosen ? '0' : '-1',
+          onclick: () => onpick(t.id),
+        },
+        t.words,
+        t.count ? h('span', { class: 'count' }, String(t.count)) : '',
+      ),
+    ),
+  );
   box.addEventListener('keydown', (e) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!step) return;

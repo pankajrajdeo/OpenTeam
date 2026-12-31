@@ -14,27 +14,107 @@ const withCommand = (key) => (MAC ? `⌘\u202f${key}` : `Ctrl ${key}`);
 export const NEXT = MAC ? '⌥\u202f⇧\u202fN' : 'Alt Shift N';
 
 const KEYS = [
-  ['Everywhere', [[[withCommand('K')], 'Go to a conversation, a project or a setting'], [[withCommand('B')], 'Hide or show the list'], [['/'], 'Write a message', true], [['?'], 'This list', true], [['Esc'], 'Close what is open']]],
-  ['When something waits', [[[NEXT], 'Next conversation that waits for you'], [['1…9', 'Enter'], 'Answer a question', true], [['A', 'Enter'], 'Allow once', true], [['Esc'], 'Leave the card, nothing is answered']]],
-  ['In the list', [[['↑', '↓'], 'Go through the conversations'], [['Enter'], 'Open'], [['F2'], 'Rename']]],
-  ['While you write', [[['Enter'], 'Send'], [['Shift Enter'], 'New line'], [['@'], 'Name a member or a group'], [['Esc'], 'Close the suggestions']]],
-  ['In the changes', [[['J', 'K'], 'Next or previous file', true], [['V'], 'Mark a file as seen', true]]],
+  [
+    'Everywhere',
+    [
+      [[withCommand('K')], 'Go to a conversation, a project or a setting'],
+      [[withCommand('B')], 'Hide or show the list'],
+      [['/'], 'Write a message', true],
+      [['?'], 'This list', true],
+      [['Esc'], 'Close what is open'],
+    ],
+  ],
+  [
+    'When something waits',
+    [
+      [[NEXT], 'Next conversation that waits for you'],
+      [['1…9', 'Enter'], 'Answer a question', true],
+      [['A', 'Enter'], 'Allow once', true],
+      [['Esc'], 'Leave the card, nothing is answered'],
+    ],
+  ],
+  [
+    'In the list',
+    [
+      [['↑', '↓'], 'Go through the conversations'],
+      [['Enter'], 'Open'],
+      [['F2'], 'Rename'],
+    ],
+  ],
+  [
+    'While you write',
+    [
+      [['Enter'], 'Send'],
+      [['Shift Enter'], 'New line'],
+      [['@'], 'Name a member or a group'],
+      [['Esc'], 'Close the suggestions'],
+    ],
+  ],
+  [
+    'In the changes',
+    [
+      [['J', 'K'], 'Next or previous file', true],
+      [['V'], 'Mark a file as seen', true],
+    ],
+  ],
 ];
 
 // Somebody who writes by voice, or rests a hand on the keys, can turn the single ones off (WCAG 2.1.4).
 export const lettersOn = () => store.get('letters') !== 'off';
 export const turnLetters = (on) => store.set('letters', on ? null : 'off');
 
-export const writes = (el) => el?.matches?.('input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable]');
+export const writes = (el) =>
+  el?.matches?.('input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable]');
 const single = (e) => e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey;
 // First of all, so that no other part of the page has to ask whether they are on.
-window.addEventListener('keydown', (e) => { if (!lettersOn() && single(e) && !writes(e.target)) e.stopImmediatePropagation(); }, true);
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (!lettersOn() && single(e) && !writes(e.target)) e.stopImmediatePropagation();
+  },
+  true,
+);
 
 export function showKeys() {
   const on = lettersOn();
-  dialog('Keys', h('div', { class: 'keylist' }, KEYS.map(([title, keys]) => h('section', {}, h('h3', {}, title), h('dl', {}, keys.filter(([, , letter]) => on || !letter)
-    .map(([names, does]) => h('div', {}, h('dt', {}, names.map((k) => h('kbd', {}, k))), h('dd', {}, does))))))),
-  h('p', { class: 'quiet small' }, on ? '' : 'Keys of one letter are switched off. ', h('a', { href: '#settings=page', onclick: close }, on ? 'Switch keys of one letter off' : 'Switch them on')));
+  dialog(
+    'Keys',
+    h(
+      'div',
+      { class: 'keylist' },
+      KEYS.map(([title, keys]) =>
+        h(
+          'section',
+          {},
+          h('h3', {}, title),
+          h(
+            'dl',
+            {},
+            keys
+              .filter(([, , letter]) => on || !letter)
+              .map(([names, does]) =>
+                h(
+                  'div',
+                  {},
+                  h(
+                    'dt',
+                    {},
+                    names.map((k) => h('kbd', {}, k)),
+                  ),
+                  h('dd', {}, does),
+                ),
+              ),
+          ),
+        ),
+      ),
+    ),
+    h(
+      'p',
+      { class: 'quiet small' },
+      on ? '' : 'Keys of one letter are switched off. ',
+      h('a', { href: '#settings=page', onclick: close }, on ? 'Switch keys of one letter off' : 'Switch them on'),
+    ),
+  );
 }
 
 // The next of the conversations under "Waits for you", round and round. What was looked at may have left the list, so the place is kept.
@@ -42,7 +122,10 @@ let seen = { id: null, at: -1 };
 export function toNextWaiting() {
   const all = talks().filter(waitsForYou);
   const list = [...all.filter((t) => !unseen(t)), ...all.filter(unseen)];
-  if (!list.length) { announce('Nothing waits for you.'); return; }
+  if (!list.length) {
+    announce('Nothing waits for you.');
+    return;
+  }
   const open = app.view === 'talk' ? list.findIndex((t) => t.ids.includes(app.id)) : -1;
   const at = (app.view === 'talk' && open < 0 && seen.id === app.id ? seen.at : open + 1) % list.length;
   seen = { id: list[at].id, at };
@@ -57,13 +140,32 @@ document.addEventListener('keydown', (e) => {
 });
 // "/" goes to the message box. In the box it opens the list of commands, as before.
 document.addEventListener('keydown', (e) => {
-  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || writes(e.target) || !free() || document.querySelector(':popover-open') || !$('text').checkVisibility()) return;
+  if (
+    e.key !== '/' ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    e.defaultPrevented ||
+    writes(e.target) ||
+    !free() ||
+    document.querySelector(':popover-open') ||
+    !$('text').checkVisibility()
+  )
+    return;
   e.preventDefault();
   $('text').focus();
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key !== '?' || !single(e) || writes(e.target) || dialogOpen() || document.querySelector('dialog[open], :popover-open') || document.getElementById('app').hidden) return;
+  if (
+    e.key !== '?' ||
+    !single(e) ||
+    writes(e.target) ||
+    dialogOpen() ||
+    document.querySelector('dialog[open], :popover-open') ||
+    document.getElementById('app').hidden
+  )
+    return;
   e.preventDefault();
   showKeys();
 });

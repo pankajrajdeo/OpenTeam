@@ -1,7 +1,12 @@
 // The speech engine, away from the page. TinyASR (github.com/dkaraush/tinyasr, Apache-2.0) does the work; this file
 // loads it, hands it sound and passes on what it hears. Messages in: init, start, audio, stop, drop. Out: ready, heard, done, error.
-let engine, memory, model, session = 0;
-let helpers = 0, step, runTask;
+let engine,
+  memory,
+  model,
+  session = 0;
+let helpers = 0,
+  step,
+  runTask;
 
 const bytes = () => new Uint8Array(memory.buffer);
 function read(at) {
@@ -21,11 +26,16 @@ const now = () => performance.now() / 1000;
 
 // One step of the model, shared out among the helper threads. They count themselves out in step[3].
 function share(count, task, context) {
-  step[1] = count; step[4] = task; step[5] = context;
-  Atomics.store(step, 2, 0); Atomics.store(step, 3, 0);
-  Atomics.add(step, 0, 1); Atomics.notify(step, 0);
+  step[1] = count;
+  step[4] = task;
+  step[5] = context;
+  Atomics.store(step, 2, 0);
+  Atomics.store(step, 3, 0);
+  Atomics.add(step, 0, 1);
+  Atomics.notify(step, 0);
   for (let i; (i = Atomics.add(step, 2, 1)) < count;) runTask(task, context, i);
-  for (let spin = 0, out; (out = Atomics.load(step, 3)) < helpers; spin++) if (spin > 2000) Atomics.wait(step, 3, out, 1);
+  for (let spin = 0, out; (out = Atomics.load(step, 3)) < helpers; spin++)
+    if (spin > 2000) Atomics.wait(step, 3, out, 1);
 }
 
 async function threaded(code, count) {
@@ -37,14 +47,26 @@ async function threaded(code, count) {
   const stack = 1 << 20;
   const started = [];
   try {
-    await Promise.all(Array.from({ length: count - 1 }, () => new Promise((resolve, reject) => {
-      const helper = new Worker('/voice/voice-helper.js');
-      started.push(helper);
-      helper.onmessage = resolve;
-      helper.onerror = reject;
-      setTimeout(reject, 10000, new Error('A helper thread did not start.'));
-      helper.postMessage({ built, memory, step, top: engine.tinyasr_alloc(stack) + stack, storage: engine.tinyasr_alloc(engine.__tls_size.value) });
-    })));
+    await Promise.all(
+      Array.from(
+        { length: count - 1 },
+        () =>
+          new Promise((resolve, reject) => {
+            const helper = new Worker('/voice/voice-helper.js');
+            started.push(helper);
+            helper.onmessage = resolve;
+            helper.onerror = reject;
+            setTimeout(reject, 10000, new Error('A helper thread did not start.'));
+            helper.postMessage({
+              built,
+              memory,
+              step,
+              top: engine.tinyasr_alloc(stack) + stack,
+              storage: engine.tinyasr_alloc(engine.__tls_size.value),
+            });
+          }),
+      ),
+    );
   } catch (error) {
     for (const helper of started) helper.terminate();
     throw error;
@@ -62,7 +84,9 @@ function load(pack, silence) {
   const [a, v, why] = [put(pack), put(silence), engine.tinyasr_alloc(256)];
   model = engine.tinyasr_load(a[0], a[1], v[0], v[1], why, 256);
   const reason = read(why);
-  free(a); free(v); free([why, 256]);
+  free(a);
+  free(v);
+  free([why, 256]);
   if (!model) throw new Error(reason || 'The speech model could not be read.');
   if (helpers) engine.tinyasr_set_parallel_for(model, engine.tinyasr_web_parallel_for(), 0, helpers + 1);
 }
@@ -73,7 +97,8 @@ function begin(language) {
   bytes()[why] = 0;
   session = engine.tinyasr_session_new(model, code[0], engine.tinyasr_clock(), 1, 0, why, 512);
   const reason = read(why);
-  free(code); free([why, 512]);
+  free(code);
+  free([why, 512]);
   if (!session) throw new Error(reason || 'Dictation could not start.');
 }
 
@@ -102,7 +127,8 @@ onmessage = async ({ data }) => {
       load(new Uint8Array(data.pack), new Uint8Array(data.silence));
       postMessage({ type: 'ready', threads: helpers + 1 });
     } else if (data.type === 'start') begin(data.language);
-    else if (data.type === 'audio' && session) postMessage({ type: 'heard', take: data.take, events: hear(data.sound) });
+    else if (data.type === 'audio' && session)
+      postMessage({ type: 'heard', take: data.take, events: hear(data.sound) });
     else if (data.type === 'stop') {
       const events = session ? JSON.parse(read(engine.tinyasr_session_finish(session))) : [];
       drop();

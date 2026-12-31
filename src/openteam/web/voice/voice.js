@@ -1,8 +1,46 @@
 // Dictation on this computer: the microphone's sound goes to a worker in this page and nowhere else.
-const SIMD = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 15, 1, 13, 0, 65, 1, 253, 15, 65, 2, 253, 15, 253, 128, 2, 11);
+const SIMD = Uint8Array.of(
+  0,
+  97,
+  115,
+  109,
+  1,
+  0,
+  0,
+  0,
+  1,
+  5,
+  1,
+  96,
+  0,
+  1,
+  123,
+  3,
+  2,
+  1,
+  0,
+  10,
+  15,
+  1,
+  13,
+  0,
+  65,
+  1,
+  253,
+  15,
+  65,
+  2,
+  253,
+  15,
+  253,
+  128,
+  2,
+  11,
+);
 const IDLE_MS = 5 * 60000;
 
-export const supported = () => isSecureContext && !!navigator.mediaDevices?.getUserMedia && 'AudioWorkletNode' in window && 'WebAssembly' in window;
+export const supported = () =>
+  isSecureContext && !!navigator.mediaDevices?.getUserMedia && 'AudioWorkletNode' in window && 'WebAssembly' in window;
 
 async function file(name) {
   const reply = await fetch(`/api/voice/${encodeURIComponent(name)}`, { credentials: 'same-origin' });
@@ -14,7 +52,14 @@ async function file(name) {
 const words = (list) => (list ?? []).map((w) => w.text).join(' ');
 
 export class Dictation {
-  #worker; #pack; #ready; #idle; #sound; #take = 0; #kept = []; #end;
+  #worker;
+  #pack;
+  #ready;
+  #idle;
+  #sound;
+  #take = 0;
+  #kept = [];
+  #end;
   onwords = () => {};
   onlevel = () => {};
   onfail = () => {};
@@ -25,16 +70,27 @@ export class Dictation {
     if (this.#worker && this.#pack === pack) return this.#ready;
     this.unload();
     this.#pack = pack;
-    const worker = this.#worker = new Worker('/voice/voice-worker.js');
+    const worker = (this.#worker = new Worker('/voice/voice-worker.js'));
     this.#ready = (async () => {
       const fast = WebAssembly.validate(SIMD) ? '-relaxed' : '';
       const shared = self.crossOriginIsolated && navigator.hardwareConcurrency > 2;
-      const [plain, threads, model, silence] = await Promise.all([file(`tinyasr${fast}.wasm`),
-        shared ? file(`tinyasr-mt${fast}.wasm`) : null, file(pack), file('silero_vad.onnx.gz')]);
+      const [plain, threads, model, silence] = await Promise.all([
+        file(`tinyasr${fast}.wasm`),
+        shared ? file(`tinyasr-mt${fast}.wasm`) : null,
+        file(pack),
+        file('silero_vad.onnx.gz'),
+      ]);
       await new Promise((resolve, reject) => {
         worker.onerror = () => reject(new Error('The speech engine could not start in this browser.'));
         worker.onmessage = ({ data }) => (data.type === 'ready' ? resolve() : reject(new Error(data.text)));
-        worker.postMessage({ type: 'init', plain, shared: threads, threads: Math.min(4, navigator.hardwareConcurrency - 1), pack: model, silence });
+        worker.postMessage({
+          type: 'init',
+          plain,
+          shared: threads,
+          threads: Math.min(4, navigator.hardwareConcurrency - 1),
+          pack: model,
+          silence,
+        });
       });
       worker.onmessage = ({ data }) => this.#hear(data);
       worker.onerror = () => this.#fail(new Error('The speech engine stopped. Try again.'));
@@ -48,14 +104,22 @@ export class Dictation {
     this.#kept = [];
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
     } catch (error) {
-      throw new Error({
-        NotAllowedError: 'The microphone is not allowed for this page. Allow it in the browser’s site settings, then try again.',
-        NotFoundError: 'No microphone was found. Connect one, then try again.',
-      }[error.name] ?? 'The microphone could not be used. Another app may hold it.');
+      throw new Error(
+        {
+          NotAllowedError:
+            'The microphone is not allowed for this page. Allow it in the browser’s site settings, then try again.',
+          NotFoundError: 'No microphone was found. Connect one, then try again.',
+        }[error.name] ?? 'The microphone could not be used. Another app may hold it.',
+      );
     }
-    if (take !== this.#take) { stream.getTracks().forEach((t) => t.stop()); return false; }
+    if (take !== this.#take) {
+      stream.getTracks().forEach((t) => t.stop());
+      return false;
+    }
     const context = new AudioContext();
     this.#sound = { stream, context };
     try {
@@ -63,11 +127,21 @@ export class Dictation {
       const early = [];
       await context.audioWorklet.addModule('/voice/voice-mic.js');
       if (take !== this.#take) return false;
-      const mic = new AudioWorkletNode(context, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+      const mic = new AudioWorkletNode(context, 'mic', {
+        numberOfOutputs: 0,
+        channelCount: 1,
+        channelCountMode: 'explicit',
+      });
       let send = (piece) => early.push(piece);
-      mic.port.onmessage = ({ data }) => { if (take === this.#take) { this.onlevel(data.level); send(data.piece); } };
+      mic.port.onmessage = ({ data }) => {
+        if (take === this.#take) {
+          this.onlevel(data.level);
+          send(data.piece);
+        }
+      };
       context.createMediaStreamSource(stream).connect(mic);
-      stream.getTracks()[0].onended = () => take === this.#take && this.#fail(new Error('The microphone was disconnected. What you said so far is kept.'));
+      stream.getTracks()[0].onended = () =>
+        take === this.#take && this.#fail(new Error('The microphone was disconnected. What you said so far is kept.'));
       await context.resume();
       await this.#load(pack);
       if (take !== this.#take) return false;
@@ -86,7 +160,10 @@ export class Dictation {
     if (data.take !== this.#take) return;
     let open = '';
     for (const event of data.events ?? []) {
-      if (event.type === 'commit') { this.#kept.push(words(event.words)); open = ''; }
+      if (event.type === 'commit') {
+        this.#kept.push(words(event.words));
+        open = '';
+      }
       if (event.type === 'partial') open = [words(event.open), words(event.tail)].filter(Boolean).join(' ');
     }
     if (data.type === 'heard' && data.events.length) this.onwords([...this.#kept, open].filter(Boolean).join(' '));
@@ -94,7 +171,10 @@ export class Dictation {
   }
 
   #silence() {
-    this.#sound?.stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+    this.#sound?.stream.getTracks().forEach((t) => {
+      t.onended = null;
+      t.stop();
+    });
     this.#sound?.context.close().catch(() => {});
     this.#sound = null;
   }
@@ -142,7 +222,11 @@ export class Dictation {
 
 // The model writes names as it hears them: "anti-gravity". Put the known ones right.
 export function correct(text, names) {
-  const known = new Map(names.filter((n) => n.replace(/[^\p{L}\p{N}]/gu, '').length >= 5).map((n) => [n.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(), n]));
+  const known = new Map(
+    names
+      .filter((n) => n.replace(/[^\p{L}\p{N}]/gu, '').length >= 5)
+      .map((n) => [n.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(), n]),
+  );
   if (!known.size) return text;
   const parts = text.split(' ');
   for (let i = 0; i < parts.length; i++) {
@@ -151,7 +235,10 @@ export function correct(text, names) {
       const [, before, core, after] = said.match(/^([^\p{L}\p{N}@]*)(.*?)([^\p{L}\p{N}]*)$/u);
       if (/[.,;:!?]\s/.test(core)) continue;
       const name = known.get(core.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase());
-      if (name) { parts.splice(i, n, before + name + after); break; }
+      if (name) {
+        parts.splice(i, n, before + name + after);
+        break;
+      }
     }
   }
   return parts.join(' ');

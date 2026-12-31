@@ -9,9 +9,14 @@ import { addressed, mine } from '../compose.js';
 import { people } from '../talk.js';
 import { address } from './choosers.js';
 
-const able = (harness) => ready().includes(harness) && !signedOut(harness) && mayLead(harness);      // one at an address hands in nothing that could be compared
+const able = (harness) => ready().includes(harness) && !signedOut(harness) && mayLead(harness); // one at an address hands in nothing that could be compared
 // The members first; a program without a name only where no member works with it.
-const everyone = () => [...named().filter((m) => able(m.harness)), ...ready().filter((n) => able(n) && !named().some((m) => m.harness === n)).map((n) => ({ name: n, harness: n }))];
+const everyone = () => [
+  ...named().filter((m) => able(m.harness)),
+  ...ready()
+    .filter((n) => able(n) && !named().some((m) => m.harness === n))
+    .map((n) => ({ name: n, harness: n })),
+];
 
 // The two, the first of them named by the person if there is a name in the text. Null where there are no two.
 export function couple(names = []) {
@@ -54,5 +59,9 @@ export function drawSecond() {
   if (!el.childElementCount) el.append(h('span', {}, icon('two', 's'), h('span', { class: 'cut' }, 'Second opinion')));
   const on = isOn();
   el.setAttribute('aria-pressed', String(on));
-  el.title = on ? 'One answer again' : couple() ? 'Two AIs answer on their own, check each other, and show where they differ' : lacks();
+  el.title = on
+    ? 'One answer again'
+    : couple()
+      ? 'Two AIs answer on their own, check each other, and show where they differ'
+      : lacks();
 }

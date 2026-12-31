@@ -13,9 +13,9 @@ import { backRow, moreOf } from './back.js';
 import { beganRow, branchedRow } from './branches.js';
 import { pairRow, pairs } from './two.js';
 
-const lives = new Map();         // turn: its place in the conversation while it runs
-const sides = new Map();         // run: its two answers beside each other
-const going = new Map();         // run: whether it was at work when it was last drawn
+const lives = new Map(); // turn: its place in the conversation while it runs
+const sides = new Map(); // run: its two answers beside each other
+const going = new Map(); // run: whether it was at work when it was last drawn
 
 // Two or more runs in a row that OpenTeam started and that found nothing new become one row.
 function foldQuiet(items, keyed) {
@@ -33,7 +33,17 @@ function foldQuiet(items, keyed) {
       continue;
     }
     const key = `q${runs[0]}`;
-    out.push(keyed(key, group.map((x) => x.sig).join(), () => quietRow(key, quiet.get(runs[0]), quiet.get(runs.at(-1)), runs.length, group.map((x) => x.el))));
+    out.push(
+      keyed(key, group.map((x) => x.sig).join(), () =>
+        quietRow(
+          key,
+          quiet.get(runs[0]),
+          quiet.get(runs.at(-1)),
+          runs.length,
+          group.map((x) => x.el),
+        ),
+      ),
+    );
     i = j;
   }
   return out;
@@ -48,33 +58,51 @@ export function drawLog() {
   const items = [];
   const keyed = (key, sig, make) => {
     let node = app.nodes.get(key);
-    if (node?.sig !== sig) { node = { sig, el: make() }; app.nodes.set(key, node); }
+    if (node?.sig !== sig) {
+      node = { sig, el: make() };
+      app.nodes.set(key, node);
+    }
     keep.add(key);
     return node.el;
   };
   const put = (key, sig, make, run) => items.push({ el: keyed(key, sig, make), sig: `${key}:${sig}`, run });
   const final = new Map();
-  const work = (m) => `${m.run ?? `c${m.seq}`}/${m.sender}`;            // what a branch took over belongs to no work here
-  const teller = new Map();      // turn: the message that shows its steps
+  const work = (m) => `${m.run ?? `c${m.seq}`}/${m.sender}`; // what a branch took over belongs to no work here
+  const teller = new Map(); // turn: the message that shows its steps
   for (const m of all) {
     if (m.kind === 'answer' && m.sender !== 'human') final.set(work(m), m.seq);
     if (m.turn && ['answer', 'question'].includes(m.kind)) teller.set(m.turn, m.seq);
   }
   const ends = new Map();
-  const silent = [];             // turns that did something and said nothing
+  const silent = []; // turns that did something and said nothing
   for (const r of rooms()) {
-    for (const run of r.runs) if (!ACTIVE.includes(run.state)) {
-      const edits = new Set((r.steps ?? []).filter((s) => s.run === run.id && s.kind === 'edit' && s.state === 'done').map((s) => s.title)).size;
-      // Below the last thing that is shown of it. What failed before anybody spoke stands below what was asked.
-      const last = all.findLast((m) => m.home === r && m.run === run.id) ?? all.findLast((m) => m.at <= run.ended) ?? all.at(-1);
-      const asked = all.findLast((m) => m.sender === 'human' && m.run === run.id)?.text;
-      ends.set(last?.seq, [...ends.get(last?.seq) ?? [], { ...run, home: r, edits, asked }]);
-    }
-    for (const t of r.turns) if (t.ended && !teller.has(t.id) && stepsOf(r, t.id).length) silent.push({ at: t.ended, turn: t, home: r });
+    for (const run of r.runs)
+      if (!ACTIVE.includes(run.state)) {
+        const edits = new Set(
+          (r.steps ?? [])
+            .filter((s) => s.run === run.id && s.kind === 'edit' && s.state === 'done')
+            .map((s) => s.title),
+        ).size;
+        // Below the last thing that is shown of it. What failed before anybody spoke stands below what was asked.
+        const last =
+          all.findLast((m) => m.home === r && m.run === run.id) ?? all.findLast((m) => m.at <= run.ended) ?? all.at(-1);
+        const asked = all.findLast((m) => m.sender === 'human' && m.run === run.id)?.text;
+        ends.set(last?.seq, [...(ends.get(last?.seq) ?? []), { ...run, home: r, edits, asked }]);
+      }
+    for (const t of r.turns)
+      if (t.ended && !teller.has(t.id) && stepsOf(r, t.id).length) silent.push({ at: t.ended, turn: t, home: r });
   }
   silent.sort((a, b) => a.at - b.at);
-  const tell = (s) => put(`t${s.turn.id}`, 'done', () => h('li', { class: 'line' }, doneSteps(s.home, s.turn, label(s.turn.seat))), s.turn.run);
-  const quiet = (until) => { while (silent.length && silent[0].at < until) tell(silent.shift()); };
+  const tell = (s) =>
+    put(
+      `t${s.turn.id}`,
+      'done',
+      () => h('li', { class: 'line' }, doneSteps(s.home, s.turn, label(s.turn.seat))),
+      s.turn.run,
+    );
+  const quiet = (until) => {
+    while (silent.length && silent[0].at < until) tell(silent.shift());
+  };
   const waiting = questions();
   const two = pairs(all);
   // Below what was asked, in the place of the row that says that the lead asked the two.
@@ -82,22 +110,63 @@ export function drawLog() {
     const entryOf = (m) => {
       const turn = m.home.turns.find((t) => t.id === m.turn && t.state !== 'running');
       const count = turn ? stepsOf(m.home, turn.id).length : 0;
-      return { sig: `${count}${m.text.length}${m.files?.length}${pair.ended}`, make: () => entry(m, { same: false, last: true, open: false, turn: count ? turn : null, more: moreOf(m, null, pair.ended) }) };
+      return {
+        sig: `${count}${m.text.length}${m.files?.length}${pair.ended}`,
+        make: () =>
+          entry(m, {
+            same: false,
+            last: true,
+            open: false,
+            turn: count ? turn : null,
+            more: moreOf(m, null, pair.ended),
+          }),
+      };
     };
     const key = `p${pair.run.id}`;
-    put(key, '', () => { const row = pairRow(pair.two.names); sides.set(key, row); return row.el; }, pair.run.id);
+    put(
+      key,
+      '',
+      () => {
+        const row = pairRow(pair.two.names);
+        sides.set(key, row);
+        return row.el;
+      },
+      pair.run.id,
+    );
     sides.get(key).update(pair, entryOf, lives);
   };
   let before = null;
   const usual = (m) => {
     const last = m.kind !== 'answer' || final.get(work(m)) === m.seq;
-    const turn = m.turn && teller.get(m.turn) === m.seq ? m.home.turns.find((t) => t.id === m.turn && t.state !== 'running') : null;
+    const turn =
+      m.turn && teller.get(m.turn) === m.seq
+        ? m.home.turns.find((t) => t.id === m.turn && t.state !== 'running')
+        : null;
     const count = turn ? stepsOf(m.home, turn.id).length : 0;
-    const same = !!before && !count && before.sender === m.sender && before.home === m.home && before.kind === m.kind && !['notice', 'note', 'ask'].includes(m.kind) && m.sender !== 'human' && m.at - before.at < 300;
+    const same =
+      !!before &&
+      !count &&
+      before.sender === m.sender &&
+      before.home === m.home &&
+      before.kind === m.kind &&
+      !['notice', 'note', 'ask'].includes(m.kind) &&
+      m.sender !== 'human' &&
+      m.at - before.at < 300;
     const open = waiting[0]?.seq === m.seq;
     const held = waits(m);
-    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(held)}${m.back ? `${m.back.state}${m.back.can_undo}` : ''}${m.kind === 'notice' ? app.me?.needs_tools : ''}${m.branched ? JSON.stringify(m.branched) : ''}`,
-      () => (m.back ? backRow(m) : m.branched ? branchedRow(m.branched) : app.talk.branch?.notices[0] === m.seq ? beganRow(m) : entry(m, { same, last, open, held, turn: count ? turn : null, more: moreOf(m, held, last) })), m.run);
+    put(
+      m.seq,
+      `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(held)}${m.back ? `${m.back.state}${m.back.can_undo}` : ''}${m.kind === 'notice' ? app.me?.needs_tools : ''}${m.branched ? JSON.stringify(m.branched) : ''}`,
+      () =>
+        m.back
+          ? backRow(m)
+          : m.branched
+            ? branchedRow(m.branched)
+            : app.talk.branch?.notices[0] === m.seq
+              ? beganRow(m)
+              : entry(m, { same, last, open, held, turn: count ? turn : null, more: moreOf(m, held, last) }),
+      m.run,
+    );
     before = m;
   };
   for (const m of all) {
@@ -110,10 +179,21 @@ export function drawLog() {
       before = null;
     }
     for (const run of ends.get(m.seq) ?? []) {
-      for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) { silent.splice(silent.indexOf(s), 1); tell(s); }
-      const long = !run.parent_run && run.started && run.ended - run.started >= 10 && !alone(run);       // one member that only answered has said it all
+      for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) {
+        silent.splice(silent.indexOf(s), 1);
+        tell(s);
+      }
+      const long = !run.parent_run && run.started && run.ended - run.started >= 10 && !alone(run); // one member that only answered has said it all
       const used = run.parent_run ? '' : took(run);
-      if (run.state !== 'done' || run.edits || run.changed || run.findings || run.did || used || long) { put(`r${run.id}`, `${run.state}${run.edits}${run.changed}/${run.findings}${used}${JSON.stringify(run.did)}`, () => endRow(run), run.id); before = null; }
+      if (run.state !== 'done' || run.edits || run.changed || run.findings || run.did || used || long) {
+        put(
+          `r${run.id}`,
+          `${run.state}${run.edits}${run.changed}/${run.findings}${used}${JSON.stringify(run.did)}`,
+          () => endRow(run),
+          run.id,
+        );
+        before = null;
+      }
     }
   }
   quiet(Infinity);
@@ -123,14 +203,24 @@ export function drawLog() {
   const placed = new Set(two.flatMap((p) => p.slots.flatMap((s) => [s.first?.id, s.then?.id])));
   for (const { room, turn } of now) {
     if (placed.has(turn.id)) continue;
-    put(`l${turn.id}`, String(turn.attempt), () => { const live = liveTurn(room, turn); lives.set(turn.id, live); return live.el; });
+    put(`l${turn.id}`, String(turn.attempt), () => {
+      const live = liveTurn(room, turn);
+      lives.set(turn.id, live);
+      return live.el;
+    });
     lives.get(turn.id)?.update();
   }
   for (const id of lives.keys()) if (!now.some(({ turn }) => turn.id === id)) lives.delete(id);
   const out = foldQuiet(items, keyed);
-  for (const key of app.nodes.keys()) if (!keep.has(key)) { app.nodes.delete(key); sides.delete(key); }
+  for (const key of app.nodes.keys())
+    if (!keep.has(key)) {
+      app.nodes.delete(key);
+      sides.delete(key);
+    }
   // Only what changed is touched, so selected text and focus stay.
-  out.forEach((el, i) => { if (log.children[i] !== el) log.insertBefore(el, log.children[i] ?? null); });
+  out.forEach((el, i) => {
+    if (log.children[i] !== el) log.insertBefore(el, log.children[i] ?? null);
+  });
   while (log.children.length > out.length) log.lastElementChild.remove();
   const newest = all.at(-1);
   const grew = (newest?.seq ?? 0) > app.seen;
@@ -143,11 +233,15 @@ export function drawLog() {
 
 // For who does not see the page: a new answer, and the end of a task that brought none.
 function tellNews(first, newest) {
-  let words = newest && newest.sender !== 'human' && !['notice', 'note', 'ask'].includes(newest.kind) ? `${label(newest.sender)} ${newest.kind === 'question' ? 'asks you something' : 'answered'}.` : '';
+  let words =
+    newest && newest.sender !== 'human' && !['notice', 'note', 'ask'].includes(newest.kind)
+      ? `${label(newest.sender)} ${newest.kind === 'question' ? 'asks you something' : 'answered'}.`
+      : '';
   if (first) going.clear();
   for (const run of rooms().flatMap((r) => r.runs)) {
     const now = ACTIVE.includes(run.state);
-    if (going.get(run.id) && !now && !run.parent_run && (run.state !== 'done' || !words)) words = `${endWords(run)}.${run.state === 'failed' && run.error ? ` ${run.error}` : ''}`;
+    if (going.get(run.id) && !now && !run.parent_run && (run.state !== 'done' || !words))
+      words = `${endWords(run)}.${run.state === 'failed' && run.error ? ` ${run.error}` : ''}`;
     going.set(run.id, now);
   }
   if (words && !first) announce(words);
@@ -162,7 +256,7 @@ export function drawLive() {
     for (const { turn } of working()) {
       if (!lives.has(turn.id)) return hooks.redraw();
       lives.get(turn.id).update();
-      }
+    }
   });
 }
 

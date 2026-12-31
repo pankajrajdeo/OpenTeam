@@ -12,15 +12,61 @@ export const loadProposed = proposed.load;
 
 function card(p, tell, added) {
   const key = `proposed ${p.id}`;
-  const answer = (keep) => act(key, async () => { await api(`/api/proposals/${p.id}`, { keep }); if (keep) await added(p); }, async () => { await Promise.all([proposed.load(), hooks.reload()]); });
-  const from = [`Proposed by ${label(p.by)}`, p.read_web && 'after it had read the web', p.used_tools && 'after it had used other services', p.cleaned && 'something that looked like a secret was taken out'].filter(Boolean).join(', ');
-  return h('li', { class: 'awaits' }, h('b', { dir: 'auto' }, p.name), tell(p),
-    h('p', { class: 'quiet small' }, `${from}. `, p.room ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : ''),
-    app.me.device ? '' : h('div', { class: 'acts' }, button('Add', () => answer(true), { 'aria-label': `Add: ${p.name}` }), plainButton('No', () => answer(false), { 'aria-label': `No: ${p.name}` })), wrongAt(key));
+  const answer = (keep) =>
+    act(
+      key,
+      async () => {
+        await api(`/api/proposals/${p.id}`, { keep });
+        if (keep) await added(p);
+      },
+      async () => {
+        await Promise.all([proposed.load(), hooks.reload()]);
+      },
+    );
+  const from = [
+    `Proposed by ${label(p.by)}`,
+    p.read_web && 'after it had read the web',
+    p.used_tools && 'after it had used other services',
+    p.cleaned && 'something that looked like a secret was taken out',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  return h(
+    'li',
+    { class: 'awaits' },
+    h('b', { dir: 'auto' }, p.name),
+    tell(p),
+    h(
+      'p',
+      { class: 'quiet small' },
+      `${from}. `,
+      p.room ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : '',
+    ),
+    app.me.device
+      ? ''
+      : h(
+          'div',
+          { class: 'acts' },
+          button('Add', () => answer(true), { 'aria-label': `Add: ${p.name}` }),
+          plainButton('No', () => answer(false), { 'aria-label': `No: ${p.name}` }),
+        ),
+    wrongAt(key),
+  );
 }
 
 // `tell` draws what is in it; `added` is called once it is kept.
 export function proposals(kind, tell, added) {
   const mine = (proposed.data ?? []).filter((p) => p.kind === kind);
-  return mine.length ? part('Proposed by your team', null, app.me.device ? only('This is decided') : h('p', { class: 'quiet' }, 'Nothing of it counts before you add it.'), h('ul', { class: 'rows' }, mine.map((p) => card(p, tell, added)))) : '';
+  return mine.length
+    ? part(
+        'Proposed by your team',
+        null,
+        app.me.device ? only('This is decided') : h('p', { class: 'quiet' }, 'Nothing of it counts before you add it.'),
+        h(
+          'ul',
+          { class: 'rows' },
+          mine.map((p) => card(p, tell, added)),
+        ),
+      )
+    : '';
 }

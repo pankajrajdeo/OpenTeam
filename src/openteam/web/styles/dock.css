@@ -1,60 +1,387 @@
 /* What stands over the message box. */
-.dock { container: dock / inline-size; flex: none; display: flex; flex-direction: column; min-height: 0; padding-bottom: calc(var(--s12) + env(safe-area-inset-bottom)); }
-.dock > .col { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); min-height: 0; }
-.jump { position: absolute; bottom: calc(100% + var(--s8)); left: 50%; z-index: var(--z-bar); translate: -50% 0; border-color: transparent; box-shadow: var(--float); }
-.working { display: grid; gap: var(--s4); } .working:empty { display: none; }
-.working li { display: flex; align-items: center; gap: var(--s8); min-height: var(--small); } .working .st { flex: 0 1 auto; font-weight: 400; white-space: normal; } .working .st.yours { font-weight: 500; } .working time, .working .so-far { color: var(--quiet); font-size: var(--t13); } .working .so-far { min-height: 0; padding: 0 var(--s8); } .working .b { margin-left: auto; }
+.dock {
+  container: dock / inline-size;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: calc(var(--s12) + env(safe-area-inset-bottom));
+}
+.dock > .col {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s8);
+  min-height: 0;
+}
+.jump {
+  position: absolute;
+  bottom: calc(100% + var(--s8));
+  left: 50%;
+  z-index: var(--z-bar);
+  translate: -50% 0;
+  border-color: transparent;
+  box-shadow: var(--float);
+}
+.working {
+  display: grid;
+  gap: var(--s4);
+}
+.working:empty {
+  display: none;
+}
+.working li {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  min-height: var(--small);
+}
+.working .st {
+  flex: 0 1 auto;
+  font-weight: 400;
+  white-space: normal;
+}
+.working .st.yours {
+  font-weight: 500;
+}
+.working time,
+.working .so-far {
+  color: var(--quiet);
+  font-size: var(--t13);
+}
+.working .so-far {
+  min-height: 0;
+  padding: 0 var(--s8);
+}
+.working .b {
+  margin-left: auto;
+}
 
 /* the limit of a program is used up: until when, and what can be done now */
-.working .paused { display: grid; justify-items: start; gap: var(--s4); padding: 0 var(--s8); } .working .paused .acts { justify-content: flex-start; margin: var(--s4) 0; } .working .paused .b { margin: 0; }
+.working .paused {
+  display: grid;
+  justify-items: start;
+  gap: var(--s4);
+  padding: 0 var(--s8);
+}
+.working .paused .acts {
+  justify-content: flex-start;
+  margin: var(--s4) 0;
+}
+.working .paused .b {
+  margin: 0;
+}
 
 /* what waits for the person: a card directly over the box, the only gold on the page */
-.yours-card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--you-edge); border-radius: var(--r-box); background: var(--raised); box-shadow: var(--rest); }
-.yours-card > header { display: flex; flex: none; align-items: center; gap: 10px; min-height: 44px; padding: var(--s8) var(--s16); background: var(--you-tint); } .yours-card > header > svg { width: 24px; height: 24px; padding: 3px; border-radius: var(--r-in); background: var(--you); color: var(--on-you); }
-.yours-card > header h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; } .yours-card > header h2:focus-visible { outline: 2px solid var(--accent); }
-.yours-card > header .small { white-space: nowrap; }
-.yours-card > .inner { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: var(--s8); min-height: 0; padding: var(--s12) var(--s16); overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
-.yours-card .inner > .diff { margin: var(--s4) calc(-1 * var(--s16)); max-height: none; } .yours-card .diff table { width: 100%; } .yours-card .diff .c { white-space: pre-wrap; overflow-wrap: anywhere; }      /* what is allowed is seen whole, so its lines turn */
-.yours-card pre { padding: var(--s8) var(--s12); border-radius: var(--r-in); background: var(--side); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
-.yours-card .whole { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); } .yours-card mark { padding: 0 2px; background: var(--bad-tint); color: var(--bad); }
-.yours-card textarea { width: 100%; }
-.yours-card textarea.mono { font: var(--t13)/1.5 var(--mono); }
-.yours-card .careful { display: flex; gap: var(--s8); font-weight: 500; } .yours-card .careful svg { color: var(--bad); }
-.yours-card .below { flex: none; margin-inline: auto; color: var(--quiet); }
-.yours-card > .acts { flex: none; justify-content: flex-end; padding: var(--s8) var(--s16) var(--s16); }
-.yours-card > .undo, .yours-card > .why-not { flex: none; padding: var(--s8) var(--s16) 0; }
-.key-hint, .answer > kbd { display: none; }
-.asks.keyed .key-hint { display: block; flex: none; margin-top: calc(-1 * var(--s8)); padding: 0 var(--s16) var(--s8); font-size: var(--t12); text-align: end; }
-.asks.keyed .answer > kbd { display: inline; margin-right: var(--s8); font-weight: 400; }
-.yours-card .inner > .more > .stacked > .acts { justify-content: flex-start; }
-.answers { display: grid; flex: 0 1 auto; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); grid-auto-rows: max-content; gap: var(--s8); min-height: 62px; padding: 4px var(--s16) var(--s16); overflow-y: auto; overscroll-behavior: contain; }
-.answers.short { grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); } .answers.short > .answer { text-align: center; }
-.answer { min-height: 44px; padding: var(--s8) var(--s12); border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); font-weight: 500; line-height: 1.4; text-align: start; overflow-wrap: anywhere; cursor: pointer; transition: transform var(--press) var(--ease); }
-.answer:active { transform: scale(.98); }
-
-.work.dropping::after { content: "Drop the files to add them to the message"; position: absolute; inset: var(--s12); z-index: var(--z-float); display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: var(--r-out); background: color-mix(in oklab, var(--ground) 88%, transparent); font-weight: 500; pointer-events: none; }
-
-@media (hover: hover) and (pointer: fine) { .answer:hover { background: var(--hover); } }
-@media (max-width: 700px) {
-  .dock > .col { padding-left: calc(var(--s8) + env(safe-area-inset-left)); padding-right: calc(var(--s8) + env(safe-area-inset-right)); }
-  .yours-card .more .acts > * { flex: 1; min-width: 0; height: auto; white-space: normal; line-height: 1.3; }
-  .yours-card.decides > .acts { flex-wrap: wrap; justify-content: space-between; } .yours-card.decides > .acts > .first { flex-basis: 100%; margin-left: 0; } .yours-card.decides > .acts > .main { margin-left: auto; }
+.yours-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--you-edge);
+  border-radius: var(--r-box);
+  background: var(--raised);
+  box-shadow: var(--rest);
 }
-@media (max-width: 700px), (pointer: coarse) { .asks.keyed .key-hint, .asks.keyed .answer > kbd { display: none; } }
+.yours-card > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: var(--s8) var(--s16);
+  background: var(--you-tint);
+}
+.yours-card > header > svg {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  border-radius: var(--r-in);
+  background: var(--you);
+  color: var(--on-you);
+}
+.yours-card > header h2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.yours-card > header h2:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.yours-card > header .small {
+  white-space: nowrap;
+}
+.yours-card > .inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: var(--s8);
+  min-height: 0;
+  padding: var(--s12) var(--s16);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline-offset: -2px;
+}
+.yours-card .inner > .diff {
+  margin: var(--s4) calc(-1 * var(--s16));
+  max-height: none;
+}
+.yours-card .diff table {
+  width: 100%;
+}
+.yours-card .diff .c {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+} /* what is allowed is seen whole, so its lines turn */
+.yours-card pre {
+  padding: var(--s8) var(--s12);
+  border-radius: var(--r-in);
+  background: var(--side);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.yours-card .whole {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s8);
+}
+.yours-card mark {
+  padding: 0 2px;
+  background: var(--bad-tint);
+  color: var(--bad);
+}
+.yours-card textarea {
+  width: 100%;
+}
+.yours-card textarea.mono {
+  font: var(--t13)/1.5 var(--mono);
+}
+.yours-card .careful {
+  display: flex;
+  gap: var(--s8);
+  font-weight: 500;
+}
+.yours-card .careful svg {
+  color: var(--bad);
+}
+.yours-card .below {
+  flex: none;
+  margin-inline: auto;
+  color: var(--quiet);
+}
+.yours-card > .acts {
+  flex: none;
+  justify-content: flex-end;
+  padding: var(--s8) var(--s16) var(--s16);
+}
+.yours-card > .undo,
+.yours-card > .why-not {
+  flex: none;
+  padding: var(--s8) var(--s16) 0;
+}
+.key-hint,
+.answer > kbd {
+  display: none;
+}
+.asks.keyed .key-hint {
+  display: block;
+  flex: none;
+  margin-top: calc(-1 * var(--s8));
+  padding: 0 var(--s16) var(--s8);
+  font-size: var(--t12);
+  text-align: end;
+}
+.asks.keyed .answer > kbd {
+  display: inline;
+  margin-right: var(--s8);
+  font-weight: 400;
+}
+.yours-card .inner > .more > .stacked > .acts {
+  justify-content: flex-start;
+}
+.answers {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  grid-auto-rows: max-content;
+  gap: var(--s8);
+  min-height: 62px;
+  padding: 4px var(--s16) var(--s16);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.answers.short {
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+}
+.answers.short > .answer {
+  text-align: center;
+}
+.answer {
+  min-height: 44px;
+  padding: var(--s8) var(--s12);
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  background: var(--raised);
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: transform var(--press) var(--ease);
+}
+.answer:active {
+  transform: scale(0.98);
+}
+
+.work.dropping::after {
+  content: 'Drop the files to add them to the message';
+  position: absolute;
+  inset: var(--s12);
+  z-index: var(--z-float);
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--r-out);
+  background: color-mix(in oklab, var(--ground) 88%, transparent);
+  font-weight: 500;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .answer:hover {
+    background: var(--hover);
+  }
+}
+@media (max-width: 700px) {
+  .dock > .col {
+    padding-left: calc(var(--s8) + env(safe-area-inset-left));
+    padding-right: calc(var(--s8) + env(safe-area-inset-right));
+  }
+  .yours-card .more .acts > * {
+    flex: 1;
+    min-width: 0;
+    height: auto;
+    white-space: normal;
+    line-height: 1.3;
+  }
+  .yours-card.decides > .acts {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .yours-card.decides > .acts > .first {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .yours-card.decides > .acts > .main {
+    margin-left: auto;
+  }
+}
+@media (max-width: 700px), (pointer: coarse) {
+  .asks.keyed .key-hint,
+  .asks.keyed .answer > kbd {
+    display: none;
+  }
+}
 /* While something waits for the person, the card has the room, and the conversation above keeps its share. */
-.dock:has(.yours-card) { max-height: min(72dvh, 100dvh - 144px); }
-.dock:has(.yours-card) > .col { display: flex; flex-direction: column; } .dock .col > * { flex: none; }
-.asks:not([hidden]) { display: flex; flex-direction: column; flex: 0 1 auto !important; min-height: 0; }
-@media (max-height: 700px) { .yours-card:not(.decides) { max-height: 50dvh; } }
+.dock:has(.yours-card) {
+  max-height: min(72dvh, 100dvh - 144px);
+}
+.dock:has(.yours-card) > .col {
+  display: flex;
+  flex-direction: column;
+}
+.dock .col > * {
+  flex: none;
+}
+.asks:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto !important;
+  min-height: 0;
+}
+@media (max-height: 700px) {
+  .yours-card:not(.decides) {
+    max-height: 50dvh;
+  }
+}
 /* On a short screen a yes or no comes before a message: the box waits until it is given. */
-@media (max-height: 560px) { .dock:has(.decides) .composer { display: none; } }
-@media (max-height: 700px) { .dock:has(.why-not:not([hidden])) .composer { display: none; } }        /* the reason is being written, not a message */
-@media (max-height: 480px) { .dock { padding-bottom: calc(var(--s8) + env(safe-area-inset-bottom)); } .dock:has(.yours-card) { max-height: calc(100dvh - 104px); } .yours-card > header { min-height: 36px; padding-block: 2px; } .yours-card > .inner { padding-block: var(--s4); } .yours-card > .acts { flex-wrap: nowrap; padding: var(--s4) var(--s8) var(--s8); } .answers { padding: 0 var(--s8) var(--s8); min-height: 52px; } }
-body.keyboard .dock { padding-bottom: var(--s8); }
-body.keyboard dialog { max-height: calc(var(--seen) - 16px); margin-top: var(--s8); }
-@media (prefers-reduced-motion: reduce) { .answer:active { transform: none; } }
-@media (forced-colors: active) { .yours-card { border: 1px solid; } }
+@media (max-height: 560px) {
+  .dock:has(.decides) .composer {
+    display: none;
+  }
+}
+@media (max-height: 700px) {
+  .dock:has(.why-not:not([hidden])) .composer {
+    display: none;
+  }
+} /* the reason is being written, not a message */
+@media (max-height: 480px) {
+  .dock {
+    padding-bottom: calc(var(--s8) + env(safe-area-inset-bottom));
+  }
+  .dock:has(.yours-card) {
+    max-height: calc(100dvh - 104px);
+  }
+  .yours-card > header {
+    min-height: 36px;
+    padding-block: 2px;
+  }
+  .yours-card > .inner {
+    padding-block: var(--s4);
+  }
+  .yours-card > .acts {
+    flex-wrap: nowrap;
+    padding: var(--s4) var(--s8) var(--s8);
+  }
+  .answers {
+    padding: 0 var(--s8) var(--s8);
+    min-height: 52px;
+  }
+}
+body.keyboard .dock {
+  padding-bottom: var(--s8);
+}
+body.keyboard dialog {
+  max-height: calc(var(--seen) - 16px);
+  margin-top: var(--s8);
+}
+@media (prefers-reduced-motion: reduce) {
+  .answer:active {
+    transform: none;
+  }
+}
+@media (forced-colors: active) {
+  .yours-card {
+    border: 1px solid;
+  }
+}
 
 /* over the message box: what is looked at again by itself, and a message that was kept */
-.checks { padding: var(--s4) 0; } .checks li { display: flex; align-items: center; gap: 10px; min-height: var(--small); color: var(--quiet); } .checks li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kept { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s12); margin-bottom: var(--s8); padding: 6px var(--s12); border-radius: var(--r); background: var(--side); }
+.checks {
+  padding: var(--s4) 0;
+}
+.checks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--small);
+  color: var(--quiet);
+}
+.checks li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4) var(--s12);
+  margin-bottom: var(--s8);
+  padding: 6px var(--s12);
+  border-radius: var(--r);
+  background: var(--side);
+}

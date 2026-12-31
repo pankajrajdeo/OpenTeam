@@ -1,9 +1,40 @@
 /* The small page before a phone is paired, and the one when the computer is out of reach. */
-body { overflow: auto; }
-.pair-page { max-width: 24rem; margin: 0 auto; padding: calc(12vh + env(safe-area-inset-top)) calc(var(--s24) + env(safe-area-inset-right)) calc(var(--s24) + env(safe-area-inset-bottom)) calc(var(--s24) + env(safe-area-inset-left)); }
-.pair-page img { display: block; margin-bottom: var(--s24); }
-.pair-page h1 { font-size: var(--t24); } .pair-page p { margin-top: var(--s8); color: var(--quiet); }
-.pair-page form { display: grid; gap: var(--s12); margin: var(--s24) 0; }
-.pair-page input { min-height: 56px; font: 600 var(--t24) var(--mono); text-align: center; text-transform: uppercase; }
-.pair-page .error { margin: 0; color: var(--bad); font-size: var(--t14); }
-.pair-page .go { margin-top: var(--s24); }
+body {
+  overflow: auto;
+}
+.pair-page {
+  max-width: 24rem;
+  margin: 0 auto;
+  padding: calc(12vh + env(safe-area-inset-top)) calc(var(--s24) + env(safe-area-inset-right))
+    calc(var(--s24) + env(safe-area-inset-bottom)) calc(var(--s24) + env(safe-area-inset-left));
+}
+.pair-page img {
+  display: block;
+  margin-bottom: var(--s24);
+}
+.pair-page h1 {
+  font-size: var(--t24);
+}
+.pair-page p {
+  margin-top: var(--s8);
+  color: var(--quiet);
+}
+.pair-page form {
+  display: grid;
+  gap: var(--s12);
+  margin: var(--s24) 0;
+}
+.pair-page input {
+  min-height: 56px;
+  font: 600 var(--t24) var(--mono);
+  text-align: center;
+  text-transform: uppercase;
+}
+.pair-page .error {
+  margin: 0;
+  color: var(--bad);
+  font-size: var(--t14);
+}
+.pair-page .go {
+  margin-top: var(--s24);
+}

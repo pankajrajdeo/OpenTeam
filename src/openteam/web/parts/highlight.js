@@ -8,25 +8,84 @@ const DOUBLE = '"(?:\\\\[\\s\\S]|[^"\\\\\\n])*"?';
 const SINGLE = "'(?:\\\\[\\s\\S]|[^'\\\\\\n])*'?";
 const BLOCK = `\\/\\*[\\s\\S]*?(?:\\*\\/|${END})`;
 
-const rule = (comment, string, keyword, extra = '', flags = 'gm') => new RegExp(
-  `(?<c>${comment})|(?<s>${string})|(?<n>${NUMBER})|(?<k>${keyword})${extra}`, flags);
+const rule = (comment, string, keyword, extra = '', flags = 'gm') =>
+  new RegExp(`(?<c>${comment})|(?<s>${string})|(?<n>${NUMBER})|(?<k>${keyword})${extra}`, flags);
 
-const js = 'await async break case catch class const continue default delete do else export extends false finally for from function if import in instanceof let new null of return static super switch this throw true try typeof undefined var void while yield interface type enum implements private public readonly';
+const js =
+  'await async break case catch class const continue default delete do else export extends false finally for from function if import in instanceof let new null of return static super switch this throw true try typeof undefined var void while yield interface type enum implements private public readonly';
 const LANGUAGES = {
-  python: () => rule('#[^\\n]*', `[rbfuRBFU]{0,2}(?:"""[\\s\\S]*?(?:"""|${END})|'''[\\s\\S]*?(?:'''|${END})|${DOUBLE}|${SINGLE})`,
-    words('and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield match case self')),
-  javascript: () => rule(`\\/\\/[^\\n]*|${BLOCK}`, `${DOUBLE}|${SINGLE}|\`(?:\\\\[\\s\\S]|[^\`\\\\])*(?:\`|${END})`, words(js)),
+  python: () =>
+    rule(
+      '#[^\\n]*',
+      `[rbfuRBFU]{0,2}(?:"""[\\s\\S]*?(?:"""|${END})|'''[\\s\\S]*?(?:'''|${END})|${DOUBLE}|${SINGLE})`,
+      words(
+        'and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield match case self',
+      ),
+    ),
+  javascript: () =>
+    rule(`\\/\\/[^\\n]*|${BLOCK}`, `${DOUBLE}|${SINGLE}|\`(?:\\\\[\\s\\S]|[^\`\\\\])*(?:\`|${END})`, words(js)),
   json: () => rule('(?!)', DOUBLE, words('true false null')),
-  bash: () => rule('(?<![^\\s;])#[^\\n]*', `${DOUBLE}|'[^'\\n]*'?`,
-    words('if then else elif fi for in do done while until case esac function return export local set cd echo source exit'), '|(?<v>\\$\\{?[\\w@?#]+\\}?)'),
-  sql: () => rule(`--[^\\n]*|${BLOCK}`, `${SINGLE}|${DOUBLE}`, words('select from where and or not null is in as on join left right inner outer full group by order having limit offset insert into values update set delete create table view index drop alter union all distinct case when then else end with count sum avg min max desc asc between like exists primary key'), '', 'gim'),
-  r: () => rule('#[^\\n]*', `${DOUBLE}|${SINGLE}`, words('function if else for while repeat break next return in TRUE FALSE NULL NA Inf NaN library require')),
-  yaml: () => rule('(?<![^\\s])#[^\\n]*', `${DOUBLE}|${SINGLE}`, words('true false null yes no'), '|(?<v>^\\s*(?:-\\s+)?[\\w.\\-\\/]+(?=:(?:\\s|$)))'),
-  html: () => new RegExp(`(?<c><!--[\\s\\S]*?(?:-->|${END}))|(?<s>(?<==)(?:"[^"<>]*"?|'[^'<>]*'?))|(?<k><\\/?[A-Za-z][\\w:\\-]*|\\/?>)|(?<v>\\b[\\w\\-:]+(?==["']))`, 'gm'),
-  css: () => new RegExp(`(?<c>${BLOCK})|(?<s>${DOUBLE}|${SINGLE})|(?<n>#[\\da-fA-F]{3,8}\\b|-?\\b\\d+(?:\\.\\d+)?(?:px|em|rem|%|vh|vw|s|ms|deg|fr)?)|(?<k>@[\\w-]+|!important)|(?<v>(?<![\\w-])-{0,2}[A-Za-z][\\w-]*(?=\\s*:[^;{}\\n]*;))`, 'gm'),
+  bash: () =>
+    rule(
+      '(?<![^\\s;])#[^\\n]*',
+      `${DOUBLE}|'[^'\\n]*'?`,
+      words(
+        'if then else elif fi for in do done while until case esac function return export local set cd echo source exit',
+      ),
+      '|(?<v>\\$\\{?[\\w@?#]+\\}?)',
+    ),
+  sql: () =>
+    rule(
+      `--[^\\n]*|${BLOCK}`,
+      `${SINGLE}|${DOUBLE}`,
+      words(
+        'select from where and or not null is in as on join left right inner outer full group by order having limit offset insert into values update set delete create table view index drop alter union all distinct case when then else end with count sum avg min max desc asc between like exists primary key',
+      ),
+      '',
+      'gim',
+    ),
+  r: () =>
+    rule(
+      '#[^\\n]*',
+      `${DOUBLE}|${SINGLE}`,
+      words('function if else for while repeat break next return in TRUE FALSE NULL NA Inf NaN library require'),
+    ),
+  yaml: () =>
+    rule(
+      '(?<![^\\s])#[^\\n]*',
+      `${DOUBLE}|${SINGLE}`,
+      words('true false null yes no'),
+      '|(?<v>^\\s*(?:-\\s+)?[\\w.\\-\\/]+(?=:(?:\\s|$)))',
+    ),
+  html: () =>
+    new RegExp(
+      `(?<c><!--[\\s\\S]*?(?:-->|${END}))|(?<s>(?<==)(?:"[^"<>]*"?|'[^'<>]*'?))|(?<k><\\/?[A-Za-z][\\w:\\-]*|\\/?>)|(?<v>\\b[\\w\\-:]+(?==["']))`,
+      'gm',
+    ),
+  css: () =>
+    new RegExp(
+      `(?<c>${BLOCK})|(?<s>${DOUBLE}|${SINGLE})|(?<n>#[\\da-fA-F]{3,8}\\b|-?\\b\\d+(?:\\.\\d+)?(?:px|em|rem|%|vh|vw|s|ms|deg|fr)?)|(?<k>@[\\w-]+|!important)|(?<v>(?<![\\w-])-{0,2}[A-Za-z][\\w-]*(?=\\s*:[^;{}\\n]*;))`,
+      'gm',
+    ),
   diff: () => /(?<h>^(?:@@|diff |index |\+\+\+ |--- )[^\n]*)|(?<a>^\+[^\n]*)|(?<d>^-[^\n]*)/gm,
 };
-const ALIASES = { py: 'python', js: 'javascript', jsx: 'javascript', ts: 'javascript', tsx: 'javascript', typescript: 'javascript', sh: 'bash', shell: 'bash', zsh: 'bash', console: 'bash', yml: 'yaml', xml: 'html', svg: 'html', jsonl: 'json', patch: 'diff' };
+const ALIASES = {
+  py: 'python',
+  js: 'javascript',
+  jsx: 'javascript',
+  ts: 'javascript',
+  tsx: 'javascript',
+  typescript: 'javascript',
+  sh: 'bash',
+  shell: 'bash',
+  zsh: 'bash',
+  console: 'bash',
+  yml: 'yaml',
+  xml: 'html',
+  svg: 'html',
+  jsonl: 'json',
+  patch: 'diff',
+};
 const made = new Map();
 
 /** [[kind or '', text], ...] that together are the code. */

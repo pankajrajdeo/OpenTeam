@@ -14,7 +14,7 @@ export function lineUp(names) {
 // 1 to 4: which of the colours for members.
 export const tone = (name) => {
   const at = order.indexOf(name.toLowerCase());
-  return (at >= 0 ? at : [...name].reduce((sum, c) => sum + c.codePointAt(0), 0)) % 8 + 1;
+  return ((at >= 0 ? at : [...name].reduce((sum, c) => sum + c.codePointAt(0), 0)) % 8) + 1;
 };
 
 // The pictures that were chosen: { name: picture }. A picture is one of faces.js or one that the person gave. Says whether any changed.
@@ -25,15 +25,47 @@ export function setPictures(all) {
   return JSON.stringify(pictures) !== was;
 }
 export const pictureOf = (name) => pictures[name === 'crew' ? 'lead' : name.toLowerCase()] ?? null;
-export const photo = (id, more = {}) => h('img', { src: /^[0-9a-f]{32}$/.test(id) ? `/api/pictures/${id}` : asset(`faces/${id}.webp`), alt: '', draggable: 'false', ...more });
+export const photo = (id, more = {}) =>
+  h('img', {
+    src: /^[0-9a-f]{32}$/.test(id) ? `/api/pictures/${id}` : asset(`faces/${id}.webp`),
+    alt: '',
+    draggable: 'false',
+    ...more,
+  });
 
-const PROGRAMS = new Set(['claude', 'codex', 'antigravity', 'copilot']);        // a program that works under its own name shows its own mark
+const PROGRAMS = new Set(['claude', 'codex', 'antigravity', 'copilot']); // a program that works under its own name shows its own mark
 let programs = new Set();
-export const alsoPrograms = (names) => { programs = new Set(names.filter(hasBrand)); };
+export const alsoPrograms = (names) => {
+  programs = new Set(names.filter(hasBrand));
+};
 
 // `person`: somebody of the team who is not a program. `chosen`: another picture than the saved one, null for none.
 export function face(name, size = '', person = false, chosen = pictureOf(name)) {
-  const kind = name === 'human' ? 'me' : person ? 'person' : ['lead', 'crew', 'openteam'].includes(name) ? 'crew' : (PROGRAMS.has(name) || programs.has(name)) && !order.includes(name) ? 'program' : `m${tone(name)}`;
-  if (chosen && !person && kind !== 'program' && name !== 'openteam') return h('span', { class: `face ${kind} pic-${chosen} ${size}`.trim(), 'aria-hidden': 'true' }, photo(chosen, { decoding: 'sync' }));
-  return h('span', { class: `face ${kind} ${size}`.trim(), 'aria-hidden': 'true' }, kind === 'me' ? icon('agent') : kind === 'crew' ? icon('crew') : kind === 'program' ? brand(name, 'fill') : [...label(name)][0]);
+  const kind =
+    name === 'human'
+      ? 'me'
+      : person
+        ? 'person'
+        : ['lead', 'crew', 'openteam'].includes(name)
+          ? 'crew'
+          : (PROGRAMS.has(name) || programs.has(name)) && !order.includes(name)
+            ? 'program'
+            : `m${tone(name)}`;
+  if (chosen && !person && kind !== 'program' && name !== 'openteam')
+    return h(
+      'span',
+      { class: `face ${kind} pic-${chosen} ${size}`.trim(), 'aria-hidden': 'true' },
+      photo(chosen, { decoding: 'sync' }),
+    );
+  return h(
+    'span',
+    { class: `face ${kind} ${size}`.trim(), 'aria-hidden': 'true' },
+    kind === 'me'
+      ? icon('agent')
+      : kind === 'crew'
+        ? icon('crew')
+        : kind === 'program'
+          ? brand(name, 'fill')
+          : [...label(name)][0],
+  );
 }

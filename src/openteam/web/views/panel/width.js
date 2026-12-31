@@ -3,8 +3,8 @@
 import { $ } from '../../parts/element.js';
 import { store } from '../../app/store.js';
 
-const LEAST = 360;       // the panel
-const ROOM = 480;        // what the conversation keeps
+const LEAST = 360; // the panel
+const ROOM = 480; // what the conversation keeps
 const STEP = 16;
 const app = $('app');
 const grip = $('panel-grip');
@@ -21,10 +21,10 @@ const keep = () => store.set('panel-width', app.style.getPropertyValue('--panel-
 const kept = Number(store.get('panel-width'));
 if (kept >= LEAST) app.style.setProperty('--panel-w', `${kept}px`);
 
-let from = null;          // where the drag began
+let from = null; // where the drag began
 grip.addEventListener('pointerdown', (e) => {
   if (e.button) return;
-  e.preventDefault();          // no text is selected on the way
+  e.preventDefault(); // no text is selected on the way
   grip.setPointerCapture(e.pointerId);
   from = { x: e.clientX, width: wide(), moved: false };
   app.classList.add('sizing');
@@ -36,10 +36,13 @@ grip.addEventListener('pointermove', (e) => {
 });
 grip.addEventListener('lostpointercapture', () => {
   app.classList.remove('sizing');
-  if (from?.moved) keep();          // a mere press does not pin the usual width
+  if (from?.moved) keep(); // a mere press does not pin the usual width
   from = null;
 });
-grip.addEventListener('dblclick', () => { set(null); keep(); });
+grip.addEventListener('dblclick', () => {
+  set(null);
+  keep();
+});
 grip.addEventListener('keydown', (e) => {
   const to = { ArrowLeft: wide() + STEP, ArrowRight: wide() - STEP, Home: LEAST, End: most(), Enter: null }[e.key];
   if (to === undefined || e.ctrlKey || e.metaKey || e.altKey) return;

@@ -11,7 +11,14 @@ import './thread.js';
 const work = () => workRoom()?.room.id;
 hooks.panelTabs = [
   { id: 'overview', words: 'Overview', fixed: true, open: overviewPanel },
-  { id: 'changes', words: 'Changes', icon: 'diff', offered: () => !!work() || app.panel?.tab === 'changes', value: () => changed(work()).found?.files.length, open: () => changesPanel(work()) },
+  {
+    id: 'changes',
+    words: 'Changes',
+    icon: 'diff',
+    offered: () => !!work() || app.panel?.tab === 'changes',
+    value: () => changed(work()).found?.files.length,
+    open: () => changesPanel(work()),
+  },
   { id: 'files', words: 'Files', icon: 'folder', value: () => allFiles().length, open: filesPanel },
   { id: 'team', words: 'Team', icon: 'people', value: () => crew().length, open: teamPanel },
 ];

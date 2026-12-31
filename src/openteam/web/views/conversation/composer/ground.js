@@ -8,7 +8,7 @@ import { ACCESS } from './choosers.js';
 import { drawModel } from './model.js';
 import { drawSecond } from './second.js';
 
-let asked = '';      // the conversation and the project whose branch was looked up
+let asked = ''; // the conversation and the project whose branch was looked up
 
 // Each has the icon that it has everywhere, and says in full what the few words mean.
 function put(id, about, parts, full) {
@@ -16,7 +16,12 @@ function put(id, about, parts, full) {
   const key = `${full}|${parts.join()}`;
   if (el.dataset.key === key) return;
   el.dataset.key = key;
-  el.replaceChildren(...parts.map(([sign, words]) => h('span', { class: `on-${sign}` }, icon(sign, 's'), h('span', { class: 'cut' }, words))), icon('chevron', 's'));
+  el.replaceChildren(
+    ...parts.map(([sign, words]) =>
+      h('span', { class: `on-${sign}` }, icon(sign, 's'), h('span', { class: 'cut' }, words)),
+    ),
+    icon('chevron', 's'),
+  );
   el.setAttribute('aria-label', `${about}: ${full}`);
   el.title = full;
 }
@@ -26,7 +31,11 @@ function branch(room, name) {
   if (!name) return null;
   if (app.id ? room.copy : choice.copy || linked()?.copy) {
     const from = !app.id && choice.copy && choice.branch;
-    return ['sheets', from ? `Copy of ${from}` : 'Separate copy', from ? `a separate copy of ${from}` : room?.branch ? `a separate copy on ${room.branch}` : 'a separate copy'];
+    return [
+      'sheets',
+      from ? `Copy of ${from}` : 'Separate copy',
+      from ? `a separate copy of ${from}` : room?.branch ? `a separate copy on ${room.branch}` : 'a separate copy',
+    ];
   }
   if (asked !== `${app.id} ${name}`) {
     asked = `${app.id} ${name}`;
@@ -48,7 +57,12 @@ export function drawGround() {
   if (hides) $('place').focus();
   if (at) put('branch', 'Branch', [at.slice(0, 2)], at[2]);
   const [words, sign] = name ? ACCESS[access] : ['Only talks', 'say'];
-  put('access', 'What your team may do', [[sign, words], ...(web ? [] : [['web', 'No web']])], `${words}${web ? '' : ', does not read the web'}`);
+  put(
+    'access',
+    'What your team may do',
+    [[sign, words], ...(web ? [] : [['web', 'No web']])],
+    `${words}${web ? '' : ', does not read the web'}`,
+  );
   $('access').classList.toggle('far', !!name && access === 'write');
   drawSecond();
   drawModel();
@@ -74,4 +88,7 @@ function fit() {
   row.classList.toggle('wraps', row.scrollWidth > row.clientWidth);
 }
 new ResizeObserver(() => fit()).observe($('ground'));
-document.fonts?.ready.then(() => { fitted = ''; fit(); });
+document.fonts?.ready.then(() => {
+  fitted = '';
+  fit();
+});

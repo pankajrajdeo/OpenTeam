@@ -12,7 +12,18 @@ export { openFile };
 
 /* ---------- cards in the conversation ---------- */
 
-const saveLink = (file) => h('a', { class: 'b plain only file-save', href: `/api/files/${file.id}?download=1`, download: shownName(file), 'aria-label': `Download ${shownName(file)}`, title: 'Download' }, icon('save'));
+const saveLink = (file) =>
+  h(
+    'a',
+    {
+      class: 'b plain only file-save',
+      href: `/api/files/${file.id}?download=1`,
+      download: shownName(file),
+      'aria-label': `Download ${shownName(file)}`,
+      title: 'Download',
+    },
+    icon('save'),
+  );
 
 // The width and height attributes keep the room free before the picture arrives.
 function fitted(file, wide, high) {
@@ -26,16 +37,64 @@ export function fileCards(files, { room } = {}) {
   const others = files.filter((f) => !PICTURES.includes(f.kind));
   const open = (file) => openFile({ ...file, files, room: undefined, from: room });
   const one = pictures.length === 1;
-  return h('div', { class: 'file-cards' },
-    pictures.length ? h('ul', { class: `pics${one ? ' one' : ''}` }, pictures.map((f) => h('li', {},
-      h('button', { type: 'button', class: 'pic', 'aria-label': `Open ${shownName(f)}`, onclick: () => open(f) },
-        h('img', { src: `/api/files/${f.id}`, alt: f.caption || shownName(f), loading: 'lazy', decoding: 'async', ...(one ? fitted(f, 480, 340) : {}) })),
-      saveLink(f), f.caption ? h('p', { class: 'quiet small' }, f.caption) : ''))) : '',
-    others.length ? h('ul', { class: 'cards' }, others.map((f) => h('li', { class: 'card' },
-      h('button', { type: 'button', class: 'open', onclick: () => open(f) },
-        h('span', { class: `mark m-${ending(shownName(f))}`, 'aria-hidden': 'true' }, ending(shownName(f)).slice(0, 4).toUpperCase() || 'FILE'),
-        h('span', { class: 'what' }, h('strong', {}, shownName(f)), h('span', {}, [kindName(shownName(f)), size(f.size)].filter(Boolean).join(', ')), f.caption ? h('span', {}, f.caption) : '')),
-      saveLink(f)))) : '');
+  return h(
+    'div',
+    { class: 'file-cards' },
+    pictures.length
+      ? h(
+          'ul',
+          { class: `pics${one ? ' one' : ''}` },
+          pictures.map((f) =>
+            h(
+              'li',
+              {},
+              h(
+                'button',
+                { type: 'button', class: 'pic', 'aria-label': `Open ${shownName(f)}`, onclick: () => open(f) },
+                h('img', {
+                  src: `/api/files/${f.id}`,
+                  alt: f.caption || shownName(f),
+                  loading: 'lazy',
+                  decoding: 'async',
+                  ...(one ? fitted(f, 480, 340) : {}),
+                }),
+              ),
+              saveLink(f),
+              f.caption ? h('p', { class: 'quiet small' }, f.caption) : '',
+            ),
+          ),
+        )
+      : '',
+    others.length
+      ? h(
+          'ul',
+          { class: 'cards' },
+          others.map((f) =>
+            h(
+              'li',
+              { class: 'card' },
+              h(
+                'button',
+                { type: 'button', class: 'open', onclick: () => open(f) },
+                h(
+                  'span',
+                  { class: `mark m-${ending(shownName(f))}`, 'aria-hidden': 'true' },
+                  ending(shownName(f)).slice(0, 4).toUpperCase() || 'FILE',
+                ),
+                h(
+                  'span',
+                  { class: 'what' },
+                  h('strong', {}, shownName(f)),
+                  h('span', {}, [kindName(shownName(f)), size(f.size)].filter(Boolean).join(', ')),
+                  f.caption ? h('span', {}, f.caption) : '',
+                ),
+              ),
+              saveLink(f),
+            ),
+          ),
+        )
+      : '',
+  );
 }
 
 // root: the folder of the conversation, if known, so that a path outside it is not offered at all.
@@ -47,9 +106,26 @@ export function fileContext(room, files = [], { root } = {}) {
     picture(target, words) {
       if (/^(?!file:)[a-z][a-z0-9+.-]*:|^\/\//i.test(target)) return null;
       const name = target.split('/').pop();
-      const found = files.find((f) => PICTURES.includes(f.kind) && f.ref === target) ?? files.find((f) => PICTURES.includes(f.kind) && shownName(f) === name);
-      return found ? h('button', { type: 'button', class: 'pic in-text', 'aria-label': `Open ${words || shownName(found)}`, onclick: () => openFile({ ...found, files }) },
-        h('img', { src: `/api/files/${found.id}`, alt: words || shownName(found), loading: 'lazy', ...fitted(found, 480, 340) })) : null;
+      const found =
+        files.find((f) => PICTURES.includes(f.kind) && f.ref === target) ??
+        files.find((f) => PICTURES.includes(f.kind) && shownName(f) === name);
+      return found
+        ? h(
+            'button',
+            {
+              type: 'button',
+              class: 'pic in-text',
+              'aria-label': `Open ${words || shownName(found)}`,
+              onclick: () => openFile({ ...found, files }),
+            },
+            h('img', {
+              src: `/api/files/${found.id}`,
+              alt: words || shownName(found),
+              loading: 'lazy',
+              ...fitted(found, 480, 340),
+            }),
+          )
+        : null;
     },
   };
 }
@@ -63,13 +139,47 @@ export function thumb(file, { onRemove } = {}) {
   if (picture) url = local ? URL.createObjectURL(file) : `/api/files/${file.id}`;
   const note = h('span', { class: 'state' }, size(file.size));
   const bar = h('progress', { max: 1, value: 0, hidden: !local, 'aria-label': `Uploading ${name}` });
-  const el = h('div', { class: 'thumb' },
-    picture ? h('img', { src: url, alt: '' }) : h('span', { class: `mark m-${ending(name)}`, 'aria-hidden': 'true' }, ending(name).slice(0, 4).toUpperCase() || 'FILE'),
+  const el = h(
+    'div',
+    { class: 'thumb' },
+    picture
+      ? h('img', { src: url, alt: '' })
+      : h(
+          'span',
+          { class: `mark m-${ending(name)}`, 'aria-hidden': 'true' },
+          ending(name).slice(0, 4).toUpperCase() || 'FILE',
+        ),
     h('span', { class: 'what' }, h('strong', {}, name), note, bar),
-    h('button', { type: 'button', class: 'b plain only', 'aria-label': `Remove ${name}`, title: 'Remove', onclick: () => { el.remove(); if (local && url) URL.revokeObjectURL(url); onRemove?.(); } }, icon('close')));
-  el.progress = (part) => { bar.hidden = false; bar.value = part; };
-  el.done = (row) => { bar.hidden = true; note.textContent = size(row?.size ?? file.size); };
-  el.fail = (message) => { bar.hidden = true; el.classList.add('failed'); note.textContent = message; note.setAttribute('role', 'alert'); };
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'b plain only',
+        'aria-label': `Remove ${name}`,
+        title: 'Remove',
+        onclick: () => {
+          el.remove();
+          if (local && url) URL.revokeObjectURL(url);
+          onRemove?.();
+        },
+      },
+      icon('close'),
+    ),
+  );
+  el.progress = (part) => {
+    bar.hidden = false;
+    bar.value = part;
+  };
+  el.done = (row) => {
+    bar.hidden = true;
+    note.textContent = size(row?.size ?? file.size);
+  };
+  el.fail = (message) => {
+    bar.hidden = true;
+    el.classList.add('failed');
+    note.textContent = message;
+    note.setAttribute('role', 'alert');
+  };
   return el;
 }
 
@@ -81,10 +191,15 @@ export function upload(file, onProgress) {
     request.setRequestHeader('Content-Type', 'application/octet-stream');
     request.setRequestHeader('X-File-Name', encodeURIComponent(file.name || 'picture.png'));
     request.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-    request.onerror = () => reject(new Error('The upload did not arrive. Check that OpenTeam is running, then add the file again.'));
+    request.onerror = () =>
+      reject(new Error('The upload did not arrive. Check that OpenTeam is running, then add the file again.'));
     request.onload = () => {
       let data = null;
-      try { data = JSON.parse(request.responseText); } catch { /* said below */ }
+      try {
+        data = JSON.parse(request.responseText);
+      } catch {
+        /* said below */
+      }
       if (request.status === 200 && data) resolve(data);
       else reject(new Error(data?.error?.message ?? `The upload failed (${request.status}). Add the file again.`));
     };

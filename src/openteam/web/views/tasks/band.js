@@ -14,7 +14,7 @@ import { memberPanel } from '../panel/member.js';
 import { board, counted, doneWords } from './board.js';
 import { addTask, openTask } from './task.js';
 
-const chosen = new Map();        // conversation: open or shut, as the person left it
+const chosen = new Map(); // conversation: open or shut, as the person left it
 
 // What the member of a task does at this moment, and whether it waits for a yes.
 function now(task) {
@@ -22,14 +22,24 @@ function now(task) {
   if (!room || !['doing', 'joining'].includes(task.state)) return {};
   const turn = room.turns.findLast((t) => t.state === 'running');
   const step = turn && own(stepsOf(room, turn.id)).findLast((s) => WORKS[s.kind]);
-  return { ask: (room.approvals ?? []).some((a) => a.state === 'pending'), step: step ? (step.state === 'running' && step.says) || `${WORKS[step.kind]} ${visible(step.title)}` : '' };
+  return {
+    ask: (room.approvals ?? []).some((a) => a.state === 'pending'),
+    step: step ? (step.state === 'running' && step.says) || `${WORKS[step.kind]} ${visible(step.title)}` : '',
+  };
 }
 
-const again = () => { lookAtTodo(true); hooks.refresh(); };
+const again = () => {
+  lookAtTodo(true);
+  hooks.refresh();
+};
 const see = (task) => memberPanel(task.child_room, task.by ?? task.who);
 function open(id) {
   const { tasks } = todo();
-  openTask(tasks.find((t) => t.id === id), tasks, { done: again, see });
+  openTask(
+    tasks.find((t) => t.id === id),
+    tasks,
+    { done: again, see },
+  );
 }
 
 // The line says first what matters most. On a narrow page the names give way to their number.
@@ -37,9 +47,23 @@ function line(c, shared) {
   const works = c.busy.length;
   const names = capital(everyone(c.busy));
   return [
-    c.planned ? state('yours', 'The plan waits for your yes') : c.yours ? state('yours', `${c.yours} ${c.yours === 1 ? 'waits' : 'wait'} for you`) : '',
+    c.planned
+      ? state('yours', 'The plan waits for your yes')
+      : c.yours
+        ? state('yours', `${c.yours} ${c.yours === 1 ? 'waits' : 'wait'} for you`)
+        : '',
     c.failed ? state('failed', `${c.failed} failed`) : '',
-    works ? state('doing', h('span', { class: works < 4 ? 'names' : null }, works < 4 ? `${names} ${works === 1 ? 'works' : 'work'}` : `${works} at work`), works < 4 ? h('span', { class: 'number' }, `${works} at work`) : '') : '',
+    works
+      ? state(
+          'doing',
+          h(
+            'span',
+            { class: works < 4 ? 'names' : null },
+            works < 4 ? `${names} ${works === 1 ? 'works' : 'work'}` : `${works} at work`,
+          ),
+          works < 4 ? h('span', { class: 'number' }, `${works} at work`) : '',
+        )
+      : '',
     !works && shared.until ? state('next', `Goes on at ${clock.format(shared.until * 1000)}`) : '',
     c.others ? h('span', { class: 'quiet more' }, `Waits for ${c.others}`) : '',
   ].filter(Boolean);
@@ -49,10 +73,36 @@ let parts = null;
 function build() {
   const all = board(open, 'h2');
   const words = h('span', { class: 'sum' });
-  const fold = h('button', { type: 'button', class: 'fold', 'aria-controls': 'taskboard', onclick: () => { chosen.set(app.id, !unfolded(parts.box)); drawBand(); } }, icon('chevron', 's'), words);
-  const add = button([icon('plus', 's'), 'Add a task'], () => { const { tasks } = todo(); addTask({ room: tasks[0].room, project: tasks[0].project, tasks, done: again }); }, { class: 'plain low' });
+  const fold = h(
+    'button',
+    {
+      type: 'button',
+      class: 'fold',
+      'aria-controls': 'taskboard',
+      onclick: () => {
+        chosen.set(app.id, !unfolded(parts.box));
+        drawBand();
+      },
+    },
+    icon('chevron', 's'),
+    words,
+  );
+  const add = button(
+    [icon('plus', 's'), 'Add a task'],
+    () => {
+      const { tasks } = todo();
+      addTask({ room: tasks[0].room, project: tasks[0].project, tasks, done: again });
+    },
+    { class: 'plain low' },
+  );
   const spent = h('p', { class: 'small quiet' });
-  const box = h('div', { id: 'taskboard', role: 'region', 'aria-label': 'Who does what', tabindex: '0' }, all.el, h('div', { class: 'acts' }, add), spent);
+  const box = h(
+    'div',
+    { id: 'taskboard', role: 'region', 'aria-label': 'Who does what', tabindex: '0' },
+    all.el,
+    h('div', { class: 'acts' }, add),
+    spent,
+  );
   parts = { all, words, fold, box, spent };
   $('taskband').append(fold, box);
 }
@@ -67,8 +117,19 @@ export function drawBand() {
   if (!parts) build();
   const c = counted(tasks, now);
   const shown = chosen.get(app.id);
-  const bits = [h('b', {}, doneWords(c).split(' tasks done')[0], doneWords(c).endsWith(' tasks done') ? [h('span', { class: 'names' }, ' tasks'), ' done'] : ''), ...line(c, home.room.tasks)];
-  keyed(parts.words, bits.map((bit, i) => ({ key: String(i), sign: `${bit.className}${bit.textContent}`, make: () => bit })));
+  const bits = [
+    h(
+      'b',
+      {},
+      doneWords(c).split(' tasks done')[0],
+      doneWords(c).endsWith(' tasks done') ? [h('span', { class: 'names' }, ' tasks'), ' done'] : '',
+    ),
+    ...line(c, home.room.tasks),
+  ];
+  keyed(
+    parts.words,
+    bits.map((bit, i) => ({ key: String(i), sign: `${bit.className}${bit.textContent}`, make: () => bit })),
+  );
   parts.fold.setAttribute('aria-expanded', String(!!shown));
   if (shown) parts.all.update(tasks, now);
   unfold(parts.box, !!shown);

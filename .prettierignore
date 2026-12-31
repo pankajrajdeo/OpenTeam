@@ -1,0 +1,7 @@
+# Other people's code, and pages whose white space counts
+src/openteam/web/assets/vendor/
+*.html
+*.svg
+*.md
+*.yml
+*.json

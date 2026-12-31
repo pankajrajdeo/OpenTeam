@@ -26,14 +26,30 @@ const SHOWS = { changes: 'What your team edits', files: 'What was added or made'
 const offers = () => hooks.panelTabs.filter((t) => SHOWS[t.id] && (t.offered?.() ?? true));
 
 // One row: a picture, words, what stands at the right, and where a press leads.
-const row = (glyph, words, end, open, more = {}) => h('button', { type: 'button', class: 'ov-row', onclick: open, ...more }, icon(glyph), h('span', { class: 'ov-words', dir: 'auto' }, words), end ?? '');
+const row = (glyph, words, end, open, more = {}) =>
+  h(
+    'button',
+    { type: 'button', class: 'ov-row', onclick: open, ...more },
+    icon(glyph),
+    h('span', { class: 'ov-words', dir: 'auto' }, words),
+    end ?? '',
+  );
 
 function section(title, ...kids) {
   return h('section', { class: 'ov-sec' }, title ? h('div', { class: 'ov-head' }, h('h2', {}, title)) : '', kids);
 }
 
 function copyPath(path) {
-  const el = iconButton('copy', 'Copy path', async () => { $('announce').textContent = await copied(path) ? 'The path is copied.' : `It could not be copied: ${path}`; el.replaceChildren(icon('done')); setTimeout(() => el.replaceChildren(icon('copy')), 1600); }, { class: 'low' });
+  const el = iconButton(
+    'copy',
+    'Copy path',
+    async () => {
+      $('announce').textContent = (await copied(path)) ? 'The path is copied.' : `It could not be copied: ${path}`;
+      el.replaceChildren(icon('done'));
+      setTimeout(() => el.replaceChildren(icon('copy')), 1600);
+    },
+    { class: 'low' },
+  );
   return el;
 }
 
@@ -46,9 +62,44 @@ function places() {
   const name = home?.room.project ?? cwd.split('/').filter(Boolean).pop();
   const branch = found?.branch;
   const sign = JSON.stringify([cwd, name, branch, found?.copy]);
-  return { key: 'where', sign, make: () => section('Where',
-    h('div', { class: 'ov-item' }, home ? h('a', { class: 'ov-row', href: projectHref(name), title: cwd }, icon('folder'), h('span', { class: 'ov-words', dir: 'auto' }, name)) : h('p', { class: 'ov-row', title: cwd }, icon('folder'), h('span', { class: 'ov-words', dir: 'auto' }, name)), copyPath(cwd)),
-    branch ? h('p', { class: 'ov-row' }, icon(found.copy ? 'sheets' : 'branch'), h('span', { class: 'ov-words', title: branch }, found.copy ? ['Separate copy ', h('bdi', { class: 'quiet' }, branch)] : h('bdi', {}, branch))) : '') };
+  return {
+    key: 'where',
+    sign,
+    make: () =>
+      section(
+        'Where',
+        h(
+          'div',
+          { class: 'ov-item' },
+          home
+            ? h(
+                'a',
+                { class: 'ov-row', href: projectHref(name), title: cwd },
+                icon('folder'),
+                h('span', { class: 'ov-words', dir: 'auto' }, name),
+              )
+            : h(
+                'p',
+                { class: 'ov-row', title: cwd },
+                icon('folder'),
+                h('span', { class: 'ov-words', dir: 'auto' }, name),
+              ),
+          copyPath(cwd),
+        ),
+        branch
+          ? h(
+              'p',
+              { class: 'ov-row' },
+              icon(found.copy ? 'sheets' : 'branch'),
+              h(
+                'span',
+                { class: 'ov-words', title: branch },
+                found.copy ? ['Separate copy ', h('bdi', { class: 'quiet' }, branch)] : h('bdi', {}, branch),
+              ),
+            )
+          : '',
+      ),
+  };
 }
 
 export function overviewPanel() {
@@ -58,22 +109,112 @@ export function overviewPanel() {
     const home = workRoom()?.room.id;
     if (home) lookAgain(home);
     const work = atWork();
-    const changes = home ? changed(home).found?.files ?? [] : [];
+    const changes = home ? (changed(home).found?.files ?? []) : [];
     const files = allFiles();
-    const turns = rooms().flatMap((r) => r.turns).filter((t) => ENDED.includes(t.state));
+    const turns = rooms()
+      .flatMap((r) => r.turns)
+      .filter((t) => ENDED.includes(t.state));
     const failed = turns.filter((t) => FAILED.includes(t.state)).length;
     const sum = (what) => changes.reduce((n, f) => n + (f[what] ?? 0), 0);
     const where = places();
     keyed(box, [
-      ...(work.length ? [{ key: 'work', sign: '', make: () => h('section', { class: 'ov-sec' }, h('div', { class: 'ov-head' }, h('h2', {}, 'Work now')), h('div', { class: 'ov-rows' })) }] : []),
-      ...(changes.length ? [{ key: 'changes', sign: `${changes.length} ${sum('added')} ${sum('removed')}`, make: () => section('Changes', row('diff', count(changes.length, 'file'), plusMinus({ added: sum('added'), removed: sum('removed') }), () => changesPanel(home))) }] : []),
-      ...(files.length ? [{ key: 'outputs', sign: files.slice(0, FIRST).map((f) => idOf(f.target)).join() + files.length, make: () => section('Outputs',
-        files.slice(0, FIRST).map((f) => row(GROUP_ICONS[f.group], f.name, null, () => openFile(f.target), { 'data-open': idOf(f.target), title: f.target.path ?? f.name })),
-        files.length > FIRST ? h('button', { type: 'button', class: 'ov-row ov-more', onclick: filesPanel }, `Show ${files.length - FIRST} more`) : '') }] : []),
+      ...(work.length
+        ? [
+            {
+              key: 'work',
+              sign: '',
+              make: () =>
+                h(
+                  'section',
+                  { class: 'ov-sec' },
+                  h('div', { class: 'ov-head' }, h('h2', {}, 'Work now')),
+                  h('div', { class: 'ov-rows' }),
+                ),
+            },
+          ]
+        : []),
+      ...(changes.length
+        ? [
+            {
+              key: 'changes',
+              sign: `${changes.length} ${sum('added')} ${sum('removed')}`,
+              make: () =>
+                section(
+                  'Changes',
+                  row(
+                    'diff',
+                    count(changes.length, 'file'),
+                    plusMinus({ added: sum('added'), removed: sum('removed') }),
+                    () => changesPanel(home),
+                  ),
+                ),
+            },
+          ]
+        : []),
+      ...(files.length
+        ? [
+            {
+              key: 'outputs',
+              sign:
+                files
+                  .slice(0, FIRST)
+                  .map((f) => idOf(f.target))
+                  .join() + files.length,
+              make: () =>
+                section(
+                  'Outputs',
+                  files.slice(0, FIRST).map((f) =>
+                    row(GROUP_ICONS[f.group], f.name, null, () => openFile(f.target), {
+                      'data-open': idOf(f.target),
+                      title: f.target.path ?? f.name,
+                    }),
+                  ),
+                  files.length > FIRST
+                    ? h(
+                        'button',
+                        { type: 'button', class: 'ov-row ov-more', onclick: filesPanel },
+                        `Show ${files.length - FIRST} more`,
+                      )
+                    : '',
+                ),
+            },
+          ]
+        : []),
       ...(where ? [where] : []),
-      ...(turns.length ? [{ key: 'finished', sign: `${turns.length} ${failed}`, make: () => section('', row('done', `${turns.length} finished`, failed ? h('span', { class: 'ov-bad' }, `${failed} failed`) : null, teamPanel)) }] : []),
-      ...(!work.length && !changes.length && !files.length ? [{ key: 'open', sign: offers().map((t) => t.id).join(), make: () => section('Also here',
-        offers().map((t) => row(t.icon, [t.words, h('small', {}, SHOWS[t.id])], null, t.open))) }] : [])]);
+      ...(turns.length
+        ? [
+            {
+              key: 'finished',
+              sign: `${turns.length} ${failed}`,
+              make: () =>
+                section(
+                  '',
+                  row(
+                    'done',
+                    `${turns.length} finished`,
+                    failed ? h('span', { class: 'ov-bad' }, `${failed} failed`) : null,
+                    teamPanel,
+                  ),
+                ),
+            },
+          ]
+        : []),
+      ...(!work.length && !changes.length && !files.length
+        ? [
+            {
+              key: 'open',
+              sign: offers()
+                .map((t) => t.id)
+                .join(),
+              make: () =>
+                section(
+                  'Also here',
+                  offers().map((t) => row(t.icon, [t.words, h('small', {}, SHOWS[t.id])], null, t.open)),
+                ),
+            },
+          ]
+        : []),
+    ]);
     if (work.length) {
       const head = box.querySelector('.ov-head');
       const several = work.length > 1;
@@ -84,8 +225,18 @@ export function overviewPanel() {
       keyed(box.querySelector('.ov-rows'), work.map(workRow));
     }
     // A row that was stopped is gone, and the focus would be nowhere.
-    if (held && document.activeElement === document.body) $('panel').querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    if (held && document.activeElement === document.body)
+      $('panel').querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
   };
-  hooks.showPanel({ id: 'overview', title: 'Overview', tab: 'overview', draw: (box) => { box.classList.add('ov', 'flush'); update(box); }, update: (box) => update(box) });
+  hooks.showPanel({
+    id: 'overview',
+    title: 'Overview',
+    tab: 'overview',
+    draw: (box) => {
+      box.classList.add('ov', 'flush');
+      update(box);
+    },
+    update: (box) => update(box),
+  });
 }
 hooks.panels.overview = overviewPanel;

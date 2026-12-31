@@ -1,100 +1,498 @@
 /* The conversation: messages, what was done for them, and what goes on now. */
-.log { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s16); padding: var(--s16) 0 var(--s24); }
-.log:empty { display: none; }
-.log > li { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 90px; }
-.msg { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 var(--s12); align-content: start; }
-.msg > header { display: flex; align-items: baseline; gap: var(--s8); min-width: 0; min-height: 28px; padding-top: 3px; }
-.msg > header .who { flex: none; max-width: 60%; }
-.msg > header .about { min-width: 0; color: var(--quiet); font-size: var(--t13); }
-.msg > header time { flex: none; color: var(--quiet); font-size: var(--t12); white-space: nowrap; }
-.who { position: relative; padding: 0; border: 0; background: none; font-weight: 600; text-align: start; cursor: pointer; } .who::after { content: ""; position: absolute; inset: -12px -8px -12px -40px; }
-.msg > .body { grid-column: 2; min-width: 0; font-size: var(--t16); line-height: 1.55; }
-.msg > .body > * + * { margin-top: var(--s12); }
-.msg.same { margin-top: calc(-1 * var(--s8)); } .msg.same > :is(header, .face) { display: none; }
-.line .b.plain { margin-left: -10px; }
+.log {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s16);
+  padding: var(--s16) 0 var(--s24);
+}
+.log:empty {
+  display: none;
+}
+.log > li {
+  min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 90px;
+}
+.msg {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 0 var(--s12);
+  align-content: start;
+}
+.msg > header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s8);
+  min-width: 0;
+  min-height: 28px;
+  padding-top: 3px;
+}
+.msg > header .who {
+  flex: none;
+  max-width: 60%;
+}
+.msg > header .about {
+  min-width: 0;
+  color: var(--quiet);
+  font-size: var(--t13);
+}
+.msg > header time {
+  flex: none;
+  color: var(--quiet);
+  font-size: var(--t12);
+  white-space: nowrap;
+}
+.who {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.who::after {
+  content: '';
+  position: absolute;
+  inset: -12px -8px -12px -40px;
+}
+.msg > .body {
+  grid-column: 2;
+  min-width: 0;
+  font-size: var(--t16);
+  line-height: 1.55;
+}
+.msg > .body > * + * {
+  margin-top: var(--s12);
+}
+.msg.same {
+  margin-top: calc(-1 * var(--s8));
+}
+.msg.same > :is(header, .face) {
+  display: none;
+}
+.line .b.plain {
+  margin-left: -10px;
+}
 
 /* what can be done with a message: signs under it */
-.msg .after { display: flex; align-items: center; gap: var(--s4); min-height: var(--small); font-size: var(--t13); }
-.msg > .body > .after { margin: var(--s4) 0 0 -8px; }
-.after .b { color: var(--quiet); }
-.after > * { transition: opacity var(--quick) ease; }
+.msg .after {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-height: var(--small);
+  font-size: var(--t13);
+}
+.msg > .body > .after {
+  margin: var(--s4) 0 0 -8px;
+}
+.after .b {
+  color: var(--quiet);
+}
+.after > * {
+  transition: opacity var(--quick) ease;
+}
 
 /* what the person wrote: at the right, on a soft surface of its own */
-.msg.mine { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s4); }
-.mine > * { max-width: 100%; min-width: 0; }
-.bubble { max-width: 80%; padding: 10px var(--s16); border-radius: var(--r-box); background: var(--hover); font-size: var(--t16); line-height: 1.55; }
-.mine > .after { max-width: 80%; justify-content: flex-end; color: var(--quiet); font-variant-numeric: tabular-nums; }
-.mine > .after > :is(.about, time) { padding-right: var(--s4); }
-.mine:is(.waits, .gone) > .bubble { background: none; outline: 1px dashed var(--edge); outline-offset: -1px; } .mine:is(.gone, .sending) .prose { color: var(--quiet); }
-.held { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--s16); color: var(--quiet); font-size: var(--t13); }
-.folds { max-height: 10lh; overflow: hidden; } .folds.open { max-height: none; }
-.folds.long:not(.open) { mask-image: linear-gradient(var(--text) calc(100% - 2lh), transparent); }
-.more-of-it { margin-top: var(--s4); font-size: var(--t14); }
+.msg.mine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s4);
+}
+.mine > * {
+  max-width: 100%;
+  min-width: 0;
+}
+.bubble {
+  max-width: 80%;
+  padding: 10px var(--s16);
+  border-radius: var(--r-box);
+  background: var(--hover);
+  font-size: var(--t16);
+  line-height: 1.55;
+}
+.mine > .after {
+  max-width: 80%;
+  justify-content: flex-end;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.mine > .after > :is(.about, time) {
+  padding-right: var(--s4);
+}
+.mine:is(.waits, .gone) > .bubble {
+  background: none;
+  outline: 1px dashed var(--edge);
+  outline-offset: -1px;
+}
+.mine:is(.gone, .sending) .prose {
+  color: var(--quiet);
+}
+.held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 var(--s16);
+  color: var(--quiet);
+  font-size: var(--t13);
+}
+.folds {
+  max-height: 10lh;
+  overflow: hidden;
+}
+.folds.open {
+  max-height: none;
+}
+.folds.long:not(.open) {
+  mask-image: linear-gradient(var(--text) calc(100% - 2lh), transparent);
+}
+.more-of-it {
+  margin-top: var(--s4);
+  font-size: var(--t14);
+}
 
 /* a line of the history */
-.line { padding-left: 40px; color: var(--quiet); font-size: var(--t14); line-height: 1.5; overflow-wrap: anywhere; }
-.line + .line { margin-top: calc(-1 * var(--s8)); }
-.line > p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s16); }
-.line .why { flex-basis: 100%; color: var(--text); }
-.line > .acts { margin-top: var(--s8); }
-.line details > .prose { margin-top: var(--s4); padding: var(--s12) var(--s16); border-radius: var(--r); background: var(--side); color: var(--text); }
-.line details > ol { display: grid; gap: var(--s12); margin-top: var(--s8); } .line details > ol > .line { padding-left: 0; }
+.line {
+  padding-left: 40px;
+  color: var(--quiet);
+  font-size: var(--t14);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.line + .line {
+  margin-top: calc(-1 * var(--s8));
+}
+.line > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4) var(--s16);
+}
+.line .why {
+  flex-basis: 100%;
+  color: var(--text);
+}
+.line > .acts {
+  margin-top: var(--s8);
+}
+.line details > .prose {
+  margin-top: var(--s4);
+  padding: var(--s12) var(--s16);
+  border-radius: var(--r);
+  background: var(--side);
+  color: var(--text);
+}
+.line details > ol {
+  display: grid;
+  gap: var(--s12);
+  margin-top: var(--s8);
+}
+.line details > ol > .line {
+  padding-left: 0;
+}
 
 /* steps, folded when they are done */
-.did > summary, .line > details > summary { display: inline-flex; align-items: center; gap: 6px; min-height: var(--small); max-width: 100%; margin-left: -4px; padding: 0 var(--s4); border-radius: var(--r-in); color: var(--quiet); font-size: var(--t14); line-height: 1.4; list-style: none; cursor: pointer; }
-.did > summary { font-variant-numeric: tabular-nums; } .did > summary > svg { transition: transform var(--quick) var(--ease); } .did[open] > summary > svg { transform: rotate(90deg); }
-:is(.did, .line > details, .step details) > summary::-webkit-details-marker { display: none; }
-summary > .chev { color: var(--quiet); transition: transform var(--quick) var(--ease); } details[open] > summary > .chev { transform: rotate(90deg); }
-.did[open] ~ * { display: none; }
-.steps { display: grid; grid-template-columns: minmax(0, 1fr); font-size: var(--t14); line-height: 1.4; }
-.step { min-width: 0; color: var(--quiet); }
-.line-of { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 28px; padding: 0; border: 0; border-radius: var(--r-in); background: none; color: inherit; font-size: inherit; text-align: start; list-style: none; }
-:is(button, summary).line-of { cursor: pointer; }
-.line-of > svg { width: 18px; height: 18px; } .line-of > .ring { margin: 0 2px; color: var(--accent); }
-.line-of time { font-size: var(--t13); }
-.step .does { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:is(.step details[open] > summary, .step.agent > .line-of) .does { white-space: normal; overflow-wrap: anywhere; }
-.step.running, .step.agent .does { color: var(--text); }
-.step .end { flex: none; } .step .end:empty { display: none; } .step:is(.failed, .denied) .end { color: var(--bad); }
-.step .now { margin-left: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.step.agent > .steps { margin-left: 8px; padding-left: 20px; border-left: 1px solid var(--line); }
-.did > .steps, .wrong { margin: var(--s4) 0; }
-.worked .more { padding-left: 28px; color: var(--quiet); font-size: var(--t13); }
-.inside { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); margin: var(--s4) 0 var(--s12) 28px; color: var(--text); }
-.inside .code pre { max-height: 320px; overflow: auto; } .inside .diff { border: 1px solid var(--line); border-radius: var(--r); }
-ul.plan { display: grid; gap: var(--s4); margin: var(--s4) 0 var(--s8) 28px; } .at-it > .plan { margin-left: 0; font-size: var(--t14); line-height: 1.4; }
-.plan li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; color: var(--quiet); } .plan svg { width: 18px; height: 18px; } .plan .ring { margin: 2px; color: var(--accent); }
-.plan > .now { margin: 0; color: var(--text); white-space: normal; } .plan .done svg { color: var(--good); }
+.did > summary,
+.line > details > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--small);
+  max-width: 100%;
+  margin-left: -4px;
+  padding: 0 var(--s4);
+  border-radius: var(--r-in);
+  color: var(--quiet);
+  font-size: var(--t14);
+  line-height: 1.4;
+  list-style: none;
+  cursor: pointer;
+}
+.did > summary {
+  font-variant-numeric: tabular-nums;
+}
+.did > summary > svg {
+  transition: transform var(--quick) var(--ease);
+}
+.did[open] > summary > svg {
+  transform: rotate(90deg);
+}
+:is(.did, .line > details, .step details) > summary::-webkit-details-marker {
+  display: none;
+}
+summary > .chev {
+  color: var(--quiet);
+  transition: transform var(--quick) var(--ease);
+}
+details[open] > summary > .chev {
+  transform: rotate(90deg);
+}
+.did[open] ~ * {
+  display: none;
+}
+.steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: var(--t14);
+  line-height: 1.4;
+}
+.step {
+  min-width: 0;
+  color: var(--quiet);
+}
+.line-of {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-in);
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  text-align: start;
+  list-style: none;
+}
+:is(button, summary).line-of {
+  cursor: pointer;
+}
+.line-of > svg {
+  width: 18px;
+  height: 18px;
+}
+.line-of > .ring {
+  margin: 0 2px;
+  color: var(--accent);
+}
+.line-of time {
+  font-size: var(--t13);
+}
+.step .does {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.step details[open] > summary, .step.agent > .line-of) .does {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.step.running,
+.step.agent .does {
+  color: var(--text);
+}
+.step .end {
+  flex: none;
+}
+.step .end:empty {
+  display: none;
+}
+.step:is(.failed, .denied) .end {
+  color: var(--bad);
+}
+.step .now {
+  margin-left: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step.agent > .steps {
+  margin-left: 8px;
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+.did > .steps,
+.wrong {
+  margin: var(--s4) 0;
+}
+.worked .more {
+  padding-left: 28px;
+  color: var(--quiet);
+  font-size: var(--t13);
+}
+.inside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s8);
+  margin: var(--s4) 0 var(--s12) 28px;
+  color: var(--text);
+}
+.inside .code pre {
+  max-height: 320px;
+  overflow: auto;
+}
+.inside .diff {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+ul.plan {
+  display: grid;
+  gap: var(--s4);
+  margin: var(--s4) 0 var(--s8) 28px;
+}
+.at-it > .plan {
+  margin-left: 0;
+  font-size: var(--t14);
+  line-height: 1.4;
+}
+.plan li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  color: var(--quiet);
+}
+.plan svg {
+  width: 18px;
+  height: 18px;
+}
+.plan .ring {
+  margin: 2px;
+  color: var(--accent);
+}
+.plan > .now {
+  margin: 0;
+  color: var(--text);
+  white-space: normal;
+}
+.plan .done svg {
+  color: var(--good);
+}
 
 /* a member at work: one quiet line, which opens */
-.now-line { display: flex; align-items: center; gap: var(--s8); max-width: 100%; min-height: var(--small); margin-left: -4px; padding: 0 var(--s4); border: 0; border-radius: var(--r-in); background: none; color: var(--quiet); font-size: var(--t14); line-height: 1.4; text-align: start; cursor: pointer; }
-.now-line:disabled { cursor: default; }
-.now-line > .sign { display: flex; flex: none; color: var(--accent); } .now-line > .sign:empty { display: none; }
-.now-line > time { flex: none; font-size: var(--t13); }
-.now-line > svg { transition: transform var(--quick) var(--ease); } .now-line[aria-expanded="true"] > svg { transform: rotate(90deg); } .now-line > svg.none { display: none; }
-.msg > .body > .at-it { margin-top: var(--s4); } .at-it .earlier { font-size: var(--t14); }
+.now-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  max-width: 100%;
+  min-height: var(--small);
+  margin-left: -4px;
+  padding: 0 var(--s4);
+  border: 0;
+  border-radius: var(--r-in);
+  background: none;
+  color: var(--quiet);
+  font-size: var(--t14);
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+}
+.now-line:disabled {
+  cursor: default;
+}
+.now-line > .sign {
+  display: flex;
+  flex: none;
+  color: var(--accent);
+}
+.now-line > .sign:empty {
+  display: none;
+}
+.now-line > time {
+  flex: none;
+  font-size: var(--t13);
+}
+.now-line > svg {
+  transition: transform var(--quick) var(--ease);
+}
+.now-line[aria-expanded='true'] > svg {
+  transform: rotate(90deg);
+}
+.now-line > svg.none {
+  display: none;
+}
+.msg > .body > .at-it {
+  margin-top: var(--s4);
+}
+.at-it .earlier {
+  font-size: var(--t14);
+}
 
 /* before there is a message */
-.lead-in { padding: clamp(var(--s24), 10vh, 96px) 0 var(--s24); }
-.lead-in h2 { font-size: var(--t24); } .lead-in > p { max-width: 58ch; margin-top: var(--s8); color: var(--quiet); font-size: var(--t16); } .lead-in > .note, .lead-in > .acts { margin-top: var(--s16); }
+.lead-in {
+  padding: clamp(var(--s24), 10vh, 96px) 0 var(--s24);
+}
+.lead-in h2 {
+  font-size: var(--t24);
+}
+.lead-in > p {
+  max-width: 58ch;
+  margin-top: var(--s8);
+  color: var(--quiet);
+  font-size: var(--t16);
+}
+.lead-in > .note,
+.lead-in > .acts {
+  margin-top: var(--s16);
+}
 
 @media (hover: hover) and (pointer: fine) {
-  .who:hover { text-decoration: underline; text-underline-offset: 3px; } :is(.did, .line > details, .step details) > summary:hover, button.line-of:hover, .now-line:enabled:hover { background: var(--hover); }
-  .msg:not(:hover, :focus-within) .after:not(.stays) > :not([aria-expanded="true"]) { opacity: 0; }
+  .who:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  :is(.did, .line > details, .step details) > summary:hover,
+  button.line-of:hover,
+  .now-line:enabled:hover {
+    background: var(--hover);
+  }
+  .msg:not(:hover, :focus-within) .after:not(.stays) > :not([aria-expanded='true']) {
+    opacity: 0;
+  }
   /* those that are not in sight take no room: they come up at the end of the line with the name */
-  .msg:not(.mine, .same) { position: relative; }
-  .msg:not(.mine, .same) > .body > .after:not(.stays) { position: absolute; top: -2px; right: 0; margin: 0; }
+  .msg:not(.mine, .same) {
+    position: relative;
+  }
+  .msg:not(.mine, .same) > .body > .after:not(.stays) {
+    position: absolute;
+    top: -2px;
+    right: 0;
+    margin: 0;
+  }
 }
 @media (max-width: 700px) {
-  .msg > .body { grid-column: 1 / -1; margin-top: var(--s4); } .msg.same > .body { margin-top: 0; }
-  .line { padding-left: 0; }
-  .bubble, .mine > .after { max-width: 88%; }
+  .msg > .body {
+    grid-column: 1 / -1;
+    margin-top: var(--s4);
+  }
+  .msg.same > .body {
+    margin-top: 0;
+  }
+  .line {
+    padding-left: 0;
+  }
+  .bubble,
+  .mine > .after {
+    max-width: 88%;
+  }
 }
 @media (pointer: coarse) {
-  .line-of, .did > summary, .line > details > summary, .now-line { min-height: 44px; }
+  .line-of,
+  .did > summary,
+  .line > details > summary,
+  .now-line {
+    min-height: 44px;
+  }
   /* the signs are as high as a finger needs, and the room round them is taken back */
-  .msg > .body > .after { margin: -4px 0 -12px -14px; }
-  .mine > .after { margin: -8px -14px -12px 0; }
+  .msg > .body > .after {
+    margin: -4px 0 -12px -14px;
+  }
+  .mine > .after {
+    margin: -8px -14px -12px 0;
+  }
 }
-@media (prefers-reduced-motion: reduce) { summary > .chev, .did > summary > svg, .now-line > svg { transition: none; } }
-@media (forced-colors: active) { .bubble { border: 1px solid; } }
+@media (prefers-reduced-motion: reduce) {
+  summary > .chev,
+  .did > summary > svg,
+  .now-line > svg {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .bubble {
+    border: 1px solid;
+  }
+}
