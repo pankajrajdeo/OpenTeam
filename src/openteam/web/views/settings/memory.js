@@ -67,7 +67,7 @@ function proposal(p) {
   const key = `proposal ${p.id}`;
   const text = h('textarea', { rows: 2, maxlength: 400, dir: 'auto', 'aria-label': 'What to remember', 'data-key': key }, p.text);
   const from = [`Proposed by ${label(p.by)}`, p.project ? `for ${p.project}` : 'for every project', p.read_web && 'after it had read the web', p.used_tools && 'after it had used other services', p.cleaned && 'something that looked like a secret was taken out'].filter(Boolean).join(', ');
-  return h('li', { class: 'waits' },
+  return h('li', { class: 'awaits' },
     p.rewrite ? [h('b', {}, `A shorter memory for ${p.project}`), p.why ? h('p', {}, p.why) : '', changes(p.difference)] : text,
     !p.rewrite && p.replaces ? h('p', { class: 'quiet small' }, 'Instead of: ', h('s', {}, p.replaces.replace(/^- /, ''))) : '',
     !p.rewrite && p.why ? h('p', { class: 'quiet small' }, `Why: ${p.why}`) : '',
@@ -105,7 +105,7 @@ function asText({ text: seen, most }) {
 }
 
 async function bring() {
-  const list = h('div', { class: 'picks', role: 'status' }, h('p', { class: 'quiet' }, 'Looking…'));
+  const list = h('div', { class: 'picklist', role: 'status' }, h('p', { class: 'quiet' }, 'Looking…'));
   const add = submit('Add the chosen ones');
   add.disabled = true;
   dialog('What Claude Code remembers', form(async () => {
@@ -161,11 +161,11 @@ export function draw() {
     h('div', { class: 'f narrow' }, h('label', { for: 'memory-about' }, 'About'), from), wrongAt('memory'),
     notYet(memory, 'Reading the memory') ?? [
       found.proposals.length ? part('Waits for you', null, h('ul', { class: 'rows' }, found.proposals.map(proposal))) : '',
-      found.changed_inside ? h('div', { class: 'waits' }, h('b', {}, 'Somebody else changed the copy in the folder of the project'), changes(found.changed_inside),
+      found.changed_inside ? h('div', { class: 'awaits' }, h('b', {}, 'Somebody else changed the copy in the folder of the project'), changes(found.changed_inside),
         here ? h('div', { class: 'acts' }, button('Take it over', () => send('changed', '/api/memory/inside', { project: about, take: true })), plainButton('Keep mine', () => send('changed', '/api/memory/inside', { project: about, take: false }))) : h('p', { class: 'quiet small' }, 'This is decided on the computer that OpenTeam runs on.'), wrongAt('changed')) : '',
       written ? asText(found) : kept(found),
       about && !written ? upkeep(found) : '',
-      found.history.length ? h('details', { class: 'more', 'data-key': 'history' }, h('summary', {}, `Earlier changes (${count(found.history.length, 'change')})`), h('ul', { class: 'rows' }, found.history.map((c) => h('li', { class: 'waits' },
+      found.history.length ? h('details', { class: 'more', 'data-key': 'history' }, h('summary', {}, `Earlier changes (${count(found.history.length, 'change')})`), h('ul', { class: 'rows' }, found.history.map((c) => h('li', { class: 'awaits' },
         h('p', {}, h('b', {}, DID[c.action] ?? c.action), h('span', { class: 'quiet' }, ', ', when(c.at), c.by === 'you' ? '' : `, by ${label(c.by)}`)), changes(c.lines), why(c),
         h('div', { class: 'acts' }, plainButton('Undo this', () => send(`history ${c.id}`, `/api/memory/history/${c.id}`, {}), { class: 'low', 'aria-label': `Undo: ${DID[c.action] ?? c.action}, ${plain(c.lines[0]?.[1] ?? '').slice(0, 50)}` })), wrongAt(`history ${c.id}`))))) : '',
     ],

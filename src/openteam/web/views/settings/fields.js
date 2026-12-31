@@ -155,7 +155,7 @@ export function helpers(now) {
 // The skills on this computer, to be given to a member. Chosen ones stand first.
 export function skills(now = []) {
   const chosen = new Set(now);
-  const list = h('div', { class: 'picks' }, h('p', { class: 'quiet small' }, 'Looking for skills…'));
+  const list = h('div', { class: 'picklist' }, h('p', { class: 'quiet small' }, 'Looking for skills…'));
   const many = h('span', { class: 'quiet' });
   const finder = search('Find a skill', 'Find a skill');
   const find = finder.querySelector('input');

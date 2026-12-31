@@ -3,10 +3,10 @@
 .pair-code { font: 600 var(--t24)/1.2 var(--mono); user-select: all; -webkit-user-select: all; }
 svg.qr { width: 200px; height: 200px; flex: none; border-radius: var(--r-out); }
 
-.steps { display: grid; gap: var(--s24); counter-reset: step; }
-.steps > li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s8); padding-left: 36px; counter-increment: step; } .steps > li > .stacked, .steps > li > details { width: 100%; }
-.steps > li::before { content: counter(step); position: absolute; top: -2px; left: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-full); background: var(--hover); font-size: var(--t12); font-weight: 600; font-variant-numeric: tabular-nums; }
-.steps .stacked { justify-items: start; } .steps .f { width: 100%; max-width: 420px; }
+.howto { display: grid; gap: var(--s24); counter-reset: step; }
+.howto > li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s8); padding-left: 36px; counter-increment: step; } .howto > li > .stacked, .howto > li > details { width: 100%; }
+.howto > li::before { content: counter(step); position: absolute; top: -2px; left: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-full); background: var(--hover); font-size: var(--t12); font-weight: 600; font-variant-numeric: tabular-nums; }
+.howto .stacked { justify-items: start; } .howto .f { width: 100%; max-width: 420px; }
 
 .channel > .r { grid-template-columns: minmax(0, 1fr) 160px 184px; } .channel > .r:not(:has(select ~ select)) { grid-template-columns: minmax(0, 1fr) 160px; }
 .quotes { display: grid; gap: var(--s12); } .quotes blockquote { color: var(--quiet); overflow-wrap: anywhere; }

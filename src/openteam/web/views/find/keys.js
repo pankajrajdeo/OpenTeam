@@ -25,7 +25,7 @@ window.addEventListener('keydown', (e) => { if (!lettersOn() && single(e) && !wr
 
 export function showKeys() {
   const on = lettersOn();
-  dialog('Keys', h('div', { class: 'keys' }, KEYS.map(([title, keys]) => h('section', {}, h('h3', {}, title), h('dl', {}, keys.filter(([, , letter]) => on || !letter)
+  dialog('Keys', h('div', { class: 'keylist' }, KEYS.map(([title, keys]) => h('section', {}, h('h3', {}, title), h('dl', {}, keys.filter(([, , letter]) => on || !letter)
     .map(([names, does]) => h('div', {}, h('dt', {}, names.map((k) => h('kbd', {}, k))), h('dd', {}, does))))))),
   h('p', { class: 'quiet small' }, on ? '' : 'Keys of one letter are switched off. ', h('a', { href: '#settings=page', onclick: close }, on ? 'Switch keys of one letter off' : 'Switch them on')),
   h('div', { class: 'acts' }, button('Close', close)));

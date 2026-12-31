@@ -54,7 +54,7 @@ export function drawAgent(a) {
   return [
     backTo('agents', 'Channel agents'),
     titled(a.name, button('Change', () => go('agents', { of: a.id, do: 'change' })), plainButton('Delete', () => remove(a), { class: 'bad' })),
-    a.problems.length ? h('div', { class: 'waits' }, state('yours', 'Before it can work'), h('ul', { class: 'dots' }, a.problems.map((p) => h('li', {}, p)))) : '',
+    a.problems.length ? h('div', { class: 'awaits' }, state('yours', 'Before it can work'), h('ul', { class: 'bullets' }, a.problems.map((p) => h('li', {}, p)))) : '',
     line(a.on ? 'It is on' : 'It is off', `${placeOf(a)}. ${does(a)}.`, toggle(`${a.name} is on`, a.on, () => turn(a))), wrongAt(`agent ${a.id}`),
     h('dl', { class: 'facts' }, h('dt', {}, 'It asks'), h('dd', {}, a.core ? `Your team in ${channelName(a.app, a.core)}` : 'You, on this page'),
       h('dt', {}, 'It may read'), h('dd', {}, a.sources.length ? a.sources.map((s) => (s.project ? [s.project, s.sub].filter(Boolean).join('/') : (s.name ?? s.path ?? '').split('/').pop())).join(', ') : 'Nothing yet')),

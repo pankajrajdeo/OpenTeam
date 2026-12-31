@@ -18,7 +18,7 @@ export function waiting(q) {
   const own = h('textarea', { rows: 4, dir: 'auto', 'data-key': key }, q.draft);
   const fix = h('input', { autocomplete: 'off', dir: 'auto', 'data-key': `fix ${q.id}`, placeholder: 'Shorter, and name the price…' });
   const decide = (word, text) => send(key, `/api/desk/questions/${q.id}`, { do: word, text });
-  return h('li', { class: 'waits' },
+  return h('li', { class: 'awaits' },
     h('p', { class: 'quiet small' }, `${agent?.name ?? 'A channel agent'} was asked${q.who ? ` by ${q.who}` : ''}, `, when(q.at)),
     h('p', { class: 'asked', dir: 'auto' }, q.text), h('p', {}, q.why),
     field(q.draft ? 'Its draft. Change it as you like.' : 'Your answer', own), q.internal ? h('p', { class: 'quiet small' }, 'It could read files that are not public while it wrote this. Check that nothing of them is in it.') : '',

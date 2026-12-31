@@ -59,18 +59,18 @@ function connect(name, ...fields) {
 function steps(name, s) {
   const last = step('Link yourself', h('p', { class: 'quiet' }, name === 'telegram' ? 'After this you get a link that opens your bot.' : `After this you get a code to send to OpenTeam in ${APPS[name].name}.`));
   if (name === 'slack') {
-    return h('ol', { class: 'steps' }, step('Create the app', h('p', {}, 'Slack opens with everything filled in. Choose your workspace, then press Next and Create.'), h('p', {}, out(s.manifest_link, 'Create the Slack app', { class: 'b' })),
+    return h('ol', { class: 'howto' }, step('Create the app', h('p', {}, 'Slack opens with everything filled in. Choose your workspace, then press Next and Create.'), h('p', {}, out(s.manifest_link, 'Create the Slack app', { class: 'b' })),
       h('details', { class: 'more', 'data-key': 'manifest' }, h('summary', {}, 'If the link does not work'), h('div', { class: 'stacked' }, h('p', { class: 'quiet' }, 'At api.slack.com/apps press Create New App, From a manifest, JSON, and paste this.'), command(JSON.stringify(s.manifest, null, 2))))),
     step('Copy the two tokens here', h('p', {}, 'In Slack, under Basic Information, App-Level Tokens, generate one with the scope connections:write. Then under Install App install it, and copy the Bot User OAuth Token.'),
       connect(name, secret('app_token', 'App-level token', 'xapp-…'), secret('bot_token', 'Bot token', 'xoxb-…')), h('p', { class: 'quiet small' }, 'They are kept on this computer and not shown again.')), last);
   }
   if (name === 'teams') {
-    return h('ol', { class: 'steps' }, step('Create the bot', h('p', {}, 'Run these in a terminal, one after the other. They need Node.js 22.12 or later. Sign in with your work or school account.'),
+    return h('ol', { class: 'howto' }, step('Create the bot', h('p', {}, 'Run these in a terminal, one after the other. They need Node.js 22.12 or later. Sign in with your work or school account.'),
       ['npm install -g "@microsoft/teams.cli@>=3.1.0"', 'teams login', 'teams app create --name OpenTeam --messaging-mode socket --sign-in-audience myOrg'].map(command),
       h('p', {}, 'The last one prints three values and a link that adds the app to Teams. Open the link.'), toAdministrator()),
     step('Copy the three values here', connect(name, value('client_id', 'CLIENT_ID'), value('tenant_id', 'TENANT_ID'), secret('client_secret', 'CLIENT_SECRET'))), last);
   }
-  return h('ol', { class: 'steps' }, step('Make a bot', h('p', {}, 'Open ', out('https://t.me/BotFather', '@BotFather'), ' in Telegram (it has a blue check mark), send /newbot and choose a name.')),
+  return h('ol', { class: 'howto' }, step('Make a bot', h('p', {}, 'Open ', out('https://t.me/BotFather', '@BotFather'), ' in Telegram (it has a blue check mark), send /newbot and choose a name.')),
     step('Copy its token here', h('p', {}, 'BotFather shows it. Treat it like a password.'), connect(name, secret('token', 'Bot token', '123456:ABC…'))), last);
 }
 

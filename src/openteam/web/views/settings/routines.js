@@ -17,12 +17,12 @@ import { DAYS, editRoutine } from './routine.js';
 const OUTCOME = { done: 'Done', failed: 'Failed', timeout: 'Ran out of time', lost: 'Interrupted', cancelled: 'Stopped', deleted: 'Conversation deleted', running: 'Working', starting: 'Starting', looking: 'Looking', nothing: 'Nothing new', limit: 'Left out, because the limit was used up' };
 const CHECK = { passed: 'passed', failed: 'failed', timeout: 'ran out of time', stopped: 'stopped', running: 'running', lost: 'not known' };
 const WAITS = ['reached', 'blocked', 'circles', 'most'];
-const needsYou = (r) => r.paused === 'failures' || WAITS.includes(r.paused);
+export const needsYou = (r) => r.paused === 'failures' || WAITS.includes(r.paused);
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 const routines = source('/api/routines');
 
 // "today at 09:00", "tomorrow at 09:00", "Monday at 09:00", "Mar 3 at 09:00"
-function inWords(t) {
+export function inWords(t) {
   const at = new Date(t * 1000);
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
   const day = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : days > 1 && days < 7 ? weekday.format(at) : date.format(at);
@@ -31,7 +31,7 @@ function inWords(t) {
 
 const timeOf = (at) => clock.format(new Date(`2001-01-01T${at}`));
 
-function often(w) {
+export function often(w) {
   if (w.every === 'minutes') return `Every ${w.minutes} minutes`;
   if (w.every === 'hours') return w.hours === 1 ? 'Every hour' : `Every ${w.hours} hours`;
   if (w.every === 'once') return `Once, on ${date.format(new Date(`${w.date}T12:00`))} at ${timeOf(w.at)}`;
@@ -76,8 +76,8 @@ function decide(r, what, heading, about, words, asks) {
 }
 
 // The proof can be long: its start is in sight, and the rest is said to be there.
-const said = (r, text) => (text.length <= 280 ? h('p', { class: 'said', dir: 'auto' }, text)
-  : [h('p', { class: 'said', dir: 'auto' }, `${text.slice(0, 280).replace(/[\s.,;:]+$/, '')}…`), h('details', { class: 'more', 'data-key': `said ${r.id}` }, h('summary', {}, 'Read all of it'), h('p', { class: 'said', dir: 'auto' }, text))]);
+const said = (r, text) => (text.length <= 280 ? h('p', { class: 'told', dir: 'auto' }, text)
+  : [h('p', { class: 'told', dir: 'auto' }, `${text.slice(0, 280).replace(/[\s.,;:]+$/, '')}…`), h('details', { class: 'more', 'data-key': `said ${r.id}` }, h('summary', {}, 'Read all of it'), h('p', { class: 'told', dir: 'auto' }, text))]);
 
 function waiting(r) {
   const { until: goal, paused } = r;
@@ -93,7 +93,7 @@ function waiting(r) {
     most: [act_('Run 10 more', () => send(r, 'goal', { decide: 'more' })), stop],
   }[paused];
   const talk = r.history.find((one) => one.room);
-  return h('div', { class: 'waits' }, state('yours', title), goal?.said ? said(r, goal.said) : '',
+  return h('div', { class: 'awaits' }, state('yours', title), goal?.said ? said(r, goal.said) : '',
     r.checks?.length ? h('p', {}, `Checks of the project: ${r.checks.map((c) => `${c.name} ${CHECK[c.state] ?? 'not run'}`).join(', ')}.`) : '',
     talk ? h('a', { href: `#room=${encodeURIComponent(talk.room)}` }, paused === 'failures' ? 'Look at the last run' : 'Read the conversation') : '',
     app.me.device ? h('p', { class: 'quiet small' }, 'This is decided on the computer that OpenTeam runs on.') : h('div', { class: 'acts' }, acts));

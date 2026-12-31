@@ -50,7 +50,7 @@ function row(agent, login) {
   const more = choices.length ? iconButton('more', `More for ${login.name} of ${agent.label}`, () => pick(more, `More for ${login.name}`, choices), { class: 'low', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'More' }) : '';
   const hit = reached(login, agent.label);
   return h('li', { class: 'acc' },
-    h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', {}, login.name, login.default && agent.logins.length > 1 ? h('span', { class: 'tag' }, 'The crew uses it') : ''), about ? h('small', {}, about) : ''),
+    h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', {}, login.name, login.default && agent.logins.length > 1 ? h('span', { class: 'badge' }, 'The crew uses it') : ''), about ? h('small', {}, about) : ''),
       h('span', { class: 'acts' }, who?.signed_in === false ? [state('yours', 'Not signed in'), canAgain ? button('Sign in', again, { class: 'low', 'aria-label': `Sign in to ${login.name}` }) : ''] : '', more)),
     hit ? h('p', {}, state('failed', hit)) : '',
     paid ? h('p', { class: 'quiet small' }, `Paid by use. Today: ${amount(login.spent.today)}. Last 30 days: ${amount(login.spent.month)}.${login.spent.month.cost_usd ? ' The bill of the service decides.' : ''}`)
