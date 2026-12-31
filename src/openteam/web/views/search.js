@@ -55,7 +55,7 @@ export function drawFound(row) {
       : found.length
         ? count(found.length, 'conversation')
         : answered === app.find
-          ? `Nothing found for “${answered}”.`
+          ? `No conversation found for “${answered}”.`
           : '';
   const said = box.querySelector('p');
   if (said.textContent !== words) said.textContent = words;

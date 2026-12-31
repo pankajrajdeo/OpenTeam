@@ -731,6 +731,9 @@ button.says::after {
   width: 48px;
   color: var(--quiet);
 }
+.mentions li.file > svg.i {
+  width: 28px;
+}
 .mentions b,
 .mentions small {
   display: block;

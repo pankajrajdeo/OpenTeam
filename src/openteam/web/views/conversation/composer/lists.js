@@ -72,6 +72,7 @@ export function suggest() {
       'li',
       {
         id: `mention-${i}`,
+        class: x.path ? 'file' : null,
         role: 'option',
         'aria-selected': String(i === at),
         'aria-label': x.path ? `File ${x.path}` : null,
