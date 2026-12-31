@@ -129,13 +129,15 @@ def test_redaction():
             ('"password": "correct-horse-1"', "horse"), (r'{\"api_key\":\"0123456789abcdef0123\"}', "abcdef"), ("postgres://me:hunter22@db/x", "hunter"),
             ("DB_PASSWORD=Fake!2026pass", "2026"), ("Authorization: Bearer fake1234567", "fake1234567"), ("Authorization: Basic YWxpY2U6cGFz", "YWxp"),
             ("curl -s -u alice:Fake!2026pass https://x", "2026"), ("X-API-Key: 0123456789abcdef0123456789abcdef", "abcdef"), ("Cookie: session=0123456789abcdef", "0123"),
-            ("redis://:FakePassword123@cache", "Fake"), ("AccountKey=AbCdEfGhIjKlMnOp0123+/==", "AbCd"), ("https://x/y?sig=AbCdEf1234567890abcd%3D&a=1", "AbCd")):
+            ("redis://:FakePassword123@cache", "Fake"),
+            ("tool login --password hunter2hunter2", "hunter2"), ("x --api-key=abcdEFGH1234abcdEFGH1234", "abcdEFGH"), ("mysql -u me -pMyPassw0rd!x db", "MyPassw0rd"), ("AccountKey=AbCdEfGhIjKlMnOp0123+/==", "AbCd"), ("https://x/y?sig=AbCdEf1234567890abcd%3D&a=1", "AbCd")):
         assert secret not in redact(text) and redact(redact(text)) == redact(text), redact(text)
     started = time.monotonic()
     redact("token_" * 20_000 + "!")
     assert time.monotonic() - started < 2
     for plain in ("token = get_token()", "max_tokens: 4096", "the password field is empty", "secret_name = config.secret_name", "see src/auth/token_store.py:120",
-                  "commit 0123456789abcdef0123456789abcdef01234567", "sk-learn is a library", 'token_url = "https://oauth2.example.com/token"', "Authorization: Bearer ${TOKEN}"):
+                  "commit 0123456789abcdef0123456789abcdef01234567", "sk-learn is a library", 'token_url = "https://oauth2.example.com/token"', "Authorization: Bearer ${TOKEN}",
+                  "deploy --token $DEPLOY_TOKEN", "pip install --pass-through-errors", "mysql -p db"):
         assert redact(plain) == plain
 
 

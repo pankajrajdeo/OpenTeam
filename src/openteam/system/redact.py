@@ -32,6 +32,9 @@ _CONTEXT = [(word, re.compile(rule, re.I)) for word, rule in (
     ("signature", r"([?&](?:sig|X-Amz-Signature|X-Goog-Signature)=)[A-Za-z0-9%+/=]{16,}"),
     ("password", r"(\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[ =]?[\"']?[^\s:\"']+:)[^\s\"'\[]+"),
     ("password", r"(\b[a-z][a-z0-9+.\-]{0,20}://[^\s:/@]*:)[^\s@/\[]{3,}(?=@)"),
+    # A value after a flag of a command: --password x, --api-key=x, --client-secret "x". A variable or a placeholder stays.
+    ("secret", r"((?:^|\s)--?(?:[a-z0-9]+-)*(?:password|passwd|passphrase|pass|api-?key|secret|token|access-key|secret-key)[ =][\"']?)(?![$<{%])(?=[^\s\"']*[\d!@#$%^&*])[^\s\"']{8,}"),
+    ("password", r"(\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n]{0,200}?\s-p)(?![$<{[])[^\s\"']{4,}"),
 )]
 # A value given to a name such as AWS_SECRET_ACCESS_KEY, "client_secret" or DB_PASSWORD. Code that only mentions
 # such a name (token = get_token(), max_tokens = 4096) has no quoted or random-looking value and is kept.
