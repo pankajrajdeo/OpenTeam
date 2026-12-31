@@ -13,6 +13,32 @@ enum Program {
         return "\"\(path)\" \(word)"
     }
 
+    /// Runs one word of the command line program, such as "start". What it says on stderr is meant for the person. -1: it is not there any more.
+    static func run(_ words: [String], seconds: Double, _ done: @escaping (Int32, String) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            var code: Int32 = -1
+            var said = ""
+            if let tool = command.first {
+                let process = Process()
+                let out = Pipe()
+                process.executableURL = URL(fileURLWithPath: tool)
+                process.arguments = Array(command.dropFirst().dropLast(2)) + words
+                process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, ours in ours }
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = out
+                if (try? process.run()) != nil {
+                    let watch = DispatchWorkItem { process.terminate() }
+                    DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: watch)
+                    said = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                    process.waitUntilExit()
+                    watch.cancel()
+                    code = process.terminationStatus
+                }
+            }
+            DispatchQueue.main.async { done(code, said.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
+    }
+
     /// A one-time sign-in link from the command line program. It is used at once and written nowhere.
     static func link(_ done: @escaping (URL?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {

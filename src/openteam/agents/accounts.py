@@ -396,7 +396,7 @@ class Accounts:
         with ThreadPoolExecutor(8) as pool:
             for (item, _, _), who in zip(asked, pool.map(lambda a: self.identity(a[1], a[2]), asked)):
                 item["identity"] = who
-        return {"harnesses": out, "profiles": self.aws_profiles(), "aws": bool(shutil.which("aws")),
+        return {"harnesses": out, "missing": self.core.programs.missing(), "profiles": self.aws_profiles(), "aws": bool(shutil.which("aws")),
                 "settings": [_short(f) for f in self._settings_folders()]}
 
     @staticmethod
@@ -508,8 +508,13 @@ class Accounts:
 
     def again(self, args: dict) -> dict:
         adapter = self._cli(args.get("harness"))
-        harness, name = adapter.name, str(args.get("account") or "")
+        harness, name = adapter.name, str(args.get("account") or "") or None
         entry = self.entry(harness, name)
+        if name is None and adapter.sign_in:
+            # The usual login: the program's own command with the person's own settings, as in the Terminal. Where it is kept is up to the program.
+            self._idle(harness)
+            way = str(args.get("way") or adapter.sign_in_ways[0][0])
+            return self._start_login(adapter, None, {}, way, None, made=False)
         if not entry:
             raise refuse("not_found", "There is no such login.", 404)
         if entry.get("kind") in ("bedrock", "vertex"):
@@ -524,6 +529,10 @@ class Accounts:
             raise refuse("not_ours", "This login was made outside OpenTeam. Sign in again in the Terminal, where you made it.")
         way = str(args.get("way") or ("console" if entry.get("kind") == "api" else adapter.sign_in_ways[0][0]))
         return self._start_login(adapter, name, entry, way, None, made=False)
+
+    def _idle(self, harness: str) -> None:
+        if self.db.value("SELECT 1 FROM main.turns t JOIN seats s ON s.room=t.room AND s.name=t.seat WHERE t.state='running' AND s.harness=?", harness):
+            raise refuse("busy", "A member is working with this coding agent now. Wait until it has finished.", 409)
 
     def _start_login(self, adapter, name, entry, way, email, *, made: bool) -> dict:
         more = next((list(args) for ident, _, args in adapter.sign_in_ways if ident == way), None)
@@ -654,8 +663,7 @@ class Accounts:
             if name in (config.load()["accounts"].get(harness) or {}):
                 raise refuse("from_config", "This login is set in config.toml. Remove it there.")
             raise refuse("not_found", "There is no such login.", 404)
-        if self.db.value("SELECT 1 FROM main.turns t JOIN seats s ON s.room=t.room AND s.name=t.seat WHERE t.state='running' AND s.harness=?", harness):
-            raise refuse("busy", "A member is working with this coding agent now. Wait until it has finished.", 409)
+        self._idle(harness)
         folder, own = self.own_folder(harness, name), self.own_folder(harness, name).parent
         self._save(harness, name, None)
         if folder.is_dir() and _inside(folder, own):

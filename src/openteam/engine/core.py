@@ -17,6 +17,7 @@ from pathlib import Path
 
 from ..agents import adapters as clis
 from ..agents.accounts import Accounts
+from ..agents.programs import Programs
 from ..crew.members import Crew
 from ..crew.memory import Memory
 from ..crew.peers import Peers
@@ -94,6 +95,7 @@ class Core:
         self.files, self.steps, self.approvals = Files(self), Steps(self), Approvals(self)
         self.skills, self.giving, self.memory, self.recall = Skills(self), Giving(self), Memory(self), Recall(self)
         self.accounts = Accounts(self)
+        self.programs = Programs(self)
         self.routines, self.search, self.states = Routines(self), Search(self), States(self)
         self.teams, self.tasks, self.peers = SavedTeams(self), Tasks(self), Peers(self)
         self.proposals, self.terminal = Proposals(self), Terminal(self)

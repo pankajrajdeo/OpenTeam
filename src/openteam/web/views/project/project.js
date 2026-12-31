@@ -2,12 +2,13 @@
 import { $, h, icon } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
 import { keyed } from '../../parts/keyed.js';
-import { badNote, bones, empty, failed } from '../../parts/notice.js';
+import { bones, empty, failed } from '../../parts/notice.js';
 import { state } from '../../parts/state.js';
 import { tabs } from '../../parts/tabs.js';
 import { app } from '../../app/state.js';
 import { projectHref } from '../../app/address.js';
 import { hooks } from '../../app/hooks.js';
+import { blockedNote } from './blocked.js';
 import * as work from './work.js';
 import * as remembered from './remembered.js';
 import * as setup from './setup.js';
@@ -44,7 +45,7 @@ function show() {
   const { project, tab, box, data, problem } = page;
   const known = app.me.projects.find((p) => p.name === project);
   keyed($('project-body'), [...frame(project, tab),
-    ...(known?.blocked ? [{ key: 'blocked', sign: '', make: () => badNote('macOS does not let OpenTeam read this folder. Run openteam doctor on this computer.') }] : []),
+    ...(known?.blocked ? [{ key: 'blocked', sign: known.blocked, make: () => blockedNote(known) }] : []),
     ...(problem ? [{ key: 'problem', sign: problem.message, make: () => failed(problem, read) }] : []),
     ...(!data && !problem ? [{ key: 'bones', sign: '', make: () => bones('Loading the project', 6) }] : []),
     { key: `box ${page.key}`, sign: '', make: () => box }]);

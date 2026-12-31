@@ -7,7 +7,7 @@ import { store } from '../../app/store.js';
 import { hooks } from '../../app/hooks.js';
 import { addProject } from '../project/projects.js';
 import { talks } from '../talks.js';
-import { signedOut } from './first.js';
+import { signedOut } from '../settings/programs/install.js';
 import { setting } from './compose.js';
 
 const steps = () => [

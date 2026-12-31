@@ -65,7 +65,7 @@ final class Status: NSObject, UNUserNotificationCenterDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
 
     private func show(_ waits: Int?, _ works: Int?) {
-        waiting.title = waits.map { "Waits for you (\($0))" } ?? "OpenTeam does not answer"
+        waiting.title = waits.map { "Waits for you (\($0))" } ?? "OpenTeam is not running"
         waiting.isEnabled = waits != nil
         working.title = "At work (\(works ?? 0))"
         working.isHidden = works == nil

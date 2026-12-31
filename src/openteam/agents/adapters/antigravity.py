@@ -110,6 +110,8 @@ class Antigravity(Adapter):
     aliases = ("agy", "gemini")
     icon = ":large_blue_circle:"
     program = "agy"
+    maker, plan = "Google", "Google AI"
+    installer = ("https://antigravity.google/cli/install.sh", "/bin/bash", "https://antigravity.google/docs/getting-started?tab=cli")
     fallbacks = ("~/.gemini/bin",)
     tested = "1.6.7"
     own_rules = ("AGENTS.md",)
@@ -136,6 +138,8 @@ class Antigravity(Adapter):
     def served(spec):
         return bool(spec.write and spec.ask)
 
+    sign_in = ("login",)
+    sign_in_ways = (("browser", "With your Google account", ()),)      # https://antigravity.google/docs/cli/install
     holds_login = ()
     by_hand = (("logout",), ("login",))
     no_limits = "Antigravity does not tell its limits."
