@@ -1,5 +1,6 @@
 """No test may see the settings, the rooms, the token or the CLIs of the person who runs it."""
 import os
+import socket
 import tempfile
 from pathlib import Path
 
@@ -18,6 +19,7 @@ with open(os.environ["GIT_CONFIG_GLOBAL"], "w", encoding="utf-8") as _config:
     _config.write("[user]\n\tuseConfigOnly = true\n[init]\n\tdefaultBranch = main\n")
 for variable, program in (*((a.env_var, a.program) for a in ADAPTERS.values()), ("OPENTEAM_COPILOT_BIN", "copilot")):
     os.environ[variable] = str(Path(__file__).parent / "fakes" / program)
+socket.getfqdn = lambda name="": name        # the stand-ins for Slack and others need no name; on GitHub's Macs the answer takes long
 os.environ["OPENTEAM_GH_BIN"] = str(Path(__file__).parent / "fakes" / "gh")
 os.environ["FAKE_GH"] = tempfile.mkdtemp(prefix="openteam-gh-")
 

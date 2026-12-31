@@ -36,6 +36,7 @@ import '../views/settings/alerts.js';
 import { drawChecks } from '../views/settings/routines.js';
 import '../views/find/keys.js';
 import '../views/find/palette.js';
+import { memberRemembered } from '../views/settings/memory.js';
 
 const touch = matchMedia('(pointer: coarse)');
 
@@ -119,6 +120,7 @@ const live = {
       if (type !== 'approval' && !rooms().some((r) => r.room.id === data?.room)) return;
     }
     if (type === 'room' && data?.data?.state === 'shelved') readArchived().then(drawList);
+    if (type === 'room' && data?.data?.change && rooms().some((r) => r.room.id === data.room)) memberRemembered(data.data);
     if (type === 'run' || (type === 'room' && JSON.stringify(data).includes('"routine"'))) loadState();
     refresh(120);
   },

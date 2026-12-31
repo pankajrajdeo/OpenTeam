@@ -11,6 +11,7 @@ import { state } from '../../parts/state.js';
 import { clock, count, label, list } from '../../parts/words.js';
 import { app, named, ready } from '../../app/state.js';
 import { api } from '../../app/server.js';
+import { waitsHere } from './remembered.js';
 import { hooks } from '../../app/hooks.js';
 import { editChecks } from '../panel/checks.js';
 import { sayBad } from '../said.js';
@@ -19,7 +20,7 @@ import { allowChanges, branches, endChanges, removeProject } from './projects.js
 export async function load(project) {
   const at = encodeURIComponent(project);
   const [{ crew }, git, memory, asked] = await Promise.all([api(`/api/todo?project=${at}`), branches(project, true), api(`/api/memory?project=${at}`), api('/api/github-in')]);
-  return { crew, git, inside: memory.inside, waiting: memory.proposals.length, fromGitHub: asked[project] ?? null };
+  return { crew, git, inside: memory.inside, waiting: waitsHere(memory.proposals, project).length, fromGitHub: asked[project] ?? null };
 }
 
 const everybody = () => [...new Set([...named().map((m) => m.name), ...ready()])];
@@ -64,7 +65,7 @@ export function draw(box, { crew, git, inside, fromGitHub }, again, project) {
     group('may', 'What members may do',
       item('write', [write, p.until], () => line(write ? 'edit' : 'asks', write ? 'They may change files without asking' : 'They ask before each change', write ? `Until ${clock.format(p.until * 1000)}, in conversations where you choose it.` : 'You say yes or no in the conversation.',
         !here ? '' : write ? button('End it now', async () => { await endChanges(project).catch((error) => sayBad(error.message)); await again(); }, { class: 'low' }) : button('Allow changes…', () => allowChanges(project, again), { class: 'low' }))),
-      ...(here ? [item('inside', inside, () => line('read', 'Keep what is remembered in the folder too', 'As .openteam/memory.md, for people who use the same repository. Put nothing private in it.', flip('Keep what is remembered in the folder too', inside, (on) => api('/api/memory/inside', { project, on }))))] : [])),
+      ...(here ? [item('inside', inside, () => line('read', 'Keep what is remembered in the folder too', 'In .openteam/memory, for people who use the same repository. Put nothing private in it.', flip('Keep what is remembered in the folder too', inside, (on) => api('/api/memory/inside', { project, on }))))] : [])),
   ];
   if (here && git.git) {
     groups.push(group('others', 'Requests from GitHub',

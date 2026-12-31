@@ -9,8 +9,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from ..agents import tools as toolbox
-from ..crew import findings as notes, orders, progress
-from ..crew.memory import TIDY, rules, rules_told
+from ..crew import findings as notes, gate, orders, progress
+from ..crew.memory import TIDY, TO_PERSON, rules, rules_told
 from ..crew.routines import _time
 from ..projects.folders import _files, _names, tree, tree_changes
 from ..projects.links import strange
@@ -161,7 +161,7 @@ class Turns:
                 handled = self._handled(room["id"], seat["name"]) | set(seqs)
                 for m in self.core._messages("room=? AND seq>? AND seq<=? AND seq!=?", room["id"], start, turn["input_to_seq"],
                                              run["base_seq"]):
-                    if m["seq"] in gone:
+                    if m["seq"] in gone or m["recipients"] == TO_PERSON:
                         continue
                     if m["sender"] == "openteam" and m["run"] == run["id"]:
                         if not m["recipients"] or seat["name"] in m["recipients"]:
@@ -198,16 +198,24 @@ class Turns:
         given = rules(room["cwd"], self.core.adapters.own_rules(seat["harness"])) if self.core._project(room) or run["policy"]["door"] == "owner" else None
         prompt = prompts.build(
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
-            attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.core.memory.told(room), checks=self.core.checks.told(self.core._project(room), write), rules=given and rules_told(*given), lately="" if session else self.core.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
+            attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.core.memory.told(room, seat, not self._goes_on(turn, session)), checks=self.core.checks.told(self.core._project(room), write), rules=given and rules_told(*given), lately="" if session else self.core.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60), still=int(still_s / 60) if run["until"] else None,
             messaging=not room["lead"] and self.core.seat_tools.may_message(turn), stage=stage, shared=bool(room["lead"] and self.core.tasks.of(room["id"])),
             order=orders.told(self.core, {**turn, "seqs": json.dumps(seqs)}))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
                 "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
                 "session_id": seat["session_id"], "copy_of": copy and {k: copy[k] for k in ("session", "mark", "started", "ended")}, "token": token, "ask": asks or edits, "edits": edits, "sub": sub,
-                "reads": [*self.core.files.reads(room["id"]), *(s["folder"] for s in skills)],
+                "reads": [*self.core.files.reads(room["id"]), *(s["folder"] for s in skills)], "others": gate.others(self.core, room["id"]),
                 "timeout_s": 7 * 86400 if run["until"] else timeout_s, "still_s": still_s if run["until"] else None,
                 "usage_before": (copy["usage"] if copy else json.loads(before_usage).get("cumulative") if before_usage else None)}
+
+    def _goes_on(self, turn: dict, session: str | None) -> bool:
+        """Is what this session was told of the memory still in it? Not after a turn that did not end well, and in any case it is
+        told in full again every 20th turn, because the CLI may have compacted it away."""
+        if not session or turn["attempt"] > 1:
+            return False
+        before = self.db.value("SELECT state FROM turns WHERE room=? AND seat=? AND id<? ORDER BY id DESC LIMIT 1", turn["room"], turn["seat"], turn["id"])
+        return before == "done" and self.db.value("SELECT count(*) FROM turns WHERE session_id=? AND id<?", session, turn["id"]) % 20 != 0
 
     def _session_key(self, room: dict, seat: dict, login: str | None) -> str:
         """A session belongs to the folder of the login it was made under. Its model may change, since each program goes on with

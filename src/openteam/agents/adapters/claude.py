@@ -258,7 +258,6 @@ class Claude(Adapter):
     label = "Claude Code"
     icon = ":large_orange_circle:"
     tested = "2.1.311"
-    own_memory = "off"
     forks = "step"
     efforts = ("low", "medium", "high", "xhigh", "max")
     read_only_by = "tools removed"

@@ -71,6 +71,7 @@ class TurnSpec:
     tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, `allow`, `off` and `only`, see tools.of_seat
     sub: dict | None = None     # the sub-agents it may start, see check_sub; None: none
     reads: list = field(default_factory=list)   # folders that may be read beside the working folder
+    others: bool = False        # other people wrote in this conversation, or read what is answered
     account: str | None = None
     session_id: str | None = None
     token: str = ""
@@ -407,7 +408,6 @@ class Adapter:
     subs_note = "It does not tell what its sub-agents do, so they stay off."   # for people: why not, or what to know
     confines_reads = False    # can a read-only turn be kept to named folders? Needed by a channel agent (crew/desk)
     unconfined = "It was never tried whether it can be kept to named folders."
-    own_memory = "on"         # its own memory in our turns: "off", "apart" (in a folder of ours) or "on". Ours is memory.py
     own_rules: tuple = ()     # files with rules of the repository that it reads by itself; a member gets them from us otherwise
 
     # ---- the person's login and settings ----

@@ -85,7 +85,7 @@ def test_the_persons_own_agent_sees_where_a_project_stands_by_its_folder(stage, 
     assert "Stripes" in stands["remembered"] and stands["at_work"] == []
     assert {f["room"] for f in call("recall", {"query": "zebra"})["found"]} == {talks["page"], talks["slack"]}
     assert call("recall", {"query": "stripes", "project": "paper"})["remembered"][0]["project"] == "paper"
-    assert call("remember", {"text": "Zebras are striped."})["proposed"] and "Zebras" not in stage.core.memory.read("paper")
+    assert not call("remember", {"text": "Zebras are striped."})["kept"] and "Zebras" not in stage.core.memory.read("paper")
     assert stage.core.memory.proposals()[-1]["by"] == "your own agent"
     assert [r["room"] for r in stage.core.recall.overview(SLACK, "paper")["finished_lately"]] == [talks["slack"]]
 
