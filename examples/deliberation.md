@@ -2,7 +2,7 @@
 
 This was recorded with an earlier version of OpenTeam.
 
-Three seats on three different CLIs were asked about this repository. The agent that started the team called `start_team` through `openteam stdio` with small, cheap models, and later continued the same room twice. The first run took eight turns and 37 seconds.
+Three seats on three different CLIs were asked about this repository. The agent that started the room called `start_team` through `openteam stdio` with small, cheap models, and later continued the same room twice. The first run took eight turns and 37 seconds.
 
 Answers are shortened where you see `[...]`, and stray tool markup that one model left at the end of two answers is removed. Everything else is as it was written. Line numbers are those of the code at that time.
 

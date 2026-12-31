@@ -6,11 +6,12 @@ What changes for somebody who updates. Versions before 1.0 may change anything, 
 
 The first public version.
 
-- Teams of Claude Code, Codex and Antigravity in a saved room, in parallel or with one checking round. Rooms can be continued days later.
-- Channel agents answer questions in a Slack channel, a Telegram group, or a team channel or group chat of Microsoft Teams (a preview, not yet tried in a real organisation) from sources you name, and ask your core team when they are not sure. Slack apps made before this need more permissions.
-- What waits can also reach you in Slack, Teams or Telegram, and a routine can post its result there. A colleague's message in a project channel, and (off until you switch it on) a comment or label on GitHub, wait for your "Run". A member can ask you for a tool.
+- You write to your team in one conversation; `@team` goes to the lead. Members who work the same way each time make a group.
+- Claude Code, Codex and Antigravity together in a saved room, in parallel or with one checking round. Rooms can be continued days later.
+- Channel agents answer questions in a Slack channel, a Telegram group, or a channel or group chat of Microsoft Teams (a preview, not yet tried in a real organisation) from sources you name, and ask your core team when they are not sure. Slack apps made before this need more permissions.
+- What waits can also reach you in Slack, Microsoft Teams or Telegram, and a routine can post its result there. A colleague's message in a project channel, and (off until you switch it on) a comment or label on GitHub, wait for your "Run". A member can ask you for a tool.
 - About thirty services to connect from a list with search, each with how one signs in. GitHub tools can use the sign-in of `gh`.
-- Tool servers (MCP) of your own, such as Linear or Notion: connect them under Settings, Tools, sign in in the browser once, and give them to members of any coding agent.
+- Tool servers (MCP) of your own, such as Linear or Notion: connect them under Tools > Services, sign in in the browser once, and give them to members of any coding agent.
 - A project can have a setup command and up to six checks. Members run the checks before they hand in changes, and you can run them beside the changed files.
 - Shared work: each task says how anybody can see that it is finished; with your consent the checks run after each join, and work that breaks one goes back to its member; a used-up limit is a pause and no failure; at the end you get the facts beside what the lead says.
 - A question to a member that has finished its task is answered: in one short turn that only reads, once for each asker and task. Question and answer stand in the conversation
@@ -21,8 +22,8 @@ The first public version.
 - Your own Claude Code or Codex in a terminal can take an open task of a project with `take_task` and hand it in with `finish_task`. The page shows "You, in the terminal", and there you can give the task back
 - The plan says what will leave this computer, before you say yes
 - At the end of a piece of work one line says how many commands ran, how many files changed and how often you were asked. It opens the list
-- The list after "/" names the skills of the crew. Files can be shown in the Finder, and documents opened, from the page on the Mac it runs on
-- Work that lasts: in a separate copy and for shared work the crew goes on for hours without you (4, or what you choose for the conversation), also after the computer or OpenTeam was stopped, and ends when it stands still. More work than there are places waits in line, and each project gets its turn. A lost connection is a pause. One member can be stopped alone. The limit `active_runs` is gone; `hours` is new.
+- The list after "/" names the skills of the team. Files can be shown in the Finder, and documents opened, from the page on the Mac it runs on
+- Work that lasts: in a separate copy and for shared work the team goes on for hours without you (4, or what you choose for the conversation), also after the computer or OpenTeam was stopped, and ends when it stands still. More work than there are places waits in line, and each project gets its turn. A lost connection is a pause. One member can be stopped alone. The limit `active_runs` is gone; `hours` is new.
 - When a tool server needs to know one simple thing in the middle of its work, it is shown as a question, and your answer goes back into the same step (Claude Code and Codex). Passwords, long forms and links are refused.
 - A command that hangs is named. A limit, a model that your account cannot use and a program that is too old each say what to do. An API key that happens to be in the environment does not make Codex or Antigravity bill it.
 - Go back to an earlier answer, edit a message of yours and send it again, or try an answer again: the conversation, the files, or both. Each member that worked since goes back in its own memory, the others stay as they are, and one click undoes it. Works for what was said from this version on.
@@ -30,11 +31,11 @@ The first public version.
 - Branch from any answer or message of yours: a new conversation with the same members, who remember everything up to there, and a copy of the files as they were then. The original goes on untouched. Compare the two side by side and keep one: the files of the branch take the place of what the original changed since, all of it or nothing, and that can be undone.
 - "Undo these changes" also works when a file was changed again since: only the changes of that answer go, and yours stay. When both are at the same place, nothing is undone and the file is named.
 - "Open a pull request…" beside the changes of a separate copy. It shows everything that would be sent, and sends it with `gh` only when you press the button. A member can write the title and the text for you.
-- A conversation shows what became of its pull request: checks, comments, conflicts, and the one next step. You can ask for a repair there, or let the crew go on by itself when a check fails or somebody comments.
-- Paste the address of a GitHub issue or pull request into a new conversation, and what stands there goes along. A pull request opens in a separate copy, where nothing is changed without your yes, and you can send what the crew found as one review.
+- A conversation shows what became of its pull request: checks, comments, conflicts, and the one next step. You can ask for a repair there, or let the team go on by itself when a check fails or somebody comments.
+- Paste the address of a GitHub issue or pull request into a new conversation, and what stands there goes along. A pull request opens in a separate copy, where nothing is changed without your yes, and you can send what the team found as one review.
 - A question about a command says when it sends something out of this computer. If the command also names a file that looks like it holds keys or passwords, it can be allowed only once and only on this computer.
-- Saved teams: members, a way of working (build and review, one after another, check each other, each alone), where it asks you, and limits. Started with `@name`, by the lead, or with `openteam team run`.
-- Slack, Teams and Telegram are connected on the page. In them: live progress with the plan and the last steps, choices and (if you switch it on) approvals as buttons, files both ways.
+- Groups: members, a way of working (build and review, one after another, check each other, each alone), where it asks you, and limits. Started with `@name`, by the lead, or with `openteam group run`.
+- Slack, Microsoft Teams and Telegram are connected on the page. In them: live progress with the plan and the last steps, choices and (if you switch it on) approvals as buttons, files both ways.
 - `openteam app install` builds a small Mac app on your computer: the page in a window of its own, always signed in, a menu bar item and notices. The browser’s sign-in now counts its 30 days from the last use.
 - Reached from any MCP client, from a local web page, and from Slack or Telegram (Microsoft Teams as a preview).
 - Agents are read-only unless one is given write access. Work from Slack and the web page needs a grant made on the computer, and only an agent with an operating system sandbox may write for it.

@@ -25,10 +25,10 @@ Slack channels of a [channel agent](CHANNEL-AGENT.md) need `channels:history` an
 
 | You write | What happens |
 |---|---|
-| any message | Starts a conversation in its thread. The lead of the crew answers, and asks other members when that helps. |
+| any message | Starts a conversation in its thread. The lead of the team answers, and asks other members when that helps. |
 | `my-app: why does the login test fail?` | The same, in the project `my-app`. |
 | `@codex is that right?` | Goes straight to Codex. Also `@claude`, `@antigravity`, or several at once. |
-| `@crew ...` | Goes to the lead. |
+| `@team ...` | Goes to the lead. |
 | a reply in the thread | Goes on with that conversation, or answers its question. |
 | `stop` in the thread | Stops the work. |
 | `status`, `rooms`, `projects`, `help` | What is running, recent rooms, the projects you can name, and this list. |
@@ -37,7 +37,7 @@ Members answer under their own names, and you see what they ask each other.
 
 ### Files and tables
 
-Attach a file to your message and the crew reads it (up to 50 MB, 10 per message). Pictures and files that members show are posted in the thread. Tables in answers are Slack tables.
+Attach a file to your message and the team reads it (up to 50 MB, 10 per message). Pictures and files that members show are posted in the thread. Tables in answers are Slack tables.
 
 ### A channel for a project
 
@@ -46,9 +46,9 @@ Attach a file to your message and the crew reads it (up to 50 MB, 10 per message
 
 A channel is **Read only** unless you choose **Ask before changes** for it on the page, which needs **Say yes from Slack**.
 
-Now write `@crew ...` or `@codex ...` there. Everything else in the channel is talk between people, and the crew stays out of it. Everyone in the channel can read what is posted; only you can give work.
+Now write `@team ...` or `@codex ...` there. Everything else in the channel is talk between people, and the team stays out of it. Everyone in the channel can read what is posted; only you can give work.
 
-To carry on with a room that you started on the computer, run `openteam share ROOM` there. It gets its own thread in Slack, and your replies continue it if its folder is one of the projects below. Other rooms stay invisible to Slack. If you use [Teams](TEAMS.md) too, add `--door slack`; a room can be in one of them only.
+To carry on with a room that you started on the computer, run `openteam share ROOM` there. It gets its own thread in Slack, and your replies continue it if its folder is one of the projects below. Other rooms stay invisible to Slack. If you use [Microsoft Teams](TEAMS.md) too, add `--door slack`; a room can be in one of them only.
 
 Eyes on your message mean that it was received.
 
@@ -67,11 +67,11 @@ When a member asks you something and offers choices, they are buttons. You can a
 
 ## When something waits elsewhere
 
-Settings, **Phone and chat apps**, Slack, **Also tell me in Slack when something waits** sends you questions, things to allow and finished work that took five minutes or more, also of conversations begun on the page. Your first answer counts, wherever you give it, under the same rules as below: allowing from here needs **Say yes from Slack**, and what may be allowed only on the computer stays so. One chat app at a time. A routine can also post its result to your chat or a project's channel (the field **Also post the result in**). When a colleague writes `@crew` or a member's name in a project channel, nothing starts: they see one line that it waits, and you get a card here and on the page with **Run** and **Ignore**. Run is your request, with your rights in that channel. At most 20 wait per channel, for 7 days. When your work starts from a reply in a thread, up to six earlier lines go along, with names, marked as quoted text. An app made earlier needs the scope `users:read` for names (else a colleague is shown as "a colleague"): replace its manifest and reinstall.
+Settings, **Phone and chat apps**, Slack, **Also tell me in Slack when something waits** sends you questions, things to allow and finished work that took five minutes or more, also of conversations begun on the page. Your first answer counts, wherever you give it, under the same rules as below: allowing from here needs **Say yes from Slack**, and what may be allowed only on the computer stays so. One chat app at a time. A routine can also post its result to your chat or a project's channel (the field **Also post the result in**). When a colleague writes `@team` or a member's name in a project channel, nothing starts: they see one line that it waits, and you get a card here and on the page with **Run** and **Ignore**. Run is your request, with your rights in that channel. At most 20 wait per channel, for 7 days. When your work starts from a reply in a thread, up to six earlier lines go along, with names, marked as quoted text. An app made earlier needs the scope `users:read` for names (else a colleague is shown as "a colleague"): replace its manifest and reinstall.
 
 ## Saying yes from here
 
-On the computer, open the page, Settings, **Phone and chat apps**, Slack, and turn on **Say yes from Slack**. It is off until you do. With it on, the crew may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.
+On the computer, open the page, Settings, **Phone and chat apps**, Slack, and turn on **Say yes from Slack**. It is off until you do. With it on, the team may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.
 
 A command that is too long to show whole (more than 2,500 characters or 40 lines), or that holds something that looks like a password, has no **Allow once** button: open the page to read all of it. Characters that hide or reorder text are written out, for example ⟨U+202E⟩.
 

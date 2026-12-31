@@ -18,7 +18,7 @@ From now on it listens only to you, in your private chat with it. Messages from 
 
 | You write | What happens |
 |---|---|
-| any message | Goes on with the latest conversation if that is less than 4 hours old, else starts one. The lead of the crew answers. |
+| any message | Goes on with the latest conversation if that is less than 4 hours old, else starts one. The lead of the team answers. |
 | a reply to a message | Goes on with the conversation of that message, or answers its question. |
 | `/new fix the tests` or `new: fix the tests` | Starts another conversation. |
 | `my-app: why does the login test fail?` | A new conversation in the project `my-app`. |
@@ -28,7 +28,7 @@ From now on it listens only to you, in your private chat with it. Messages from 
 
 The bot's messages quote the message that began their conversation. Eyes on your message mean that it was received. It does not run forwarded messages.
 
-**Files.** Send a photo or a document, with a caption saying what to do; the crew reads it (Telegram hands a bot files up to 20 MB). Pictures and files that members show are sent to the chat (up to 50 MB).
+**Files.** Send a photo or a document, with a caption saying what to do; the team reads it (Telegram hands a bot files up to 20 MB). Pictures and files that members show are sent to the chat (up to 50 MB).
 
 To carry on with a room that you started on the computer, run `openteam share ROOM --door telegram` there. A room can be in one chat app at a time.
 
@@ -44,7 +44,7 @@ Settings, **Phone and chat apps**, Telegram, **Also tell me in Telegram when som
 
 ## Saying yes from here
 
-On the computer, open the page, Settings, **Phone and chat apps**, Telegram, and turn on **Say yes from Telegram**. It is off until you do. With it on, the crew may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.
+On the computer, open the page, Settings, **Phone and chat apps**, Telegram, and turn on **Say yes from Telegram**. It is off until you do. With it on, the team may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.
 
 A command that is too long to show whole (more than 2,500 characters or 40 lines), or that holds something that looks like a password, has no **Allow once** button: open the page to read all of it. Characters that hide or reorder text are written out, for example ⟨U+202E⟩.
 
@@ -59,7 +59,7 @@ Telegram keeps what you send for 24 hours. Messages sent while your computer is 
 - **Chats with a bot are not end-to-end encrypted.** Your messages and the replies pass through Telegram's servers and are stored there. Telegram's secret chats cannot be used with bots.
 - Replies can quote your project files. **Do not use this for work, patient or other confidential data unless your organisation allows Telegram for it.**
 - Anybody who has the token can read what you send to the bot and write as the bot. If it may have leaked, send `/revoke` to @BotFather and run `openteam telegram setup` with the new one.
-- Anybody who takes over your Telegram account can give your crew work. Turn on two-step verification in Telegram.
+- Anybody who takes over your Telegram account can give your team work. Turn on two-step verification in Telegram.
 - Passwords and keys are removed from replies, and a post that still seems to contain one is held back. This finds common kinds of secret, not all of them.
 
 ## What it may do

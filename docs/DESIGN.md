@@ -11,7 +11,7 @@ OpenTeam contains no LLM and holds no model API keys. All the intelligence is in
 ```
 Claude Code / Codex / Antigravity --(MCP over stdio bridge)--+
 Web page on 127.0.0.1 --(HTTP + server-sent events)----------+--> core --> adapters --> CLI processes
-Slack, Teams --(socket mode, outbound only)------------------+      |
+Slack, Microsoft Teams --(socket mode, outbound only)--------+      |
                                                                  SQLite
 ```
 
@@ -19,21 +19,21 @@ Slack, Teams --(socket mode, outbound only)------------------+      |
 - **Principals.** Every caller is a token with a scope: `owner`, `lead`, `seat`, `web`, or a chat app: `slack` or `teams`. The core resolves what that scope may do (write, projects, budget) and records the origin and the resolved policy on every room and run.
 - **One daemon**, kept alive by launchd, on 127.0.0.1:8790. It runs as its own copy of the Python interpreter (`openteamd`), so that macOS asks for folder permission for OpenTeam alone. State is in `~/.openteam` (override with `OPENTEAM_HOME`).
 - **A stdio bridge** (`openteam stdio`) is what MCP clients install. It outlives daemon restarts: it retries with backoff, and attaches a request id to every call that changes something so a retry cannot run it twice.
-- **Standard library only.** Slack is an optional extra (`slack_sdk`, which has no dependencies of its own) and runs as a separate process with its own launchd label and a `slack` token, using the same local HTTP interface as the web page. A fault there cannot take the daemon down. Teams works the same way with Microsoft's SDK, which brings about 30 packages; they are installed only by `openteam teams setup` or `on`.
+- **Standard library only.** Slack is an optional extra (`slack_sdk`, which has no dependencies of its own) and runs as a separate process with its own launchd label and a `slack` token, using the same local HTTP interface as the web page. A fault there cannot take the daemon down. Microsoft Teams works the same way with Microsoft's SDK, which brings about 30 packages; they are installed only by `openteam teams setup` or `on`.
 
 ## 2. Concepts
 
 | Term | Meaning |
 |---|---|
-| Room | The saved team: roster, transcript, CLI session ids, working folder. |
+| Room | A saved conversation of seats: roster, transcript, CLI session ids, working folder. |
 | Seat | One member: name, harness, model, effort, role, account, write flag. Several seats may use one harness. |
 | Run | One request to a room and everything it causes. **All limits apply per run**, so an old room can always be continued. |
 | Turn | One execution of one seat's CLI. The unit of queueing, retry and accounting. |
-| Lead | A CLI session started by the daemon that acts as coordinator when no coding agent is present (web, Slack). It has the `lead` scope and lives in a one-seat parent room; the teams it starts are child rooms. |
+| Lead | A CLI session started by the daemon that acts as coordinator when no coding agent is present (web, Slack). It has the `lead` scope and lives in a one-seat parent room; the rooms it starts are child rooms. |
 
-**Saved teams: two verbs.** *Continue* (`continue_team`) keeps the seats, CLI sessions and transcript. *Start another like it* (`start_team(like=room)`) copies the roster only, with fresh sessions.
+**Saved rooms: two verbs.** *Continue* (`continue_team`) keeps the seats, CLI sessions and transcript. *Start another like it* (`start_team(like=room)`) copies the roster only, with fresh sessions.
 
-**Saved teams by name.** The person keeps a team on the page: its members, how they work, where it asks, and its limits. It is started with `@name` or `start_team(team=name)`. It is a template like a named member: a room keeps the copy it was made with, and a team never carries rights.
+**Groups.** The person keeps a group on the page (in the code, a saved team): its members, how they work, where it asks, and its limits. It is started with `@name` or `start_team(team=name)`. It is a template like a named member: a room keeps the copy it was made with, and a group never carries rights.
 
 ## 3. Storage (SQLite, WAL)
 
@@ -56,12 +56,12 @@ Turn and run states: `queued`, `running`, `needs_input` (runs only), `done`, `fa
 
 - **parallel**: every seat answers independently and sees no one else.
 - **deliberation**: exactly one independent round and one checking round. In the second, each seat sees the others' answers, checks the claims, answers again in full and ends with "Confirmed" and "Still disputed" lists.
-- **review** (saved teams only): one builds, the others check its answer and the changed files, and what they find is repaired and checked again. It ends when nothing is found, or after the set number of repairs, and then says what is left.
-- **relay** (saved teams only): plan, work, check, one after another, each with what was written before.
+- **review** (groups only): one builds, the others check its answer and the changed files, and what they find is repaired and checked again. It ends when nothing is found, or after the set number of repairs, and then says what is left.
+- **relay** (groups only): plan, work, check, one after another, each with what was written before.
 
-In both, code decides who comes next, not a model, and one member at most changes files. A saved team can stop for the person at two points: after the plan, and before changed files are kept. Silence is never a yes. At its limit it asks whether to go on. The state is saved with each step, so a restart in any phase loses nothing.
+In both, code decides who comes next, not a model, and one member at most changes files. A group can stop for the person at two points: after the plan, and before changed files are kept. Silence is never a yes. At its limit it asks whether to go on. The state is saved with each step, so a restart in any phase loses nothing.
 
-**Tasks without a coding agent** (web, Slack) go to the lead. It answers a small question alone, continues a saved room, or starts a child team with the same `start_team` that any coding agent uses. It never waits: its turn ends, and when the child room finishes the daemon queues a new lead turn carrying the result. Its harness, model and effort, the models it may pick, and its budget are set in the config. Child seats hold seat tokens, so nesting stops at one level by construction.
+**Tasks without a coding agent** (web, Slack) go to the lead. It answers a small question alone, continues a saved room, or starts a child room with the same `start_team` that any coding agent uses. It never waits: its turn ends, and when the child room finishes the daemon queues a new lead turn carrying the result. Its harness, model and effort, the models it may pick, and its budget are set in the config. Child seats hold seat tokens, so nesting stops at one level by construction.
 
 A person is a participant too: sender `human`. `ask_user` puts a run in `needs_input`, and the answer continues it. Several questions are put one at a time: a reply answers the oldest, unless it names a seat.
 
@@ -92,7 +92,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 - **Waiting in line.** More turns than `parallel_turns` wait, and their time stands still. The next one is of the project and the conversation with the fewest at work, and one project gets at most three quarters of the places.
 - **Awake.** On macOS one `caffeinate` keeps the computer from falling asleep by itself while somebody works (`keep_awake`, on). It ends with the daemon.
 - A commit is on the disk before anything follows from it (`synchronous=FULL`), so a power cut does not make OpenTeam do things twice.
-- **A lead turn that runs again** cannot start or continue a team twice: it is told what the earlier attempt started.
+- **A lead turn that runs again** cannot start or continue a room twice: it is told what the earlier attempt started.
 - Seat messages carry an idempotency key, so a retry cannot send them twice.
 - Quota and sign-in errors are final, never retried, and never lead to a different model.
 - launchd restarts a crashed daemon. A frozen one exits by itself only after its own health check has failed for five minutes.
@@ -109,7 +109,7 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 
 - Read-only is the default. At most one write seat per room, always in an explicit folder.
 - A working folder is always explicit. The bridge supplies the client's own folder as the default. A coding agent passes `cwd` or nothing; only the lead, the web page and Slack name projects. A folder the system does not let the daemon read is refused at once (`folder_blocked`). The home folder itself, hidden folders in it and the file system root are refused. The web and Slack doors accept only configured project names, never paths.
-- Seats get only seat tools, through a token bound to one seat. They cannot start teams. The user's other MCP servers are hidden from them.
+- Seats get only seat tools, through a token bound to one seat. They cannot start rooms. The user's other MCP servers are hidden from them.
 - Per run: 6 seats, 24 turns, 30 minutes (lasting work: the hours of the conversation), hand-off depth 1. Exceeding a limit is refused and recorded, never silently truncated. The daemon also limits turns at the same time and runs per hour.
 - Text from seats is marked as untrusted when it is returned to a coordinator.
 - Recognisable secrets are redacted before storage.
@@ -120,9 +120,9 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 ## 8. MCP tools
 
 Coordinator (owner, and the lead within its limits): `list_models`, `start_team` (with `team`, `dry_run`, `like`, `wait_seconds`), `continue_team`, `team_status`, `team_result`, `read_transcript`, `team_cancel`, `list_teams`.
-Seat: `message_teammate`, `read_room`, `ask_user`, `propose_check`, `submit_result` (`answer`, a short `summary` that fits a phone, and `findings` from a member that checks in a saved team). `message_teammate` is offered only when it may be used (section 4).
+Seat: `message_teammate`, `read_room`, `ask_user`, `propose_check`, `submit_result` (`answer`, a short `summary` that fits a phone, and `findings` from a member that checks in a group). `message_teammate` is offered only when it may be used (section 4).
 
-Tools carry MCP annotations. `start_team` and `continue_team` are marked destructive, because a team may hold a seat with write access, so some clients ask before calling them. After a checking round, `team_result` adds `before_checking`, a summary of the first answer, for each seat that answered again.
+Tools carry MCP annotations. `start_team` and `continue_team` are marked destructive, because a room may hold a seat with write access, so some clients ask before calling them. After a checking round, `team_result` adds `before_checking`, a summary of the first answer, for each seat that answered again.
 
 No call waits longer than 45 seconds by default, because clients time out at 60. Errors carry a code, what was wrong, the allowed values and the next step.
 
@@ -130,7 +130,7 @@ No call waits longer than 45 seconds by default, because clients time out at 60.
 
 One static page served by the daemon, with no build step. Live updates are server-sent events from `events`.
 
-- **One conversation, not a list of rooms.** The page merges the lead's room, the teams it started and the members asked by name, in the order things were said. A question that stands in two rooms is shown once, and the answer goes to the room that asked.
+- **One conversation, not a list of rooms.** The page merges the lead's room, the rooms it started and the members asked by name, in the order things were said. A question that stands in two rooms is shown once, and the answer goes to the room that asked.
 - **A name decides who gets a message**, by the rules of section 10. The line under the box says to whom it will go, before it is sent.
 - **An open question is answered, not stopped.** Stop names the run it was drawn for, and the core refuses it when that run has ended, so a late click cannot stop the next piece of work.
 - **Text from agents** is turned into page elements by `parts/text.js`: text nodes only, no HTML and no pictures, links only to http and https with their host shown.
@@ -142,10 +142,10 @@ It listens on 127.0.0.1 only; `openteam open` signs the browser in with a one-ti
 ## 10. Slack: people and agents in one room
 
 - **Socket Mode**: the machine connects out. There is no public address. It works whenever the machine is awake and online.
-- **One model everywhere: a thread is a conversation with the crew**, in a direct message and in a private channel alike. At its centre is the lead. Teams and single members take part in the same thread.
-- **Who gets a message.** A name goes straight to that member: to the thread's latest team that has it, otherwise to a new team of just the members named. `@crew` is the lead. A message without a name goes to whoever asked something, else to the lead, else to the team the thread is about, else to a new lead. Names are plain words that OpenTeam resolves, because Slack offers no autocomplete for members that are not separate apps.
+- **One model everywhere: a thread is a conversation with the team**, in a direct message and in a private channel alike. At its centre is the lead. Rooms of several members and single members take part in the same thread.
+- **Who gets a message.** A name goes straight to that member: to the thread's latest room that has it, otherwise to a new room of just the members named. `@team` is the lead. A message without a name goes to whoever asked something, else to the lead, else to the room the thread is about, else to a new lead. Names are plain words that OpenTeam resolves, because Slack offers no autocomplete for members that are not separate apps.
 - **Members speak under their own names** (`chat:write.customize`). Each posts its answer: whole when it is short, otherwise its summary. Hand-offs between members appear as "@codex can you check ...". Text that an agent writes never triggers anyone; routing is structural. The lead's reply is a new message, because an edit does not notify a phone.
-- **A private channel is a project.** The owner invites the bot and sends `project NAME`. People talk there too, so only a message that names a member, or a reply in a thread with an open question, is for the crew. Public channels are ignored.
+- **A private channel is a project.** The owner invites the bot and sends `project NAME`. People talk there too, so only a message that names a member, or a reply in a thread with an open question, is for the team. Public channels are ignored.
 - **Linking**: `openteam slack setup` prints an app manifest, takes the two tokens, stores them in a 0600 file, and shows a one-time code valid for ten minutes. Sending `link CODE` in a direct message links that one person. Only the linked person gives work or connects channels. Messages from everyone else, bots, edits and files are ignored and never reach an agent. The workspace id and user id are checked on every event.
 - **Commands**: `stop`, `status`, `rooms`, `projects`, `help`. In a channel, `rooms` and `status` show only that project.
 - **Pick up work from elsewhere**: a room is shared with `openteam share ROOM`, or with `share: true` in `start_team` and `continue_team`. It then gets its own thread in the direct message, and replies continue it. Rooms that are not shared are never visible from Slack. Sharing changes only visibility: work asked for from Slack still follows the Slack policy.
@@ -161,15 +161,15 @@ Telegram is a third such door (`channels/telegram.py`, long polling, standard li
 
 ## 11. Microsoft Teams, a preview
 
-Teams is a second chat door with the rules of section 10: one linked person, read-only without a grant, no web, a secret filter, a daily budget, names as plain words, and a kill switch. The core knows only "a chat app" and the name of it. What the two doors share is in `channels/door.py`; each keeps its own text format, connection and deliveries.
+Microsoft Teams is a second chat door with the rules of section 10: one linked person, read-only without a grant, no web, a secret filter, a daily budget, names as plain words, and a kill switch. The core knows only "a chat app" and the name of it. What the two doors share is in `channels/door.py`; each keeps its own text format, connection and deliveries.
 
-- **Why socket mode.** The other ways into Teams need a public address or a relay, or act as the user through Microsoft Graph. Socket mode needs neither, and a bot can do nothing in Teams but talk in chats it was added to. The price: Microsoft calls it a preview for development and testing, and delivers nothing later. This is said in setup, `status`, `help` and the guide.
+- **Why socket mode.** The other ways into Microsoft Teams need a public address or a relay, or act as the user through Microsoft Graph. Socket mode needs neither, and a bot can do nothing in Microsoft Teams but talk in chats it was added to. The price: Microsoft calls it a preview for development and testing, and delivers nothing later. This is said in setup, `status`, `help` and the guide.
 - **Linking** as in Slack, by a one-time code. The tenant id, the user's object id and the kind of chat are checked on every message.
 - **A room is in one chat app.** Each room and each delivery names its app, and no chat app sees or settles what belongs to another. `share` uses the app the room was in, else the one that is on. A shared room moves only after `--off`; its old thread stays behind.
-- **Threads** in one-to-one chats are a preview of their own. Where they exist, a thread is a conversation. Where they do not, the chat is one conversation until `project NAME` or `my-app: task` starts another, and quoting a message goes on with its conversation. Teams says which case it is in the message, or by refusing a reply.
-- **Channels and group chats** are for channel agents and for the crew in a connected channel, as in Slack. By default a bot gets only messages that mention it. With the consent of the team or chat it gets all of them, and only then can what was missed be read again. Teams does not say which case it is, so it is learned from the messages, and the page says what it knows. Microsoft's rules are not worked around.
+- **Threads** in one-to-one chats are a preview of their own. Where they exist, a thread is a conversation. Where they do not, the chat is one conversation until `project NAME` or `my-app: task` starts another, and quoting a message goes on with its conversation. Microsoft Teams says which case it is in the message, or by refusing a reply.
+- **Channels and group chats** are for channel agents and for the team in a connected channel, as in Slack. By default a bot gets only messages that mention it. With the consent of the team or chat it gets all of them, and only then can what was missed be read again. Microsoft Teams does not say which case it is, so it is learned from the messages, and the page says what it knows. Microsoft's rules are not worked around.
 - **One bot name**, so a member's name stands in bold above its text.
-- **Delivery.** Teams cannot be asked what was posted. Parts that surely arrived are not posted again. The one part whose outcome is unknown is posted again with a word about it: a doubled answer is better than a lost one.
+- **Delivery.** Microsoft Teams cannot be asked what was posted. Parts that surely arrived are not posted again. The one part whose outcome is unknown is posted again with a word about it: a doubled answer is better than a lost one.
 - **Formatting** is Microsoft's extended Markdown. Links are written out and images are not loaded, so text from an agent cannot hide where a link goes or call an address when it is shown.
 
 ## 12. Later

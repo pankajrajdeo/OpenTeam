@@ -4,7 +4,7 @@
 # After changing the port run `openteam install` again.
 port = 8790
 
-# The only folders that the web page, Slack, Teams and Telegram can use, by name.
+# The only folders that the web page, Slack, Microsoft Teams and Telegram can use, by name.
 [projects]
 # my-app = "~/code/my-app"
 # Or with how it is set up and checked. "Run checks" on the page runs these with your rights.
@@ -25,11 +25,11 @@ port = 8790
 # model = "opus"        # default: the CLI's own
 # effort = "medium"
 # account = "work"
-models = []             # models its teams may use, with ids as `list_models` shows them; empty means any
-max_teams = 3           # team runs it may start for one request
+models = []             # models the members of its rooms may use, with ids as `list_models` shows them; empty means any
+max_teams = 3           # runs of rooms it may start for one request
 
 [limits]
-seats = 6               # per team
+seats = 6               # per room
 turns = 24              # per run
 minutes = 30            # per run
 turn_minutes = 15       # per turn

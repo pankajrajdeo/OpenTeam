@@ -61,17 +61,20 @@ export OPENTEAM_CLAUDE_BIN=$PWD/tests/fakes/claude OPENTEAM_CODEX_BIN=$PWD/tests
 
 In a second terminal with the same variables, `.venv/bin/openteam open` shows the page.
 
+In code `crew` means what the page calls the team.
+In code `teams` (saved teams) means what the page calls groups.
+
 ## What must stay true
 
-- Front doors (MCP, web, Slack, Teams, command line) call `engine/core.py` and decide nothing themselves.
+- Front doors (MCP, web, Slack, Microsoft Teams, command line) call `engine/core.py` and decide nothing themselves.
 - Everything one operation changes is one transaction. Slow work, such as git and model lists, happens before it.
 - A turn that may write is never run again automatically, with these exceptions, and each has a bound. In a separate copy (`projects.is_copy`) a turn that was cut off because OpenTeam stopped goes on, at most twice; a turn of lasting work that failed for a reason that passes (`lasting.PASSES`) goes on after a while, at most three times; a task of shared work that a used-up limit ended goes on when there is room again, at most three times. It is always told to look first at what is there and to repeat nothing that has an effect outside the folder. If a command that sends something out was unfinished, or in the person's own folder, the person is asked. A read-only turn has two attempts at most.
 - A seat's `last_seq_seen` moves only when its answer is saved.
 - The transcript is append-only: what the person sets aside by going back stays, with the mark `aside`, which Undo takes away. Answers are returned word for word, with names. The server never summarises.
 - Limits and lost sessions are said in the room, never passed over in silence. No error leads to a different model.
 - Prompts go to a CLI on stdin, and tokens never appear in argv.
-- Write access from the web page, Slack or Teams needs a grant made on the machine.
-- Text from agents is data: text nodes on the page (`parts/text.js`), escaped in Slack and Teams, control characters removed in the terminal.
+- Write access from the web page, Slack or Microsoft Teams needs a grant made on the machine.
+- Text from agents is data: text nodes on the page (`parts/text.js`), escaped in Slack and Microsoft Teams, control characters removed in the terminal.
 - Python 3.11, standard library only. `slack_sdk` is imported only in `channels/slack.py`, and `microsoft_teams` only in `channels/teams.py`.
 - No module but `agents/adapters/` knows the name of a harness. It asks what the harness can do.
 - The flags in `agents/adapters/` come from the live behaviour of the CLIs, except those marked experimental. Check a change against the real CLI, not only the fake, and then update `tested`.
