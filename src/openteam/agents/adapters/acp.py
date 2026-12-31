@@ -289,7 +289,8 @@ class AcpParser(Parser):
             return
         kind, title, detail = self.described(call)
         state = "running" if not ended else "denied" if ident in self.refused else "done" if status == "completed" else "failed"
-        self.step(ident, kind, title, state, **detail, **(self.outcome(call) if ended else {}))
+        end = self.outcome(call) if ended else {}
+        self.step(ident, kind, title, "failed" if end.get("exit") and state == "done" else state, **detail, **end)
 
     @staticmethod
     def ours(call) -> bool:
@@ -446,11 +447,12 @@ class Acp(Adapter):
     kind = "acp"
     registers = False
     read_only_by = "sandbox"
-    read_only = ("The operating system lets it write only into its own folders and a temporary one, and keeps the logins of other programs from it. It can read "
-                 "your other files and run commands. Its network is open, because it needs its model, so it can reach the web also where you did not allow it.")
+    read_only = ("The operating system lets it write only into its own folders and a temporary one. It reads the project and the programs and settings on this "
+                 "computer, but not your other documents and projects and not the logins of other programs. It can run commands. Its network is open, because it needs "
+                 "its model: it can reach the web also where you did not allow it, and could send there what it reads.")
     reads = "can read files and run commands, and the operating system keeps it from writing"
     web = "always"
-    writes_confined = True
+    writes_confined = sys.platform == "darwin"   # what holds on Linux was not tried
     model_ids = r"\w[\w.:@/+,()\[\] \-]{0,199}"
     session_ids = r"[A-Za-z0-9][\w.:\-]{0,199}"
     marks = False

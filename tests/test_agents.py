@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fakes.a2a import A2AServer
-from stage import WEB, Stage
+from stage import WEB, Stage, git
 
 from openteam.agents import adapters, added, fence, remote
 from openteam.agents.adapters import TurnResult, TurnSpec, acp
@@ -183,11 +183,25 @@ def test_what_an_agent_can_read(core, tmp_path, home):
     (Path.home() / ".ssh").mkdir()
     (Path.home() / ".ssh" / "id").write_text("s3cret")
     (home / "token").write_text("s3cret")
+    (Path.home() / "Documents").mkdir()
+    (Path.home() / "Documents" / "letter").write_text("s3cret")
     (tmp_path / "notes").write_text("a note")
     (tmp_path / "link").symlink_to(Path.home() / ".ssh" / "id")
-    for path, there in ((tmp_path / "notes", True), (Path.home() / ".ssh" / "id", False), (tmp_path / "link", False), (home / "token", False)):
+    for path, there in ((tmp_path / "notes", True), (Path.home() / ".ssh" / "id", False), (tmp_path / "link", False), (home / "token", False), (Path.home() / "Documents" / "letter", False)):
         _, steps = turn("copilot", f"[[fake unasked]][[fake do=cat '{path}']]", tmp_path)
         assert ("a note" in json.dumps(steps)) == there and "s3cret" not in json.dumps(steps), path
+
+
+@fenced
+def test_a_separate_copy_of_a_project_keeps_its_git(core, tmp_path):
+    page(core, "POST", "/api/agents", id="copilot")
+    main, copy = Path.home() / "Desktop" / "app", config.home() / "copies" / "app"
+    main.mkdir(parents=True)
+    (main / "secret").write_text("s3cret")
+    for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "the first one"], ["worktree", "add", "-q", str(copy)]):
+        git(main, *args)
+    _, steps = turn("copilot", f"[[fake unasked]][[fake do=git log --oneline; cat {main / 'secret'}]]", copy)
+    assert "the first one" in json.dumps(steps) and "s3cret" not in json.dumps(steps)
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="bubblewrap has no rule for one address")

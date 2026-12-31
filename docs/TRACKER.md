@@ -27,7 +27,7 @@ Tried with the real programs: going back (Claude Code, Codex and Antigravity), l
 - A real phone, Safari, Firefox, a screen reader.
 - Sleep, a closed lid, a power cut.
 - The Mac app on Apple silicon, its menu bar, notices, dictation and start at login, and the one-line install from GitHub.
-- GitHub Copilot CLI: its adapter is experimental and was written from the documentation only.
+- Added agents: all but OpenCode (no accounts), LangSmith's cloud with a key, the sandbox on Linux (`bwrap`), a sandboxed agent on Apple silicon.
 
 ## Known limits
 

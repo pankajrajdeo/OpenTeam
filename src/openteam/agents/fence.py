@@ -7,7 +7,8 @@ What the fence holds:
   - it writes only into its own folders and a private folder for temporary files, and with `write` also into the working folder;
   - in the working folder never what `guarded` names: hidden files, those that steer agents, and those that other programs run later;
   - in its own folders never the settings that can name a program (SETTINGS): the person's own copy of the agent would run it later;
-  - it reads neither the logins of other programs (LOGINS) nor OpenTeam's folder, except for what the turn needs;
+  - it reads neither the logins of other programs (LOGINS), nor OpenTeam's folder, nor what lies openly in the home folder, such as Desktop,
+    Documents and other projects. The working folder and what the turn needs stay open, and so do the programs on the PATH;
   - macOS: it reaches no other program, such as Finder, launchd, a terminal or the keychain, except over the network.
   - macOS: it reaches no server that ran on this computer before the turn, except for OpenTeam's own, those of local models, and those that the
     person named in its variables. Such a server can often do anything: OpenCode's own in the background runs commands, a browser opens pages.
@@ -52,6 +53,7 @@ SERVICES = ("com.apple.trustd", "com.apple.trustd.agent", "com.apple.TrustEvalua
             "com.apple.SystemConfiguration.configd", "com.apple.SystemConfiguration.DNSConfiguration", "com.apple.networkd", "com.apple.dnssd.service",
             "com.apple.logd", "com.apple.logd.events", "com.apple.system.logger", "com.apple.diagnosticd", "com.apple.system.notification_center",
             "com.apple.FSEvents", "com.apple.bsd.dirhelper", "com.apple.espd", "com.apple.system.DirectoryService.libinfo_v1")
+OPENLY = ("Library", "Applications")        # in the home folder without a dot, and no papers of the person: the settings and files of programs
 LOCAL_MODELS = (11434, 1234)       # Ollama and LM Studio
 SEATBELT = "/usr/bin/sandbox-exec"
 MOST = 200_000          # so many files of a folder are looked through for guarded ones
@@ -74,12 +76,36 @@ def around(argv: list[str], *, cwd: str, write: bool, own, temp: str, reads=(), 
     if write and Path.home().resolve().is_relative_to(folder):
         raise OSError("An agent of this kind changes files in a project folder only, not in your whole home folder.")
     own = [os.path.realpath(p) for p in own if _harmless(p)]
-    open_ = [os.path.realpath(p) for p in (temp, *own, *reads, sys.prefix, sys.base_prefix)]
-    closed = [str(Path.home().resolve() / name) for name in LOGINS] + [os.path.realpath(config.home())]
+    open_ = [os.path.realpath(p) for p in (*_programs(), *_repository(folder), temp, *own, *reads, sys.prefix, sys.base_prefix)]
+    home = Path.home().resolve()
+    closed = [str(home / name) for name in LOGINS] + [os.path.realpath(config.home())]
+    if not home.is_relative_to(folder):
+        closed += [str(home / name) for name in _entries(str(home)) if not name.startswith(".") and name not in OPENLY]
     make = _seatbelt if sys.platform == "darwin" else _bwrap
     # the working folder is open, but not the logins in it, when it is the home folder
     around_, inside = [c for c in closed if not c.startswith(folder + "/")], [c for c in closed if c.startswith(folder + "/")]
     return make(argv, folder, write, own, os.path.realpath(temp), around_, inside, open_, {*ports, *LOCAL_MODELS})
+
+
+def _programs() -> list[str]:
+    """Where the programs of the PATH lie that are in the home folder, such as miniconda3: with the folder around `bin`, which holds the rest."""
+    home, out = Path.home().resolve(), []
+    for name in filter(None, os.environ.get("PATH", "").split(os.pathsep)):
+        folder = Path(os.path.realpath(name))
+        if folder.is_relative_to(home) and folder != home:
+            whole = folder.name == "bin" and folder.parent.name not in ("Desktop", "Documents", "Downloads") and _harmless(str(folder.parent))
+            out.append(str(folder.parent if whole else folder))
+    return out
+
+
+def _repository(folder: str) -> list[str]:
+    """A separate copy of a project (a worktree) has only a file `.git`, which names the place of the real one."""
+    try:
+        at = re.fullmatch(r"gitdir: (.+)", Path(folder, ".git").read_text().strip())
+        common = Path(at[1]).parents[1] if at else None
+        return [str(common)] if common and common.name == ".git" and (common / "objects").is_dir() else []
+    except (OSError, ValueError, IndexError):
+        return []
 
 
 def _harmless(path: str) -> bool:

@@ -21,7 +21,7 @@ port = 8790
 
 # The coordinator for tasks from the web page and the chat apps.
 [lead]
-# harness = "claude"    # claude, codex, antigravity or copilot; default: the first of these that is installed
+# harness = "claude"    # claude, codex, antigravity or an agent that you added; default: the first of these that is installed
 # model = "opus"        # default: the CLI's own
 # effort = "medium"
 # account = "work"

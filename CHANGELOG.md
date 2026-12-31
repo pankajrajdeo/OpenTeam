@@ -40,6 +40,7 @@ The first public version.
 - Reached from any MCP client, from a local web page, and from Slack or Telegram (Microsoft Teams as a preview).
 - Agents are read-only unless one is given write access. Work from Slack and the web page needs a grant made on the computer, and there an agent without an operating system sandbox (Claude Code, Antigravity) asks before each command.
 - Antigravity can ask you before each change and command, like Claude Code and Codex, so its members can change files when work starts from the page. Members on Antigravity begin a new session once after this update, and get the conversation again.
-- GitHub Copilot CLI is there as an **experiment**: it was written from its documentation and never tried with the real program.
+- Any agent can be a member. On the page you add OpenCode, Gemini CLI, GitHub Copilot and others that speak the Agent Client Protocol, a command of your own, or an agent behind an address that speaks A2A, such as one of LangGraph. Those on this computer run in a sandbox of the operating system and do not start without one. Tried in real work: OpenCode and a LangGraph server.
+- GitHub Copilot is one of those now, and no longer has its own way of starting. Who has a member with it keeps it. Its sign-in in the keychain does not reach it any more: give it `COPILOT_GITHUB_TOKEN`.
 - `openteam doctor` says when an installed CLI is newer than the version that was tried: claude 2.1.311, codex 0.180.0, antigravity 1.6.7.
 - Needs Python 3.11 or later, and macOS. On Linux the tests pass, but you start the daemon yourself.
