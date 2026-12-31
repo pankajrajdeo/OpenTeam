@@ -20,6 +20,7 @@ QUICK_S = 5       # for what can be answered here as well
 AWAY = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError)
 
 _out = threading.Lock()
+_open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open      # no proxy: this never leaves the machine
 
 
 def _token() -> str:
@@ -32,12 +33,11 @@ def _token() -> str:
         return ""
 
 
-def _post(message: dict, timeout: float) -> dict | None:
+def _post(message: dict, timeout: float, token: str) -> dict | None:
     request = urllib.request.Request(config.url() + "/mcp", json.dumps(message).encode(), {
-        "Content-Type": "application/json", "Authorization": f"Bearer {_token()}",
+        "Content-Type": "application/json", "Authorization": f"Bearer {token}",
         **(mcp.mirrored(message) if mcp.modern(message) else {})})
-    # no proxy: this never leaves the machine
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout) as answer:
+    with _open(request, timeout=timeout) as answer:
         return json.loads(answer.read() or b"null")
 
 
@@ -81,8 +81,9 @@ def _forward(message: dict, params: dict, local: dict | None) -> dict:
                            "openteam/request_id": uuid.uuid4().hex}  # the same for every retry below
     end, pause = None, 0.2
     while True:
+        token = _token()
         try:
-            return _post(message, QUICK_S if local else CALL_S)
+            return _post(message, QUICK_S if local else CALL_S, token)
         except urllib.error.HTTPError as error:
             try:
                 said = json.loads(error.read())
@@ -92,6 +93,8 @@ def _forward(message: dict, params: dict, local: dict | None) -> dict:
                 return said
             if local:
                 return local
+            if error.code == 401 and _token() != token:   # the daemon's first start wrote it a moment ago
+                continue
             if error.code == 401:
                 return _problem(message, "unauthorized", "The daemon does not accept this token.", "Run `openteam doctor`.")
             try:
