@@ -99,7 +99,7 @@ Bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and o
 
 | Route | Purpose |
 |---|---|
-| `POST /api/session` `{code}` | Exchange the one-time code from `openteam open` for a cookie |
+| `POST /api/session` `{code}` | Exchange the one-time code from `openteam open` for a cookie. It ends 30 days after its last use: `GET /api/state` renews it, at most once a day |
 | `GET /api/state` | `{version, me: {scope}, projects: [{name, write, blocked}], harnesses, members, lead, limits, usage_today}` |
 | `GET /api/rooms?limit=` | `[{id, name, origin, project, state, ask, seats: [name], parent_room, updated_at}]` |
 | `GET /api/rooms/ID` | `{room, seats, runs, turns, messages, children, last_event, steps, approvals, live}`. An approval has `until`: without an answer by then it is not done |
@@ -451,3 +451,7 @@ A wake is a row in `checks` with `about` `{pull, head, checks: [event], comments
 - A phone may POST only what `PHONE_POSTS` names; any other route that changes something is refused without being listed. `here=True` closes a route to phones for GET too. Core refuses it more than one-time approvals and more than read access.
 - `notify(core, "waiting" | "ended", room)` tells the paired phones and sets what `GET /api/notice` returns. `Door` calls it from the events table, outside every transaction.
 - On the page, `here-only` hides an element on a phone. `hooks.stream(source)` and `hooks.reconnect()` are for the live stream.
+
+## The Mac app
+
+`openteam app install|remove` (`system/app.py`) compiles `system/macapp/*.swift` into `~/Applications/OpenTeam.app`, bundle id `com.openteam.app`. `Info.plist` holds `OpenTeamCommand` (`[python, script, "open", "--no-browser"]`), `OpenTeamEnvironment` (`OPENTEAM_HOME`, `OPENTEAM_PORT`) and, for a trial only, `OpenTeamDownloads`. The app relies on: the first line that the command prints is the link; `GET /health`; the cookie `openteam`; `GET /api/at-work` and `GET /api/notice` with it; `#gate` of the page, shown when not signed in; `#new`, `#settings`, `#work` and `#room=ID`; and `OpenTeamApp` in its user agent. See [MAC-APP.md](MAC-APP.md).

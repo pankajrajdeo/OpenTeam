@@ -42,6 +42,8 @@ ln -s ~/.openteam/venv/bin/openteam ~/.local/bin/openteam
 openteam doctor
 ```
 
+For a window of its own with a menu bar item and notices, `openteam app install` builds a small [Mac app](docs/MAC-APP.md) on your computer.
+
 `doctor` checks the clients, their sign-in, the daemon and the registration, and says how to fix what is wrong. It also tells you when a CLI is newer than the version that was tried with OpenTeam.
 
 **Linux**: the tests pass there, but nobody has used it with the real CLIs yet. `install` works, except that nothing starts the daemon: keep `openteam serve` running yourself, for example as a user service. Windows is not supported.
@@ -151,6 +153,7 @@ What it does not protect against:
 | `openteam doctor` | Check everything and say how to fix it |
 | `openteam status` | The daemon and recent rooms |
 | `openteam open` | The web page, signed in |
+| `openteam app install`, `remove` | The [Mac app](docs/MAC-APP.md), built on your computer |
 | `openteam tail [ROOM]` | Follow one room, or everything new |
 | `openteam team list`, `team run NAME "TASK"` | Your saved teams; give one a task (`--project NAME`, `--access read\|ask\|write`, read only unless you say more) |
 | `openteam export ROOM` | A room as Markdown, or `--json` |
