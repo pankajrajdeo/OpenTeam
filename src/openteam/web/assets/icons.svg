@@ -5,6 +5,7 @@
 <symbol id="pin" viewBox="0 0 20 20"><path d="M7 3.5h6M8 3.5v4.6L5.5 11v1.5h9V11L12 8.1V3.5M10 12.5v4"/></symbol>
 <symbol id="unread" viewBox="0 0 20 20"><path d="M12 4H5.5A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16h9a1.5 1.5 0 0 0 1.5-1.5V8"/><circle cx="16" cy="4.2" r="1.8" fill="currentColor"/></symbol>
 <symbol id="archive" viewBox="0 0 20 20"><path d="M3.5 4h13v3.5h-13zM4.8 7.5V16h10.400V7.5M8 10.5h4"/></symbol>
+<symbol id="again" viewBox="0 0 20 20"><path d="M4.5 10a5.5 5.5 0 1 0 1.7-4L4.2 8M4.2 4v4h4"/></symbol>
 <symbol id="back-up" viewBox="0 0 20 20"><path d="M3.5 4h13v3.5h-13zM4.8 7.5V16h10.400V7.5M10 14V10M8 11.8l2-2 2 2"/></symbol>
 <symbol id="select" viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="2.5"/><path d="M7 10.2l2.2 2.2L13.200 8"/></symbol>
 <symbol id="save" viewBox="0 0 20 20"><path d="M10 3.5v9M6 8.5l4 4 4-4M4 16.5h12"/></symbol>

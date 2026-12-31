@@ -70,6 +70,7 @@ class Scheduler:
                 self.core.search.index_old(self.stopping)
                 self.core.routines.tick()
                 self.core.memory.tick()
+                self.core.states.tick()
             except Exception:
                 log.exception("the routines failed; they go on")
             self.stopping.wait(TICK_S)
@@ -145,6 +146,7 @@ class Scheduler:
                 log.exception("turn %s failed inside OpenTeam", turn_id)
                 result = TurnResult("failed", error=f"internal error: {type(error).__name__}: {error}")
             now_tree = core.turn_tree(turn_id)
+            core.states.turn_over(turn_id, now_tree)
             if self.stopping.is_set() and result.status == "cancelled":
                 core.interrupted(turn_id, now_tree, clean=True)
             else:

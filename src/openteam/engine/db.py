@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -233,7 +234,29 @@ ALTER TABLE desk_answers ADD COLUMN used INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE desk_answers ADD COLUMN checked REAL;
 CREATE TABLE desk_gaps (id INTEGER PRIMARY KEY AUTOINCREMENT, agent INTEGER NOT NULL, topic TEXT NOT NULL, words TEXT NOT NULL,
   questions TEXT NOT NULL, last REAL NOT NULL, state TEXT NOT NULL, begun REAL);
+""", """
+CREATE TABLE edits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, folder TEXT NOT NULL, repo TEXT NOT NULL, room TEXT NOT NULL, turn INTEGER, task INTEGER, back INTEGER, seat TEXT,
+  before TEXT, after TEXT, why TEXT, at REAL NOT NULL, ended REAL);
+CREATE INDEX edits_folder ON edits(folder, at);
+CREATE TABLE backs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, kind TEXT NOT NULL, after_seq INTEGER NOT NULL, step INTEGER, seq INTEGER,
+  data TEXT NOT NULL, state TEXT NOT NULL, at REAL NOT NULL);
+ALTER TABLE messages ADD COLUMN aside INTEGER;
+ALTER TABLE turns ADD COLUMN aside INTEGER;
+ALTER TABLE runs ADD COLUMN aside INTEGER;
+ALTER TABLE tasks ADD COLUMN aside INTEGER;
+ALTER TABLE rooms ADD COLUMN aside INTEGER;
+ALTER TABLE turns ADD COLUMN mark TEXT;
+ALTER TABLE turns ADD COLUMN session_key TEXT;
+ALTER TABLE seats ADD COLUMN copy_of TEXT;
 """]
+
+# What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this
+# connection. Only a query that names the table itself (`main.messages`) sees everything. So a forgotten condition cannot leak it.
+SHOWN = {**dict.fromkeys(("messages", "turns", "runs", "tasks", "rooms"), "aside IS NULL"),
+         "findings": "turn NOT IN (SELECT id FROM main.turns WHERE aside IS NOT NULL)"}
+WRITES = re.compile(rf"\A\s*(?:UPDATE|DELETE FROM|INSERT INTO)\s+(?=(?:{'|'.join(SHOWN)})\b)")
 
 
 class DB:
@@ -264,6 +287,8 @@ class DB:
                     if statement.strip():
                         self._db.execute(statement)
                 self._db.execute(f"PRAGMA user_version={number}")
+        for name, which in SHOWN.items():
+            self._db.execute(f"CREATE TEMP VIEW {name} AS SELECT * FROM main.{name} WHERE {which}")
 
     @contextmanager
     def tx(self):
@@ -290,7 +315,7 @@ class DB:
 
     def run(self, sql: str, *args) -> sqlite3.Cursor:
         with self._lock:
-            return self._db.execute(sql, args)
+            return self._db.execute(WRITES.sub(r"\g<0>main.", sql), args)       # a view cannot be written to
 
     def all(self, sql: str, *args) -> list[dict]:
         with self._lock:

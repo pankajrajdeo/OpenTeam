@@ -26,6 +26,7 @@ MOST = 30
 AROUND = 45                 # characters of the line shown before the hit
 LINE = 140
 INSIDE, ALIKE = 0.5, 0.35   # worth of a word that only contains the one looked for, or is only like it
+ASIDE = 0.5                  # and of one that was set aside when the person went back
 TITLE = 2                   # worth of a word in the title: more than in any message
 
 
@@ -126,9 +127,9 @@ class Search:
                     self.db.run(f"DROP {old}")
                 self.db.run("CREATE VIRTUAL TABLE search USING fts5(text, tokenize='unicode61 remove_diacritics 2')")
                 for trigger in TRIGGERS.values():
-                    self.db.run(trigger)
+                    self.db.run(trigger.replace("TRIGGER ", "TRIGGER main.", 1))       # it is kept without that word
                 # What is there already is indexed afterwards, up to here; the triggers take what comes.
-                self.core._set("search", {"at": 0, "until": self.db.value("SELECT coalesce(max(seq),0) FROM messages")})
+                self.core._set("search", {"at": 0, "until": self.db.value("SELECT coalesce(max(seq),0) FROM main.messages")})
         self.db.run("CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_terms USING fts5vocab(main, search, row)")      # every word in it
         return True
 
@@ -141,16 +142,16 @@ class Search:
                     self.done = True
                     return
                 last = min(mark["until"], self.db.value(
-                    "SELECT coalesce(max(seq),?) FROM (SELECT seq FROM messages WHERE seq>? ORDER BY seq LIMIT ?)",
+                    "SELECT coalesce(max(seq),?) FROM (SELECT seq FROM main.messages WHERE seq>? ORDER BY seq LIMIT ?)",
                     mark["until"], mark["at"], BATCH))
-                self.db.run(f"INSERT INTO search(rowid, text) SELECT seq, text FROM messages WHERE seq>? AND seq<=? AND {SAID}",
+                self.db.run(f"INSERT INTO search(rowid, text) SELECT seq, text FROM main.messages WHERE seq>? AND seq<=? AND {SAID}",
                             mark["at"], last)
                 self.core._set("search", {**mark, "at": last})
 
     def _akin(self, word: str) -> tuple[list[str], list[str]]:
         if len(word) < 3 and word.isascii():
             return [], []
-        upto = (self.db.value("SELECT max(seq) FROM messages"), self.done)
+        upto = (self.db.value("SELECT max(seq) FROM main.messages"), self.done)
         if self.terms[0] != upto:
             self.terms = (upto, [r["term"] for r in self.db.all("SELECT term FROM temp.search_terms")])
         return akin(fold(word), self.terms[1])
@@ -170,18 +171,18 @@ class Search:
         return rows
 
     def _said(self, word: str) -> tuple[dict[int, tuple[str, float]], list[str]]:
-        """The messages with this word or one near it, as {seq: (room, its worth from 0 to 1)}, and the words that are only like it."""
+        """What the person can find, also what was set aside when they went back: that is worth less. The messages with this word or one near it, as {seq: (room, its worth from 0 to 1)}, and the words that are only like it."""
         said = f"m.{SAID} AND {NOT_A_COPY}"
         if not self.fts or not re.fullmatch(r"\w+", word):     # no index, or signs that it leaves out
-            rows = self.db.all(f"SELECT m.seq, m.room FROM messages m WHERE {said} AND m.text LIKE ? ESCAPE '\\'",
+            rows = self.db.all(f"SELECT m.seq, m.room, m.aside FROM main.messages m WHERE {said} AND m.text LIKE ? ESCAPE '\\'",
                                "%" + re.sub(r"([\\%_])", r"\\\1", word) + "%")
-            return {r["seq"]: (r["room"], 1.0) for r in rows}, []
+            return {r["seq"]: (r["room"], ASIDE if r["aside"] else 1.0) for r in rows}, []
         inside, alike = self._akin(word)
         out: dict[int, tuple[str, float]] = {}
         for match, worth in ([f'"{word}"*'], 1.0), ([f'"{x}"' for x in inside], INSIDE), ([f'"{x}"' for x in alike], ALIKE):
-            for r in self.db.all("SELECT m.seq, m.room, -bm25(search) AS good FROM search JOIN messages m ON m.seq=search.rowid "
+            for r in self.db.all("SELECT m.seq, m.room, m.aside, -bm25(search) AS good FROM search JOIN main.messages m ON m.seq=search.rowid "
                                  f"WHERE search MATCH ? AND {said}", " OR ".join(match)) if match else ():
-                value = worth * r["good"] / (r["good"] + 1)      # a rare word is worth more, and none without bound
+                value = (ASIDE if r["aside"] else 1) * worth * r["good"] / (r["good"] + 1)      # a rare word is worth more, and none without bound
                 if r["seq"] not in out or value > out[r["seq"]][1]:
                     out[r["seq"]] = (r["room"], value)
         return out, alike
@@ -194,6 +195,9 @@ class Search:
             return []
         rooms = {r["id"]: r for r in self.db.all("SELECT * FROM rooms") if self.core._visible(p, r)}
         top_of = {i: r["parent_room"] if r["parent_room"] in rooms else i for i, r in rooms.items()}
+        for r in self.db.all("SELECT r.*, b.room AS back FROM main.rooms r JOIN backs b ON b.id=r.aside"):        # begun after the point to which the person went back
+            if r["back"] in rooms:
+                top_of[r["id"]] = top_of[r["back"]]
         titles = {i: re.findall(r"\w+", fold(f"{rooms[i]['name']} {rooms[i]['project'] or ''}")) for i in set(top_of.values())}
         worth = {i: [0.0] * len(wanted) for i in titles}                # conversation -> what each word is worth in it
         lines: dict[str, dict[int, float]] = {i: {} for i in titles}    # conversation -> message -> what it is worth
@@ -202,7 +206,7 @@ class Search:
             said, alike = self._said(word)
             shown += alike
             for seq, (room, value) in said.items():
-                if room in rooms:
+                if room in top_of:
                     top = top_of[room]
                     worth[top][n] = max(worth[top][n], value)
                     lines[top][seq] = lines[top].get(seq, 0) + value
@@ -223,11 +227,11 @@ class Search:
 
     def _shown(self, room: dict, line: dict[int, float], words: list[str]) -> dict:
         """One conversation in the list; found by its title alone, it shows how it began."""
-        said = self.db.one("SELECT * FROM messages WHERE seq=?", max(line, key=lambda s: (line[s], s))) if line else \
+        said = self.db.one("SELECT * FROM main.messages WHERE seq=?", max(line, key=lambda s: (line[s], s))) if line else \
             self.db.one(f"SELECT * FROM messages WHERE room=? AND {SAID} ORDER BY seq LIMIT 1", room["id"])
         return {"room": room["id"], "name": room["name"], "title": pieces(room["name"], words), "archived": bool(room["archived"]), "messages": len(line),
                 **({k: said[k] for k in ("seq", "sender", "at")} if said else {"seq": None, "sender": None, "at": room["updated"]}),
-                "line": excerpt(said["text"], words) if said else []}
+                **({"aside": True} if said and said["aside"] else {}), "line": excerpt(said["text"], words) if said else []}
 
 
 @route("GET", r"/api/search", "owner", "web")

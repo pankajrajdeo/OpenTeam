@@ -47,7 +47,7 @@ class Approvals:
                 detail["secret"], wide = True, False
                 clean["secret"] = True
         with self.db.changed:
-            turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
+            turn = self.db.one("SELECT * FROM main.turns WHERE id=?", turn_id)
             if not turn or turn["state"] != "running":
                 return {"allow": False, "message": "This turn has ended."}
             for row in self.db.all("SELECT * FROM approvals WHERE run=? AND seat=? AND state='allowed' AND scope='run' AND kind=?",
@@ -144,7 +144,7 @@ class Approvals:
             self.core.posts.notify_chat(row)
 
     def of_room(self, room: str) -> list[dict]:
-        return [self.shown(r) for r in self.db.all("SELECT * FROM approvals WHERE room=? ORDER BY id DESC LIMIT 200", room)][::-1]
+        return [self.shown(r) for r in self.db.all("SELECT * FROM approvals WHERE room=? AND (turn IS NULL OR turn IN (SELECT id FROM turns)) ORDER BY id DESC LIMIT 200", room)][::-1]
 
     def pending(self, room: str | None = None) -> list[dict]:
         rows = self.db.all("SELECT * FROM approvals WHERE state='pending' AND (? IS NULL OR room=?) ORDER BY id", room, room)

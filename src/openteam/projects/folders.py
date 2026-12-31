@@ -78,8 +78,9 @@ def _without_programs(cwd: str, writes: bool) -> dict | None:
     return {**pairs, "GIT_CONFIG_COUNT": str(count + len(now)), "GIT_ALLOW_PROTOCOL": "https:http:ssh" if lfs else "none"}
 
 
-def git(cwd: str, *args, timeout: float = 30, env=None) -> subprocess.CompletedProcess:
-    """Run git without any program that the repository itself names: hooks, filters, comparisons, signatures and pagers."""
+def git(cwd: str, *args, timeout: float = 30, env=None, data=None, raw: bool = False) -> subprocess.CompletedProcess:
+    """Run git without any program that the repository itself names: hooks, filters, comparisons, signatures and pagers. `data` is what it
+    reads; with `raw` that and its output are bytes, as a file is."""
     at = 0
     while args[at] == "-c":
         at += 2
@@ -91,19 +92,19 @@ def git(cwd: str, *args, timeout: float = 30, env=None) -> subprocess.CompletedP
     if does in ("status", "diff", "add", "commit", "merge", "restore", "reset", "worktree", "update-index"):       # the others read no file of the folder
         safe = _without_programs(cwd, does in ("add", "restore"))
         if safe is None:                 # rather nothing than a program we know nothing of
-            return subprocess.CompletedProcess(args, 1, "", "The configuration of this repository could not be read.")
+            return subprocess.CompletedProcess(args, 1, b"" if raw else "", "The configuration of this repository could not be read.")
         env = {**(env or os.environ), **safe}
     try:
-        return subprocess.run([_program(), "--no-optional-locks", "--no-pager", *QUIET, "-C", cwd, *args], capture_output=True, text=True, errors="replace",
-                              timeout=timeout, stdin=subprocess.DEVNULL, env=env)
+        return subprocess.run([_program(), "--no-optional-locks", "--no-pager", *QUIET, "-C", cwd, *args], capture_output=True, timeout=timeout, env=env,
+                              **({} if raw else {"text": True, "errors": "replace"}), **({"stdin": subprocess.DEVNULL} if data is None else {"input": data}))
     except (OSError, subprocess.SubprocessError) as error:
-        return subprocess.CompletedProcess(args, 1, "", str(error))
+        return subprocess.CompletedProcess(args, 1, b"" if raw else "", str(error))
 
 
-def add(folder: str, env=None) -> subprocess.CompletedProcess:
+def add(folder: str, env=None, timeout: float = 120, without=()) -> subprocess.CompletedProcess:
     """Put every change into the index. First files that only look changed are settled, so that a filter that is left out stops only real changes."""
-    git(folder, "update-index", "-q", "--refresh", env=env, timeout=120)
-    return git(folder, "add", "-A", ":/", env=env, timeout=120)
+    git(folder, "update-index", "-q", "--refresh", env=env, timeout=timeout)
+    return git(folder, "add", "-A", ":/", *(f":(top,exclude,literal){name}" for name in without), env=env, timeout=timeout)
 
 
 def copies() -> Path:
@@ -172,24 +173,31 @@ def _bring(top: Path, target: Path) -> None:
             shutil.copy2(source, goal)
 
 
-# ---- undo ------------------------------------------------------------------------------------------------------
+# ---- the state of all files ------------------------------------------------------------------------------------
 
-LARGE = 200_000_000      # bytes of files that git does not know: with more, no picture of the folder is taken
+LARGE = 200_000_000      # bytes of files that git does not know: with more, the state is not saved
 
 
 def files_tree(folder: str) -> str | None:
     """The state of all files, uncommitted and new ones included, as the id of a git tree. None: no git, or too much to read."""
-    top = git(folder, "rev-parse", "--show-toplevel").stdout.strip()
+    return state(folder)[0]
+
+
+def state(folder: str, seconds: float = 120) -> tuple[str | None, str | None]:
+    """The same, and why there is none."""
+    top, began, size, inner = git(folder, "rev-parse", "--show-toplevel").stdout.strip(), time.monotonic(), 0, []
     if not top:
-        return None
-    size = 0
+        return None, "it is not a git repository"
     for name in filter(None, git(top, "ls-files", "-o", "--exclude-standard", "-z").stdout.split("\0")):
+        if name.endswith("/"):               # a repository in this one: git would keep its name, not its files
+            inner.append(name)
+            continue
         try:
             size += os.lstat(os.path.join(top, name)).st_size
         except OSError:
             pass
         if size > LARGE:
-            return None
+            return None, "the folder holds too many new files to save"
     index = config.home() / "run" / f"index-{secrets.token_hex(6)}"
     index.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     env = {**os.environ, "GIT_INDEX_FILE": str(index)}
@@ -197,49 +205,11 @@ def files_tree(folder: str) -> str | None:
         own = Path(git(top, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip())
         if own.is_file():
             shutil.copy2(own, index)         # unchanged files are not read again
-        if add(top, env).returncode:
-            return None
-        return git(top, "write-tree", env=env).stdout.strip() or None
+        if add(top, env, seconds, inner).returncode:
+            return None, "the folder is too large to save each time" if time.monotonic() - began > seconds else "git could not save the files"
+        return git(top, "write-tree", env=env).stdout.strip() or None, "git could not save the files"
     finally:
         index.unlink(missing_ok=True)
-
-
-def snapshot(folder: str, run: int) -> str | None:
-    """Keep the state of a working folder, uncommitted and new files included, as a commit that no branch shows."""
-    made = files_tree(folder)
-    if not made:
-        return None
-    env = {**os.environ, "GIT_AUTHOR_NAME": "OpenTeam", "GIT_AUTHOR_EMAIL": "openteam@localhost",
-           "GIT_COMMITTER_NAME": "OpenTeam", "GIT_COMMITTER_EMAIL": "openteam@localhost"}
-    head = git(folder, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
-    commit = git(folder, "commit-tree", made, *(["-p", head] if head else []), "-m", f"Before run {run} of OpenTeam", env=env).stdout.strip()
-    if not commit or git(folder, "update-ref", f"refs/openteam/{run}", commit).returncode:
-        return None
-    return commit
-
-
-def undo(folder: str, run: int, names: list[str]) -> dict:
-    """Bring the files that a run changed back to how they were before it. Files changed again since then are left alone by the caller."""
-    top = git(folder, "rev-parse", "--show-toplevel").stdout.strip()
-    ref = f"refs/openteam/{run}"
-    if git(top, "rev-parse", "--verify", "-q", ref).returncode:
-        raise refuse("no_snapshot", "There is no saved state from before this work, so it cannot be undone here.", 409)
-    back, gone = [], []
-    for name in names:
-        path = Path(top) / name
-        if name.endswith("/") or not path.parent.resolve().is_relative_to(Path(top).resolve()):   # "/": a repository inside it
-            continue
-        if git(top, "cat-file", "-e", f"{ref}:{name}").returncode == 0:
-            back.append(name)
-        else:
-            gone.append(name)
-    if back:
-        done = git(top, "restore", f"--source={ref}", "--worktree", "--", *(f":(literal){n}" for n in back), timeout=120)
-        if done.returncode:
-            raise refuse("not_undone", done.stderr.strip()[-300:])
-    for name in gone:
-        (Path(top) / name).unlink(missing_ok=True)
-    return {"restored": back, "removed": gone}
 
 
 def remove_copy(folder: str, branch: str) -> dict:
@@ -457,25 +427,6 @@ def changed(cwd: str, before: dict, after: dict) -> list[str]:
     return [n for n in tree_changes(cwd, before, after) if not n.startswith("(HEAD moved")]
 
 
-def of_run(cwd: str, run: dict, now: dict | None = None) -> dict:
-    """The files that a run changed, with their patches; `saved` is the state from before it, if there is one."""
-    before = json.loads(run["tree_before"] or "{}")
-    names = changed(cwd, before, json.loads(run["tree_after"]) if run["tree_after"] and now is None else now or tree(cwd))
-    saved = git(cwd, "rev-parse", "--verify", "-q", f"refs/openteam/{run['id']}").stdout.strip()
-    return {"names": names, "saved": saved, "files": [], "cut": False, **(diff(cwd, saved or before.get("head") or "HEAD", names) if names else {})}
-
-
-def take_back(cwd: str, run: dict) -> dict:
-    """Undo what a run changed. Refused for a file that was changed again after it."""
-    before, after = json.loads(run["tree_before"] or "{}"), json.loads(run["tree_after"] or "{}")
-    names, now = changed(cwd, before, after), tree(cwd)
-    left = changed(cwd, before, now)
-    later = set(changed(cwd, after, now)) & set(names) & set(left)
-    if later:
-        raise refuse("changed_since", f"Changed again since then: {', '.join(sorted(later)[:5])}. Nothing was undone.", 409)
-    return {"names": names, **undo(cwd, run["id"], names)}
-
-
 def shown(core, room: dict, run_id: int = 0) -> dict:
     """What the changes panel shows: the files that a run changed, compared with the commit it began from. Without one:
     everything not committed, or for a separate copy everything since it was made. Each file comes with its parts."""
@@ -487,7 +438,7 @@ def shown(core, room: dict, run_id: int = 0) -> dict:
     out["top"] = top = git(room["cwd"], "rev-parse", "--show-toplevel").stdout.strip()
     if run_id:
         run = core.reading.pick(room["id"], run_id)
-        found = of_run(room["cwd"], run)
+        found = core.states.of_run(room["cwd"], run)
         out["undo"] = bool(found["saved"] and found["names"] and run["state"] not in ("queued", "running", "needs_input"))
     else:
         base = git(room["cwd"], "merge-base", room["base"], "HEAD").stdout.strip() if out["copy"] and room["base"] else "HEAD"
@@ -536,16 +487,16 @@ def _seen(call, ident):
 
 @route("POST", "/api/rooms/([^/]+)/undo", "owner", "web")
 def _undo(call, ident):
-    """Take back what one run changed. Refused for a file that was changed again after it."""
+    """Take back what one run changed. Refused when the same place was changed again after it."""
     core, room = call.core, call.core._room(call.p, ident)
     run = core.reading.pick(ident, int(call.args.get("run") or 0))
     if run["state"] in ("queued", "running", "needs_input") or core.writing(room["cwd"]):
         raise refuse("busy", "The crew is still at work in this folder.", 409, next="Wait for it to finish, or stop it.")
-    done = take_back(room["cwd"], run)
+    done = core.states.take_back(room, run)
     names = done.pop("names")
     with core.db.tx():
         core._message(ident, None, "openteam", "notice", f"The person took back the changes of this work: {', '.join(names[:10])}. "
-                      "The files are as they were before it.")
+                      "What was changed in other places since then stays.")
     return done
 
 

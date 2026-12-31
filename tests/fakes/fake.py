@@ -10,6 +10,7 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake quota]] [[fake auth]]  the CLI's quota or sign-in error
     [[fake lost]]                 on a resume: the session is unknown
     [[fake forgot]]               copilot, on a resume: a new session under the old id
+    [[fake same]]                 on a copy of a session: work on in the old one
     [[fake empty]]                an empty answer
     [[fake deny=Bash]]            report a denied tool
     [[fake nomcp]]                the seat tool server does not connect
@@ -106,6 +107,24 @@ def turns(session):
     with open(path, "w") as out:
         out.write(str(count))
     return count
+
+
+def copied(old, mark):
+    """A copy of a session at a place that it has: a new id, whose totals go on from the old ones."""
+    kept = os.path.join(os.environ.get("FAKE_STATE", ""), f"{old}-{mark}")
+    if not os.path.exists(kept):
+        return None
+    new = old if "[[fake same]]" in os.environ.get("FAKE_CLI", "") else str(uuid.uuid4())
+    with open(os.path.join(os.environ["FAKE_STATE"], new), "w") as out:
+        out.write(open(kept).read())
+    return new
+
+
+def marked(session, mark, count):
+    if os.environ.get("FAKE_STATE"):
+        with open(os.path.join(os.environ["FAKE_STATE"], f"{session}-{mark}"), "w") as out:
+            out.write(str(count))
+    return mark
 
 
 def act(harness, prompt, resumed, url, token):
@@ -241,10 +260,19 @@ def codex_app(argv):
     reply(read_event())
     assert read_event()["method"] == "initialized"
     foreign = os.environ.get("FAKE_FOREIGN", "node_repl,openteam").split(",")
-    reply(read_event(), config={"mcp_servers": {n: {} for n in foreign}})
+    first = read_event()
+    if first["method"] == "thread/turns/list":
+        return reply(first, data=[{"id": "turn-1", "startedAt": int(time.time())}, {"id": "turn-0", "startedAt": 1}], nextCursor=None)
+    if first["method"] == "thread/fork":
+        log("codex", json.dumps(first))
+        asked = first["params"]
+        assert all(asked["config"][f"mcp_servers.{n}.enabled"] is False for n in foreign) and asked["excludeTurns"], asked
+        new = copied(asked["threadId"], asked["lastTurnId"])
+        return reply(first, thread={"id": new}) if new else emit(id=first["id"], error={"code": -32600, "message": "turn not found"})
+    reply(first, config={"mcp_servers": {n: {} for n in foreign}})
     start = read_event()
     params, resumed = start["params"], start["params"].get("threadId")
-    room = params["config"].get("mcp_servers.room") or {}
+    room = params.get("config", {}).get("mcp_servers.room") or {}
     off = [n for n in foreign if params["config"].get(f"mcp_servers.{n}.enabled") is not False]
     thread = resumed or str(uuid.uuid4())
     prompt_later = os.environ.get("FAKE_CLI", "")
@@ -301,6 +329,7 @@ def codex_app(argv):
         emit(method="item/completed", params={"item": {"type": "agentMessage", "id": "m", "text": answer, "phase": "final_answer"}})
         emit(method="thread/tokenUsage/updated", params={"tokenUsage": {"total": {
             "inputTokens": 100 * count, "cachedInputTokens": 40 * count, "outputTokens": 5 * count}}})
+        marked(session, "turn-1", count)
         emit(method="turn/completed", params={"turn": {"status": "completed", "error": None}})
     while sys.stdin.readline():
         pass
@@ -370,6 +399,12 @@ def claude(argv):
     servers = json.loads(after("--mcp-config") or "{}").get("mcpServers", {})
     url = servers.get("room", {}).get("url")
     resumed = after("--resume")
+    if "--fork-session" in argv:
+        old, mark = resumed, after("--resume-session-at")
+        resumed = copied(old, mark)
+        if not resumed:
+            emit(type="result", subtype="error_during_execution", is_error=True, errors=[f"No message found with message.uuid of: {mark}"])
+            sys.exit(1)
     session, found, answer, work = act("claude", prompt, resumed, url, os.environ.get("OPENTEAM_TOKEN"))
     if resumed and "lost" in found:
         message = f"No conversation found with session ID: {resumed}"
@@ -401,6 +436,7 @@ def claude(argv):
     usage = {"input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 90,
              "output_tokens": 5}
     error = fail(found)
+    emit(type="assistant", uuid=marked(session, str(uuid.uuid4()), count), message={"content": [{"type": "text", "text": answer}]})
     emit(type="result", subtype="success", session_id=session, is_error=bool(error),
          result=error or answer, usage=usage, total_cost_usd=round(0.01 * count, 4),
          permission_denials=[{"tool_name": found["deny"]}] if "deny" in found else [])
@@ -466,6 +502,7 @@ def codex(argv):
         emit(type="item.completed", item={"id": "i1", "type": "command_execution", "command": "/bin/zsh -lc 'echo hello'", "status": "completed",
                                           "aggregated_output": "hello\n", "exit_code": 0})
     count = turns(session)
+    marked(session, "turn-1", count)
     emit(type="turn.completed", usage={"input_tokens": 100 * count, "cached_input_tokens": 40 * count,
                                        "output_tokens": 5 * count})
 
@@ -482,6 +519,14 @@ def agy(argv):
             for effort in efforts:
                 print(f"{model}-{effort}\tFake ({effort})")
         return
+    if argv[:1] == ["acp"]:
+        assert after("--gemini-dir"), argv
+        emit(jsonrpc="2.0", id=read_event()["id"], result={"protocolVersion": 1})
+        line = read_event()
+        log("agy", json.dumps(line))
+        assert line["method"] == "session/fork", line
+        new = copied(line["params"]["sessionId"], line["params"]["_meta"]["jetbrains"]["air"]["fork"]["messageId"])
+        return emit(jsonrpc="2.0", id=line["id"], **({"result": {"sessionId": new}} if new else {"error": {"code": -32602, "message": "message not found"}}))
     line = sys.stdin.read()
     prompt = json.loads(line)["message"]["content"][0]["text"]
     log("agy", line)
@@ -507,7 +552,8 @@ def agy(argv):
         emit(event="step_update", step_update={"step_type": "tool", "state": "DONE",
                                                "tool_info": {"parameters": {"ServerName": "room"}}})
     count = turns(session)
-    emit(event="step_update", step_update={"step_type": "agent_response", "usage": {
+    marked(session, f"step-{count}", count)
+    emit(event="step_update", step_update={"step_type": "agent_response", "step_index": count, "usage": {
         "input_tokens": 100, "cache_read_tokens": 40, "output_tokens": 5}})
     emit(event="result", result={
         "conversation_id": session, "status": "SUCCESS", "response": answer,

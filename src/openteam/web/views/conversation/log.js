@@ -8,6 +8,7 @@ import { doneSteps } from './steps.js';
 import { liveTurn } from './live.js';
 import { endRow, endWords, entry, quietRow, sendingRow } from './message.js';
 import { announce } from '../notices.js';
+import { backRow, moreOf } from './back.js';
 
 const lives = new Map();         // turn: its place in the conversation while it runs
 const going = new Map();         // run: whether it was at work when it was last drawn
@@ -79,7 +80,8 @@ export function drawLog() {
     const same = !!before && !count && before.sender === m.sender && before.home === m.home && before.kind === m.kind && !['notice', 'note', 'ask'].includes(m.kind) && m.sender !== 'human' && m.at - before.at < 300;
     const open = waiting[0]?.seq === m.seq;
     const held = waits(m);
-    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(held)}`, () => entry(m, { same, last, open, held, turn: count ? turn : null }), m.run);
+    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(held)}${m.back ? `${m.back.state}${m.back.can_undo}` : ''}`,
+      () => (m.back ? backRow(m) : entry(m, { same, last, open, held, turn: count ? turn : null, more: moreOf(m, held, last) })), m.run);
     before = m;
     for (const run of ends.get(m.seq) ?? []) {
       for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) { silent.splice(silent.indexOf(s), 1); tell(s); }

@@ -56,7 +56,9 @@ export function timeline() {
   const copies = new Set(all.filter((m) => m.kind === 'question' && m.reply_to && seqs.has(m.reply_to)).map((m) => m.seq));
   const shown = new Set(rooms().flatMap((r) => r.runs.map((run) => run.id)));
   const errors = new Map(rooms().flatMap((r) => r.runs.filter((run) => run.state === 'failed').map((run) => [run.id, run.error ?? ''])));
-  return all.filter((m) => !copies.has(m.seq) && !(m.sender === 'human' && copies.has(m.reply_to))
+  const backs = rooms().flatMap((room) => (room.backs ?? []).map((back) => ({ seq: back.seq, at: back.at, kind: 'notice', sender: 'openteam', recipients: [], text: '', home: room, back })));
+  const told = new Set(backs.flatMap((m) => m.back.seqs));       // the same words for the members, in each of their rooms
+  return [...backs, ...all.filter((m) => !told.has(m.seq))].filter((m) => !copies.has(m.seq) && !(m.sender === 'human' && copies.has(m.reply_to))
     && !(m.kind === 'notice' && m.text === TAKEN_BACK)            // the message itself says it
     && !(m.kind === 'notice' && m.ref_run && shown.has(m.ref_run))
     && !(m.kind === 'notice' && / did not answer \(/.test(m.text) && errors.get(m.run)))   // the end of the run says it

@@ -13,8 +13,9 @@ import threading
 import time
 import uuid
 from collections import deque
+from dataclasses import replace
 
-from ..agents.adapters import Invalid, TurnResult, TurnSpec, get
+from ..agents.adapters import Invalid, NoCopy, TurnResult, TurnSpec, get
 from ..system.config import ConfigError, home
 
 log = logging.getLogger("openteam")
@@ -166,6 +167,17 @@ def run_turn(spec: TurnSpec, *, on_start=None, on_session=None, cancel: threadin
         shutil.rmtree(rundir, ignore_errors=True)
 
 
+def _copied(adapter, spec: TurnSpec) -> TurnSpec:
+    """Before a turn that works on in a copy of an earlier session: the copy, unless `build` asks for it with its arguments."""
+    old = spec.copy_of["session"]
+    if adapter.forks == "none" or not re.fullmatch(adapter.session_ids, old) or (adapter.marks and not spec.copy_of.get("mark")):
+        raise NoCopy(f"{adapter.label} has no way to do that")
+    made = adapter.fork(spec)
+    if made is not None and (made == old or not re.fullmatch(adapter.session_ids, made)):
+        raise NoCopy(f"{adapter.label} did not make a copy")
+    return replace(spec, session_id=made)
+
+
 def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None, on_limits=None, on_ask=None) -> TurnResult:
     adapter = get(spec.harness)
     if spec.session_id and not (adapter.resume and re.fullmatch(adapter.session_ids, spec.session_id)):
@@ -176,6 +188,11 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
         refused = f"{adapter.name} has no read-only mode that is enforced"
     if refused:
         return TurnResult("failed", error=refused)
+    if spec.copy_of:
+        try:
+            spec = _copied(adapter, spec)
+        except NoCopy as error:
+            return TurnResult("session_lost", error=str(error))
     argv, stdin, env = adapter.build(spec, rundir)
     parser = adapter.parser(spec)
     try:

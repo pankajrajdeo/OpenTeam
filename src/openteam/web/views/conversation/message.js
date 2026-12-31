@@ -15,7 +15,7 @@ import { changesPanel } from '../panel/changes.js';
 import { memberPanel } from '../panel/member.js';
 import { fileCards, fileContext } from '../panel/viewer.js';
 
-const said = (m) => (m.sender === 'human' ? m.text.split(/\n\n## (?:Earlier in this conversation|What GitHub says)\n/)[0] : m.text);
+export const said = (m) => (m.sender === 'human' ? m.text.split(/\n\n## (?:Earlier in this conversation|What GitHub says)\n/)[0] : m.text);
 const contextOf = (m) => fileContext(m.home.room.id, m.files ?? [], { root: m.home.room.cwd });
 const remember = (box, key) => { box.addEventListener('toggle', () => (box.open ? app.open.add(key) : app.open.delete(key))); return box; };
 
@@ -66,35 +66,35 @@ const below = (m) => (m.files ?? []).filter((f) => !(f.ref && m.text?.includes(`
 // A notice may repeat what a member wrote, so only the address of a pull request that OpenTeam knows becomes a link.
 const linked = (text) => text.split(/(https:\/\/\S+)/).map((part) => (app.talk?.pulls?.some((p) => p.url === part) ? h('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part) : part));
 
-const head = (who, about, time) => h('header', {}, who, h('span', { class: 'about cut' }, about), time);
+const head = (who, about, time, more) => h('header', {}, who, h('span', { class: 'about cut' }, about), time, more ?? '');
 
-function mine(m, held) {
+function mine(m, held, more) {
   const to = m.recipients.filter((r) => r !== 'human');
   const about = held?.gone ? 'taken back before anyone read it' : m.kind === 'answer' && m.reply_to ? 'your answer' : m.home.room.lead ? '' : `to ${list((to.length ? to : m.home.seats.map((s) => s.name)).map(label))}`;
-  return h('li', { class: `msg mine${held ? (held.gone ? ' gone' : ' waits') : ''}` }, face('human'), head(h('b', {}, 'You'), about, when(m.at)),
+  return h('li', { class: `msg mine${held ? (held.gone ? ' gone' : ' waits') : ''}` }, face('human'), head(h('b', {}, 'You'), about, when(m.at), more),
     h('div', { class: 'body' }, m.files?.length ? fileCards(m.files, { room: m.home.room.id }) : '', prose(`m${m.seq}`, said(m), 16), held && !held.gone ? waiting(m, held) : ''));
 }
 
 export const sendingRow = (it) => h('li', { class: 'msg mine sending' }, face('human'), head(h('b', {}, 'You'), 'sending…', ''),
   h('div', { class: 'body' }, it.files?.length ? fileCards(it.files, {}) : '', h('div', { class: 'prose', dir: 'auto' }, plain(it.text))));
 
-// `same`: it goes on from the message before; `last`: no later answer of the same member; `open`: it waits for an answer; `turn`: the work to show with it.
-export function entry(m, { same, last, open, turn, held }) {
+// `same`: it goes on from the message before; `last`: no later answer of the same member; `open`: it waits for an answer; `turn`: the work to show with it; `more`: the button for what else can be done with it.
+export function entry(m, { same, last, open, turn, held, more }) {
   const key = `m${m.seq}`;
   const to = m.recipients.filter((r) => r !== 'human');
   if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, h('span', {}, linked(m.text.replace(/^(The work is split into \d+ tasks?):\n[\s\S]*/, '$1.')))));
-  if (m.sender === 'human') return mine(m, held);
+  if (m.sender === 'human') return mine(m, held, more);
   if (m.kind === 'note') return folded(key, `${label(m.sender)} to ${list(to.map(label))}: ${m.text.split('\n')[0].slice(0, 90)}${m.text.length > 90 ? '…' : ''}`, m);
   if (m.kind === 'ask') return folded(key, `${m.sender === 'coordinator' ? 'The terminal' : label(m.sender)} asked ${list(to.map(label))}`, m);
   const seat = seatOf(m.home, m.sender);
   const program = seat && label(m.sender) !== label(seat.harness) ? label(seat.harness) : '';
   const cards = below(m);
   const name = seat ? h('button', { type: 'button', class: 'who cut', title: `See the work of ${label(m.sender)}`, onclick: () => memberPanel(m.home.room.id, m.sender) }, label(m.sender)) : h('b', {}, label(m.sender));
-  return h('li', { class: `msg${same ? ' same' : ''}` }, face(m.sender), head(name, m.kind === 'question' ? 'asks you' : program, when(m.at)),
+  return h('li', { class: `msg${same ? ' same' : ''}` }, face(m.sender), head(name, m.kind === 'question' ? 'asks you' : program, when(m.at), same ? '' : more),
     h('div', { class: 'body' }, turn ? doneSteps(m.home, turn) : '',
       open ? h('p', {}, state('yours', 'Waits for your answer below')) : prose(key, m.text ?? '', m.kind === 'question' || m.home.room.lead ? 0 : last ? 14 : 5, contextOf(m)),
       cards.length ? fileCards(cards, { room: m.home.room.id }) : '',
-      m.kind === 'answer' && last && m.text ? h('div', { class: 'after' }, copyButton(m.text)) : ''));
+      m.kind === 'answer' && last && m.text ? h('div', { class: 'after' }, copyButton(m.text), same ? more : '') : same && more ? h('div', { class: 'after' }, more) : ''));
 }
 
 /* ---------- the end of a task ---------- */

@@ -223,7 +223,7 @@ class ProjectChecks:
                     break
                 done.append(self._one(room, kind, name, command, tree, stop))
             # A command may leave files behind, such as a report. That is no change of the work, unless a member wrote meanwhile.
-            wrote = self.db.one("SELECT 1 FROM turns t JOIN rooms r ON r.id=t.room WHERE r.cwd=? AND t.tree IS NOT NULL AND "
+            wrote = self.db.one("SELECT 1 FROM main.turns t JOIN main.rooms r ON r.id=t.room WHERE r.cwd=? AND t.tree IS NOT NULL AND "
                                 "coalesce(t.ended, ?)>=?", cwd, began, began)
             after = None if wrote else projects.files_tree(cwd)
             with self.db.tx():
