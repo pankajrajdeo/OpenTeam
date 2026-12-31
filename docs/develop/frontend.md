@@ -112,6 +112,8 @@ People and agents work together on a project. Every view answers within seconds:
 - Text from people, agents and files goes in as text. The strict content policy stays: no inline script or style, nothing from another address.
 - Rarely opened views load when needed. Listeners, timers and observers end with their owner. Stored browser values have a version and hold no secrets.
 - `views/conversation/quotes.js` owns the passages that go with a message: `quote({ where, text, path?, lines? })`, kept per conversation like the draft. `app/send-key.js` is the one place that says which key sends.
+- `parts/selected.js` is the button at a selection: `selected(element, ask)`. `views/panel/editing.js` changes a file by hand and keeps unsaved text, `versions.js` shows earlier versions, `page-parts.js` puts the files beside a web page into its preview.
+- `voice/wave.js` draws what the microphone hears. It gets one level for every 80 ms of sound.
 - `composer/names.js` asks for the file names after `@`: it waits while the person types and drops old answers. Without the route, only members show.
 - `views/conversation/steps-to-begin.js` is the list of a new person and `updated.js` the line after an update. Browser values: `openteam.began`, `openteam.version`.
 - Settings > General is `views/settings/browser.js`; its rows about this computer are `computer.js`. A button there that needs a route the server does not have (404) is not offered.

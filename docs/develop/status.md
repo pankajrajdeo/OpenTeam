@@ -13,6 +13,8 @@ The automated tests cover these, with stand-ins for the coding agents and chat s
 - Shared work on one task list; work that goes on for hours, also after a restart.
 - Going back (conversation, files or both, with undo), editing, retrying, branching.
 - Memory, routines and goals, channel agents, tool servers and skills.
+- Files beside the conversation: previews, editing by hand with conflicts, undo and earlier versions, quoting a part, printing.
+- Dictation: tried in Chrome with recorded speech, not with a real microphone.
 - Web page, MCP server, Mac app, phone over Tailscale, Slack, Telegram, Microsoft Teams (preview).
 
 Tried with real programs: going back (all three), lasting work after a hard stop, approvals and tool-server questions (Claude Code, Codex), and the Mac app on an Intel Mac with made-up data. On 31 December 2026, on one Mac with all three: a second opinion of two makers, shared work in six parts, approvals, memory across members, a page made and opened beside the conversation, and Claude Code's commands in its own sandbox.
@@ -23,7 +25,8 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 - OAuth sign-ins of connected services, real GitHub pull requests, copying a project from GitHub.
 - AWS Bedrock, a really used-up limit, an overloaded service.
 - Going back with real agents for files only, conversation only, and undo (both together was tried with Claude Code).
-- A real phone, Safari, Firefox, a screen reader.
+- A real phone, Safari, Firefox, a screen reader, a printed page.
+- Opening a file in a real text editor or in the Finder from the page.
 - Sleep, a closed lid, a power cut.
 - The Mac app on Apple silicon, its menu bar, notices, dictation and start at login, and the one-line install from GitHub.
 - A new Mac: the install line with no coding program, the installers of Anthropic, OpenAI and Google (by it or from the page), a first sign-in from the page, the macOS folder question's name, "Open System Settings". Tried with stand-ins only.

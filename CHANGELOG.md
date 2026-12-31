@@ -13,6 +13,12 @@ The first version.
 - Second opinion: two members answer on their own and check each other, side by side.
 - Shared work with a plan and a board; groups; routines; memory of each project; skills and tool servers (MCP).
 
+**Files and pages**
+
+- PDF, Word, Excel, slides, CSV, Markdown, images, diagrams, code and web pages open beside the conversation and follow the work.
+- Select a part of a file or an answer and ask for a change. Edit text files yourself, with undo and earlier versions.
+- Name a file with `@`, find the files of a project in one place, print a file or a conversation.
+
 **Control**
 
 - Agents are read-only unless you allow more: ask before changes, or work without asking for a limited time.
@@ -32,6 +38,12 @@ The first version.
 - A small Mac app with a menu bar item and notices.
 - Slack and Telegram, and Microsoft Teams as a preview (not tried in a real organisation).
 - Channel agents answer other people's questions from sources you name, and ask your team when unsure.
+
+**Made to be used all day**
+
+- Light and dark, text size, width, an easier font, more contrast; notices with a sound; Enter or Cmd Enter to send; keys for everything.
+- Dictation on your own computer, with a waveform while you speak.
+- One button checks the whole setup and says what to repair.
 
 **Accounts and setup**
 

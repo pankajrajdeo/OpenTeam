@@ -749,7 +749,7 @@ img.in-doc {
   width: 100%;
   min-width: 0;
   min-height: 0;
-  padding-inline: 0 var(--s16);
+  padding-inline: var(--s8) var(--s16);
   overflow: auto;
   overscroll-behavior: contain;
   border: 0;
@@ -859,4 +859,14 @@ img.in-doc {
   width: 100%;
   height: 8lh;
   border-bottom: 1px solid var(--line);
+}
+/* On a phone the choice of view has a line of its own, and the buttons stay beside the name. */
+@media (max-width: 500px) {
+  .viewer-bar .extra {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .viewer-bar .extra .seg {
+    flex: 1;
+  }
 }

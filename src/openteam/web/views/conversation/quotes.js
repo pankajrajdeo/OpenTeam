@@ -1,5 +1,5 @@
 // Passages of a file or an answer that go with the next message: a chip above the text for each, kept for each conversation
-// like the draft, and sent as quoted blocks before the person's words.
+// like the draft, and sent as quotations after the person's words.
 import { $, h, icon } from '../../parts/element.js';
 import { iconButton } from '../../parts/button.js';
 import { store } from '../../app/store.js';
@@ -27,16 +27,20 @@ function span(lines) {
 }
 const oneLine = (words) => String(words).replace(/\s+/g, ' ').trim();
 
-// What the member reads, in the form of a remark on a change. The fence is longer than any in the passage, so that the
-// passage stays text.
+// Files whose passages are read as words. A passage of any other file is code and keeps its spaces.
+const PROSE = ['md', 'markdown', 'txt', 'docx', 'pptx', 'pdf', 'html', 'htm', 'csv', 'tsv', 'xlsx'];
+
+// What the member reads after the person's words. The fence is longer than any in the passage, so that it stays text.
 export const quoted = (list) =>
   list
     .map((q) => {
-      const ticks = Math.max(2, ...Array.from(q.text.matchAll(/`+/g), (m) => m[0].length));
-      const fence = '`'.repeat(ticks + 1);
       const at = span(q.lines);
       const from = q.path ? `\`${oneLine(q.path).replaceAll('`', "'")}${at ? `:${at}` : ''}\`` : oneLine(q.where);
-      return `${from}\n${fence}\n${q.text}\n${fence}`;
+      const ending = q.path?.match(/\.(\w{1,10})$/)?.[1].toLowerCase() ?? '';
+      if (!q.path || PROSE.includes(ending)) return `From ${from}:\n\n${q.text.replace(/^/gm, '> ')}`;
+      const ticks = Math.max(2, ...Array.from(q.text.matchAll(/`+/g), (m) => m[0].length));
+      const fence = '`'.repeat(ticks + 1);
+      return `From ${from}:\n\n${fence}${ending}\n${q.text}\n${fence}`;
     })
     .join('\n\n');
 

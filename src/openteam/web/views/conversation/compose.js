@@ -506,7 +506,7 @@ export async function send(option, other) {
   const { id } = app;
   const key = id ?? '';
   const held = own ? quotesOf(id) : [];
-  const text = words && held.length ? `${quoted(held)}\n\n${words}` : words;
+  const text = words && held.length ? `${words}\n\n${quoted(held)}` : words;
   if (!text || making || app.sending.has(key) || (own && !can)) return;
   if (own && startersDue()) {
     making = true;
