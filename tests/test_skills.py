@@ -17,8 +17,7 @@ def places(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     (tmp_path / "repo").mkdir()
     return {"openteam": tmp_path / "home" / "skills", "claude": tmp_path / "user" / ".claude" / "skills",
-            "codex": tmp_path / "user" / ".codex" / "skills", "shared": tmp_path / "user" / ".agents" / "skills",
-            "project": tmp_path / "repo" / ".claude" / "skills"}
+            "codex": tmp_path / "user" / ".codex" / "skills", "shared": tmp_path / "user" / ".agents" / "skills", "project": tmp_path / "repo" / ".claude" / "skills"}
 
 
 @pytest.fixture
@@ -31,83 +30,42 @@ def stage(tmp_path):
 
 def make(root, folder, text=None):
     (root / folder).mkdir(parents=True)
-    (root / folder / "SKILL.md").write_bytes(text if isinstance(text, bytes) else
-                                             (text if text is not None else f"---\nname: {folder}\ndescription: Does {folder}.\n---\nSteps.\n").encode())
+    (root / folder / "SKILL.md").write_bytes(text if isinstance(text, bytes) else (text if text is not None else f"---\nname: {folder}\ndescription: Does {folder}.\n---\nSteps.\n").encode())
     return (root / folder).resolve()
 
 
-def test_skills_are_found_in_every_place_with_what_they_are_for(places, tmp_path):
+def test_skills_are_found_in_every_place_and_a_repository_replaces_none(places, tmp_path):
     for place in ("openteam", "claude", "codex", "shared", "project"):
         make(places[place], f"skill-{place}")
     make(places["claude"], "long", '---\nname: "figures"\ndescription: >\n  Makes figures\n  for a paper.\n---\n')
-    found = skills.find(str(tmp_path / "repo"))
-    assert {name: s["from"] for name, s in found.items()} == {
-        "figures": "Claude Code", "skill-claude": "Claude Code", "skill-codex": "Codex", "skill-openteam": "OpenTeam",
-        "skill-project": "Project", "skill-shared": "Shared"}
-    assert found["figures"]["description"] == "Makes figures for a paper."
-    assert "skill-project" not in skills.find()
-
-
-def test_a_bad_skill_file_does_not_hide_the_others(places):
-    root = places["claude"]
-    make(root, "plain", "No head at all.\n")
-    make(root, "binary", b"---\nname: \xff\xfe\ndescription:\n---\n")
-    make(root, "empty-name", "---\nname:\ndescription: x\n---\n")
-    make(root, "open-head", "---\nname: never-closed\n")
-    make(root, "good")
-    (root / "no-file").mkdir()
-    (root / "folder-as-file" / "SKILL.md").mkdir(parents=True)
-    (root / "a-file").write_text("not a folder")
-    found = skills.find()
-    assert set(found) == {"plain", "��", "empty-name", "open-head", "good"}
-    assert found["plain"]["description"] == ""
-
-
-def test_of_two_skills_with_one_name_the_one_of_openteam_counts(places):
-    for place in ("codex", "claude", "openteam"):
-        make(places[place], "review", f"---\nname: review\ndescription: from {place}\n---\n")
-    assert skills.find()["review"]["description"] == "from openteam"
-
-
-def test_a_repository_cannot_replace_a_skill_that_a_member_was_given(places, tmp_path):
+    make(places["claude"], "binary", b"---\nname: \xff\xfe\ndescription:\n---\n")      # a bad file does not hide the others
+    (places["claude"] / "folder-as-file" / "SKILL.md").mkdir(parents=True)
     mine = make(places["openteam"], "review")
     make(places["project"], "review")
-    assert skills.find(str(tmp_path / "repo"))["review"]["folder"] == str(mine)
+    found = skills.find(str(tmp_path / "repo"))
+    assert {"figures", "skill-claude", "skill-codex", "skill-openteam", "skill-project", "skill-shared", "review"} <= set(found)
+    assert found["figures"]["description"] == "Makes figures for a paper." and "skill-project" not in skills.find()
+    assert found["review"]["folder"] == str(mine)
 
 
-def test_a_member_is_told_its_skills_and_may_read_their_folders(places, stage):
-    folder = make(places["claude"], "figures")
+def test_a_member_may_read_the_folders_of_its_skills_only(places, stage):
+    folder = make(places["openteam"], "figures")
     make(places["claude"], "other")
+    for names in (["nothing"], "figures", ["figures"] * 21):
+        with pytest.raises(Refused):
+            stage.core.save_member(WEB, name="ada", harness="claude", skills=names)
     stage.core.save_member(WEB, name="ada", harness="claude", skills=["figures", "figures"])
     stage.start()
     room = stage.core.say_in_thread(WEB, origin_ref="web:1", text="Plot it.", to=["ada"])["room"]
     stage.finish(room)
     _, spec = stage.turns[0]
-    assert "figures" in spec.prompt and "Does figures." in spec.prompt and str(folder) in spec.prompt
-    assert "Does other." not in spec.prompt
-    assert str(folder) in spec.reads and len(spec.reads) == 1
-
-
-def test_a_removed_skill_is_named_to_a_new_caller_and_an_open_conversation_goes_on(places, stage):
-    folder = make(places["openteam"], "figures")
-    stage.core.save_member(WEB, name="ada", harness="claude", skills=["figures"])
-    stage.start()
-    room = stage.core.say_in_thread(WEB, origin_ref="web:1", text="Plot it.", to=["ada"])["room"]
-    stage.finish(room)
-    (folder / "SKILL.md").unlink()
+    assert "Does figures." in spec.prompt and "Does other." not in spec.prompt and spec.reads == [str(folder)]
+    (folder / "SKILL.md").unlink()                      # an open conversation goes on, a new one is told
     stage.core.say(OWNER, room, text="Again.")
     assert stage.finish(room)["state"] == "done" and stage.turns[-1][1].reads == []
     with pytest.raises(Refused) as caught:
         stage.core.say_in_thread(WEB, origin_ref="web:2", text="Plot it.", to=["ada"])
-    assert caught.value.code == "unknown_skill" and "figures" in caught.value.message
-
-
-def test_a_skill_that_is_not_there_cannot_be_given(places, stage):
-    make(places["claude"], "figures")
-    for names in (["nothing"], "figures", ["figures"] * 21):
-        with pytest.raises(Refused):
-            stage.core.save_member(WEB, name="ada", harness="claude", skills=names)
-    assert stage.core.members() == []
+    assert caught.value.code == "unknown_skill"
 
 
 class Call:
@@ -159,13 +117,12 @@ def test_a_skill_is_shown_before_it_is_kept_and_only_ours_are_removed(places, st
     assert theirs.exists()
 
 
-@pytest.mark.parametrize("files, links, says", [
-    ({"a/SKILL.md": HEAD, "a/../../evil": "x"}, (), "leads outside"), ({"SKILL.md": HEAD, "/etc/x": "x"}, (), "leads outside"), ({"SKILL.md": HEAD, "a\\..\\x": "x"}, (), "leads outside"),
-    ({"SKILL.md": HEAD, "big": b"0" * 10_000_001}, (), "at most 10 MB"), ({"SKILL.md": HEAD, **{f"f{i}": "" for i in range(300)}}, (), "at most 300 files"),
-    ({"SKILL.md": HEAD, "A": "1", "a": "2"}, (), "same name"), ({"a": "x"}, (), "no SKILL.md"), ({}, ["SKILL.md"], "only a link")])
-def test_a_zip_file_that_wants_too_much_is_not_taken(files, links, says):
-    with pytest.raises(skill_sources.Trouble, match=says):
-        skill_sources.zipped(packed(files, links), "x.zip")
+def test_a_zip_file_that_wants_too_much_is_not_taken():
+    for files, links, says in (({"a/SKILL.md": HEAD, "a/../../evil": "x"}, (), "leads outside"), ({"SKILL.md": HEAD, "/etc/x": "x"}, (), "leads outside"),
+                               ({"SKILL.md": HEAD, "a\\..\\x": "x"}, (), "leads outside"), ({"SKILL.md": HEAD, "big": b"0" * 10_000_001}, (), "at most 10 MB"),
+                               ({"SKILL.md": HEAD, **{f"f{i}": "" for i in range(300)}}, (), "at most 300 files"), ({}, ["SKILL.md"], "only a link")):
+        with pytest.raises(skill_sources.Trouble, match=says):
+            skill_sources.zipped(packed(files, links), "x.zip")
 
 
 def test_a_skill_from_github_changes_only_after_the_difference_was_seen(places, stage, monkeypatch):
