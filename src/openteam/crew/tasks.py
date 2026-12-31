@@ -21,7 +21,7 @@ from ..projects import folders as projects
 from ..projects.folders import tree
 from ..projects.links import REVIEW, strange
 from ..system import config
-from ..system.callers import OWNER, Principal, Refused, _text
+from ..system.callers import OWNER, Principal, Refused, _text, refuse
 from . import used
 from .routines import ROOM_AGAIN, _time as clock
 from ..system.redact import redact
@@ -45,10 +45,6 @@ PERSON = ("person", "me", "you", "user", "human", "the person")
 RESULT_CHARS = 20_000   # what a task came to, as it is kept
 BUILT_ON_CHARS = 6_000  # of it, for each task that builds on it
 DONE_WHEN = (10, 600)   # characters
-
-
-def refuse(code: str, message: str, status: int = 400, **more):
-    return Refused(code, message, status, **more)
 
 
 class Tasks:

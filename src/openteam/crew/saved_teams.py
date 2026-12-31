@@ -15,7 +15,7 @@ import uuid
 from ..agents import tools as toolbox
 from ..engine import prompts
 from ..projects import folders as projects
-from ..system.callers import OWNER, Refused, _int, _text
+from ..system.callers import OWNER, _int, _text, refuse
 from ..system.config import CHATS, load
 from ..system.redact import redact
 from ..system.routes import route
@@ -31,10 +31,6 @@ WRITES = ("work", "repair", "open", "settle")                            # the p
 WAIT_S = 4 * 3600             # then a question about the plan or a limit ends the run; it never counts as a yes
 CHANGES_CHARS = 40_000        # of the changed files in the prompt of a checker
 OPTIONS = {"plan": ["Go", "Stop"], "limit": ["Go on", "Stop and report"], "result": ["Keep", "Send back"], "back": None}
-
-
-def refuse(code: str, message: str, status: int = 400, **more):
-    return Refused(code, message, status, **more)
 
 
 def word(text: str) -> str:

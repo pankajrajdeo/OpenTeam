@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from ..system import config
-from ..system.callers import Refused
+from ..system.callers import refuse
 from ..system.routes import route
 
 log = logging.getLogger("openteam")
@@ -35,10 +35,6 @@ KEYS = {"bedrock": ("AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET
         "api": ("ANTHROPIC_API_KEY",), "vertex": ("GOOGLE_APPLICATION_CREDENTIALS",)}
 THROTTLED = "The company cloud is slowing requests down. This passes by itself: try again in a minute."
 ESCAPES = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]")
-
-
-def refuse(code: str, message: str, status: int = 400, **more):
-    return Refused(code, message, status, **more)
 
 
 def seen(core, harness: str, account: str | None, event: dict) -> None:

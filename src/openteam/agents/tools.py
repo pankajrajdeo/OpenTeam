@@ -26,7 +26,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..system import config
-from ..system.callers import Refused
+from ..system.callers import refuse
 from ..system.redact import redact
 from ..system.routes import route
 from . import foreign, signin
@@ -45,10 +45,6 @@ PASSED = ("HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYP
 ONLY = "import os, sys; keep = sys.argv[1].split(','); os.execvpe(sys.argv[2], sys.argv[2:], {k: v for k, v in os.environ.items() if k in keep})"
 
 
-def _refuse(code: str, message: str, status: int = 400, **more):
-    return Refused(code, message, status, **more)
-
-
 def known() -> dict[str, dict]:
     """Every tool server by name, without those that cannot be read."""
     out = {}
@@ -62,52 +58,52 @@ def known() -> dict[str, dict]:
 
 def _pairs(value, what: str, key: str) -> dict:
     if not isinstance(value or {}, dict) or len(value or {}) > 30:
-        raise _refuse("invalid", f"`{what}` must be a table of names and values.")
+        raise refuse("invalid", f"`{what}` must be a table of names and values.")
     out = {str(k).strip(): str(v) for k, v in (value or {}).items()}
     for name, text in out.items():
         if not re.fullmatch(key, name) or re.search(r"[\r\n\x00]", text) or len(text) > 8000:
-            raise _refuse("invalid", f"Check {name!r} in `{what}`.")
+            raise refuse("invalid", f"Check {name!r} in `{what}`.")
     return out
 
 
 def checked(name, entry) -> dict:
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,23}", str(name)) or name in OURS:
-        raise _refuse("bad_name", "The name has up to 24 small letters, digits, - and _, begins with a letter, and is not `room`.", field="name")
+        raise refuse("bad_name", "The name has up to 24 small letters, digits, - and _, begins with a letter, and is not `room`.", field="name")
     if not isinstance(entry, dict):
-        raise _refuse("invalid", "A tool server has a `url` or a `command`.")
+        raise refuse("invalid", "A tool server has a `url` or a `command`.")
     out = {"free": entry.get("free") is True, "about": str(entry.get("about") or "").strip().replace("\n", " ")[:200]}
     uses = entry.get("tools") or {}
     if not isinstance(uses, dict) or len(uses) > MOST_TOOLS or any(use not in USES or not 0 < len(str(tool)) <= 200 for tool, use in uses.items()):
-        raise _refuse("invalid", f"`tools` names each tool with one of: {', '.join(USES)}.")
+        raise refuse("invalid", f"`tools` names each tool with one of: {', '.join(USES)}.")
     out["tools"] = {str(tool): use for tool, use in uses.items()}
     if entry.get("url"):
         url = str(entry["url"]).strip()
         if not re.fullmatch(r"https?://[^\s\"'<>\\]{1,2000}", url):
-            raise _refuse("invalid", "The address begins with https:// or http://.", field="url")
+            raise refuse("invalid", "The address begins with https:// or http://.", field="url")
         if url.startswith("http://") and not re.match(r"http://(127\.0\.0\.1|localhost|\[::1\])[:/]", url + "/"):
-            raise _refuse("invalid", "Without encryption only an address on this computer is taken. Use https://.", field="url")
+            raise refuse("invalid", "Without encryption only an address on this computer is taken. Use https://.", field="url")
         if entry.get("gh") is True:      # the token of `gh` is asked for when it is needed; nothing of it is kept here
             if not re.fullmatch(GH_AT, url):
-                raise _refuse("invalid", "The sign-in of gh is for GitHub’s own tool server only.", field="url")
+                raise refuse("invalid", "The sign-in of gh is for GitHub’s own tool server only.", field="url")
             return {**out, "free": False, "url": url, "headers": {}, "gh": True}
         client = _pairs(entry.get("client"), "client", r"id|secret|scope")
         if client and not client.get("id"):
-            raise _refuse("invalid", "The client secret goes with a client ID. Give both, or neither.")
+            raise refuse("invalid", "The client secret goes with a client ID. Give both, or neither.")
         return {**out, "url": url, "headers": _pairs(entry.get("headers"), "headers", r"[A-Za-z0-9-]{1,80}"), **({"client": client} if client else {})}
     command, args = str(entry.get("command") or "").strip(), entry.get("args") or []
     if not command or not isinstance(args, list) or len(args) > 60 or any(not isinstance(a, str) or "\x00" in a for a in args):
-        raise _refuse("invalid", "Give the address of the tool server, or the command that starts it.")
+        raise refuse("invalid", "Give the address of the tool server, or the command that starts it.")
     return {**out, "command": command, "args": args, "env": _pairs(entry.get("env"), "env", r"[A-Za-z_][A-Za-z0-9_]{0,80}")}
 
 
 def check(names) -> list[str]:
     """The tool servers given to a member."""
     if not isinstance(names, list) or len(names) > PER_MEMBER:
-        raise _refuse("invalid", f"`tools` must be a list of at most {PER_MEMBER} names.")
+        raise refuse("invalid", f"`tools` must be a list of at most {PER_MEMBER} names.")
     here = known()
     for name in names:
         if name not in here:
-            raise _refuse("unknown_tool", f"There is no tool server {name!r}.", allowed=list(here))
+            raise refuse("unknown_tool", f"There is no tool server {name!r}.", allowed=list(here))
     return list(dict.fromkeys(names))
 
 
@@ -293,7 +289,7 @@ def attempt(name: str, entry: dict) -> list[dict]:
         try:
             key = {"Authorization": f"Bearer {_gh_token()}"}
         except Exception as error:
-            raise _refuse("not_reached", str(getattr(error, "message", "gh is not signed in on this computer.")), 502) from None
+            raise refuse("not_reached", str(getattr(error, "message", "gh is not signed in on this computer.")), 502) from None
     else:
         key = signin.header(name, entry)
     if key:
@@ -301,20 +297,20 @@ def attempt(name: str, entry: dict) -> list[dict]:
     try:
         found = _over_http(entry) if "url" in entry else _over_pipe(entry)
         if entry.get("client") and not key and signin.offered(name, entry):
-            raise _refuse("sign_in", "It asks you to sign in.", 409)      # it lists its tools to everybody, and uses them only for who signed in
+            raise refuse("sign_in", "It asks you to sign in.", 409)      # it lists its tools to everybody, and uses them only for who signed in
         return found
     except urllib.error.HTTPError as error:
         if error.code == 401 and "Authorization" not in entry["headers"]:
-            raise _refuse("sign_in", "It asks you to sign in.", 409) from None
+            raise refuse("sign_in", "It asks you to sign in.", 409) from None
         if error.code == 401 and key and not entry.get("gh"):
             signin.refused(name, entry)
-            raise _refuse("sign_in", "It no longer takes the sign-in. Sign in again.", 409) from None
-        raise _refuse("not_reached", "It did not take the key. Check it with the service, and write it again under Change." if error.code in (401, 403)
-                      else f"It answered with the error {error.code}. Check the address." if error.code < 500 else "The service has a problem of its own. Try again later.", 502) from None
+            raise refuse("sign_in", "It no longer takes the sign-in. Sign in again.", 409) from None
+        raise refuse("not_reached", "It did not take the key. Check it with the service, and write it again under Change." if error.code in (401, 403)
+                     else f"It answered with the error {error.code}. Check the address." if error.code < 500 else "The service has a problem of its own. Try again later.", 502) from None
     except FileNotFoundError:
-        raise _refuse("not_reached", f"The command {entry.get('command')!r} was not found. Check that the program is installed.", 502) from None
+        raise refuse("not_reached", f"The command {entry.get('command')!r} was not found. Check that the program is installed.", 502) from None
     except (OSError, ValueError, AttributeError) as error:
-        raise _refuse("not_reached", f"It could not be reached: {redact(str(getattr(error, 'reason', None) or error))[:300]}", 502) from None
+        raise refuse("not_reached", f"It could not be reached: {redact(str(getattr(error, 'reason', None) or error))[:300]}", 502) from None
 
 
 def looked(name: str, entry: dict) -> list[dict]:
@@ -359,15 +355,15 @@ def save(args: dict, lent: dict | None = None) -> dict:
     """Add one or change one. `lent` is the entry it is taken from, when it comes from another program or from what was pasted."""
     name, was, own = str(args.get("name") or "").strip(), args.get("was"), config.saved_tools()
     if name in config.load()["mcp"] and name != was:
-        raise _refuse("bad_name", f"There is a tool server {name!r} already. Choose another name.", field="name")
+        raise refuse("bad_name", f"There is a tool server {name!r} already. Choose another name.", field="name")
     if was and (was not in own or was != name):
-        raise _refuse("not_found", "Only a tool server that was added here can be changed, and it keeps its name.", 404)
+        raise refuse("not_found", "Only a tool server that was added here can be changed, and it keeps its name.", 404)
     given = {k: args.get(k) for k in ("url", "command", "args", "headers", "env", "client", "free", "about", "gh") if args.get(k) is not None}
     if args.get("line"):
         try:
             given["command"], *given["args"] = shlex.split(str(args["line"]))
         except ValueError:
-            raise _refuse("invalid", "A quotation mark is missing in the command.", field="command") from None
+            raise refuse("invalid", "A quotation mark is missing in the command.", field="command") from None
     kept = lent or own.get(name) or {}
     if not given.get("url") and not given.get("command"):      # the page does not know an address with a key in it, and leaves it out
         given.update({k: kept[k] for k in ("url", "command", "args") if k in kept})
@@ -381,7 +377,7 @@ def save(args: dict, lent: dict | None = None) -> dict:
             if part == "client":
                 entry[part] = {k: v for k, v in entry[part].items() if v}
             elif not all(entry[part].values()):
-                raise _refuse("invalid", f"Give the value of {next(k for k, v in entry[part].items() if not v)}.")
+                raise refuse("invalid", f"Give the value of {next(k for k, v in entry[part].items() if not v)}.")
     try:
         found = attempt(name, entry)
     except Exception as error:
@@ -412,11 +408,11 @@ def _use(call, name):
     """What each tool may do. All that are known are written down, so that one which comes later asks first."""
     own, uses = config.saved_tools(), call.args.get("tools")
     if name not in own:
-        raise _refuse("not_found", "This tool server stands in config.toml. Change it there.", 404)
+        raise refuse("not_found", "This tool server stands in config.toml. Change it there.", 404)
     entry = checked(name, own[name])
     listed = [t["name"] for t in (_states().get(name) or {}).get("tools") or []]
     if not isinstance(uses, dict) or set(uses) - set(listed):
-        raise _refuse("invalid", "The list of its tools has changed. Try the tool server again, then choose.")
+        raise refuse("invalid", "The list of its tools has changed. Try the tool server again, then choose.")
     entry = checked(name, {**entry, "free": False, "tools": {**{t: use_of(entry, t) for t in listed}, **uses}})
     _write({**own, name: entry})
     return shown(name, entry, True)
@@ -427,19 +423,19 @@ def _act(call, name, what):
     if what != "delete":
         entry = known().get(name)
         if not entry:
-            raise _refuse("not_found", f"There is no tool server {name!r}.", 404)
+            raise refuse("not_found", f"There is no tool server {name!r}.", 404)
         if what == "try":
             looked(name, entry)
             return shown(name, entry, name in config.saved_tools())
         if "url" not in entry:
-            raise _refuse("invalid", "A program on this computer has no sign-in here. Give its keys instead.")
+            raise refuse("invalid", "A program on this computer has no sign-in here. Give its keys instead.")
         try:
             return signin.begin(name, entry)
         except signin.Trouble as error:
-            raise _refuse("own_client" if error.own_client else "no_sign_in", str(error), 502) from None
+            raise refuse("own_client" if error.own_client else "no_sign_in", str(error), 502) from None
     own = config.saved_tools()
     if name not in own:
-        raise _refuse("not_found", "Only a tool server that was added here can be removed; the others stand in config.toml.", 404)
+        raise refuse("not_found", "Only a tool server that was added here can be removed; the others stand in config.toml.", 404)
     own.pop(name)
     signin.forget(name)
     noted(name, None)

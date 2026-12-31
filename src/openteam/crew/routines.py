@@ -18,7 +18,7 @@ from ..engine.db import ACTIVE
 from ..engine import prompts
 from ..projects import folders as projects
 from ..system import config
-from ..system.callers import Principal, Refused, _int, _text
+from ..system.callers import Principal, Refused, _int, _text, refuse
 from ..system.redact import redact
 from ..system.routes import route
 from . import goals, looks, standing
@@ -44,10 +44,6 @@ def person_spoke(core, rooms: list[str]) -> float:
     """When a person last said something in these rooms. What a routine posts in their name does not count."""
     return core.db.value("SELECT max(m.at) FROM messages m LEFT JOIN runs r ON r.id=m.run WHERE m.sender='human' "
                          f"AND coalesce(json_extract(r.policy, '$.auto'), 0)=0 AND m.room IN ({','.join('?' * len(rooms))})", *rooms) or 0
-
-
-def _refuse(code: str, message: str, status: int = 400, **more):
-    return Refused(code, message, status, **more)
 
 
 # ---- times -----------------------------------------------------------------------------------------
@@ -97,35 +93,35 @@ def latest_due(schedule: dict, due: float, now: float) -> float:
 
 def check_schedule(value, now: float, looks_first: bool = False) -> dict:
     if not isinstance(value, dict) or value.get("every") not in EVERY:
-        raise _refuse("invalid", "Choose how often it runs.", allowed=EVERY)
+        raise refuse("invalid", "Choose how often it runs.", allowed=EVERY)
     every = value["every"]
     if every == "minutes":
         minutes = value.get("minutes")
         if not looks_first:
-            raise _refuse("invalid", "Every few minutes is only for a routine that looks first.")
+            raise refuse("invalid", "Every few minutes is only for a routine that looks first.")
         if isinstance(minutes, bool) or not isinstance(minutes, int) or not 5 <= minutes <= 59:
-            raise _refuse("invalid", "The number of minutes must be from 5 to 59.", field="minutes")
+            raise refuse("invalid", "The number of minutes must be from 5 to 59.", field="minutes")
         return {"every": every, "minutes": minutes}
     if every == "hours":
         hours = value.get("hours")
         if isinstance(hours, bool) or not isinstance(hours, int) or not 1 <= hours <= 168:
-            raise _refuse("invalid", "The number of hours must be from 1 to 168.", field="hours")
+            raise refuse("invalid", "The number of hours must be from 1 to 168.", field="hours")
         return {"every": every, "hours": hours}
     out = {"every": every, "at": str(value.get("at") or "")}
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", out["at"]):
-        raise _refuse("invalid", "Give the time of day, such as 09:00.", field="at")
+        raise refuse("invalid", "Give the time of day, such as 09:00.", field="at")
     if every == "week":
         day = value.get("day")
         if isinstance(day, bool) or day not in range(7):
-            raise _refuse("invalid", "Choose the day of the week.")
+            raise refuse("invalid", "Choose the day of the week.")
         out["day"] = day
     if every == "once":
         try:
             out["date"] = date.fromisoformat(str(value.get("date"))).isoformat()
         except ValueError:
-            raise _refuse("invalid", "Give the date.", field="date") from None
+            raise refuse("invalid", "Give the date.", field="date") from None
         if not following(out, now):
-            raise _refuse("invalid", "That time has passed. Choose a later one.", field="date")
+            raise refuse("invalid", "That time has passed. Choose a later one.", field="date")
     return out
 
 
@@ -166,8 +162,8 @@ class Routines:
     def room_today(self) -> None:
         most = self.full_today()
         if most:
-            raise _refuse("limit_day", f"{most} runs began by themselves today. The rest wait.", 429,
-                          next="Raise limits.auto_per_day in the config if that is too few.")
+            raise refuse("limit_day", f"{most} runs began by themselves today. The rest wait.", 429,
+                         next="Raise limits.auto_per_day in the config if that is too few.")
 
     # ---- what the person does ------------------------------------------------------------------
 
@@ -178,14 +174,14 @@ class Routines:
     def _get(self, ident) -> dict:
         row = self.db.one("SELECT * FROM routines WHERE id=?", ident)
         if not row:
-            raise _refuse("not_found", "This routine is not here any more.", 404)
+            raise refuse("not_found", "This routine is not here any more.", 404)
         return row
 
     def named(self, name_or_id: str) -> dict:
         row = self.db.one("SELECT * FROM routines WHERE name=? COLLATE NOCASE OR CAST(id AS TEXT)=? ORDER BY CAST(id AS TEXT)=? DESC",
                           name_or_id, name_or_id, name_or_id)
         if not row:
-            raise _refuse("not_found", f"There is no routine {name_or_id!r}.", 404, next="`openteam routine list` shows them.")
+            raise refuse("not_found", f"There is no routine {name_or_id!r}.", 404, next="`openteam routine list` shows them.")
         return row
 
     def list(self, p) -> dict:
@@ -219,46 +215,46 @@ class Routines:
         text = redact(_text(text, "text"))
         to = None if to in (None, "", "crew") else str(to)
         if to and to.lower() not in {t.lower() for t in self.targets()}:
-            raise _refuse("invalid", f"There is no member {to!r}.", allowed=self.targets(), field="to")
+            raise refuse("invalid", f"There is no member {to!r}.", allowed=self.targets(), field="to")
         project = project or None
         folders = config.load()["projects"]
         if project and project not in folders:
-            raise _refuse("unknown_project", f"No project {project!r}.", 404, allowed=list(folders), field="project")
+            raise refuse("unknown_project", f"No project {project!r}.", 404, allowed=list(folders), field="project")
         access = access or "read"
         if access not in ("read", "ask"):
-            raise _refuse("invalid", "A routine may only read, or ask before each change.", allowed=("read", "ask"))
+            raise refuse("invalid", "A routine may only read, or ask before each change.", allowed=("read", "ask"))
         place = place or "folder"
         if place not in ("folder", "copy"):
-            raise _refuse("invalid", "`place` is folder or copy.", allowed=("folder", "copy"))
+            raise refuse("invalid", "`place` is folder or copy.", allowed=("folder", "copy"))
         if not project:
             access, place = "read", "folder"
         if place == "copy" and not projects.branches(str(self.core._folder(p, None, project)[0]))["git"]:
-            raise _refuse("no_git", "This project is not a git repository, so there can be no separate copy. Choose the folder itself.")
+            raise refuse("no_git", "This project is not a git repository, so there can be no separate copy. Choose the folder itself.")
         if look:
             if p.scope != "web" or p.device:
-                raise _refuse("only_here", "Set what is looked at on the computer.", 403)
+                raise refuse("only_here", "Set what is looked at on the computer.", 403)
             if not project:
-                raise _refuse("invalid", "Only a routine with a project can look first.", field="project")
+                raise refuse("invalid", "Only a routine with a project can look first.", field="project")
             look = looks.check(look, self._folder(project))
         if until:
             old = self._get(id)["until"] if id is not None else None
             until, same = goals.check(until, old and json.loads(old)), True      # a goal stays in one conversation
         post = str(post) if post else None
         if post and not any(x["id"] == post and x["project"] in (None, project) for x in self.core.posts.places()):
-            raise _refuse("not_connected", "That chat is not connected, or belongs to another project.", field="post")
+            raise refuse("not_connected", "That chat is not connected, or belongs to another project.", field="post")
         now = self.clock()
         schedule = check_schedule(when, now, bool(look))
         if until and schedule["every"] == "once":
-            raise _refuse("invalid", "A goal needs more than one run. Choose how often.", field="every")
+            raise refuse("invalid", "A goal needs more than one run. Choose how often.", field="every")
         if look and schedule["every"] == "once":
-            raise _refuse("invalid", "Something that runs once does not look first. Choose how often.", field="every")
+            raise refuse("invalid", "Something that runs once does not look first. Choose how often.", field="every")
         values = {"name": name, "text": text, "target": to, "project": project, "access": access, "place": place, "same": int(bool(same)),
                   "schedule": json.dumps(schedule), "look": json.dumps(look) if look else None,
                   "until": json.dumps(until) if until else None, "post": post}
         with self.db.tx():
             taken = self.db.one("SELECT id FROM routines WHERE name=? COLLATE NOCASE", name)
             if taken and taken["id"] != id:
-                raise _refuse("bad_name", f"There is a routine named {name!r} already. Choose another name.", field="name")
+                raise refuse("bad_name", f"There is a routine named {name!r} already. Choose another name.", field="name")
             if id is None:
                 id = self.db.insert("routines", **values, next=following(schedule, now), created=now)
             else:
@@ -305,12 +301,12 @@ class Routines:
             row = self._get(ident)
             self._decided(row)
             if self._going(row):
-                raise _refuse("busy", "Its last run is still going. Wait for it, or stop it in its conversation.", 409)
+                raise refuse("busy", "Its last run is still going. Wait for it, or stop it in its conversation.", 409)
             entry = self.db.insert("routine_runs", routine=ident, due=now, at=now, state="starting")
         done = self._start(row, entry, now, auto=False)        # the person asked for this one
         if not done:
             found = self.db.one("SELECT error FROM routine_runs WHERE id=?", entry)
-            raise _refuse("not_started", (found or {}).get("error") or "Too much is running already. Try again in a few minutes.", 409)
+            raise refuse("not_started", (found or {}).get("error") or "Too much is running already. Try again in a few minutes.", 409)
         return done
 
     def following(self, schedule: dict, last: float | None = None) -> float | None:
@@ -319,7 +315,7 @@ class Routines:
     @staticmethod
     def _decided(row: dict) -> None:
         if row["until"] and row["paused"] in goals.WAITS + ("done",):
-            raise _refuse("decide", "This goal waits for your decision or is finished. Decide on the Routines page.", 409)
+            raise refuse("decide", "This goal waits for your decision or is finished. Decide on the Routines page.", 409)
 
     # ---- the clock -----------------------------------------------------------------------------
 
@@ -516,11 +512,11 @@ class Routines:
             done = self.db.value("SELECT count(*) FROM checks WHERE state IN ('done','open') AND about IS NULL AND note<>? AND created>? "
                                  f"AND room IN ({','.join('?' * len(family))})", ROOM_AGAIN, person_spoke(self.core, family), *family)
             if done >= IN_A_ROW:
-                raise _refuse("limit_chain", f"This conversation has looked again {IN_A_ROW} times in a row without the person.", 429,
-                              next="Finish now: say what you were waiting for, what you saw last, and what the person should do.")
+                raise refuse("limit_chain", f"This conversation has looked again {IN_A_ROW} times in a row without the person.", 429,
+                             next="Finish now: say what you were waiting for, what you saw last, and what the person should do.")
             if len(waiting) >= OPEN_CHECKS:
-                raise _refuse("limit_checks", f"This conversation has {OPEN_CHECKS} check-backs waiting already.", 429,
-                              next="Finish without one, and say what is left to check.")
+                raise refuse("limit_checks", f"This conversation has {OPEN_CHECKS} check-backs waiting already.", 429,
+                             next="Finish without one, and say what is left to check.")
             now = self.clock()
             at = now + minutes * 60
             self.db.insert("checks", room=turn["room"], seat=turn["seat"], note=note, at=at, door=run["policy"]["door"],
@@ -540,7 +536,7 @@ class Routines:
         with self.db.tx():
             row = self.db.one("SELECT * FROM checks WHERE id=? AND state='open'", ident)
             if not row:
-                raise _refuse("not_found", "This check-back is done or cancelled already.", 404)
+                raise refuse("not_found", "This check-back is done or cancelled already.", 404)
             self.db.update("checks", ident, state="cancelled")
             self.core._message(row["room"], None, "openteam", "notice",
                                f"The check at {_time(row['at'])} by {_who(row['seat'])} was cancelled.", ["human"])
