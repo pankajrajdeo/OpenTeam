@@ -215,7 +215,7 @@ export function noticeRows() {
   if (app.me.device) {
     if (!pushes)
       return line(
-        NAME,
+        'Not available here',
         /iPhone|iPad/.test(navigator.userAgent)
           ? 'On an iPhone they work once OpenTeam is on the home screen: press Share, then Add to Home Screen, and open it from there.'
           : 'This browser cannot show notices from OpenTeam. Use Chrome, Edge, Firefox or Safari.',
@@ -231,12 +231,12 @@ export function noticeRows() {
   }
   if (navigator.userAgent.includes('OpenTeamApp'))
     return line(
-      NAME,
+      'Shown by the app',
       `${SAYS}. The OpenTeam app shows them. You allow them or turn them off in System Settings, under Notifications.`,
     );
-  if (!('Notification' in window)) return line(NAME, 'This browser cannot show notices.');
+  if (!('Notification' in window)) return line('Not available here', 'This browser cannot show notices.');
   if (Notification.permission === 'denied')
-    return line(NAME, 'Your browser blocks notices from this page. Allow them in the site settings of the browser.');
+    return line('Blocked by your browser', 'Allow notices from this page in the site settings of the browser.');
   return [
     SWITCHES.map(([kind, name, about]) =>
       line(

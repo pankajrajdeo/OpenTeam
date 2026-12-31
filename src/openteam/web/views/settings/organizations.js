@@ -70,7 +70,7 @@ function line(org) {
   return row({
     title: org.name,
     about: [
-      org.goal ? h('span', { class: 'goal', dir: 'auto' }, org.goal) : '',
+      org.goal ? h('span', { class: 'goal', dir: 'auto', title: org.goal }, org.goal) : '',
       h('span', {}, parts.filter(Boolean).join(', ')),
       org.waits ? state('yours', `${count(org.waits, 'thing')} to decide`) : '',
     ],

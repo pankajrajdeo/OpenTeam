@@ -31,6 +31,13 @@ function branch(room, name) {
   if (!name) return null;
   if (app.id ? room.copy : choice.copy || linked()?.copy) {
     const from = !app.id && choice.copy && choice.branch;
+    // A removed copy says so where it was named, for whoever comes back later; the way back is in the menu of the folder.
+    if (app.id && room.copy_gone)
+      return [
+        'sheets',
+        'Copy removed',
+        'the separate copy was removed. “Bring the copy back” is in the menu of the folder',
+      ];
     return [
       'sheets',
       from ? `Copy of ${from}` : 'Separate copy',

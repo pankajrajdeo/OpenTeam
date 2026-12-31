@@ -103,7 +103,7 @@ class Programs:
         """The built-in programs that are not on this computer, with what the page has to say before it installs one."""
         found = self.core.adapters.available()
         return [{"name": a.name, "label": a.label, "maker": a.maker, "plan": a.plan, "host": a.hosts[0], "page": a.installer[2],
-                 "checks": "SHA-256 and code signature" if signing.possible() else "SHA-256"}
+                 "checks": "The file is whole (SHA-256) and signed by its maker" if signing.possible() else "The file is whole (SHA-256)"}
                 for a in adapters.ADAPTERS.built_in.values() if a.installer and a.name in found and not found[a.name].get("path")]
 
     def install(self, args: dict) -> dict:

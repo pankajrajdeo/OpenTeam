@@ -418,6 +418,11 @@ ul.plan {
 .lead-in h2 {
   font-size: var(--t24);
 }
+.lead-in > p > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--small);
+}
 .lead-in > p {
   max-width: 58ch;
   margin-top: var(--s8);

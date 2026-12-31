@@ -48,6 +48,12 @@ export const painter = (act) => {
   paint = act;
 }; // settings.js hands it in
 export const redraw = () => paint();
+// A choice on the page that belongs in the address: written there without a new step and without drawing the page again.
+let quiet = () => {};
+export const quieter = (act) => {
+  quiet = act;
+}; // settings.js hands it in
+export const stay = (to) => quiet(to);
 
 const keyOf = (el) =>
   el.dataset.key ||

@@ -45,7 +45,7 @@ export function voiceRows() {
     state.kept.map(({ pack, languages, bytes }) =>
       line(
         `Model for ${spoken(languages)}`,
-        `TinyASR, ${mb(bytes)}, on this computer.`,
+        `TinyASR, ${mb(bytes)}, on this computer. Removed, it is downloaded again when you need it.`,
         button(
           'Remove',
           () =>
