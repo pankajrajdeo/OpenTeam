@@ -75,9 +75,14 @@ enum Program {
         return URLSession(configuration: setup)
     }()
 
-    /// GET from our own program. The status is 0 when it does not answer.
-    static func read(_ url: URL, cookie: String? = nil, done: @escaping (Int, [String: Any]) -> Void) {
+    /// GET from our own program, or POST with a body. The status is 0 when it does not answer.
+    static func read(_ url: URL, cookie: String? = nil, post: [String: Any]? = nil, done: @escaping (Int, [String: Any]) -> Void) {
         var ask = URLRequest(url: url)
+        if let post = post {
+            ask.httpMethod = "POST"
+            ask.httpBody = try? JSONSerialization.data(withJSONObject: post)
+            ask.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
         if let cookie = cookie { ask.setValue("openteam=\(cookie)", forHTTPHeaderField: "Cookie") }
         session.dataTask(with: ask) { data, reply, _ in
             let found = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]

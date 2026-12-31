@@ -135,6 +135,13 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 - **Limits.** `runs_per_day` under `[slack]`, `[teams]` or `[telegram]` in the config (40 by default).
 - **Privacy.** Passwords and keys of common kinds are removed from replies, and a post that still seems to hold one is held back. Other secrets are not recognised. Replies can quote your project files, and the chat service stores them.
 
+## Away, or keeping your plan
+
+- **Pause everything.** At the foot of "At work" (or `openteam pause`, "pause" in your own chat with the bot, or the menu bar of the Mac app) nothing runs any more: work under way stops, and routines, goals and channel agents wait, also after a restart. A line on the page says since when. **Go on** (`openteam go-on`, or "go on") takes everything up from where it was; nothing is lost. If something may already have been sent out, you are asked first.
+- **Keep a fifth of my plan for me** (Settings > Accounts, on at first). What OpenTeam starts by itself, such as routines, goals and waking a lead, waits while more than 80% of a limit is used, and says until when. What you start goes on. A program that does not tell how much is used is named there.
+- **A routine that fails** is tried again after 30 minutes, then after twice as long, at most every 6 hours. It pauses after three failures that will not pass by themselves; a used-up limit or no network never pauses it. Its page shows why and when the next try is.
+- **Shared work that stands still** (nobody works, nothing waits for you, nothing is set for later): the lead is woken once. If it still stands, you are asked once: **Go on** or **Stop it**.
+
 ## Safety
 
 [SECURITY.md](../SECURITY.md) says what each agent can read, write and run, and what OpenTeam does not protect against. In short:
@@ -162,6 +169,7 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 | `openteam open` | The web page, signed in |
 | `openteam app install`, `remove` | The [Mac app](mac-app.md) |
 | `openteam watch [ID]`, `tail [ID]` | See a conversation at work, or follow it |
+| `openteam pause`, `go-on` | Pause everything, and let it go on |
 | `openteam export ID` | A conversation as Markdown, or `--json` |
 | `openteam share ID` | Show a conversation in a chat app (`--door slack`, `teams` or `telegram`); `--off` hides it |
 | `openteam grant` | List write grants. `--project NAME --write --door web` makes one (8 hours, or `--expires`); `--revoke` takes it back. Without `--door` it is for Slack |

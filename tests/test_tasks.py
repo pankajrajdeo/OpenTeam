@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from openteam.agents.adapters import TurnResult
-from openteam.crew import joining
+from openteam.crew import joining, stall
 from openteam.system.callers import OWNER, Principal, Refused
 from stage import WEB, configure, git, refused, until
 
@@ -177,6 +177,19 @@ def test_a_used_up_limit_is_a_pause_and_no_failure(stage, repo, home):
     spent = listed(stage, room)[1]["used"]
     assert (spent["input"], spent["output"], spent["parts"], spent["untold"]) == (10, 2, 2, 1)           # both runs of it count, and what was not told is said
     assert len([m for m in stage.messages(room, "notice") if m["text"].startswith("Paused: the limit of Codex is used up until")]) == 1
+
+
+def test_work_that_stands_still_wakes_the_lead_once_and_then_asks_once(stage, repo, home, monkeypatch):
+    monkeypatch.setattr(stall, "STILL_S", 0)
+    stage.core.tasks._begin = lambda *_: None                 # a task that never gets going
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada", "write": False}], lambda *_: None)
+    until(lambda: stage.core.room(WEB, room)["runs"][-1]["state"] == "needs_input")
+    [asked] = stage.messages(room, "question")
+    assert asked["text"] == stall.QUESTION and asked["options"] == stall.OPTIONS and stage.seats() == ["lead", "lead"]
+    stage.core.say_in_thread(WEB, origin_ref="web:job", text="Go on")
+    until(lambda: stage.seats() == ["lead"] * 3 and not stage.core.signals)
+    stall.look(stage.core)
+    assert stage.seats() == ["lead"] * 3 and len(stage.messages(room, "question")) == 1      # never twice for the same standstill
 
 
 def test_a_task_that_the_terminal_took_is_no_ones_else_until_it_is_given_back(stage, repo, home):

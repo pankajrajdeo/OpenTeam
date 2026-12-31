@@ -19,7 +19,7 @@ from ..projects.states import BRIEF
 from ..system import config
 from ..system.config import CHATS
 from ..system.redact import redact
-from . import interrupt, prompts
+from . import interrupt, pause, prompts
 from .db import ACTIVE, TEAM_RUNS
 from .posts import SPOKEN_CHARS, gist
 from .sessions import _hash
@@ -78,6 +78,8 @@ class Turns:
 
     def waits(self, turn: dict) -> str | None:
         """What a queued turn waits for, in words for the person."""
+        if pause.since(self.core):
+            return "Paused with everything else. It goes on when you press Go on."
         return f"Goes on by itself at {shown_time(turn['not_before'])}." if (turn["not_before"] or 0) > time.time() else self.full(turn)
 
     def full(self, turn: dict, there: list[dict] | None = None) -> str | None:

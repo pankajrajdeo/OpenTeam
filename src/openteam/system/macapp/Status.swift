@@ -9,6 +9,8 @@ final class Status: NSObject, UNUserNotificationCenterDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let waiting = NSMenuItem()
     private let working = NSMenuItem()
+    private let pausing = NSMenuItem()
+    private var pausedSince: Double?
     private let login = NSMenuItem()
     private var told = Int(Date().timeIntervalSince1970 * 1000)     // a notice from before the start is not news
     private var plain = false                                       // macOS takes no notices from this app
@@ -29,6 +31,7 @@ final class Status: NSObject, UNUserNotificationCenterDelegate {
         add(waiting, "Waits for you", #selector(openWork))
         add(working, "At work", #selector(openWork))
         menu.addItem(.separator())
+        add(pausing, "Pause everything", #selector(turnPause))
         add(NSMenuItem(), "Open \(Program.name)", #selector(open))
         add(login, "Open at login", #selector(turnLogin))
         menu.addItem(.separator())
@@ -88,6 +91,27 @@ final class Status: NSObject, UNUserNotificationCenterDelegate {
         let n = waits ?? 0
         item.button?.title = n > 0 ? " \(n)" : ""
         NSApp.dockTile.badgeLabel = n > 0 ? String(n) : nil
+        pausing.isHidden = waits == nil
+    }
+
+    private func paused(_ since: Double?) {
+        pausedSince = since
+        let time = DateFormatter()
+        time.timeStyle = .short
+        pausing.title = since.map { "Go on (paused since \(time.string(from: Date(timeIntervalSince1970: $0))))" } ?? "Pause everything"
+    }
+
+    @objc private func turnPause() { pause(pausedSince == nil) }
+
+    /// Reads whether everything is paused; with `on`, pauses or lets it go on first.
+    private func pause(_ on: Bool? = nil) {
+        guard let origin = page.origin else { return }
+        page.web.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+            guard let cookie = cookies.first(where: { $0.name == "openteam" && $0.domain == origin.host })?.value else { return }
+            Program.read(origin.appendingPathComponent("api/pause"), cookie: cookie, post: on.map { ["on": $0] }) { status, found in
+                if status == 200 { self.paused(found["since"] as? Double) }
+            }
+        }
     }
 
     private func look() {
@@ -109,6 +133,7 @@ final class Status: NSObject, UNUserNotificationCenterDelegate {
                 guard status == 200, let waits = found["waits"] as? Int, let works = found["works"] as? Int else { return self.show(nil, nil) }
                 self.show(waits, works)
             }
+            self.pause()
             Program.read(origin.appendingPathComponent("api/notice"), cookie: cookie) { status, found in
                 if status == 200 { self.notice(found) }
             }

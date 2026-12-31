@@ -15,6 +15,7 @@ import { say, sayBad } from './said.js';
 import { forYou, waitingPart } from './waiting.js';
 import { talks, waitsForYou } from './talks.js';
 import { decisions } from './yours.js';
+import { setPause } from './paused.js';
 
 let found = null;
 let problem = null;
@@ -104,6 +105,18 @@ function draw() {
   for (const r of found ?? []) kinds[r.news ? 'news' : waitsForPerson(r) ? 'yours' : 'runs'].push(r);
   const held = box.contains(document.activeElement);
   const parts = [];
+  if (!app.me?.paused)
+    parts.push({
+      key: 'pause',
+      sign: '',
+      make: () =>
+        h(
+          'div',
+          { class: 'with-end pause-all' },
+          h('p', { class: 'quiet small' }, 'Going away, or need your plan for yourself?'),
+          button('Pause everything', (e) => setPause(e.currentTarget, true), { class: 'low' }),
+        ),
+    });
   const asked = forYou();
   if (asked.length) parts.push({ key: 'asked', sign: '', make: () => waitingPart() });
   if (problem) parts.push({ key: 'problem', sign: problem.message, make: () => failed(problem, read) });

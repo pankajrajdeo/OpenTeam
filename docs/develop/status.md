@@ -25,6 +25,7 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 - OAuth sign-ins of connected services, real GitHub pull requests, copying a project from GitHub.
 - AWS Bedrock, a really used-up limit, an overloaded service.
 - Going back with real agents for files only, conversation only, and undo (both together was tried with Claude Code).
+- Pausing with real programs in the middle of a turn, the wake-up of a stalled lead with a real model, the pause in the Mac menu bar (only compiled), and "pause" from a real chat app.
 - A real phone, Safari, Firefox, a screen reader, a printed page.
 - Opening a file in a real text editor or in the Finder from the page.
 - Sleep, a closed lid, a power cut.
