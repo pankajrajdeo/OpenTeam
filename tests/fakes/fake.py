@@ -9,11 +9,9 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake crash]]                exit 1 after naming the session, with no result
     [[fake quota]] [[fake auth]]  the CLI's quota or sign-in error
     [[fake lost]]                 on a resume: the session is unknown
-    [[fake archived]]             codex app-server, on a resume: the thread is in the archive (only in FAKE_CLI)
     [[fake box=TYPE]]             codex app-server: the sandbox that it says it took (only in FAKE_CLI)
     [[fake same]]                 on a copy of a session: work on in the old one
     [[fake empty]]                an empty answer
-    [[fake deny=Bash]]            report a denied tool
     [[fake nomcp]]                the seat tool server does not connect
     [[fake child]]                leave a subprocess running that holds stdout open
     [[fake steps]]                show a command, a changed file, a plan, a picture and some live text on the way
@@ -303,13 +301,6 @@ def codex_app(argv):
     if resumed and "[[fake lost]]" in prompt_later:
         emit(id=start["id"], error={"code": -32600, "message": f"no rollout found for thread id {resumed}"})
         read_event()
-    if resumed and "[[fake archived]]" in prompt_later:
-        emit(id=start["id"], error={"code": -32600, "message": f"session {resumed} is archived. Run `codex unarchive {resumed}` to unarchive it first."})
-        again = read_event()
-        assert (again["method"], again["params"]) == ("thread/unarchive", {"threadId": resumed}), again
-        reply(again, thread={"id": resumed})
-        start = read_event()
-        assert start["method"] == "thread/resume" and start["params"] == params
     tools = [k.split(".")[1] for k in params["config"] if k.startswith("mcp_servers.") and k.count(".") == 1]
     subs = params["config"].get("features.multi_agent") is True
     assert subs == ("--enable" in argv and "multi_agent" not in switched_off)
@@ -489,7 +480,7 @@ def claude(argv):
     emit(type="assistant", uuid=marked(session, str(uuid.uuid4()), count), message={"content": [{"type": "text", "text": answer}]})
     emit(type="result", subtype="success", session_id=session, is_error=bool(error),
          result=error or answer, usage=usage, total_cost_usd=round(0.01 * count, 4),
-         permission_denials=[{"tool_name": found["deny"]}] if "deny" in found else [])
+         permission_denials=[])
     if served:
         assert not sys.stdin.readline(), "the input must be closed after the answer"
     sys.exit(1 if error else 0)
@@ -543,9 +534,6 @@ def codex(argv):
     if fail(found):
         emit(type="turn.failed", error={"message": fail(found)})
         sys.exit(1)
-    if "deny" in found:
-        emit(type="item.completed", item={"type": "command_execution", "status": "failed",
-                                          "aggregated_output": "Command denied by sandbox"})
     emit(type="item.completed", item={"type": "agent_message", "text": answer, "phase": "final_answer"})
     if "steps" in found:
         emit(type="item.started", item={"id": "i1", "type": "command_execution", "command": "/bin/zsh -lc 'echo hello'", "status": "in_progress"})
@@ -682,7 +670,7 @@ def agy(argv):
         "input_tokens": 100, "cache_read_tokens": 40, "output_tokens": 5}})
     emit(event="result", result={
         "conversation_id": session, "status": "SUCCESS", "response": answer,
-        "denied_actions": [{"action": found["deny"]}] if "deny" in found else [],
+        "denied_actions": [],
         "usage": {"input_tokens": 100 * count, "cache_read_tokens": 40 * count, "output_tokens": 5 * count}})
 
 

@@ -86,7 +86,7 @@ def site(tmp_path, monkeypatch):
     stage = Stage(home)
     stage.core.ensure_token_files()
     server = Server(stage.core, 0)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
     with stage.core.db.tx():
         stage.room = stage.core._new_room("x", str(repo.resolve()), None, "web", "web:x", {}, [{"name": "lead", "harness": "claude"}], lead=True)
     stage.repo, stage.port = repo.resolve(), server.server_port

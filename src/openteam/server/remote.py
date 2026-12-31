@@ -475,7 +475,7 @@ def notify(core, kind: str, room: str, routine: str | None = None) -> None:
     before = core.__dict__.get("notice")
     core.notice = {"id": max(int(time.time() * 1000), before["id"] + 1 if before else 0), "kind": "ended" if kind == "ended" else "waits", "title": "OpenTeam needs you",
                    "body": f"{NOTICES[kind]}: {name[:80]}",
-                   "room": room, "url": f"/#room={room}" if room else "/#settings=routines"}
+                   "room": room, "url": "/#work" if kind == "waiting" else f"/#room={room}" if room else "/#settings=routines"}      # a phone opens what it can answer
     rows = core.db.all("SELECT id, push, seen FROM devices WHERE push IS NOT NULL AND seen>?", time.time() - WEB_SESSION_S)
     if rows:
         threading.Thread(target=_push_all, args=(core, rows), daemon=True).start()

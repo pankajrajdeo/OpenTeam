@@ -16,7 +16,7 @@ export const pace = source('/api/pause');
 const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' });
 const isToday = (t) => new Date(t * 1000).toDateString() === new Date().toDateString();
 
-function moment(t) {
+export function moment(t) {
   const at = new Date(t * 1000);
   if (isToday(t)) return clock.format(at);
   return Math.abs(at - Date.now()) < 6 * 86400000 ? `${weekday.format(at)} ${clock.format(at)}` : date.format(at);

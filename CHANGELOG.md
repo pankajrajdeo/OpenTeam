@@ -12,6 +12,7 @@ The first version.
 - Add other agents: OpenCode, Gemini CLI, GitHub Copilot and more, any that speaks ACP, or one behind an A2A address.
 - Second opinion: two members answer on their own and check each other, side by side.
 - Shared work with a plan and a board; groups; routines; memory of each project; skills and tool servers (MCP).
+- "Waits for you": everything that wants an answer as cards in one list, on the computer and on the phone.
 
 **Files and pages**
 

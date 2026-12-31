@@ -105,6 +105,7 @@ def test_nothing_hidden_secret_or_outside_is_written(shop, tmp_path, monkeypatch
     assert (out / "x.md").read_text() == (shop.folder / "was" / "x.md").read_text() == "x\n" and len(list(out.iterdir())) == 1
 
 
+@pytest.mark.parametrize("place", ["plain"], indirect=True)          # who may does not depend on the kind of folder
 def test_only_the_person_at_this_computer_changes_files_by_hand(shop):
     for path in ("/api/rooms/r/file", "/api/rooms/r/file-undo", "/api/rooms/r/file-versions", "/api/open", "/api/health", "/api/health/version"):
         _, scopes, here, _ = routes.find("POST", path)
@@ -171,6 +172,7 @@ def test_earlier_versions_come_back_and_every_change_by_hand_can_be_undone(shop)
     assert "somebody else" in file.read_text()
 
 
+@pytest.mark.parametrize("place", ["git"], indirect=True)            # one way of writing a file for both kinds
 def test_a_crash_while_a_file_is_saved_leaves_the_old_one_whole(shop, monkeypatch):
     room = work(shop, lambda: None)
     monkeypatch.setattr(editing.os, "rename", lambda *args, **more: (_ for _ in ()).throw(OSError(28, "No space left on device")))

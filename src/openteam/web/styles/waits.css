@@ -1,0 +1,131 @@
+/* "Waits for you" under "At work": the cards of the conversations and the settings (dock.css), one under the other. */
+#at-work-body .cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s12);
+  margin-top: var(--s8);
+  list-style: none;
+}
+.waits-card[hidden] {
+  display: none;
+}
+/* Cards stand close, so that several are in sight at once. */
+.waits-card .yours-card > header {
+  min-height: 40px;
+  padding-block: 6px;
+}
+.waits-card .yours-card > .inner {
+  padding-block: var(--s8);
+}
+.waits-card .yours-card > .acts {
+  padding: var(--s4) var(--s16) var(--s12);
+}
+/* Over the work of a card: the project and the conversation as one quiet line, with the way to it at the end. */
+.waits-card .yours-card > .from {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 0 var(--s12);
+  min-width: 0;
+  padding: 6px var(--s16) 0;
+  color: var(--quiet);
+  font-size: var(--t13);
+}
+.waits-card .yours-card > .from > .cut {
+  flex: 0 1 auto;
+}
+.waits-card .yours-card > .from > a:last-child:not(:first-child) {
+  flex: none;
+  margin-left: auto;
+}
+.waits-card .yours-card > .from a {
+  color: inherit;
+}
+.waits-card .yours-card > .from + .inner {
+  padding-top: var(--s4);
+}
+/* Only the oldest card has the filled button; the next one takes it when this is answered. Same border, so nothing moves. */
+.waits-card:not(.first) .b.main {
+  border-color: var(--rim);
+  background: var(--raised);
+  color: var(--text);
+}
+.waits-card:not(.first) .b.main.bad {
+  color: var(--bad);
+}
+@media (hover: hover) {
+  .waits-card:not(.first) .b.main:enabled:hover,
+  .waits-card:not(.first) a.b.main:hover {
+    background: var(--hover);
+  }
+}
+/* A long change scrolls in its card, so that the answers stay in sight and the next card begins below them. */
+.waits-card > .yours-card {
+  max-height: min(70dvh, 640px);
+}
+.waits-card .st {
+  white-space: normal;
+}
+.waits-card .rows .r {
+  padding: 0;
+}
+.own-answer {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: var(--s8);
+  padding: 0 var(--s16) var(--s16);
+}
+.own-answer textarea {
+  flex: 1;
+  min-width: 0;
+  field-sizing: content;
+  max-height: 120px;
+  resize: none;
+}
+.answers + .own-answer {
+  padding-top: 0;
+}
+/* What came of a task, and "Done": one row, the field one line high that grows with what is typed. */
+.task-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s8);
+}
+.task-row textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control);
+  max-height: 120px;
+  padding-block: 6px;
+  field-sizing: content;
+  resize: none;
+}
+.waits-card .clamps {
+  max-width: none;
+}
+.waits-card .awaits {
+  padding: 0;
+}
+.waits-card .awaits > .cut {
+  justify-self: stretch;
+}
+@media (max-width: 700px) {
+  .waits-card > .yours-card {
+    max-height: calc(100dvh - 160px);
+  }
+  .task-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (pointer: coarse) {
+  .waits-card .yours-card > .from a {
+    position: relative;
+  }
+  .waits-card .yours-card > .from a::after {
+    content: '';
+    position: absolute;
+    inset: -13px -4px;
+  }
+}

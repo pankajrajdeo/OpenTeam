@@ -150,7 +150,8 @@ const changes = (lines) =>
       ),
   );
 
-function proposal(p) {
+// `answer(keep, text)` and `elsewhere`: the same card under "Waits for you", which answers by itself and says where a phone cannot.
+export function proposal(p, { answer = null, elsewhere = null } = {}) {
   const key = `proposal ${p.id}`;
   const text = h(
     'textarea',
@@ -163,7 +164,11 @@ function proposal(p) {
     },
     p.text,
   );
-  const from = `From ${p.by === 'your own agent' ? p.by : label(p.by)}, ${p.project ? `for ${p.project}` : 'for every project'}${whyWaits(p)}`;
+  // Under "Waits for you" the project and the conversation are said over the card.
+  const who = p.by === 'your own agent' ? p.by : label(p.by);
+  const from = answer
+    ? `From ${who}${p.project ? '' : ', for every project'}${whyWaits(p)}`
+    : `From ${who}, ${p.project ? `for ${p.project}` : 'for every project'}${whyWaits(p)}`;
   return h(
     'li',
     { class: 'awaits' },
@@ -178,18 +183,28 @@ function proposal(p) {
       'p',
       { class: 'quiet small' },
       `${from}. `,
-      p.room ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : '',
+      p.room && !answer ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : '',
     ),
-    h(
-      'div',
-      { class: 'acts' },
-      button('Do not keep it', () => refuse(key, p), { 'aria-label': `Do not keep it: ${p.text.slice(0, 60)}` }),
-      button(
-        p.rewrite ? 'Use the shorter one' : 'Remember it',
-        () => send(key, `/api/memory/${p.id}`, { keep: true, text: p.rewrite ? undefined : text.value }),
-        { class: 'main', 'aria-label': `${p.rewrite ? 'Use the shorter one' : 'Remember it'}: ${p.text.slice(0, 60)}` },
+    elsewhere ??
+      h(
+        'div',
+        { class: 'acts' },
+        button('Do not keep it', () => (answer ? answer(false) : refuse(key, p)), {
+          'aria-label': `Do not keep it: ${p.text.slice(0, 60)}`,
+        }),
+        button(
+          p.rewrite ? 'Use the shorter one' : 'Remember it',
+          () => {
+            const words = p.rewrite ? undefined : text.value;
+            if (answer) answer(true, words);
+            else send(key, `/api/memory/${p.id}`, { keep: true, text: words });
+          },
+          {
+            class: 'main',
+            'aria-label': `${p.rewrite ? 'Use the shorter one' : 'Remember it'}: ${p.text.slice(0, 60)}`,
+          },
+        ),
       ),
-    ),
     wrongAt(key),
   );
 }

@@ -113,7 +113,7 @@ def site(tailscale, tmp_path):
     main = Server(stage.core, 0)
     stage.start()
     main.scheduler = stage.scheduler
-    threading.Thread(target=main.serve_forever, daemon=True).start()
+    threading.Thread(target=main.serve_forever, args=(0.05,), daemon=True).start()
     remote.turn_on()
     stage.door = remote.start(main)
     stage.main_port, stage.port, stage.home, stage.tailscale = main.server_port, remote.port(), home, tailscale
