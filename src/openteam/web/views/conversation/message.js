@@ -36,7 +36,7 @@ function prose(key, text, lines, context) {
     more.setAttribute('aria-expanded', String(open));
   };
   draw();
-  return h('div', {}, box, h('div', { class: 'fold' }, more));
+  return h('div', {}, box, h('div', { class: 'more-of-it' }, more));
 }
 
 const folded = (key, words, m) => h('li', { class: 'line' }, fold(key, words, prose(`${key}t`, m.text, 0, contextOf(m))));

@@ -72,7 +72,7 @@ function members(all) {
 
 function names(files) {
   const many = new Set(files.map((f) => f.in)).size > 1;           // the same name in the project and in a separate copy
-  return h('ul', { class: 'names' }, files.map((f) => h('li', {}, h('code', {}, f.name), h('span', { class: 'quiet' }, [HOW[f.how], many && f.in ? `in “${f.in}”` : ''].filter(Boolean).join(' ')))));
+  return h('ul', { class: 'left-files' }, files.map((f) => h('li', {}, h('code', {}, f.name), h('span', { class: 'quiet' }, [HOW[f.how], many && f.in ? `in “${f.in}”` : ''].filter(Boolean).join(' ')))));
 }
 const few = (key, words, ...inside) => h('div', { class: 'few' }, fold(key, words, ...inside));
 
@@ -90,7 +90,7 @@ function rest({ rest: left, count: n }) {
     left.branches.length ? `the ${left.branches.length === 1 ? 'branch' : 'branches'} ${list(left.branches)}` : ''].filter(Boolean);
   if (!n && !stays.length) return [];
   return [h('h3', {}, 'What else'), n ? h('p', {}, `${count(n, 'message')} ${n === 1 ? 'is' : 'are'} set aside. You can still read ${n === 1 ? 'it' : 'them'} here.`) : '',
-    !stays.length ? '' : left.some.length ? few('back-rest', `Not undone: ${list(stays)}`, h('ul', { class: 'names' }, left.some.map((c) => h('li', {}, h('code', {}, c))))) : h('p', {}, `Not undone: ${list(stays)}.`)];
+    !stays.length ? '' : left.some.length ? few('back-rest', `Not undone: ${list(stays)}`, h('ul', { class: 'left-files' }, left.some.map((c) => h('li', {}, h('code', {}, c))))) : h('p', {}, `Not undone: ${list(stays)}.`)];
 }
 
 // `m` is the answer to go back to, or the message of the person that is sent again.
@@ -167,7 +167,7 @@ function goBack(m, kind) {
 
   const kept = again ? (m.files ?? []).map((f) => f.name) : [];
   dialog(words.title(m), h('div', { class: 'back-form' }, form(go,
-    kind === 'again' ? h('p', { class: 'asked', dir: 'auto' }, said(m)) : '', text ? field('Your message', text) : '',
+    kind === 'again' ? h('p', { class: 'go-again', dir: 'auto' }, said(m)) : '', text ? field('Your message', text) : '',
     kept.length ? h('p', { class: 'low' }, `${list(kept)} ${kept.length > 1 ? 'go' : 'goes'} along again.`) : '',
     ways, about, h('div', { class: 'acts' }, cancel(), send))));
   if (text) { text.focus(); text.setSelectionRange(text.value.length, text.value.length); }

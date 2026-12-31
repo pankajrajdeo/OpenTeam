@@ -89,7 +89,7 @@ openteam open
 
 This opens `http://127.0.0.1:8790`, signed in by a link that works once. It is a room for you and your agents: write to the crew, or write `@codex` or `@ada` to ask one of them. What the lead, its teams and single members say stands in one conversation, and questions for you are gathered under "Needs you".
 
-![A conversation in which two agents check the same bug](docs/page.png)
+![A conversation about a shop: who works on which task, one task that waits for you, and a member running the tests](docs/page.png)
 
 **Dictation.** The microphone in the message box turns speech into text on your computer, with [TinyASR](https://github.com/dkaraush/tinyasr), a small open model by Telegram. The first time, it asks for your language and downloads about 35 MB from GitHub and Hugging Face; each file is checked against a known fingerprint. Your voice is not sent anywhere. 73 languages are known; how well each is understood differs.
 
