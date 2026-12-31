@@ -408,7 +408,6 @@ class Adapter:
     subs_note = "It does not tell what its sub-agents do, so they stay off."   # for people: why not, or what to know
     confines_reads = False    # can a read-only turn be kept to named folders? Needed by a channel agent (crew/desk)
     unconfined = "It was never tried whether it can be kept to named folders."
-    own_memory = "on"         # its own memory in our turns: "off", "apart" (in a folder of ours) or "on". Ours is memory.py
     own_rules: tuple = ()     # files with rules of the repository that it reads by itself; a member gets them from us otherwise
 
     # ---- the person's login and settings ----

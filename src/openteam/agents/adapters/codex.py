@@ -418,7 +418,7 @@ class Codex(Adapter):
     icon = ":large_green_circle:"
     needs = ("node",)
     tested = "0.180.0"
-    own_memory, own_rules = "off", ("AGENTS.md",)
+    own_rules = ("AGENTS.md",)
     efforts = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")
     forks, marks = "answer", False         # `exec` does not tell the id of a turn
     # session_ids stays a UUID: for an unknown id that is not one, codex silently starts a new session

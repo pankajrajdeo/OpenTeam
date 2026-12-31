@@ -14,6 +14,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import __version__  # noqa: F401
@@ -56,6 +57,11 @@ class Server(ThreadingHTTPServer):
         self.voice = voice.Voice()
         self.scheduler: Scheduler | None = None
         self.hosts = {f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}"}
+
+    def server_bind(self):
+        """Without asking the network for the name of this computer, as Python's own does: on some Macs that takes half a minute."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], OSError):  # a client that went away is normal

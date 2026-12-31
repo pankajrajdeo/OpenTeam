@@ -18,7 +18,7 @@
 .sechead { display: flex; align-items: center; justify-content: space-between; gap: var(--s4) var(--s12); min-height: var(--control); } .sechead > :is(h2, h3) { flex: 1; min-width: 0; } .sechead > .b { flex: none; }
 
 /* rows: a name, a second line, and at most a button and a menu at the end */
-#settings-body .rows .what > span { color: inherit; font-size: var(--t14); }
+#settings-body .rows .what > span, .r.bare > .what > span { color: inherit; font-size: var(--t14); }
 #settings-body .rows .what > small > span { display: block; } #settings-body .rows .what > small > .st { display: inline-flex; margin-top: 2px; } .rows .what > small .st { vertical-align: bottom; }
 .r.bare > svg:last-child { color: var(--quiet); } .r .acts { flex-wrap: nowrap; }
 .r:has(.open) { position: relative; } .r .open { color: inherit; text-decoration: none; } .r .open::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-in); } .r:has(.open) :is(button, .acts) { position: relative; z-index: 1; }      /* the whole row opens it */

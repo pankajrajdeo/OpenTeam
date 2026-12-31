@@ -112,7 +112,7 @@ class Antigravity(Adapter):
     program = "agy"
     fallbacks = ("~/.gemini/bin",)
     tested = "1.6.7"
-    own_memory, own_rules = "apart", ("AGENTS.md",)
+    own_rules = ("AGENTS.md",)
     efforts = ("none", "low", "medium", "high", "xhigh", "max")
     read_only_by = "rules"
     read_only = ("Permission rules deny writing, shell, URLs and files outside the working folder, and a hook refuses every tool "

@@ -59,8 +59,8 @@ export const memberRemembered = (data) => kept(`${capital(who(data.who))} rememb
 
 // Why something waits for a yes, to stand behind "From Ada".
 const WHY = { others: 'in a conversation with other people’s words', web: 'after it had read the web', tools: 'after it had used other services',
-  'own agent': 'where your own coding agent had a part', many: 'after it had saved five things already', asked: 'as you chose to be asked each time' };
-export const whyWaits = (p) => [WHY[p.reason] ?? [p.read_web && 'after it had read the web', p.used_tools && 'after it had used other services'].filter(Boolean).join(', '),
+  'own agent': 'after your own coding agent had a part', many: 'after it had saved five things already', asked: 'as you chose to be asked each time' };
+export const whyWaits = (p) => [p.by === 'your own agent' && p.reason === 'own agent' ? '' : WHY[p.reason] ?? [p.read_web && 'after it had read the web', p.used_tools && 'after it had used other services'].filter(Boolean).join(', '),
   p.cleaned && 'something that looked like a secret was taken out'].filter(Boolean).map((words) => `, ${words}`).join('');
 
 /* ---------- the settings page ---------- */
@@ -91,7 +91,7 @@ function proposal(p) {
     !p.rewrite && p.why ? h('p', { class: 'quiet small' }, `Why: ${p.why}`) : '',
     h('p', { class: 'quiet small' }, `${from}. `, p.room ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : ''),
     h('div', { class: 'acts' }, button(p.rewrite ? 'Use the shorter one' : 'Remember it', () => send(key, `/api/memory/${p.id}`, { keep: true, text: p.rewrite ? undefined : text.value }), { 'aria-label': `${p.rewrite ? 'Use the shorter one' : 'Remember it'}: ${p.text.slice(0, 60)}` }),
-      plainButton('No', () => send(key, `/api/memory/${p.id}`, { keep: false }), { 'aria-label': `No: ${p.text.slice(0, 60)}` })), wrongAt(key));
+      plainButton('Do not keep it', () => send(key, `/api/memory/${p.id}`, { keep: false }), { 'aria-label': `Do not keep it: ${p.text.slice(0, 60)}` })), wrongAt(key));
 }
 
 async function takeOut(row) {
