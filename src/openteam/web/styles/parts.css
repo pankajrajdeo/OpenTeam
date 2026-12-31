@@ -101,6 +101,7 @@ dialog .acts { justify-content: flex-end; margin-top: var(--s8); }
 .face.tiny { width: 22px; height: 22px; border-radius: var(--r-in); font-size: var(--t12); } .face.tiny:is(.me, .person) { border-radius: var(--r-full); } .face.tiny svg { width: 14px; height: 14px; }
 .face.big { width: 40px; height: 40px; font-size: var(--t16); } .face.big svg { width: 20px; height: 20px; }
 .face.program { background: none; }
+.face > img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .official { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; color: var(--quiet); } .official img { display: block; width: 24px; height: 24px; object-fit: contain; } .official img[src$=".png"] { border-radius: var(--r-in); }
 .official.in { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; } .official.in img { width: 14px; height: 14px; }
 h2 > .official { margin: -4px 8px -4px 0; vertical-align: middle; }
@@ -108,6 +109,19 @@ h2 > .official { margin: -4px 8px -4px 0; vertical-align: middle; }
 .by-night { display: none !important; } :root[data-theme="dark"] :is(.by-day, .by-night) { display: none !important; } :root[data-theme="dark"] .by-night { display: block !important; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .by-day { display: none !important; } :root:not([data-theme="light"]) .by-night { display: block !important; } }
 .faces { display: inline-flex; gap: var(--s4); }
+.face.large { width: 64px; height: 64px; border-radius: var(--r-out); font-size: var(--t20); } .face.large.me { border-radius: var(--r-full); } .face.large svg { width: 32px; height: 32px; }
+
+/* picture.js */
+.pic-head { display: flex; align-items: center; gap: var(--s16); } .pic-now { display: flex; }
+.pic-all { max-height: 296px; margin-top: var(--s12); padding: var(--s12); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--r); } .pic-all[hidden] { display: none; }
+.pic-all h3 { margin: var(--s16) 0 var(--s8); font-size: var(--t13); font-weight: 500; color: var(--quiet); }
+.pic-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: var(--s8); }
+.pic { position: relative; display: grid; aspect-ratio: 1; border-radius: var(--r-out); cursor: pointer; touch-action: manipulation; transition: transform var(--press) var(--ease); }
+.pic:active { transform: scale(.96); }
+.pic > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.pic > :is(img, .face) { width: 100%; height: 100%; border-radius: inherit; font-size: var(--t20); } .pic > .face svg { width: 24px; height: 24px; } .pic > img { object-fit: cover; background: var(--field); }
+.pic:has(> :checked) { outline: 2px solid var(--text); outline-offset: 2px; } .pic:has(> :focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pic.add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 0; border: 1px dashed var(--edge); background: none; color: var(--text); font-size: var(--t12); }
 
 /* state.js: a sign and a word */
 .st { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: 500; white-space: nowrap; }

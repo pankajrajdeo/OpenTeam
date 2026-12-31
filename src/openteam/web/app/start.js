@@ -2,7 +2,7 @@
 // through parts/text.js, never as HTML.
 import { $ } from '../parts/element.js';
 import { button } from '../parts/button.js';
-import { alsoPrograms, lineUp } from '../parts/face.js';
+import { alsoPrograms, lineUp, setPictures } from '../parts/face.js';
 import { slide } from '../parts/move.js';
 import { entitle, running } from '../parts/words.js';
 import { api } from './server.js';
@@ -68,7 +68,7 @@ async function loadState() {
     document.body.classList.toggle('on-phone', !!app.me.device);
     entitle(app.me.harnesses);
     alsoPrograms(Object.keys(app.me.harnesses));
-    if (lineUp(named().map((m) => m.name))) app.nodes.clear();
+    if ([lineUp(named().map((m) => m.name)), setPictures(app.me.pictures)].includes(true)) app.nodes.clear();
     drawFoot();
   }
   draw();

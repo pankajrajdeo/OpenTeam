@@ -32,7 +32,7 @@ from . import mcp, voice  # noqa: F401
 log = logging.getLogger("openteam")
 WEB = Path(__file__).resolve().parent.parent / "web"
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2",
-         ".png": "image/png", ".webmanifest": "application/manifest+json"}
+         ".png": "image/png", ".webp": "image/webp", ".webmanifest": "application/manifest+json"}
 MAX_BODY = 2_000_000
 PING_S = 15
 # 'wasm-unsafe-eval' lets the speech engine start; it does not let text run as script.
@@ -342,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
             more = {"Content-Security-Policy": FRAME_POLICY, "X-DNS-Prefetch-Control": "off"}
         elif file.name == "frame.js" or file.name.startswith("mermaid-"):
             more = {"Cross-Origin-Resource-Policy": "cross-origin"}
-        self._send(200, file.read_bytes(), TYPES[file.suffix], keep=file.parent.name in ("vendor", "fonts"), more=more)
+        self._send(200, file.read_bytes(), TYPES[file.suffix], keep=file.parent.name in ("vendor", "fonts", "faces"), more=more)
 
     def _stream(self, p: Principal, after: int | None, room: str | None):
         core = self.server.core

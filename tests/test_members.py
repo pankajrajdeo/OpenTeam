@@ -1,5 +1,8 @@
 """Named members: their rights, who leads, and what each chat app sees."""
 
+import base64
+import struct
+
 from stage import AGENT, SLACK, TEAMS, WEB, configure, lead_act, refused
 
 from openteam.system.callers import OWNER
@@ -142,3 +145,25 @@ def test_a_shared_room_is_in_one_chat_app(stage, repo, home):
     assert stage.team(repo, "a", share=True)["shared_in"] == "teams"      # the one that is on
     mine = core.start_task(SLACK, text="x", project="site", origin_ref="D1:9")["room"]
     assert refused("shared_elsewhere", core.share_room, OWNER, mine, True, "teams").next is None
+
+
+# ---- profile pictures ----------------------------------------------------------------------------------
+
+def test_a_picture_stays_with_its_member_and_only_real_pictures_are_taken(stage):
+    core, look = stage.core, lambda: stage.core.state(WEB)["pictures"]
+    core.save_member(WEB, name="Ada", harness="claude")
+    core.save_member(WEB, name="Bea", harness="claude")
+    assert look()["Ada"] != look()["Bea"]                      # a new member gets one that nobody has
+    png = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 256, 256) + bytes(9)
+    own = core.pictures.keep(WEB, base64.b64encode(png).decode())["picture"]
+    core.pictures.set(WEB, "ada", own)
+    core.pictures.set(WEB, "lead", "fox")
+    core.save_member(WEB, name="Eve", harness="claude", was="Ada")
+    assert look()["Eve"] == own and "Ada" not in look() and look()["lead"] == "fox" and core.pictures.file(own).read_bytes() == png
+    core.remove_member(WEB, "Eve")
+    assert "Eve" not in look()
+    for bad in (b"<svg xmlns='http://www.w3.org/2000/svg'/>", png + bytes(400_000), png.replace(struct.pack(">I", 256), struct.pack(">I", 5000))):
+        refused("invalid", core.pictures.keep, WEB, base64.b64encode(bad).decode())
+    for bad in ("../../config.toml", "nobody", "f" * 32):
+        refused("invalid", core.pictures.set, WEB, "human", bad)
+    refused("not_allowed", core.pictures.set, AGENT, "lead", "cat")

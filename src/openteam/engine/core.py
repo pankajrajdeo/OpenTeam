@@ -20,6 +20,7 @@ from ..agents.accounts import Accounts
 from ..crew.members import Crew
 from ..crew.memory import Memory
 from ..crew.peers import Peers
+from ..crew.pictures import Pictures
 from ..crew.proposals import Proposals
 from ..crew.recall import Recall
 from ..crew.routines import Routines
@@ -98,6 +99,7 @@ class Core:
         self.proposals, self.terminal = Proposals(self), Terminal(self)
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
         self.links, self.shelf = Links(self), Shelf(self)
+        self.pictures = Pictures(self)
         self.sessions, self.crew, self.conversations = Sessions(self), Crew(self), Conversations(self)
         self.work, self.questions, self.runs, self.lasting = Work(self), Questions(self), Runs(self), Lasting(self)
         self.turns, self.seat_tools = Turns(self), SeatTools(self)
@@ -108,6 +110,7 @@ class Core:
         for part, names in DOORS.items():
             for name in names.split():
                 setattr(self, name, getattr(getattr(self, part), name))
+        self.pictures.begin()
 
     # ---- what a caller may see and do ------------------------------------------------------------------
 

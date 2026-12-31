@@ -1,5 +1,6 @@
 // The team in the box: a face for each member. Who gets the message has its name beside it.
 import { $, h, icon } from '../../../parts/element.js';
+import { photo, pictureOf } from '../../../parts/face.js';
 
 const made = new Map();
 
@@ -20,11 +21,15 @@ function tile(m, press, short) {
   let el = made.get(m.name);
   if (!el) {
     el = h('button', { type: 'button', class: 'tile', tabindex: -1, onclick: (e) => press(el.member, el, e) },
-      h('span', { class: 'one', 'aria-hidden': 'true' }, m.look === 'crew' ? icon('crew', 's') : ''), h('span', { class: 'full cut' }, m.title));
+      h('span', { class: 'one', 'aria-hidden': 'true' }), h('span', { class: 'full cut' }, m.title));
     made.set(m.name, el);
   }
   el.member = m;
-  if (m.look !== 'crew') el.firstChild.textContent = short.get(m);
+  const front = pictureOf(m.name) ?? (m.look === 'crew' ? 'crew' : short.get(m));
+  if (el.dataset.front !== front) {
+    el.dataset.front = front;
+    el.firstChild.replaceChildren(pictureOf(m.name) ? photo(front) : m.look === 'crew' ? icon('crew', 's') : front);
+  }
   el.className = `tile ${m.look}${m.away ? ' away' : ''}`;
   el.setAttribute('aria-pressed', String(m.on));
   el.setAttribute('aria-disabled', String(!!m.away));

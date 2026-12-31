@@ -71,10 +71,12 @@ class Crew:
                 self.db.run(f"UPDATE members SET {', '.join(f'{k}=?' for k in values)} WHERE name=?", *values.values(), old["name"])
                 self.core.teams.renamed(old["name"], values["name"])
                 self.core.tasks.renamed(old["name"], values["name"])
+                self.core.pictures.moved(old["name"], values["name"])
                 if self.core._setting("lead") == old["name"]:
                     self.core._set("lead", values["name"])
             else:
                 self.db.insert("members", **values, created=time.time())
+                self.core.pictures.suggest(values["name"])
         return self._member(values["name"])
 
     def remove_member(self, p: Principal, name: str) -> dict:
@@ -85,6 +87,7 @@ class Crew:
                 raise Refused("not_found", f"There is no member {name!r}.", 404)
             self.db.run("DELETE FROM members WHERE name=?", member["name"])
             self.core.tasks.renamed(member["name"], None)
+            self.core.pictures.moved(member["name"], None)
             if self.core._setting("lead") == member["name"]:
                 self.core._set("lead", None)
         return {"removed": member["name"]}

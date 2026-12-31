@@ -7,6 +7,7 @@ The page comes with these works of others, each under its own licence:
 
 - Inter and IBM Plex Mono (SIL Open Font License 1.1), in src/openteam/web/assets
 - Mermaid (MIT) with the works that are built into it, and Temml (MIT), in src/openteam/web/assets/vendor
+- Open Peeps by Pablo Stanley and Notionists by Zoish (both CC0 1.0), in src/openteam/web/assets/faces
 
 The names and marks of other products in src/openteam/web/assets/brands belong to
 their owners. The licence of OpenTeam does not cover them. See SOURCES.md there.
