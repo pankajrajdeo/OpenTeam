@@ -7,7 +7,6 @@ import { empty } from '../../parts/notice.js';
 import { row, rows } from '../../parts/row.js';
 import { state } from '../../parts/state.js';
 import { app } from '../../app/state.js';
-import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { editChecks } from '../panel/checks.js';
 import { addProject, allowChanges, endChanges, removeProject } from '../project/projects.js';
