@@ -44,6 +44,7 @@ from ..system.config import CHATS
 from ..system.redact import redact
 from .approvals import Approvals
 from .backs import Backs
+from .branches import Branches
 from .conversations import Conversations
 from .db import ACTIVE, DB
 from .lasting import Lasting
@@ -101,6 +102,7 @@ class Core:
         self.work, self.questions, self.runs, self.lasting = Work(self), Questions(self), Runs(self), Lasting(self)
         self.turns, self.seat_tools = Turns(self), SeatTools(self)
         self.reading, self.posts, self.backs = Reading(self), Posts(self), Backs(self)
+        self.branches = Branches(self)
         self.waiting, self.toolasks, self.github_in = Waiting(self), ToolAsks(self), GitHubIn(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
         for part, names in DOORS.items():
@@ -402,7 +404,7 @@ class Core:
             row["recipients"] = json.loads(row["recipients"])
             for key in ("files", "options"):
                 row[key] = json.loads(row[key]) if row[key] else None
-            for key in ("summary", "ref_run", "files", "options", "aside"):
+            for key in ("summary", "ref_run", "files", "options", "aside", "copied"):
                 if row[key] is None:
                     del row[key]
         return rows

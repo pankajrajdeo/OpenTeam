@@ -134,9 +134,9 @@ def branches(folder: str) -> dict:
     return {"git": True, "current": now or None, "usual": usual, "branches": names, "changed": len(changed.strip("\0").split("\0")) if changed else 0}
 
 
-def make_copy(folder: str, base: str | None, title: str, start: str | None = None, name: str | None = None) -> tuple[str, str, str]:
+def make_copy(folder: str, base: str | None, title: str, start: str | None = None, name: str | None = None, own: bool = False) -> tuple[str, str, str]:
     """A separate copy (git worktree) of the project on a new branch. Returns its folder, the branch and the base. With `start` it
-    begins there, and `base` is only what it is compared with."""
+    begins there, and `base` is only what it is compared with; `own` says that this start is the person's own work."""
     state = branches(folder)
     if not state["git"]:
         raise refuse("no_git", "This project is not a git repository, so there can be no separate copy.", next="Work in the folder itself.")
@@ -155,7 +155,7 @@ def make_copy(folder: str, base: str | None, title: str, start: str | None = Non
         raise refuse("copy_failed", f"git could not make the copy: {done.stderr.strip()[-300:]}")
     inside = target.resolve() / Path(folder).resolve().relative_to(top)     # the project may be a part of a repository
     inside.mkdir(parents=True, exist_ok=True)
-    if not start:                 # the files of the person that git does not know do not belong beside somebody else's code
+    if own or not start:          # the files of the person that git does not know do not belong beside somebody else's code
         _bring(top, target)
     return str(inside), branch, base
 
@@ -428,6 +428,12 @@ def diff(folder: str, base: str, names: list[str] | None = None) -> dict:
     return {"files": sorted(files, key=lambda f: f["name"]), "cut": cut}
 
 
+def counts(top: str, a: str, b: str) -> dict[str, dict]:
+    """The files that differ between two states, with the lines added and removed; None where these are not counted."""
+    rows = [line.split("\t", 2) for line in git(top, "diff", "--no-renames", "--numstat", "-z", a, b, timeout=120).stdout.split("\0") if line]
+    return {name: {"added": int(added) if added.isdigit() else None, "removed": int(removed) if removed.isdigit() else None} for added, removed, name in rows}
+
+
 def changed(cwd: str, before: dict, after: dict) -> list[str]:
     return [n for n in tree_changes(cwd, before, after) if not n.startswith("(HEAD moved")]
 
@@ -446,7 +452,7 @@ def shown(core, room: dict, run_id: int = 0) -> dict:
         found = core.states.of_run(room["cwd"], run)
         out["undo"] = bool(found["saved"] and found["names"] and run["state"] not in ("queued", "running", "needs_input"))
     else:
-        base = git(room["cwd"], "merge-base", room["base"], "HEAD").stdout.strip() if out["copy"] and room["base"] else "HEAD"
+        base = room.get("start") or (git(room["cwd"], "merge-base", room["base"], "HEAD").stdout.strip() if out["copy"] and room["base"] else "HEAD")
         found = diff(room["cwd"], base or "HEAD")
     return {**out, "files": [{**f, "parts": orders.parts(top, f)} for f in found["files"]], "cut": found["cut"]}
 

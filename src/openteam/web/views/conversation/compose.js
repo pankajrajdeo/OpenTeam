@@ -89,8 +89,7 @@ export function attach(chosen) {
 }
 
 // The files of a message that was taken back, into the box again.
-export function bring(rows) {
-  const key = app.id ?? '';
+export function bring(rows, key = app.id ?? '') {
   const list = waiting.get(key) ?? [];
   waiting.set(key, list);
   for (const row of rows.slice(0, MOST - list.length)) {

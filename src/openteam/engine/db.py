@@ -279,6 +279,14 @@ CREATE TABLE tool_asks (
   state TEXT NOT NULL DEFAULT 'open', at REAL NOT NULL, UNIQUE (top, name));
 ALTER TABLE routines ADD COLUMN post TEXT;
 ALTER TABLE deliveries ADD COLUMN place TEXT;
+""", """
+ALTER TABLE messages ADD COLUMN copied INTEGER;
+ALTER TABLE rooms ADD COLUMN branch_of TEXT;
+ALTER TABLE rooms ADD COLUMN branch_seq INTEGER;
+ALTER TABLE rooms ADD COLUMN start TEXT;
+ALTER TABLE seats ADD COLUMN born TEXT;
+""", """
+ALTER TABLE steps ADD COLUMN saved TEXT;
 """]
 
 # What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this

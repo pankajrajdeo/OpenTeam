@@ -253,7 +253,8 @@ class Files:
         """The folders beside the working folder that a member of this conversation may read."""
         rooms = self.core.family(room)
         marks = ",".join("?" * len(rooms))
-        found = self.db.all(f"SELECT DISTINCT folder FROM files WHERE source='person' AND room IN ({marks})", *rooms)
+        found = self.db.all(f"SELECT DISTINCT folder FROM files WHERE source='person' AND (room IN ({marks}) OR id IN (SELECT json_extract(f.value,'$.id') "
+                            f"FROM messages m, json_each(m.files) f WHERE m.copied IS NOT NULL AND m.room IN ({marks})))", *rooms, *rooms)      # a branch shares those from before it
         return [str((self.root / row["folder"]).resolve()) for row in found]
 
     def told(self, files: list[dict]) -> str:

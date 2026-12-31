@@ -12,6 +12,7 @@ from ..system.routes import route
 KINDS = ("command", "read", "edit", "search", "web", "tool", "plan", "think", "agent", "image", "say")
 STATES = ("running", "done", "failed", "denied", "stopped")
 SHOWN = ("added", "removed", "exit", "items", "model", "effort", "tokens", "now")     # what one line about a step needs
+CHANGES = ("command", "edit", "tool")          # after these the files may be other ones
 TEXT = 20_000            # characters kept of one part of a step: the beginning and the end
 PER_TURN = 1_000
 EVENT_S = 3600           # how long the news about a step is kept for a page that reconnects
@@ -70,7 +71,10 @@ class Steps:
                 kind = step["kind"] if step.get("kind") in KINDS else "tool"
                 ident = self.db.insert("steps", **{"title": kind, **values}, room=turn["room"], run=turn["run"], turn=turn_id, seat=turn["seat"],
                                        key=key, parent=step.get("parent"), kind=kind, started=now)
-            self.core._event("step", turn["room"], turn["run"], self.shown(self.db.one("SELECT * FROM steps WHERE id=?", ident)))
+            row = self.db.one("SELECT * FROM steps WHERE id=?", ident)
+            self.core._event("step", turn["room"], turn["run"], self.shown(row))
+        if turn["tree"] and row["kind"] in CHANGES and not row["parent"] and state in ("done", "failed"):
+            self.core.states.after_step(row)
 
     def shown(self, row: dict) -> dict:
         """One line about a step. The latest plan comes whole; the rest of the details are fetched when a step is opened."""
@@ -82,6 +86,8 @@ class Steps:
         if row["file"]:
             found = self.db.one("SELECT * FROM files WHERE id=?", row["file"])
             out["file"] = found and self.core.files.shown(found)
+        if row["saved"]:
+            out["back"] = True          # the files can go back to here
         out["more"] = any(k not in SHOWN and v for k, v in detail.items())
         return out
 

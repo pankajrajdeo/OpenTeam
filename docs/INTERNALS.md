@@ -32,6 +32,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `engine/runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `projects/preview.py` | What the page shows of a file (see Files on the page) |
 | `engine/backs.py` | `core.backs`: going back to a point, undoing that, and what is set aside (see Going back) |
+| `engine/branches.py` | `core.branches`: a branch of a conversation from a point, the two compared, and the branch kept (see Branches) |
 | `projects/states.py` | `core.states`: the files before and after everything that OpenTeam changes, and taking a change out again (see States of files) |
 | `projects/checks.py` | The setup and checks of a project, and running them (see Checks of a project) |
 | `projects/pulls.py`, `projects/github.py` | Pull requests: what would be sent, and sending it; the calls of `gh` and git behind them (see Pull requests) |
@@ -117,9 +118,12 @@ Bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and o
 | `GET /api/rooms/ID` | `{room, seats, runs, turns, messages, children, last_event, steps, approvals, live}`. An approval has `until`: without an answer by then it is not done |
 | `POST /api/tasks` `{text, project?, request_id}` | Start a lead conversation. Returns `{room, run}` |
 | `POST /api/rooms/ID/say` `{text, to?, request_id}` | Continue, or answer an open question |
-| `GET /api/rooms/ID/back?seq=\|before=&what=&who=` | What going back would do: `{words, what, files, stays, members, count, work, rest, why, seen}`. The page on this computer only, like the next two |
-| `POST /api/rooms/ID/back` `{seq\|before, what, who?, stop?, seen?, say?, request_id}` | Go back to after answer `seq`, or to before the person's message `before`; `say` `{text}` is sent in its place |
+| `GET /api/rooms/ID/back?seq=\|before=\|step=&what=&who=` | What going back would do: `{words, what, files, stays, members, count, work, rest, why, seen}`. The page on this computer only, like the next two |
+| `POST /api/rooms/ID/back` `{seq\|before\|step, what, who?, stop?, seen?, say?, request_id}` | Go back to after answer `seq`, or to before the person's message `before`; `say` `{text}` is sent in its place. With `step` only the files go back, to how that step left them |
 | `POST /api/backs/ID/undo` | Undo that. `GET /api/backs/ID/messages` gives what was set aside (owner and page) |
+| `POST /api/rooms/ID/branch {seq\|before, request_id}` | A new conversation from this point: `{room, name, words}`. The original stays as it is. The page on this computer only |
+| `GET /api/rooms/ID/compare` | For a branch: `{original, branch, files, stuck, why, seen}`, each side with its last answer; with `file=`, `{patch}` from the original to the branch |
+| `POST /api/rooms/ID/keep {seen, request_id}` | Put the files of this branch into the original, in place of what changed there since the point. All or nothing; undone by `/api/backs/ID/undo` |
 | `POST /api/rooms/ID/cancel` `{run?, seat?, request_id}` | Stop the active run; with `run`, only that one (else `not_active`). With `seat` only that member, and the run goes on where it can without them |
 | `POST /api/conversations/ID/hours` `{hours}` | 1, 2, 4, 8, 12 or 24: how long work goes on here without a word of the person. `room.hours` and `until` of a run in `GET /api/rooms/ID` |
 | `POST /api/keep-awake` `{on}` | Only on this computer. `keep_awake` in `GET /api/state` |
@@ -427,9 +431,21 @@ A point is the number S of the last message that still counts. A member goes bac
 
 What is set aside keeps its rows in `messages`, `turns`, `runs`, `tasks` and `rooms`, with the number of the `backs` row in `aside`. `db.py` puts views of the same names before these tables that leave such rows out, so every query sees only what counts. **A query that must see everything names the table: `main.turns`.** These do: use and limits, the lookup of one turn or run by its number, the end of turns after a crash, deleting, and the search of the page, which labels what it finds.
 
+**A step inside an answer.** `states.after_step` keeps the files as a finished step of a writing turn left them (`steps.saved`, below the refs of its `edits` row), in a thread of its own. There is none when the next step has begun, another one is at work, or the folder takes longer than a second. `/back` with `step` moves only the files, for every program alike, since only one of them can cut its memory there; the member is told. `/api/rooms/ID` marks such a step with `back`.
+
 The order is: state of the files saved, `backs` row `doing` with the state to reach, files, then all marks in one transaction. `recover` puts the files back when it finds a row `doing`. Files are refused while another conversation writes there; a files-only step (`what="files"`, `who`) changes no session and sets nothing aside. Undo works until somebody writes or works in the conversation. `team_status`, `team_result` and `read_transcript` say `went_back: {to, at, messages}`.
 
 On the page `views/conversation/back.js` has the menu of a message (`moreOf`), the one form for going back, editing and trying again, and the row that stays (`backRow`). `timeline()` in `talk.js` puts that row in the place of the notices to the members (`backs[].seqs`). A message that is sent again keeps its receivers, files and way of working.
+
+## Branches (`engine/branches.py`)
+
+A branch is a conversation of its own, made from the rows of the original up to the point. `rooms.branch_of` names the room it came from, `branch_seq` the last message that both share, `start` the commit with which its files began. Its messages are copies: `messages.copied` is the number of the original, and they have no `run` or `turn`, so nothing is counted twice; the search leaves them out as long as the original is there, and `read_room` finds them by their old number too. Tasks, runs, questions and check-backs are not taken along, and `branch` works while the original is at work.
+
+Every member with a memory goes on in a copy of its session (`_move(branch=True)`), because two conversations never share one. `seats.born` keeps the copy with which it began, its reading mark and the messages it had been given (`had`), so that nothing is handed to it twice, and so that going back to the first message of a branch works. The note of the copy tells it the new folder, and that what was handed out or sent in the original stays there.
+
+The files are those of the point: the state before the first change in that folder after it (`edits`), else the files now, in a separate copy whose first commit is that state. `keep` is one `backs` row of the kind `keep`: `states.fit` takes out what the original changed since the point and puts in what the branch changed since `start`, or refuses with the names of the files. Afterwards `start` and `branch_seq` move on, so a second `keep` brings only what is new. A point in the part that a branch shares with its original is looked up there (`_source`).
+
+On the page `views/conversation/branches.js` has the entry in the menu of a message, the rows at both ends and the comparison.
 
 ## Memory (`crew/memory.py`)
 

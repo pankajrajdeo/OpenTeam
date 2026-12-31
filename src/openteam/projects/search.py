@@ -15,8 +15,9 @@ from ..system.routes import route
 
 SAID = "sender<>'openteam'"
 KEPT = "(m.sender='human' OR m.kind='answer')"          # what an agent may recall
-# A team's question also stands in the lead's room, and so does its answer: find the original only.
-NOT_A_COPY = "NOT (m.sender='human' AND m.reply_to IN (SELECT seq FROM messages WHERE kind='question' AND reply_to IS NOT NULL))"
+# A team's question also stands in the lead's room, and so does its answer; a branch holds what was said before it: find the original only.
+NOT_A_COPY = "NOT (m.sender='human' AND m.reply_to IN (SELECT seq FROM messages WHERE kind='question' AND reply_to IS NOT NULL))" \
+             " AND (m.copied IS NULL OR m.copied NOT IN (SELECT seq FROM main.messages))"
 TRIGGERS = {
     "search_add": f"CREATE TRIGGER search_add AFTER INSERT ON messages WHEN new.{SAID} "
                   "BEGIN INSERT INTO search(rowid, text) VALUES (new.seq, new.text); END",

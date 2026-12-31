@@ -140,7 +140,8 @@ class Reading:
             raise Refused("not_found", f"No room {room_id!r}.", 404)
         self.core._room(p, room_id)
         if seq is not None:
-            rows = self.core._messages("room=? AND seq=?", room_id, _int(seq, "seq", 1, 2**60))
+            number = _int(seq, "seq", 1, 2**60)         # in a branch, what was said before it is known by its old number too
+            rows = self.core._messages("room=? AND seq=?", room_id, number) or self.core._messages("room=? AND copied=?", room_id, number)
         else:
             rows = self.core._messages("room=? AND seq>?", room_id, _int(after, "after", 0, 2**60))
         if p.scope in ("seat", "lead"):

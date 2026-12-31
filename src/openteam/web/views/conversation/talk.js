@@ -63,7 +63,10 @@ export function timeline() {
   const errors = new Map(rooms().flatMap((r) => r.runs.filter((run) => run.state === 'failed').map((run) => [run.id, run.error ?? ''])));
   const backs = rooms().flatMap((room) => (room.backs ?? []).map((back) => ({ seq: back.seq, at: back.at, kind: 'notice', sender: 'openteam', recipients: [], text: '', home: room, back })));
   const told = new Set(backs.flatMap((m) => m.back.seqs));       // the same words for the members, in each of their rooms
-  return [...backs, ...all.filter((m) => !told.has(m.seq))].filter((m) => !copies.has(m.seq) && !(m.sender === 'human' && copies.has(m.reply_to))
+  const { branch, branches = [] } = app.talk ?? {};
+  const began = branches.map((b) => ({ seq: b.seq + .5, at: b.at, kind: 'notice', sender: 'openteam', recipients: [], text: '', home: rooms()[0], branched: b }));
+  for (const seq of branch?.notices.slice(1) ?? []) told.add(seq);
+  return [...backs, ...began, ...all.filter((m) => !told.has(m.seq))].filter((m) => !copies.has(m.seq) && !(m.sender === 'human' && copies.has(m.reply_to))
     && !(m.kind === 'note' && wrote.get(`${m.sender}|${m.text}`) < m.seq)      // it stands in the room of the one who gets it too
     && !(m.kind === 'ask' && m.sender === 'openteam' && answers.has(m.run))
     && !(m.kind === 'notice' && m.text === TAKEN_BACK)            // the message itself says it
