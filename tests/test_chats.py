@@ -174,7 +174,7 @@ def test_without_decide_from_here_a_chat_app_only_hears_that_something_waits(sta
     send(fake, bot, "clean up")
     said = wait(bot, lambda: next((t for t in fake.from_bot() if "waits for your yes" in t), None))
     assert f"{stage.url}/#room=" in said and "rm -rf" not in said
-    assert not card(fake, "Allow once") and not card(fake, "Deny")
+    assert not card(fake, "Allow once") and not card(fake, "Don't allow")
 
 
 def test_the_linked_person_allows_from_slack_and_nobody_else_can(stage, chat):
@@ -194,7 +194,7 @@ def test_the_linked_person_allows_from_slack_and_nobody_else_can(stage, chat):
     wait(bot, lambda: told)
     assert told[0]["allow"] and stage.core.db.value("SELECT door FROM approvals") == "slack"
     assert shown["text"].startswith("*Allowed once.*") and not fake.buttons(shown)
-    press(fake, bot, shown, buttons["Deny"])                  # a button of an old view of the card
+    press(fake, bot, shown, buttons["Don't allow"])                  # a button of an old view of the card
     assert "no longer open" in fake.whispers[-1][1]
 
 
@@ -204,8 +204,8 @@ def test_what_cannot_be_shown_whole_cannot_be_allowed_from_a_chat_app(stage, cha
     stage.core.set_decide_from(WEB, "slack", True)
     asking(stage, command)
     send(fake, bot, "go")
-    shown = wait(bot, lambda: card(fake, "Deny"))
-    assert list(fake.buttons(shown)) == ["Deny"] and "Open the page to see all" in words(shown)
+    shown = wait(bot, lambda: card(fake, "Don't allow"))
+    assert list(fake.buttons(shown)) == ["Don't allow"] and "Open the page to see all" in words(shown)
     ident = pending(stage)[0]["id"]
     press(fake, bot, shown, f"a:{ident}:1")                   # made up: there is no such button
     assert pending(stage) and "Open the page" in fake.whispers[-1][1]
@@ -216,12 +216,12 @@ def test_a_card_shows_what_was_decided_on_the_page_or_that_it_ended(stage, chat)
     stage.core.set_decide_from(WEB, "slack", True)
     asking(stage, "make")
     thread = send(fake, bot, "go")
-    shown = wait(bot, lambda: card(fake, "Deny"))
+    shown = wait(bot, lambda: card(fake, "Don't allow"))
     stage.core.approvals.decide(WEB, pending(stage)[0]["id"], False)
     wait(bot, lambda: not fake.buttons(shown))
     assert shown["text"].startswith("*Denied.* It was decided on the OpenTeam page.")
     send(fake, bot, "again", thread)
-    second = wait(bot, lambda: card(fake, "Deny"))
+    second = wait(bot, lambda: card(fake, "Don't allow"))
     send(fake, bot, "stop", thread)
     wait(bot, lambda: not fake.buttons(second))
     assert "No longer needed" in second["text"]

@@ -17,7 +17,7 @@ from ..system import config
 from ..system.config import CHATS
 from ..system.redact import marked, redact
 from ..system.routes import route
-from .acts import names_secret, sends_out
+from .acts import names_secret, sends_out, touches
 from .steps import _clean
 
 WAIT_S = 4 * 3600        # then the answer is no
@@ -48,6 +48,8 @@ class Approvals:
             if names_secret(detail["command"]):      # then only once, and only where the whole warning is seen
                 detail["secret"], wide = True, False
                 clean["secret"] = True
+        # Added after the comparison above: these are OpenTeam's own words and no part of the action.
+        clean.update(touches(kind, clean, hidden))
         with self.db.changed:
             turn = self.db.one("SELECT * FROM main.turns WHERE id=?", turn_id)
             if not turn or turn["state"] != "running":

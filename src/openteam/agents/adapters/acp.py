@@ -422,7 +422,7 @@ class AcpParser(Parser):
             if spec.edits:
                 return YES
             return "edit", title, {"path": detail.get("path", title), "diff": self.diff(call), **acts.counts(self.diff(call)), "outside": False,
-                                   **({"why": f"It would {kind} this."} if kind != "edit" else {})}, True
+                                   **({"does": kind} if kind != "edit" else {})}, True
         return ("tool", title, detail, True) if detail.get("input") else UNCLEAR
 
     def finish(self, code, stderr):
