@@ -49,13 +49,13 @@ class Pulls:
         now = projects.git(room["cwd"], "branch", "--show-current").stdout.strip()
         if not room["branch"] or now != room["branch"]:
             raise refuse("other_branch", f"This copy is on {'the branch ' + now if now else 'no branch'} now, and not on its own, {room['branch']}. Nothing is sent.", 409,
-                         next=f"Ask the crew to go back to {room['branch']}.")
+                         next=f"Ask the team to go back to {room['branch']}.")
         self._quiet(room)
         return room
 
     def _quiet(self, room: dict) -> None:
         if any(self.core._active(r) for r in self.core.family(room["id"])) or self.core.writing(room["cwd"]):
-            raise refuse("busy", "The crew is still at work here.", 409, next="Wait for it to finish, or stop it.")
+            raise refuse("busy", "The team is still at work here.", 409, next="Wait for it to finish, or stop it.")
 
     def preview(self, p, ident: str, base: str | None = None) -> dict:
         """Everything the dialog shows. It asks GitHub, and sends nothing."""
@@ -86,7 +86,7 @@ class Pulls:
             raise refuse("unrelated", f"This branch and {base} on GitHub have no commit in common.", 409, next="Choose another branch.")
         if heads.get(branch) and projects.git(cwd, "merge-base", "--is-ancestor", heads[branch], "HEAD").returncode:
             raise refuse("behind", "GitHub has commits on this branch that this copy does not have. Nothing is sent.", 409,
-                         next="Ask the crew to bring them in, and look at the result.")
+                         next="Ask the team to bring them in, and look at the result.")
         saved = projects.git(cwd, "rev-parse", "HEAD^{tree}").stdout.strip() == tree
         if projects.git(cwd, "diff", "--quiet", start, tree).returncode == 0:
             raise refuse("nothing", f"There is no change to send: the files are as on {base}.", 409)
@@ -187,7 +187,7 @@ class Pulls:
                 did.setdefault(who, "")
         if not did:
             return ""
-        names = {who: ("the crew" if who[0] == "lead" else who[0][:1].upper() + who[0][1:]) + (f" ({who[1]})" if who[1] else "") for who in did}
+        names = {who: ("the team" if who[0] == "lead" else who[0][:1].upper() + who[0][1:]) + (f" ({who[1]})" if who[1] else "") for who in did}
         parts = [" and ".join(names[w] for w in did if did[w] == part) + f" {part or 'took part'}" for part in ("built", "checked", "") if part in did.values()]
         return "Made with OpenTeam: " + ", ".join(parts)
 
@@ -286,7 +286,7 @@ class Pulls:
         if pushed.returncode:
             said = pushed.stdout + pushed.stderr
             if "[rejected]" in said:
-                raise refuse("behind", "GitHub has commits on this branch that this copy does not have. Nothing was sent.", 409, next="Ask the crew to bring them in, and look at the result.")
+                raise refuse("behind", "GitHub has commits on this branch that this copy does not have. Nothing was sent.", 409, next="Ask the team to bring them in, and look at the result.")
             raise refuse("not_sent", f"The branch was not sent: {github.last_words(said)}", 502, next="The work is committed on the branch here. Repair the cause, then try again.")
         pull = seen["pull"]
         if not pull:

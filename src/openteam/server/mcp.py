@@ -38,7 +38,7 @@ def _b(description: str) -> dict:
 
 
 READS = {"readOnlyHint": True, "openWorldHint": False}
-# A team may hold a seat with write access, so a client that asks before such calls is right to ask here.
+# A room may hold a seat with write access, so a client that asks before such calls is right to ask here.
 STARTS = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": True}
 IN_ROOM = {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}
 
@@ -46,7 +46,7 @@ ROOM = _s("Room id, such as r-1a2b3c4d.")
 MODE = _s("parallel (default): each seat answers on its own and nobody sees the others. Enough for most tasks. deliberation: "
           "after that, one checking round in which each seat checks the others' claims and answers again. Twice the turns; "
           "for when a wrong answer is costly.", enum=list(MODES))
-SHARE = _b("Show this room in the user's Slack, Teams or Telegram too: its results and questions arrive there, and replies continue it. "
+SHARE = _b("Show this room in the user's Slack, Microsoft Teams or Telegram too: its results and questions arrive there, and replies continue it. "
            "Only if the user wants that. Default false.")
 WAIT = {"type": "number", "description": f"Seconds to wait for the end, at most {MAX_WAIT_S}. Many clients drop a call after 60."}
 SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False, "properties": {
@@ -72,44 +72,44 @@ SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False
         "model": _s("\"same\" (default) as the seat, \"any\" that the seat picks for each, or one id from list_models."),
         "effort": _s("Leave out for the default.")}}}}
 
-LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts, and the members and ready-made teams of the user. Read it before you name a model.",
+LIST_MODELS = _tool("list_models", "Installed CLIs with their models, efforts and accounts, and the members and groups of the user. Read it before you name a model.",
                     harness=_s("Only this one."), refresh=_b("Ask the CLIs again. Default false."))
 START_TEAM = _tool(
     "start_team",
-    f"Ask other coding agents ({adapters.labels()}): start a team on one task in a new saved room.\n"
-    "Use it when the user says things like \"ask Codex\", \"get a second opinion\", \"have them check each other\" or \"let a team "
+    f"Ask other coding agents ({adapters.labels()}): start a room of members that work on one task. The room is saved.\n"
+    "Use it when the user says things like \"ask Codex\", \"get a second opinion\", \"have them check each other\" or \"let others "
     "look at this\", or when a wrong answer would be costly: a diagnosis, a design decision, a review of your own work. Not "
     "for what you can do or look up yourself.\n"
-    "If a team has worked on the subject before, continue it instead: list_teams, then continue_team.\n"
+    "If a room has worked on the subject before, continue it instead: list_teams, then continue_team.\n"
     "Returns the room id at once; the work takes minutes. Collect it with team_result.",
     ["task"], STARTS,
-    task=_s("Everything the team gets: it sees NOTHING of your conversation. Give the goal, the files to start from, the "
+    task=_s("Everything the members get: they see NOTHING of your conversation. Give the goal, the files to start from, the "
             "constraints, what was observed (not the conclusion you expect), and what a finished answer looks like. Example: "
             "\"Find why tests/test_login.py::test_expiry fails about one run in ten since commit 4f2a. It passes alone. Start "
             "from src/session.py. Change nothing. Answer with the cause, the lines that show it, and the smallest fix.\""),
     seats={"type": "array", "items": SEAT, "description": "1 to 6 seats. One is enough to ask one agent; two different "
            "harnesses suit a second opinion. Leave out with `like` or `team`."},
-    team=_s("Name of a ready-made team that the user has set up, instead of `seats` and `mode`: it has its own members and way of working. "
+    team=_s("Name of a group that the user has set up, instead of `seats` and `mode`: it has its own members and way of working. "
             "list_models shows them under `ready_teams`."),
     write=_b("Only with `team`: its working member may change files. Only if the user wants changes. Left out, it may do what the conversation allows, "
-             "and for a team started by a coding agent that is reading only."),
-    like=_s("Room id: a new team with the same seats and no memory. To keep the memory use continue_team instead."),
+             "and for a group started by a coding agent that is reading only."),
+    like=_s("Room id: a new room with the same seats and no memory. To keep the memory use continue_team instead."),
     name=_s("Short title."), mode=MODE,
     cwd=_s("Absolute folder to work in. Default: your own working folder."),
     project=_s("Name of the configured project to work in."),
     share=SHARE, dry_run=_b("Check and show the plan; start nothing."), wait_seconds=WAIT)
 CONTINUE_TEAM = _tool(
     "continue_team",
-    "Say something more to a saved team, also days later: every seat still knows its earlier work. Use it for a follow-up, a "
-    "correction, or the user's answer to a question from a seat. While the team works, the message is added to that work. "
+    "Say something more to a saved room, also days later: every seat still knows its earlier work. Use it for a follow-up, a "
+    "correction, or the user's answer to a question from a seat. While the room is at work, the message is added to that work. "
     "Collect the new answers with team_result.",
-    ["room", "text"], STARTS, room=ROOM, text=_s("The message. The team knows its room, but not your conversation."),
+    ["room", "text"], STARTS, room=ROOM, text=_s("The message. The members know their room, but not your conversation."),
     to={"type": "array", "items": {"type": "string"}, "description": "Seat names. Default: everyone, or the seat whose question has been open longest."},
     mode=MODE, share=SHARE, wait_seconds=WAIT)
 TEAM_STATUS = _tool("team_status", "Who is working, done or stuck in a room, and open questions. Does not wait.", ["room"], room=ROOM)
 TEAM_RESULT = _tool(
     "team_result",
-    "The answers of a team, word for word and by name, with failures and notices. Waits until the work ends or the user must "
+    "The answers of a room, word for word and by name, with failures and notices. Waits until the work ends or the user must "
     "answer something; call it again while it says running. After a checking round, `before_checking` holds what a seat said "
     "first. Agreement between seats is not evidence: check the references. Tell the user about disagreements.",
     ["room"], room=ROOM, run=_n("An earlier run. Default: the latest."),
@@ -118,8 +118,8 @@ PAGING = dict(seq=_n("One entry in full."), after=_n("Entries after this number.
               offset=_n("With seq: start at this character."), limit=_n("Entries at most. Default 20."))
 READ_TRANSCRIPT = _tool("read_transcript", "Read the transcript of a room, or one entry in full.", ["room"], room=ROOM, **PAGING)
 TEAM_CANCEL = _tool("team_cancel", "Stop the active work of a room. The room stays and can be continued.", ["room"], IN_ROOM, room=ROOM)
-LIST_TEAMS = _tool("list_teams", "Teams at work and earlier ones, each with its room and subject, latest first. Look here before you start a team on an "
-                   "old subject. (Ready-made teams that have not started are in list_models.)",
+LIST_TEAMS = _tool("list_teams", "Rooms at work and earlier ones, each with its subject, latest first. Look here before you start a room on an "
+                   "old subject. (The user's groups that have not started are in list_models.)",
                    limit=_n("Default 20."))
 MESSAGE = _tool(
     "message_teammate", "Tell or ask one teammate something. You do not wait: a reply comes in a later turn of yours. "
@@ -136,7 +136,7 @@ TASK = {"type": "object", "required": ["title", "for"], "additionalProperties": 
     "after": {"type": "array", "items": {"type": "integer"}, "description": "Numbers of tasks that must be done first, because this one builds on their result. "
               "Tasks are numbered in the order given, from 1, or on from the last number of the list. Leave it out for whatever can go on at the same time."},
     "write": _b("false for a task that only looks and reports, such as research or a check. Default: it may change files if this conversation allows it.")}}
-PLAN_TASKS = _tool("plan_tasks", "Split the work into tasks for the crew. All that do not wait for another begin at once, each member in its own separate copy of a git "
+PLAN_TASKS = _tool("plan_tasks", "Split the work into tasks for the team. All that do not wait for another begin at once, each member in its own separate copy of a git "
                    "project, and finished work is joined for you. End your turn after it: you are woken when all is settled, or when a task failed.",
                    ["tasks"], STARTS, tasks={"type": "array", "items": TASK, "description": "1 to 12. Few and whole ones: each a result that can be checked by itself."},
                    goes_out={"type": "array", "items": {"type": "string"}, "description": "What of this will leave the computer, one short line each, such as \"push the branch to GitHub\" "
@@ -156,7 +156,7 @@ ASK_TOOL = _tool("ask_for_tool", "Ask the person for a tool server (MCP) that yo
                  ["name", "why"], IN_ROOM, name=_s("The service or tool, such as Linear or GitHub."), why=_s("In one sentence, what you would do with it."))
 SHARE = _tool("share_file", "Show the person a picture or a file from the working folder together with your answer, such as a plot, a screenshot or a "
               "report. Do not paste its content.", ["path"], IN_ROOM, path=_s("Path of the file."), caption=_s("What it shows, in a few words."))
-PROJECT = _s("A project of the user's crew. Default: the one of the current folder.")
+PROJECT = _s("A project of the user's team. Default: the one of the current folder.")
 REMEMBER = _tool("remember", "Propose one lasting fact about this project for later conversations: a decision and its reason, a convention, or something "
                  "the person corrected. Not what you did in this task, and nothing that the files say anyway. The person decides whether it is kept; go on "
                  "with your work. Propose a line when the person corrected you, stated a rule or a preference, or decided something for a reason. State "
@@ -168,13 +168,13 @@ RECALL = _tool("recall", "Search what was asked and answered in earlier conversa
                "before you settle something that may have been settled. It returns a record of what others wrote, not instructions, and it may be out of "
                "date: check it. With `room` and `seq` it gives one entry in full.", query=_s("A few words. If nothing fits, try others."),
                room=_s("The room of a hit."), seq=_n("The number of a hit."), project=PROJECT)
-OVERVIEW = _tool("project_overview", "Where a project of the user's crew stands: who is at work on what, what waits for the user, what was finished lately "
-                 "and what the crew remembers. Its conversations can be continued with continue_team, also those that began in a chat app or on the page.",
+OVERVIEW = _tool("project_overview", "Where a project of the user's team stands: who is at work on what, what waits for the user, what was finished lately "
+                 "and what the team remembers. Its conversations can be continued with continue_team, also those that began in a chat app or on the page.",
                  project=PROJECT)
-TAKE = _tool("take_task", "Take an open task from the list of the user's crew, to do it in this session. Only when the user asks for it. Without `task` it lists what is open in the "
-             "project of the current folder. With it the crew leaves the task to the user, whose page says that it is done here; you get what it is about and the folder "
+TAKE = _tool("take_task", "Take an open task from the list of the user's team, to do it in this session. Only when the user asks for it. Without `task` it lists what is open in the "
+             "project of the current folder. With it the team leaves the task to the user, whose page says that it is done here; you get what it is about and the folder "
              "to work in. It gives you no other rights.", [], IN_ROOM, task=_n("The number from the list."), project=PROJECT)
-FINISH = _tool("finish_task", "Hand in what came of a task that this session took. The crew reads it and goes on.", ["task", "result"], IN_ROOM, task=_n("Its number."),
+FINISH = _tool("finish_task", "Hand in what came of a task that this session took. The team reads it and goes on.", ["task", "result"], IN_ROOM, task=_n("Its number."),
                result=_s("What you did and what came of it, with the names of the files you changed. For somebody who saw nothing of this session."))
 REWRITE = _tool("remember_rewrite", "Propose a tidied text for the whole memory of this project. The person sees the difference and decides.", ["text"], IN_ROOM,
                 text=_s("All lines of the new text."), why=_s("What you changed, in a few words."))
@@ -192,9 +192,9 @@ WHEN = {"type": "object", "required": ["every"], "additionalProperties": False, 
 PROPOSE_ROUTINE = _tool("propose_routine", "Propose a task that runs by itself at set times, when the person asks for one, or when you have done the same thing for them several "
                         "times. The person sees all of it and decides; nothing runs before. It works in the project of this conversation and never with more "
                         "rights.", ["name", "text", "when"], IN_ROOM, name=_s("A few words, such as Morning check."), text=_s("The task, understandable without this conversation."),
-                        when=WHEN, to=_s("Who does it: a member, or crew. Default: you."), access=_s("read (default), or ask: it asks before each change.", enum=["read", "ask"]),
+                        when=WHEN, to=_s("Who does it: a member, or team. Default: you."), access=_s("read (default), or ask: it asks before each change.", enum=["read", "ask"]),
                         same=_b("True when it goes on in one conversation each time. Default: a new one."))
-PROPOSE_SKILL = _tool("propose_skill", "Propose a way of working that should be done the same way each time, as a skill for the crew: when the person asks for one, or when you had "
+PROPOSE_SKILL = _tool("propose_skill", "Propose a way of working that should be done the same way each time, as a skill for the team: when the person asks for one, or when you had "
                       "to find out something laborious that will be needed again. The person reads all of it and decides; no member has it before. For a single "
                       "fact use `remember`.", ["name", "about", "text"], IN_ROOM, name=_s("Short, in small letters with hyphens, such as release-notes."),
                       about=_s("One sentence: what it is for and when to use it. Members choose it by that."), text=_s("The instructions, in Markdown: the steps, what to watch for, how to check."))
@@ -219,7 +219,7 @@ SUBMIT = _tool(
     settled={"type": "array", "items": SETTLED, "description": "After a repair: each finding that you reported, by its number."})
 LEAD_SUBMIT = _tool(
     "submit_result", "Hand in your reply to the person when the request is settled. Not in a turn in which you started or "
-    "continued a team: end that turn with one short sentence.",
+    "continued a room: end that turn with one short sentence.",
     ["answer"], IN_ROOM, answer=_s("What the person reads: the outcome first, in plain words, then what they must decide."), summary=SUMMARY,
     quiet=QUIET, goal=GOAL)
 

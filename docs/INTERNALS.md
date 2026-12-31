@@ -6,22 +6,22 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 |---|---|
 | `engine/db.py` | Schema, migrations by `user_version`, short transactions, one writer lock |
 | `engine/core.py` | The one door. Who may see and do what, answering a request once (`_once`), and writing rows. It makes the objects below and gives them itself; only they and the core write to the database. `DOORS` lists the operations that are called on the core itself, such as `core.say` |
-| `engine/work.py` | `core.work`: starting a team or a task, going on with a room, waking it, stopping it |
+| `engine/work.py` | `core.work`: starting a room or a task, going on with a room, waking it, stopping it |
 | `engine/runs.py` | `core.runs`: a run begins, takes its next step after each turn, and ends |
 | `engine/turns.py` | `core.turns`: who is next, what a turn is told (`prepare`), what becomes of its answer, recovery |
 | `engine/lasting.py` | `core.lasting`: for how many hours work goes on without the person, and a turn that was cut off or failed for a reason that passes |
 | `engine/awake.py` | Keeps the Mac awake while somebody works |
 | `engine/questions.py` | `core.questions`: what a member asks the person, and the answer |
 | `engine/seat_tools.py` | `core.seat_tools`: what a member can do from inside its turn |
-| `engine/conversations.py` | `core.conversations`: the lead's room and its teams as one conversation; its access, web, name and deletion |
+| `engine/conversations.py` | `core.conversations`: the lead's room and its other rooms as one conversation; its access, web, name and deletion |
 | `engine/reading.py` | `core.reading`: rooms, results, transcript, state for the page, and waiting for news |
 | `engine/posts.py` | `core.posts`: which chat app shows a room, and the posts that wait for it |
 | `engine/sessions.py` | `core.sessions`: the tokens of the doors and of the page |
 | `crew/members.py` | `core.crew`: named members, which agents may be used, who leads, and the check of seats (`_roster`) |
-| `crew/saved_teams.py` | Saved teams: the list, who may be in them, the ways of working and the questions to the person (see Saved teams). `channels/teams.py` is Microsoft Teams |
-| `crew/tasks.py` | Shared work: the crew of a project, its lead, and the list of tasks (see Shared work) |
+| `crew/saved_teams.py` | Groups (saved teams): the list, who may be in them, the ways of working and the questions to the person (see Groups). `channels/teams.py` is Microsoft Teams |
+| `crew/tasks.py` | Shared work: the team of a project, its lead, and the list of tasks (see Shared work) |
 | `crew/handout.py` | The part of `Tasks` that starts tasks, reminds, and wakes the lead |
-| `crew/joining.py` | The part of `Tasks` that joins finished work, and `bring` and `settle` between the crew's copy and the project |
+| `crew/joining.py` | The part of `Tasks` that joins finished work, and `bring` and `settle` between the team's copy and the project |
 | `crew/proposals.py` | Routines and skills that a member proposes, until the person says yes or no |
 | `crew/standing.py` | Commands that the person allowed every time for one routine |
 | `crew/terminal.py`, `crew/used.py`, `crew/progress.py` | A task that the person's own terminal session does; what the work used; the one line on how far it is |
@@ -48,8 +48,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `channels/door.py` | What the chat apps share: the client of `/api/*`, saved state and link codes, commands and names, progress, cards, files and deliveries |
 | `channels/settings.py` | The routes behind Settings > Phone and chat apps (page only, on this computer) |
 | `channels/slack.py`, `channels/teams.py`, `channels/telegram.py` | The process of each chat app. HTTP clients of `/api/*` only |
-| `channels/teams_places.py` | Teams in channels and group chats: where the bot is, what is said there, reading again what was missed |
-| `channels/project_channel.py` | The crew in a channel that belongs to a project. Slack and Teams |
+| `channels/teams_places.py` | Microsoft Teams in channels and group chats: where the bot is, what is said there, reading again what was missed |
+| `channels/project_channel.py` | The team in a channel that belongs to a project. Slack and Microsoft Teams |
 | `system/install.py`, `__main__.py` | launchd, client registration, doctor, command line |
 | `system/config.py` | `config.toml`, defaults, paths |
 | `system/callers.py` | `Principal` (who calls), `Refused` (the answer no), and the checks of a text and a number. It uses no other module |
@@ -133,24 +133,24 @@ Bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and o
 | `POST /api/keep-awake` `{on}` | Only on this computer. `keep_awake` in `GET /api/state` |
 | `GET /api/conversations/ID` | `{ref, rooms: [room in full]}`: everything of the conversation that a room belongs to. Owner and page only, like the next two |
 | `POST /api/conversations/ID/rename` `{name}`, `/delete` | Rename its room; delete all of it |
-| `POST /api/conversations/ID/shelf` `{archived?, pinned?}` | Archive (`busy` while the crew is at work) or pin. `GET /api/rooms` leaves archived ones out, `?archived=1` gives only those. The next message in one brings it back (trigger `unarchive`). Pinned ones are never deleted for age |
+| `POST /api/conversations/ID/shelf` `{archived?, pinned?}` | Archive (`busy` while the team is at work) or pin. `GET /api/rooms` leaves archived ones out, `?archived=1` gives only those. The next message in one brings it back (trigger `unarchive`). Pinned ones are never deleted for age |
 | `GET /api/conversations/ID/export` | `{name, text}`: the whole conversation as Markdown |
 | `GET /api/models?harness=` | The catalogue of each harness, or of one |
 | `POST /api/members` `{name, harness, model?, effort?, role?, account?, was?}` | Add a named member, or change the one named `was` |
 | `POST /api/members/NAME/delete`, `POST /api/crew` `{lead?, off?}` | Remove one; choose who leads and which harnesses are off |
-| `GET /api/teams` | The saved teams, each with its last five `runs` `{room, ask, state, error, project, access, started, ended}` |
-| `POST /api/teams` `{name, about?, members, way, rounds?, ask_me?, limits?, was?}`, `POST /api/teams/NAME/delete` | Add a team, or change the one named `was`; delete one. Only from this computer |
+| `GET /api/teams` | The groups, each with its last five `runs` `{room, ask, state, error, project, access, started, ended}` |
+| `POST /api/teams` `{name, about?, members, way, rounds?, ask_me?, limits?, was?}`, `POST /api/teams/NAME/delete` | Add a group, or change the one named `was`; delete one. Only from this computer |
 | `GET /api/voice?language=`, `POST /api/voice` `{language}` | Dictation: `{ready, downloading, error, bytes, done, pack, languages}`; begin the download |
 | `GET /api/voice/NAME` | One of the files listed in `server/voice.py` |
 | `GET /api/thread?origin_ref=` | `{rooms, waiting, members}` of a conversation. A chat app finds only its own threads; the page also knows `web:...` and `room:ID` |
-| `POST /api/thread` `{origin_ref, text, to?, way?, lead?, now?, web?, access?, place?, files?, project?, request_id}` | Say something in it; `core.say_in_thread` chooses who gets it. `way` (`relay`, `review`, `deliberation`) with at least two names in `to` lets them work together like a saved team. `lead` for a new conversation: the name of a member, or `{harness, model?, effort?}`. Returns `{room, run}` |
+| `POST /api/thread` `{origin_ref, text, to?, way?, lead?, now?, web?, access?, place?, files?, project?, request_id}` | Say something in it; `core.say_in_thread` chooses who gets it. `way` (`relay`, `review`, `deliberation`) with at least two names in `to` lets them work together like a group. `lead` for a new conversation: the name of a member, or `{harness, model?, effort?}`. Returns `{room, run}` |
 | `GET /api/events?after=&room=` | Server-sent events; `id:` is the event id, `Last-Event-ID` resumes, a comment line every 15 s |
 | `GET /api/deliveries`, `POST /api/deliveries/ID` `{state, remote_id?, error?}` | A chat app takes and settles its own outgoing posts. The owner sees all |
 
 Event types: `message`, `turn`, `run`, `room`, `notice`. `data` for a message is the message row; for a turn `{turn, seat, state, model, usage, error}`; for a run `{run, state, summary?, question?}`.
 
 A message row: `{seq, room, run, turn, sender, recipients, kind, reply_to, text, summary?, at}`. A question that was copied to the lead's room has the original as `reply_to` and the child run as `ref_run`.
-A delivery: `{id, room, run, origin_ref, kind: "ack"|"said"|"question"|"result"|"failure"|"approval", sender, harness, text, state, about}`. `said` is a member of a team speaking under its own name (`sender`); a team that the lead started from a chat app speaks in the lead's thread. `result` is the lead's reply, or the end of a team's work that was stopped or went wrong in part.
+A delivery: `{id, room, run, origin_ref, kind: "ack"|"said"|"question"|"result"|"failure"|"approval", sender, harness, text, state, about}`. `said` is a member of a room speaking under its own name (`sender`); a room that the lead started from a chat app speaks in the lead's thread. `result` is the lead's reply, or the end of a room's work that was stopped or went wrong in part.
 
 The `slack`, `teams` and `telegram` scopes (`config.CHATS`) each see only the rooms with their own origin and the rooms shared with them. Everything else is `not_found`.
 
@@ -186,9 +186,11 @@ All routes that change something are for the page on this computer only.
 
 A tool server entry with `gh: true` (GitHub's address only) stores no key. `tools.of_seat` turns it into a program entry, `agents/ghbridge.py`, which reads `gh auth token` itself and passes messages to the server, because an adapter writes headers into files of a turn. The seat tool `ask_for_tool` (`engine/toolasks.py`, table `tool_asks`, one per top room and name) puts a card into `room.tool_asks`; `POST /api/toolasks/ID {do: give|later, tool?}` is the person's answer.
 
-## Saved teams
+## Groups
 
-`core.teams` is a `SavedTeams`. A team is a row of `saved_teams`: name, about, a `spec` and a `version` that changes with each save.
+In code and in the API a group is a saved team.
+
+`core.teams` is a `SavedTeams`. A group is a row of `saved_teams`: name, about, a `spec` and a `version` that changes with each save.
 
 ```
 members: [{part: works|checks|plans, member: NAME} or {part, name, harness, model?, effort?, role?, account?, skills?, tools?, web?, sub?}]
@@ -196,28 +198,28 @@ way: parallel | deliberation | review | relay      rounds: 1 to 3, repairs at mo
 ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 ```
 
-Teams, members and coding agents share one set of names: `core.crew.name_free`. A member that is renamed is renamed in the teams. A team gives no rights: `ready(name, write)` returns the seats, of which only the one that `works` may write, and only if the caller may let it.
+Groups, members and coding agents share one set of names: `core.crew.name_free`. A member that is renamed is renamed in the groups. A group gives no rights: `ready(name, write)` returns the seats, of which only the one that `works` may write, and only if the caller may let it.
 
-**Starting.** `start_team(team=NAME, write=False)` on MCP and in the core, `@NAME` in `say_in_thread` (page, chat apps and `openteam team run`). With several members, `@NAME` makes a lead room whose run waits and a team room under it; the lead's only turn is the summing up. `rooms.team` is the copy the room was made with. The same team called again in a conversation goes on in its room, unless its `version` is another one by then.
+**Starting.** `start_team(team=NAME, write=False)` on MCP and in the core, `@NAME` in `say_in_thread` (page, chat apps and `openteam group run`). With several members, `@NAME` makes a lead room whose run waits and a room for the group under it; the lead's only turn is the summing up. `rooms.team` is the copy the room was made with. The same group called again in a conversation goes on in its room, unless its `version` is another one by then.
 
-**Without saving.** `way` in a message makes a team of the members in `to` for this conversation (`unsaved`), with the rights and limits of a saved one. The order of the names gives the parts: `relay` with two works, checks; with more plans, works, checks; `review` works, then checks; `deliberation` all check. Its `version` comes from the members and the way, so the same members go on in the same room.
+**Without saving.** `way` in a message makes a group of the members in `to` for this conversation (`unsaved`), with the rights and limits of a saved one. The order of the names gives the parts: `relay` with two works, checks; with more plans, works, checks; `review` works, then checks; `deliberation` all check. Its `version` comes from the members and the way, so the same members go on in the same room.
 
 **The run.** `runs.flow` holds the copy and how far the run has come: `todo` (`[[phase, [seat]]]`), `now`, `repairs`, `open`, `turns`, `minutes`, `ask`, `paused`, `wishes`. The phases are `plan`, `work`, `check`, `repair`, `open` (each answers alone) and `settle` (the checking round). A phase is a round. `core.advance` calls `step` when no turn is left in a round; `step` queues the next phase, asks the person or ends the run, in the same transaction. A run without `flow` works as before.
 
 - A checker gets the answer and what changed in the files (at most `CHANGES_CHARS`, from the trees before and now). Its `submit_result` needs `findings: "none"|"some"`; without it the check counts as not done, and the end of the run says so.
-- Questions of the team itself have no seat (`OpenTeam asks`). `ask.about` is `plan`, `limit`, `result` or `back`. Only the option itself is a yes. While one is open the minutes stand still. A plan or limit question without an answer for `WAIT_S` ends the run as stopped; one about the result stays.
+- Questions of the group itself have no seat (`OpenTeam asks`). `ask.about` is `plan`, `limit`, `result` or `back`. Only the option itself is a yes. While one is open the minutes stand still. A plan or limit question without an answer for `WAIT_S` ends the run as stopped; one about the result stays.
 - Minutes are looked at between turns; a turn that runs is held by its own time limit.
 - `message_teammate` is not offered. What the person says in the middle goes to the members that work now and into the next turn of the others (`say(under=)` names the lead's message it belongs to).
-- What a member may use (`skills`, `tools`, `web`, `sub`) belongs to the member, named or not. A team has no such setting.
+- What a member may use (`skills`, `tools`, `web`, `sub`) belongs to the member, named or not. A group has no such setting.
 
-`GET /api/state` has `teams` (for the page: members with what they work with now, and `problem` when it cannot start), and a run in `GET /api/rooms/ID` has `team` `{way, phase, ...}`. `projects.changed`, `states.of_run` and `states.take_back` are the parts of `/changes` and `/undo` that a team uses too.
+`GET /api/state` has `teams` (for the page: members with what they work with now, and `problem` when it cannot start), and a run in `GET /api/rooms/ID` has `team` `{way, phase, ...}`. `projects.changed`, `states.of_run` and `states.take_back` are the parts of `/changes` and `/undo` that a group uses too.
 
 ## Shared work (`crew/tasks.py`, `handout.py`, `joining.py`)
 
 `plan_tasks` puts tasks into the table `tasks`; from then on `Tasks.tick`, in a thread of the scheduler, starts, joins and wakes. The run of the lead stays open while `holds` says so.
 
 - **Done when.** A member's task in a plan needs `done_when` (10 to 600 characters). It stands in the prompt of the member, which hands in the proof. Tasks of a person, or added by a person, need none. A later task gets up to 6,000 characters of each result that it builds on, and the names of the joined files.
-- **Joining.** Finished work is merged into the copy of the crew, one task after the other. Marks of git, or a check that passed before the join and fails after it, send it back to its member, twice at most. `rooms.checked` is `{at: COMMIT, checks: [{name, command, state}]}`, how the checks stood last; they run before a join only when that commit is not the present one. So what was broken before is never held against anybody. While the checks run, the join has a thread of its own, and other conversations go on. A join that breaks a check is taken back with `git reset --hard`, in the copy only. `tasks.onto` is the commit it began from: after a crash it is taken back to there and made again.
+- **Joining.** Finished work is merged into the copy of the team, one task after the other. Marks of git, or a check that passed before the join and fails after it, send it back to its member, twice at most. `rooms.checked` is `{at: COMMIT, checks: [{name, command, state}]}`, how the checks stood last; they run before a join only when that commit is not the present one. So what was broken before is never held against anybody. While the checks run, the join has a thread of its own, and other conversations go on. A join that breaks a check is taken back with `git reset --hard`, in the copy only. `tasks.onto` is the commit it began from: after a crash it is taken back to there and made again.
 - **Checked.** `tasks.checked` is 1 when each check that could say something passed. The word for joined work without it is "done, not checked". A check that took too long or was stopped is told, and sends nothing back.
 - **Limits of a subscription.** A task whose run ended with `quota` is open again with `not_before`, the end of the limit as `accounts.full_until` knows it, or half an hour when nobody says. No task begins while a limit that holds for all models is known to be full. The person hears of it once; the lead is not woken. After three such pauses the task fails. When the limit ends the lead's own run, a check-back is set for that time, also three times at most without a word of the person. No model and no login is changed.
 - **How many at once.** `limits.tasks_at_once` (3), counted for each login over all conversations.
@@ -227,7 +229,7 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 - **A question to one who has finished** (`crew/peers.py`). `message_teammate` with a question mark to a member whose task is done begins a run in the room of that member: one `handoff` turn, read-only, in its own session, ten minutes at most, with `policy.answers` `{seat, note, task}`. Its `parent_run` is the run of the one who asked, which stays open until then and gets the answer in a `followup` turn. Once for each asker and each task that was asked about. Where it cannot begin (a limit, no copy any more) the message is only kept, and the one who asked is told why.
 - **What leaves the computer.** `plan_tasks` takes `goes_out`, a list of short lines. They stand in the question before the plan begins and in the notice of the split. An empty list says that nothing leaves; without the field the question says that the lead did not tell. It is what the lead says and changes no right.
 - **What was done** (`web/views/conversation/did.js`). The page counts it from the steps and the approvals that it has, over the run and all runs below it. The server gives the steps of the last 40 turns of a room, so nothing is said when a part of the work is older than that.
-- **A person's own terminal** (`crew/terminal.py`). The owner's tools `take_task` and `finish_task`. Taking is one `UPDATE … WHERE state='open' AND taken IS NULL`, which makes the task the person's (`kind` person, `taken`, and in `taken_from` whose it was); `_ready` and `_begin` then pass it by. Only a task that nothing holds up and that is not another person's. The client gets the text, what the tasks before it brought, and the folder where the crew's work comes together. `terminal` in a task and in `count` says so, `give_back` on the page undoes it. After `finish_task` the crew goes on with the door that the conversation had, never with the owner's.
+- **A person's own terminal** (`crew/terminal.py`). The owner's tools `take_task` and `finish_task`. Taking is one `UPDATE … WHERE state='open' AND taken IS NULL`, which makes the task the person's (`kind` person, `taken`, and in `taken_from` whose it was); `_ready` and `_begin` then pass it by. Only a task that nothing holds up and that is not another person's. The client gets the text, what the tasks before it brought, and the folder where the team's work comes together. `terminal` in a task and in `count` says so, `give_back` on the page undoes it. After `finish_task` the team goes on with the door that the conversation had, never with the owner's.
 - **What it used** (`crew/used.py`). `runs.task` says for which task a run works; `Tasks._runs` sets it wherever a task gets a run, so the time before a pause and a repair count too. `used` of a task and of the whole answer has `input`, `cached`, `output`, `helpers`, `seconds` (of turns, with the time they waited for a yes), `parts` and `untold`: turns of which the program told nothing. What was set aside by going back is counted. No money.
 - **Progress** (`crew/progress.py`). The tool `progress` keeps one line (`tasks.progress`, `progress_at`) of a task that is being done. It wakes nobody; `count` has `said`, so the page reads the list again, and `at-work` has `progress` `[{who, text}]`. `prepare` gives the line back to a turn that has a note, to one without a session and after a limit. "Again" clears it.
 - **Stop** on the conversation ends the runs of all its members, the checks of a join, and everything that had not begun.
@@ -254,7 +256,7 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 
 ## Logins and limits
 
-`TurnSpec.account` is the login a turn runs under: the seat's, else the crew's default (setting `default_accounts`), else None for the CLI's usual one. `main` in a seat or member means the usual one. A session belongs to the login: `seats.session_key` holds it, and a change starts a new session. Logins added on the page are in `OPENTEAM_HOME/logins.json`; `config.load()["accounts"]` merges them with `config.toml`, which wins. An entry is a folder, or `{dir, kind, region, profile, project, base_url, mantle, models, refresh, export, secrets}` with `kind` `bedrock`, `vertex` or `api` (none: the CLI's own sign-in). `secrets` names a file of mode 600.
+`TurnSpec.account` is the login a turn runs under: the seat's, else the team's default (setting `default_accounts`), else None for the CLI's usual one. `main` in a seat or member means the usual one. A session belongs to the login: `seats.session_key` holds it, and a change starts a new session. Logins added on the page are in `OPENTEAM_HOME/logins.json`; `config.load()["accounts"]` merges them with `config.toml`, which wins. An entry is a folder, or `{dir, kind, region, profile, project, base_url, mantle, models, refresh, export, secrets}` with `kind` `bedrock`, `vertex` or `api` (none: the CLI's own sign-in). `secrets` names a file of mode 600.
 
 An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `identity(entry)` and the sign-in attributes beside them. `limits` returns `{plan, windows: [{name, used, resets_at}]}` from a command of the CLI that calls no model. Whoever reads an adapter's event stream calls `accounts.seen(core, harness, spec.account, event)`; `core.finish_turn` calls `accounts.turned`, which marks a limit that was hit, notes the login in the turn's usage (`login`) and reads the limits again after five minutes at the soonest. The newest record of each login is in the settings table as `limits:HARNESS:LOGIN`.
 
@@ -263,7 +265,7 @@ An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `id
 
 `channels/settings.py`, all scope `web` and `here`: `GET /api/channels` (state of each app, never a token), `POST /api/channels/APP/connect|code|start|disconnect|decide|install`, `GET /api/channels/slack/channels`, `POST /api/channels/slack/channels/ID` `{project, access: read|ask}`. `connect` calls `slack.connect(app_token, bot_token)`, `teams.connect(client_id, tenant_id, client_secret)` or `telegram.connect(token)`, which the command line uses too. A job is started or stopped only by the installed OpenTeam (`channels.installed()`); elsewhere the page names the command. `install` runs pip for `install.SDKS`, after the click only.
 
-`core.set_decide_from(principal, door, on)` keeps the setting `decide_from`; `GET /api/state` names it. A chat app may pass `access` `read` or `ask` to `/api/thread`, which never gives more than a grant or a yes does, and a team of a read-only chat conversation cannot write. `GET /api/files/ID` also serves the chat apps, for files of rooms they see.
+`core.set_decide_from(principal, door, on)` keeps the setting `decide_from`; `GET /api/state` names it. A chat app may pass `access` `read` or `ask` to `/api/thread`, which never gives more than a grant or a yes does, and a room of members in a read-only chat conversation cannot write. `GET /api/files/ID` also serves the chat apps, for files of rooms they see.
 
 **Cards and progress** (`channels/door.py`). A delivery of kind `approval` (`about` is its id) becomes a card when `decide_from` names the app, else a line with the page address. A `question` with options gets buttons. `cards` in `APP.json` maps `a:ID` or `q:SEQ` to the posted message; each step brings them up to date and removes the buttons. A button sends the same key with a choice; only the linked person's press counts, and the state is checked again. A card that was cut has no allow button. The progress message is built from the `steps`, latest `plan` and `approvals` of `GET /api/rooms/ID`.
 
@@ -279,17 +281,17 @@ An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `id
 - Slack and the history read after a gap identify a message by its `ts`, not by the event id, which the history does not carry. `request_id` is `slack:CHANNEL:TS`, so a message runs once whichever way it arrives, also after a restart.
 - Progress is read by polling `GET /api/rooms/ID` (and its `children`) while a run is active, so the process needs no event stream.
 
-## Teams process
+## Microsoft Teams process
 
 `channels/teams.py` has the same functions, and the same things hold with `teams` for `slack`. `link_status()` adds `problem`: the last trouble with the connection, or None. What differs:
 
-- `door.Bot` is the base of the bots. A door gives it `post`, `edit`, `parts`, `later`, `reason`, `known` and `post_delivery`, may override `ref_of_delivery`, and calls `act` with one message for the crew.
+- `door.Bot` is the base of the bots. A door gives it `post`, `edit`, `parts`, `later`, `reason`, `known` and `post_delivery`, may override `ref_of_delivery`, and calls `act` with one message for the team.
 - `Connection` runs Microsoft's SDK (`microsoft_teams`, imported only in `_sdk()`) on a thread and event loop of its own. Incoming messages go into a queue; one thread does all the work. The SDK reconnects by itself. When it gives up, `_serve` starts a new connection every 30 seconds.
 - `_sdk()` restores the environment after the import, because the SDK loads the `.env` file of the current folder.
 - `origin_ref` is `CHAT;messageid=ROOT`, and `request_id` is `teams:CHAT:ACTIVITY_ID`.
 - `teams.json` (0600) holds the bot's values, the link and: `flat` (None, `absent` or `refused`: whether the chat has threads), `current` (the conversation of a chat without threads), `project`, `posts` (the bot's last 300 messages and their conversation, for quotes), `posting` (the delivery being posted: the ids of its parts so far and whether the next one is `unsure`) and `seen` (the last 500 message ids).
-- **Channels and group chats** are `Places` in `teams_places.py`, mixed into the bot. It hands messages and presses to the channel agents (`deskdoor.Link`) and, from the linked person in a connected channel, to the crew with `access="read"`. A thread is its root message id. A user is the Entra object id, or `OID@TENANT` for somebody of another organisation.
-- For them `teams.json` also has `places` (id: `name`, `kind` standard, shared, private or chat, `service_url`, `team`, `threads`, `all`), `in_teams`, `people` (for mentions, the last 500), `desk_at` (how far each watched channel was read), `cards_here` and `channels` (channel: project, as in Slack). `all` becomes true with the first message that does not mention the bot, because Teams never says whether it has the consent, and false when Microsoft Graph answers 403.
+- **Channels and group chats** are `Places` in `teams_places.py`, mixed into the bot. It hands messages and presses to the channel agents (`deskdoor.Link`) and, from the linked person in a connected channel, to the team with `access="read"`. A thread is its root message id. A user is the Entra object id, or `OID@TENANT` for somebody of another organisation.
+- For them `teams.json` also has `places` (id: `name`, `kind` standard, shared, private or chat, `service_url`, `team`, `threads`, `all`), `in_teams`, `people` (for mentions, the last 500), `desk_at` (how far each watched channel was read), `cards_here` and `channels` (channel: project, as in Slack). `all` becomes true with the first message that does not mention the bot, because Microsoft Teams never says whether it has the consent, and false when Microsoft Graph answers 403.
 - `Connection.missed` is set when no socket was open. `catch_up` then reads the watched channels that have `all` again from Microsoft Graph, with the app's own sign-in, before anything new is handled. `graph()` is the only call to it.
 - `tests/fake_teams.py` stands in for the SDK. `tests/test_teams_sdk.py` runs the real one against a local socket and is skipped where the SDK is not installed.
 
@@ -301,7 +303,7 @@ An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `id
 - A private chat has no threads. A conversation is `BOT_ID-MESSAGE_ID` of the message it began with, `origin_ref` is `CHAT:BOT_ID-MESSAGE_ID`, and `request_id` is `telegram:CHAT:BOT_ID-MESSAGE_ID`. A reply goes to the conversation of the quoted message (`posts`, the last 1000 messages), else a message goes to `current` if that is less than 4 hours older.
 - The token is part of every address, so errors of `call()` are reworded and scrubbed; nothing else may carry the address.
 - Text is cut as Markdown, counted in UTF-16 units, and each message becomes Telegram HTML when it is sent; a message Telegram cannot parse is sent as plain text.
-- `telegram.json` (0600) holds the token, the bot, the link, `offset`, `offset_at`, `seen`, `posts`, `current`, `posting` (as for Teams) and `problem`.
+- `telegram.json` (0600) holds the token, the bot, the link, `offset`, `offset_at`, `seen`, `posts`, `current`, `posting` (as for Microsoft Teams) and `problem`.
 - `tests/fake_telegram.py` stands in for the Bot API over HTTP.
 
 ## Channel agents (`crew/desk/`, `channels/deskdoor.py`)
@@ -401,7 +403,7 @@ On the page:
 
 | Route | Purpose |
 |---|---|
-| `GET /api/routines` | `{routines, checks, targets}`; `targets()` says who besides the crew a routine can be for |
+| `GET /api/routines` | `{routines, checks, targets}`; `targets()` says who besides the team a routine can be for |
 | `POST /api/routines` | Make or change one (`id`); the page only |
 | `POST /api/routines/ID/goal` | `{decide: yes\|no\|answer\|keep\|more\|stop, text}`: what the person says about a goal that waits; the page on this computer only |
 | `POST /api/routines/NAME_OR_ID/run\|pause\|resume\|delete`, `POST /api/checks/ID/cancel` | The page and the owner, on this computer |
@@ -415,7 +417,7 @@ On the page:
 
 A message of the person waits while its `seq` is in the `seqs` or `told` of a turn that never began; `core.room` returns both for each turn. `POST /api/messages/SEQ/now` does for it what `now` would have done, and `/take-back` removes it from those turns and returns `{text, files}` (scope `web`, refused with `too_late` once a member read it). The message stays in the transcript with the notice `interrupt.TAKEN_BACK` in reply to it, and `interrupt.withdrawn(room)` keeps both out of prompts and of `read_room`. An inbox turn that is left empty is deleted, so it does not count as the member's last turn.
 
-A run that OpenTeam started (the message it began with is from `openteam`, or it stands in `routine_runs`) offers `submit_result` the argument `quiet`: there is nothing new. `core.room` marks a run `quiet` when every turn said so, it ended `done`, and it left no question, file, changed file or team. The page folds two or more quiet runs in a row into one row.
+A run that OpenTeam started (the message it began with is from `openteam`, or it stands in `routine_runs`) offers `submit_result` the argument `quiet`: there is nothing new. `core.room` marks a run `quiet` when every turn said so, it ended `done`, and it left no question, file, changed file or room of members. The page folds two or more quiet runs in a row into one row.
 
 A routine may name `post`, a place from `GET /api/chats` (`door` or `door:channel`); its runs are delivered there (`deliveries.place`). The setting `tell_me` names one chat app that also gets questions, approvals and results of runs of five minutes or more from conversations of the page (`rooms.shared = 2`; `engine/posts.py`), switched by `POST /api/channels/APP/tell {on}`.
 
@@ -459,7 +461,7 @@ A proposal keeps its `why` and `seq`, the newest message of a person in that con
 
 ## Findings (`crew/findings.py`)
 
-In a saved team's check, `submit_result` also takes `points` (at most 20: `title, file, line, end, why, fix, weight`), and in a later check `settled` (`id, state, note`; state `repaired` or `still`). They are kept in the table `findings` over the conversation's family of rooms. The lines quoted (`quote`) are read from the file by the server; a path outside the folder or a line that is not there keeps the point without a place. `findings: "some"` without points works as before. `/changes` returns them with `at`, the line where the quote stands now, or null. `POST /api/findings/ID/dismiss {note}` (scope `web`) sets one aside; it and its reason are told to later checks, and a point that repeats it is set aside at once. When the team ends, a notice gives the count. That two members report the same place is not treated as proof.
+In a group's check, `submit_result` also takes `points` (at most 20: `title, file, line, end, why, fix, weight`), and in a later check `settled` (`id, state, note`; state `repaired` or `still`). They are kept in the table `findings` over the conversation's family of rooms. The lines quoted (`quote`) are read from the file by the server; a path outside the folder or a line that is not there keeps the point without a place. `findings: "some"` without points works as before. `/changes` returns them with `at`, the line where the quote stands now, or null. `POST /api/findings/ID/dismiss {note}` (scope `web`) sets one aside; it and its reason are told to later checks, and a point that repeats it is set aside at once. When the group ends, a notice gives the count. That two members report the same place is not treated as proof.
 
 ## Reading in order (`crew/orders.py`)
 
@@ -473,7 +475,7 @@ The parts of a diff are its hunks, `file#1`, `file#2`; `views/panel/order.js` cu
 
 They run with the person's rights and outside every sandbox, so a click on this computer starts one: `POST /api/rooms/ID/checks/run` `{names?, setup?}` takes names, never a command. Members that may change files are told the commands and run them in their own sandbox. The tool `propose_check` only adds to the setting `check_proposals`.
 
-There is one exception, which the person switches on for a project in the dialog of its checks (`after_join`, off at first, saved by the same route). Then `run_here(room, names?)` runs them after each join of shared work, in the calling thread and in the copy of the crew only: the setup once before the first ones, never in a copy of a stranger's code (`by_itself(room)` says which may run). It takes away what the commands changed or left behind in that copy. The rows are those that the Checks panel shows.
+There is one exception, which the person switches on for a project in the dialog of its checks (`after_join`, off at first, saved by the same route). Then `run_here(room, names?)` runs them after each join of shared work, in the calling thread and in the copy of the team only: the setup once before the first ones, never in a copy of a stranger's code (`by_itself(room)` says which may run). It takes away what the commands changed or left behind in that copy. The rows are those that the Checks panel shows.
 
 A row of `check_runs` keeps `tree`, the id of the state of all files before it (`projects.files_tree`), and `after`, the one behind the last command of the same click unless a member wrote meanwhile. A result is `current` while the files are in one of the two states.
 

@@ -272,7 +272,7 @@ def _choose(call):
     """The system's own dialog, on the screen of this computer."""
     if sys.platform != "darwin":
         raise refuse("not_available", "Type the path of the folder. The dialog is available on macOS only.")
-    asks = "Which folder holds the skill?" if call.args.get("for") == "skill" else "Which folder may the crew work in?"
+    asks = "Which folder holds the skill?" if call.args.get("for") == "skill" else "Which folder may the team work in?"
     done = subprocess.run(["/usr/bin/osascript", "-e", 'tell application "System Events" to activate', "-e",
                            f'POSIX path of (choose folder with prompt "{asks}")'],
                           capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
@@ -281,7 +281,7 @@ def _choose(call):
 
 @route("POST", "/api/projects/([^/]+)/allow", "web", here=True)
 def _allow(call, name):
-    """The person at this computer lets the crew change files of a project from the page for some hours, or ends that."""
+    """The person at this computer lets the team change files of a project from the page for some hours, or ends that."""
     hours = call.args.get("hours")
     if hours == 0:
         return {"ended": call.core.revoke(name, "web")}
@@ -498,7 +498,7 @@ def _undo(call, ident):
     core, room = call.core, call.core._room(call.p, ident)
     run = core.reading.pick(ident, int(call.args.get("run") or 0))
     if run["state"] in ("queued", "running", "needs_input") or core.writing(room["cwd"]):
-        raise refuse("busy", "The crew is still at work in this folder.", 409, next="Wait for it to finish, or stop it.")
+        raise refuse("busy", "The team is still at work in this folder.", 409, next="Wait for it to finish, or stop it.")
     done = core.states.take_back(room, run)
     names = done.pop("names")
     with core.db.tx():
@@ -514,7 +514,7 @@ def _copy(call, ident):
     if not is_copy(room["cwd"]):
         raise refuse("invalid", "This conversation works in the project's own folder.")
     if any(core._active(r) for r in core.family(ident)):
-        raise refuse("busy", "The crew is still at work here.", 409, next="Wait for it to finish, or stop it.")
+        raise refuse("busy", "The team is still at work here.", 409, next="Wait for it to finish, or stop it.")
     if call.args.get("do") == "save":
         git(room["cwd"], "add", "-A", ".")
         done = git(room["cwd"], "commit", "-q", "-m", str(call.args.get("message") or room["name"])[:500], timeout=120)

@@ -9,7 +9,7 @@ import json
 import time
 
 from ..projects import folders as projects
-from ..system.callers import Principal, _text, refuse
+from ..system.callers import Principal, _text, called, refuse
 from ..system.redact import redact
 from ..system.routes import route
 from . import routines, skill_sources, skills
@@ -31,11 +31,11 @@ class Proposals:
         if len(said) > ROUTINE_TEXT:
             raise refuse("too_long", f"The task of a routine may have {ROUTINE_TEXT:,} characters.", field="text")
         targets = self.core.routines.targets()
-        to = turn["seat"] if to is None and turn["seat"] != "lead" else None if to in (None, "", "crew") else str(to)
+        to = turn["seat"] if to is None and turn["seat"] != "lead" else None if called(to) in (None, "", "crew") else str(to)
         if to and to.lower() not in {t.lower() for t in targets}:
             if to != turn["seat"]:
                 raise refuse("invalid", f"There is no member {to!r}.", allowed=targets, field="to")
-            to = None           # a member of this conversation only: the crew does it
+            to = None           # a member of this conversation only: the team does it
         if access not in (None, "read", "ask"):
             raise refuse("invalid", "A routine may only read, or ask before each change.", allowed=("read", "ask"))
         project = self.core._project(room)
@@ -84,7 +84,7 @@ class Proposals:
                            cleaned=int(cleaned or any(clean[k] != data[k] for k in data)),
                            seq=self.db.value("SELECT max(seq) FROM messages WHERE room=? AND sender='human'", turn["room"]))
             self.core._message(turn["room"], turn["run"], "openteam", "notice", f"{routines._who(turn['seat'])} proposes the {kind} “{clean['name']}”. "
-                               f"It waits for your yes under Settings, {kind.capitalize()}s.", ["human"], turn=turn["id"])
+                               f"It waits for your yes under {'Routines' if kind == 'routine' else 'Tools > Skills'}.", ["human"], turn=turn["id"])
             self.core._event("room", turn["room"], None, {"room": turn["room"], "state": "proposal"})
         return {"proposed": True, **({"access": clean["access"]} if kind == "routine" else {}),
                 "next": "The person decides whether it is kept, and nothing of it counts before. Go on with your work."}

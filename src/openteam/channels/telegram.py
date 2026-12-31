@@ -34,16 +34,16 @@ COMMANDS = {"new": "Start a new conversation", "status": "What is running", "sto
             "rooms": "Recent rooms", "projects": "The projects you can name", "help": "How to use this bot"}
 
 HELP = """Send me a task.
-• The lead of the crew reads it and asks others if it helps.
+• The lead of the team reads it and asks others if it helps.
 • Reply to a message to go on with its conversation. A message that is not a reply goes on with the latest one, if that is less than 4 hours old.
 • /new and a task, or `new: ` and a task, starts another conversation.
 • `my-app: why does the login test fail?` starts a new one in the project my-app.
-• `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@crew` to the lead. Several names ask each of them.
+• `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@team` to the lead. Several names ask each of them.
 • /status shows what is running, and /stop stops it. Sent as a reply, they mean that conversation.
 • `remember: ` and a sentence keeps it for every member and every later conversation.
-• `done 3: what came out` ticks off a task that the crew left for you.
+• `done 3: what came out` ticks off a task that the team left for you.
 • /rooms lists recent rooms, and /projects the projects you can name.
-Send a photo or a document and the crew reads it; files they share come back here.
+Send a photo or a document and the team reads it; files they share come back here.
 This chat is not end-to-end encrypted: it passes through Telegram's servers."""
 
 _store = door.Store("telegram")
@@ -266,7 +266,7 @@ class Bot(door.Bot):
         _save(seen=[*_load().get("seen", []), number][-500:])
 
     def group(self, s, message):
-        """A message in a group: only a channel agent reads it. The crew never does."""
+        """A message in a group: only a channel agent reads it. The team never does."""
         chat, sender = message.get("chat") or {}, message.get("from") or {}
         number, text = message.get("message_id"), message.get("text") or message.get("caption") or ""
         if not s.get("on") or sender.get("is_bot") or not number or not sender.get("id"):
@@ -351,7 +351,7 @@ class Bot(door.Bot):
         current = s.get("current") or {}
         if new:
             thread, fresh = own, True
-        elif re.sub(r"^@crew\s+", "", text.lower()).strip(" .!") in COMMANDS:
+        elif re.sub(r"^@(?:team|crew)\s+", "", text.lower()).strip(" .!") in COMMANDS:
             thread, fresh = quoted, not quoted          # without a reply a command means all rooms
         elif quoted:
             thread, fresh = quoted, False

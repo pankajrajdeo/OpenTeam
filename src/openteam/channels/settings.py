@@ -1,4 +1,4 @@
-"""Settings > Phone and chat apps: connect Slack, Teams and Telegram from the page, on the computer itself only.
+"""Settings > Phone and chat apps: connect Slack, Microsoft Teams and Telegram from the page, on the computer itself only.
 
 It saves what each chat app's own `setup` saves and starts or stops its process. A token comes in once, is checked with
 the app's service and written for this user only (mode 0600); it is never sent back and never logged.
@@ -55,7 +55,7 @@ def start(name):
     try:
         install.chat_on(name)
     except (install.InstallError, OSError, subprocess.SubprocessError) as error:
-        raise refuse(f"{name.capitalize()} is saved, but its process could not be started: {error} "
+        raise refuse(f"{config.app_name(name)} is saved, but its process could not be started: {error} "
                      "Run `openteam doctor` on this computer.", "not_started", 500) from None
 
 
@@ -92,7 +92,7 @@ def _overview(call):
 @route("POST", f"/api/channels/{APPS}/connect", "web", here=True)
 def _connect(call, name):
     if not has_sdk(name):
-        raise refuse(f"{name.capitalize()} needs one more package first. Press Install {name.capitalize()} support.")
+        raise refuse(f"{config.app_name(name)} needs one more package first. Press Install {config.app_name(name)} support.")
     keys = {"slack": ("app_token", "bot_token"), "teams": ("client_id", "tenant_id", "client_secret"), "telegram": ("token",)}[name]
     given = [str(call.args.get(key) or "").strip() for key in keys]
     module = app(name)
@@ -121,7 +121,7 @@ def _code(call, name):
     module = app(name)
     saved = module._load()
     if not saved.get(CONFIGURED[name]):
-        raise refuse(f"Connect {name.capitalize()} first.")
+        raise refuse(f"Connect {config.app_name(name)} first.")
     code, waiting = door.new_code()
     module._save(code=waiting)
     start(name)
@@ -132,7 +132,7 @@ def _code(call, name):
 @route("POST", f"/api/channels/{APPS}/start", "web", here=True)
 def _start(call, name):
     if not app(name)._load().get(CONFIGURED[name]):
-        raise refuse(f"Connect {name.capitalize()} first.")
+        raise refuse(f"Connect {config.app_name(name)} first.")
     start(name)
     return overview(call.core)
 
@@ -191,7 +191,7 @@ def _install(name, state):
 @route("POST", f"/api/channels/{APPS}/install", "web", here=True)
 def _add_sdk(call, name):
     if name not in install.SDKS:
-        raise refuse(f"{name.capitalize()} needs nothing more.")
+        raise refuse(f"{config.app_name(name)} needs nothing more.")
     if sys.prefix == sys.base_prefix:
         raise refuse(f"OpenTeam does not run in its own Python folder here. On this computer run: pip install '{install.SDKS[name][1]}'")
     if not has_sdk(name) and (INSTALLS.get(name) or {}).get("state") != "running":

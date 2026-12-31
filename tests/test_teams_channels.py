@@ -129,7 +129,7 @@ def test_the_linked_person_connects_a_channel_and_only_they_give_the_crew_work(w
     [room] = world.core.rooms(Principal("owner"))
     assert room["project"] == "shop" and not world.core.db.value("SELECT json_extract(policy, '$.write') FROM runs")
     assert world.out(place)[-1].thread == asked
-    with pytest.raises(Refused, match="connected to your crew"):
+    with pytest.raises(Refused, match="connected to your team"):
         world.agent(app="teams", channel=place)
 
 

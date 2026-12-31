@@ -1,6 +1,6 @@
 """Logins of the CLIs, the limits of their plans, and what OpenTeam itself used.
 
-Which login a turn runs under is decided here: the one its seat names, else the crew's default, else the CLI's usual one.
+Which login a turn runs under is decided here: the one its seat names, else the team's default, else the CLI's usual one.
 Limits come only from the CLIs' own commands and events (adapters.py); OpenTeam never reads a saved sign-in. Keys that a
 person types for a company cloud go to a file of mode 600 and are never sent back.
 """
@@ -647,7 +647,7 @@ class Accounts:
         if folder.is_dir() and _inside(folder, own):
             shutil.rmtree(folder)
         with self.db.tx():
-            for table in ("members", "seats"):     # they follow the crew's login again, in conversations that go on too
+            for table in ("members", "seats"):     # they follow the team's login again, in conversations that go on too
                 self.db.run(f"UPDATE {table} SET account=NULL WHERE harness=? AND account=?", harness, name)
             self.db.run("DELETE FROM settings WHERE name=?", self._key(harness, name))
             chosen = self.core._setting("default_accounts", {})

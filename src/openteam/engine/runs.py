@@ -21,8 +21,8 @@ class Runs:
 
     def _begin(self, room: str, sender: str, ask: str, seats: list[str], mode: str,
                policy: dict, before: dict, parent_run=None, notices=(), files=(), flow=None, waits=False) -> int:
-        """A new run in an existing room. The caller holds the transaction. With `flow` a saved team decides who comes when;
-        with `waits` nobody works yet, because a team is started for this run in the same transaction."""
+        """A new run in an existing room. The caller holds the transaction. With `flow` a group decides who comes when;
+        with `waits` nobody works yet, because a room of members is started for this run in the same transaction."""
         limits, now = config.load()["limits"], time.time()
         self.room_left()
         if parent_run:
@@ -33,7 +33,7 @@ class Runs:
             most = config.load()[door]["runs_per_day"]
             if self.db.value("SELECT count(*) FROM main.runs WHERE started>? AND parent_run IS NULL AND "
                              "json_extract(policy,'$.door')=?", now - 86400, door) >= most:
-                raise Refused("limit_day", f"{door.capitalize()} may start {most} runs a day, and they are used up.", 429,
+                raise Refused("limit_day", f"{config.app_name(door)} may start {most} runs a day, and they are used up.", 429,
                               next=f"Continue on the machine, or raise {door}.runs_per_day in the config.")
         until = self.core.lasting.begins(room, door, self.core._run(parent_run) if parent_run else None)
         if flow and until:                      # instead of the minutes of the config; what the team was given itself stays
@@ -147,7 +147,7 @@ class Runs:
         return any([self._queue(run, seat, "followup", seqs, DEPTH, parents.get(seat)) for seat, seqs in replies.items()])
 
     def end(self, run: dict, now_tree: dict | None, left: str | None = None) -> None:
-        """All the work of a run is done: how it went. `left` is what a saved team could not settle."""
+        """All the work of a run is done: how it went. `left` is what a group could not settle."""
         final = {name: turn for name, (turn, _) in self.core._final(run).items()}
         bad = {name: t for name, t in final.items() if t["state"] != "done"}
         states = {t["state"] for t in bad.values()}
@@ -179,14 +179,14 @@ class Runs:
             return
         void = [q["seq"] for q in self.core._open_questions(parent["id"]) if q.get("ref_run") == run["id"]]
         for seq in void:
-            self.core._message(parent["room"], parent["id"], "openteam", "notice", "The question is void: its team ended.",
+            self.core._message(parent["room"], parent["id"], "openteam", "notice", "The question is void: its room ended.",
                                reply_to=seq)
         if parent["state"] == "needs_input" and not (self.core.questions.next_question(parent, void[0]) if void else self.core._open_questions(parent["id"])):
             self.core._run_state(parent, "running")
         if not wake or task:
             return
         seq = self.core._message(parent["room"], parent["id"], "openteam", "notice",
-                                 f"The team \"{room['name']}\" (room {room['id']}) ended: {state}." +
+                                 f"The room \"{room['name']}\" (room {room['id']}) ended: {state}." +
                                  (f" {error.rstrip('.')}." if error else ""),
                                  ["lead"], ref_run=run["id"])
         self.db.update("runs", parent["id"], deadline=self.core.lasting.deadline(parent))

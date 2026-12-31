@@ -2,7 +2,7 @@
 
 **Build your human and AI team with the subscriptions you already have.**
 
-In OpenTeam, people and coding agents work together as a team on a project. The agents are the ones already installed on your computer: Claude Code, Codex and Antigravity. You write to the crew in one conversation; they share the work, ask you when something is yours to decide, and answer under their own names, with their disagreements kept.
+In OpenTeam, people and coding agents work together as a team on a project. The agents are the ones already installed on your computer: Claude Code, Codex and Antigravity. You write to the team in one conversation; they share the work, ask you when something is yours to decide, and answer under their own names, with their disagreements kept.
 
 ![A conversation about a shop: who works on which task, one task that waits for you, and a member running the tests](docs/page.png)
 
@@ -11,7 +11,7 @@ OpenTeam contains no model and needs no API key. It starts the command-line tool
 ```
 Web page on your computer or phone ------+
 Claude Code, Codex, Antigravity --- MCP -+--> openteam daemon --> claude / codex / agy
-Slack, Teams, Telegram (optional) -------+          |
+Slack, Microsoft Teams, Telegram --------+          |
                                                  SQLite
 ```
 
@@ -53,23 +53,28 @@ If something does not work, `openteam doctor` checks the agents, their sign-in, 
 
 `openteam open` opens `http://127.0.0.1:8790`, signed in by a link that works once.
 
-- **Ask the crew, or one of them.** Without a name your message goes to the lead, who answers it or calls the others. `@ada` or `@codex` goes straight to that member.
-- **Share the work.** For something larger the crew makes a plan, and a board shows who does what, what comes next and what waits for you. You can add a task, take one yourself, or stop one member.
+- **Ask the team, or one of them.** Without a name your message goes to the lead, who answers it or calls the others. `@team` also goes to the lead. `@ada` or `@codex` goes straight to that member.
+- **Share the work.** For something larger the team makes a plan, and a board shows who does what, what comes next and what waits for you. You can add a task, take one yourself, or stop one member.
 - **Choose where they work.** Pick the project, and whether they look only, ask first, or change files. A separate copy of the project keeps your own files undisturbed until you take the changes over.
 - **See everything they do.** Each step, each changed file with its differences, and each answer in Markdown with tables, formulas and pictures. PDF, Word, Excel, CSV and images open beside the conversation.
 - **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo.
 - **Find it again.** Conversations last, and the same members continue them days later. Search looks through everything that was said, also with typing errors.
 - **Dictate.** The microphone turns speech into text on your computer with [TinyASR](https://github.com/dkaraush/tinyasr), a small open model. The first time it downloads about 35 MB. Your voice is not sent anywhere.
 
-Under **Settings** you set up the crew:
+The list on the left has **Team**, **Routines** and **Tools**:
 
 - **Members** have a name, an agent, a model, an effort and something they are good at: Ada works with Claude and reads tests, Grace works with Codex and knows the pricing code. All of them may be on one agent, or mixed.
-- **Teams** are members who work together the same way each time: one builds and the others review, one after another, or everyone alone. `@build` then works like a member's name.
-- **Projects** are the folders the crew may use, each with its checks and its memory.
-- **Tools** are tool servers (MCP) such as an issue tracker. For each tool you say whether it asks first, only looks things up, or is off.
-- **Skills** are instructions for a kind of work, from a folder, a zip file, GitHub or your own words. You read a skill before it is added.
+- **Groups** are members who work together the same way each time: one builds and the others review, one after another, or everyone alone. `@build` then works like a member's name.
+- **Memory** is what the team remembers about each project.
 - **Routines** are work at a fixed time, or a goal that is followed until it is reached.
-- **Accounts** show your limits, and hold more logins if you have them, also [Claude through AWS Bedrock](docs/ACCOUNTS.md#claude-through-aws-bedrock) (not yet tried against AWS).
+- **Services** are tool servers (MCP) such as an issue tracker. For each tool you say whether it asks first, only looks things up, or is off.
+- **Skills** are instructions for a kind of work, from a folder, a zip file, GitHub or your own words. You read a skill before it is added.
+
+Members, Groups and Memory are under Team; Services and Skills are under Tools. Under **Settings** you find:
+
+- **Accounts**, which show your limits, and hold more logins if you have them, also [Claude through AWS Bedrock](docs/ACCOUNTS.md#claude-through-aws-bedrock) (not yet tried against AWS).
+- **Projects**, the folders the team may use, each with its checks.
+- **Phone and chat apps**, and **This browser and computer**.
 
 The page also works [on your phone](docs/PHONE.md), over your own private network.
 
@@ -77,7 +82,7 @@ In the [Mac app](docs/MAC-APP.md) it is always signed in, and you hear when some
 
 ## From an agent
 
-OpenTeam is also an MCP server, so that Claude Code, Codex or Antigravity can call a team while you work in them. Restart your agent so that it sees the new tools, then ask in your own words:
+OpenTeam is also an MCP server, so that Claude Code, Codex or Antigravity can call other agents while you work in them. Restart your agent so that it sees the new tools, then ask in your own words:
 
 > Use openteam: let Claude and Codex independently find out why the login test is flaky, then have them check each other's explanation. Tell me where they disagree.
 
@@ -97,19 +102,19 @@ The agent calls `start_team` with something like this, goes on working, and coll
 - `parallel` (the default): every seat answers alone and sees nobody else.
 - `deliberation`: an independent first round, then one checking round in which each seat checks the others' claims and answers again. Its answer ends with what it confirmed and what is still disputed. Twice the turns, for when a wrong answer is costly. [A shortened real session](examples/deliberation.md) shows what comes out.
 
-The team works in your agent's folder and is read-only unless a seat is given `write`. It sees nothing of your conversation, so the task must stand alone; the agent is told this too. Every team is saved under an id such as `r-1a2b3c4d`: "ask that team whether the fix also covers logout" continues it, and each seat still knows what it did.
+The agents work in your agent's folder and is read-only unless a seat is given `write`. They see nothing of your conversation, so the task must stand alone; your agent is told this too. Every such room is saved under an id such as `r-1a2b3c4d`: "ask that room whether the fix also covers logout" continues it, and each seat still knows what it did.
 
-Because a seat may be given `write`, some agents ask you before they start or continue a team. In Codex you can approve this for good, which `codex exec` needs because it cannot ask: put `default_tools_approval_mode = "approve"` under `[mcp_servers.openteam]` in its `config.toml`.
+Because a seat may be given `write`, some agents ask you before they start or continue a room. In Codex you can approve this for good, which `codex exec` needs because it cannot ask: put `default_tools_approval_mode = "approve"` under `[mcp_servers.openteam]` in its `config.toml`.
 
 GitHub Copilot can join as an [experiment](docs/ADAPTERS.md#github-copilot-cli-what-its-documentation-says): that part was written from its documentation and never tried with the real program.
 
-## Slack, Teams and Telegram
+## Slack, Microsoft Teams and Telegram
 
-The crew can also be reached from a chat app. Your computer connects out to it, so no public address is needed; it must be on, awake and online. You can set each one up on the page, under Settings > Phone and chat apps.
+The team can also be reached from a chat app. Your computer connects out to it, so no public address is needed; it must be on, awake and online. You can set each one up on the page, under Settings > Phone and chat apps.
 
 ### Slack
 
-Write to the bot, and the thread becomes a conversation with your crew. `@codex` or `@claude` goes straight to that member, no name goes to the lead, and members answer under their own names. In a private channel for a project, people and agents share the room: the crew answers only when it is named. It works from any device.
+Write to the bot, and the thread becomes a conversation with your team. `@codex` or `@claude` goes straight to that member, `@team` or no name goes to the lead, and members answer under their own names. In a private channel for a project, people and agents share the room: the team answers only when it is named. It works from any device.
 
 ```sh
 openteam slack setup
@@ -120,18 +125,18 @@ The [setup guide](docs/SLACK.md) takes about five minutes. A room that you start
 
 ### Telegram
 
-The same crew in a private chat with your own bot: `openteam telegram setup`, then `openteam telegram on`. It needs no extra package, and answers what you sent while the computer slept, up to 24 hours later. Bot chats are not end-to-end encrypted. The [Telegram guide](docs/TELEGRAM.md) has five steps.
+The same team in a private chat with your own bot: `openteam telegram setup`, then `openteam telegram on`. It needs no extra package, and answers what you sent while the computer slept, up to 24 hours later. Bot chats are not end-to-end encrypted. The [Telegram guide](docs/TELEGRAM.md) has five steps.
 
 ### Microsoft Teams (preview)
 
-The same crew in a one-to-one chat with a bot: `openteam teams setup`, then `openteam teams on`. Microsoft calls the connection it uses a preview for development and testing. What you send while the computer is asleep or offline is not delivered later. [Channel agents](docs/CHANNEL-AGENT.md) can answer in team channels and group chats too; that has not been tried in a real organisation yet. You need a work or school account that may upload custom apps. The [Teams guide](docs/TEAMS.md) has the steps and a text for your administrator.
+The same team in a one-to-one chat with a bot: `openteam teams setup`, then `openteam teams on`. Microsoft calls the connection it uses a preview for development and testing. What you send while the computer is asleep or offline is not delivered later. [Channel agents](docs/CHANNEL-AGENT.md) can answer in the channels of a team in Microsoft Teams and in group chats too; that has not been tried in a real organisation yet. You need a work or school account that may upload custom apps. The [Microsoft Teams guide](docs/TEAMS.md) has the steps and a text for your administrator.
 
 ## Safety
 
 [SECURITY.md](SECURITY.md) says what each agent can read, write and run, with the exact options.
 
 - **Read-only is the default.** One member at a time may change files in a folder, and only in a folder that you named. Two never change the same one at once, whichever conversations they belong to. The home folder itself and hidden folders in it are refused.
-- **You choose how far they go.** With "Asks first", every change waits for your yes, and so does every command that does more than look. Changes without a question need a grant, made on the computer itself and for a limited time: the switch on the page, or `openteam grant --project my-app --write --door slack --expires 8h` (or `--door teams`, `--door telegram`, `--door web`). No message can give one. Codex then works in its sandbox; Claude Code has none, so it changes files by itself and still asks before each command; the others stay read-only. When the grant ends, so does the right, also in work that began earlier.
+- **You choose how far they go.** With "Asks first", every change waits for your yes, and so does every command that does more than look. Changes without a question need a grant, made on the computer itself and for a limited time: the switch on the page, or `openteam grant --project my-app --write --door slack --expires 8h` (or `--door teams` for Microsoft Teams, `--door telegram`, `--door web`). No message can give one. Codex then works in its sandbox; Claude Code has none, so it changes files by itself and still asks before each command; the others stay read-only. When the grant ends, so does the right, also in work that began earlier.
 - **Chat apps cannot say yes until you allow it**, under Settings > Phone and chat apps. A command that would send out a file with keys can be allowed only on the computer, and only once.
 - **Members do not see your other MCP servers**, only the tools you gave them. Each has a token that works only during its turn.
 - **Every run is bounded**: 6 seats, 24 turns and 30 minutes by default. In a separate copy and for shared work it is 4 hours without a word of yours, and you can choose 1 to 24 for a conversation. Reaching a limit is reported, never hidden.
@@ -147,7 +152,7 @@ What it does not protect against:
 - A seat with `web` can send out what it has read, inside the address of a page. It is off by default, never on for work from a chat app, and on the page only where you switch it on.
 - Text in your files can mislead an agent. Answers from seats are marked as untrusted, but judge them yourself.
 - Known forms of secrets are removed before anything is stored or posted. Other secrets are not recognised.
-- What is said in Slack, Teams or Telegram is stored there, and administrators of Slack or Teams may be able to read it.
+- What is said in Slack, Microsoft Teams or Telegram is stored there, and administrators of Slack or Microsoft Teams may be able to read it.
 - Programs that run as you can read the token in `~/.openteam`.
 
 ## Commands
@@ -161,13 +166,13 @@ What it does not protect against:
 | `openteam app install`, `remove` | The [Mac app](docs/MAC-APP.md), built on your computer |
 | `openteam watch [ROOM]` | See a conversation at work: each member, its sub-agents and what they do now (`--once`) |
 | `openteam tail [ROOM]` | Follow one room, or everything new |
-| `openteam team list`, `team run NAME "TASK"` | Your saved teams; give one a task (`--project NAME`, `--access read\|ask\|write`, read only unless you say more) |
+| `openteam group list`, `group run NAME "TASK"` | Your groups; give one a task (`--project NAME`, `--access read\|ask\|write`, read only unless you say more) |
 | `openteam routine list`, `run NAME`, `pause NAME` | Tasks that run by themselves; `pause NAME --off` lets one run again |
 | `openteam export ROOM` | A room as Markdown, or `--json` |
 | `openteam grant` | List write grants; with `--project NAME --write` make one, with `--revoke` take it back |
-| `openteam share ROOM` | Show a room in Slack, Teams or Telegram (`--door telegram`), in a thread of its own; `--off` hides it again |
+| `openteam share ROOM` | Show a room in Slack, Microsoft Teams or Telegram (`--door telegram`), in a thread of its own; `--off` hides it again |
 | `openteam slack setup`, `on`, `off`, `status` | The Slack connection |
-| `openteam teams setup`, `on`, `off`, `status` | The Teams connection (preview) |
+| `openteam teams setup`, `on`, `off`, `status` | The Microsoft Teams connection (preview) |
 | `openteam telegram setup`, `on`, `off`, `status` | The Telegram connection |
 | `openteam remote on`, `off`, `status` | The page on your [phone](docs/PHONE.md), over Tailscale |
 | `openteam desk list`, `on`, `off`, `check` | [Channel agents](docs/CHANNEL-AGENT.md), by name |
@@ -214,6 +219,6 @@ If you use OpenTeam in your research, "Cite this repository" on the page of the 
 
 ## More
 
-[Project tracker](docs/TRACKER.md) · [Design](docs/DESIGN.md) · [Internals](docs/INTERNALS.md) · [Slack setup](docs/SLACK.md) · [Channel agents](docs/CHANNEL-AGENT.md) · [Teams setup](docs/TEAMS.md) · [Telegram setup](docs/TELEGRAM.md) · [Add a coding agent](docs/ADAPTERS.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [For coding agents](AGENTS.md) · [Apache 2.0 licence](LICENSE)
+[Project tracker](docs/TRACKER.md) · [Design](docs/DESIGN.md) · [Internals](docs/INTERNALS.md) · [Slack setup](docs/SLACK.md) · [Channel agents](docs/CHANNEL-AGENT.md) · [Microsoft Teams setup](docs/TEAMS.md) · [Telegram setup](docs/TELEGRAM.md) · [Add a coding agent](docs/ADAPTERS.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [For coding agents](AGENTS.md) · [Apache 2.0 licence](LICENSE)
 
 The names and marks of other products belong to their owners and only say what OpenTeam works with. [Where the marks come from](src/openteam/web/assets/brands/SOURCES.md).

@@ -9,7 +9,7 @@ import shutil
 from ...system import config
 from .text import refuse
 
-APPS = {"slack": "Slack", "teams": "Teams", "telegram": "Telegram"}
+APPS = {"slack": "Slack", "teams": "Microsoft Teams", "telegram": "Telegram"}
 CONNECTED = {"slack": "bot_token", "teams": "client_secret", "telegram": "token"}      # what an app saves when it is connected
 DEFAULTS = {"app": "slack", "channel": "", "trigger": "every", "task": "answer", "member": "", "harness": "", "model": None,
             "effort": None, "account": None, "sources": [], "core": "", "deciders": [], "review": "always", "per_person": 5,
@@ -83,7 +83,7 @@ class Agents:
         if any(a["name"].lower() == name.lower() for a in others):
             raise refuse(f"There is a channel agent called {name} already.", field="name")
         if new["app"] not in APPS:
-            raise refuse("A channel agent works in Slack, in Teams or in a Telegram group.")
+            raise refuse("A channel agent works in Slack, in Microsoft Teams or in a Telegram group.")
         channel, core = str(new["channel"] or "").strip(), str(new["core"] or "").strip()
         if channel:
             if any(a["app"] == new["app"] and channel in (a["channel"], a["core"]) for a in others):
@@ -91,8 +91,8 @@ class Agents:
             if channel == core:
                 raise refuse("The channel it answers in and the channel where your team is asked must be two channels.", field="core")
             if channel in self.chat(new["app"]).get("channels", {}):
-                raise refuse("This channel is connected to your crew under Phone and chat apps. Disconnect it there first: "
-                             "what people write here must not reach your crew.", field="channel")
+                raise refuse("This channel is connected to your team under Phone and chat apps. Disconnect it there first: "
+                             "what people write here must not reach your team.", field="channel")
         if core and any(a["app"] == new["app"] and a["channel"] == core for a in others):
             raise refuse("Your team would be asked in a channel that another channel agent answers in. Choose a private channel.", field="core")
         if new["trigger"] not in ("every", "mention") or new["task"] not in ("answer", "sort") or new["review"] not in ("always", "sure"):
@@ -171,7 +171,7 @@ class Agents:
         elif not saved.get("on"):
             out.append(f"{APPS[agent['app']]} is switched off under Phone and chat apps.")
         elif agent["app"] == "teams":      # it can only post where it was added
-            out += [f"The bot is not in {where} any more, or was never added. Add the app to that team or chat again."
+            out += [f"The bot is not in {where} any more, or was never added. Add the app there again."
                     for where, ident in (("the channel it answers in", agent["channel"]), ("the channel where your team is asked", agent["core"]))
                     if ident and ident not in (saved.get("places") or {})]
         missing = self.missing_scopes(agent)

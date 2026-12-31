@@ -1,4 +1,4 @@
-"""Skills: folders with a SKILL.md that a member of the crew is given. Every CLI can use them, because a skill reaches the agent as
+"""Skills: folders with a SKILL.md that a member of the team is given. Every CLI can use them, because a skill reaches the agent as
 its name, what it is for and where to read it; nothing in it is run by OpenTeam.
 
 Those that are added on the page are kept in ~/.openteam/skills; `skills.json` beside it says where each came from. The others stay

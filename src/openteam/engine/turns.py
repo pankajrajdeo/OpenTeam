@@ -191,7 +191,7 @@ class Turns:
         # A turn that may last has no end of its own: `Runs.expire` ends it with the time of the whole work, which may change meanwhile.
         timeout_s = max(5.0, left_s if run["until"] else min(still_s, left_s))
         asker = self.core._run(run["parent_run"])["room"] if run["parent_run"] else room["id"]
-        opened = bool(seat["web"]) or self.core._web(room["id"]) if room["id"] in self.core.family(asker) else self.core._web(asker)   # a lead may have gone on with the team of another conversation
+        opened = bool(seat["web"]) or self.core._web(room["id"]) if room["id"] in self.core.family(asker) else self.core._web(asker)   # a lead may have gone on with the room of another conversation
         web = run["policy"]["door"] not in CHATS and self.core.adapters.reads_web(seat["harness"], write) and opened
         tools, withheld = toolbox.of_seat(json.loads(seat["tools"] or "[]"), write=write, asks=asks, lasts=min(timeout_s, 3600)) if self.core.adapters.tools(seat["harness"]) else ({}, {})
         skills, sub = self.core.skills.of_seat(seat, room), json.loads(seat["sub"] or "null")
@@ -237,17 +237,17 @@ class Turns:
         return "\n".join([
             *([TIDY] if run["policy"].get("tidy") else []),
             *self._crew_note(room),
-            *(f"A team in this conversation: \"{t['name']}\" ({t['id']}): {', '.join(s['name'] for s in self.core._seats(t['id']))}."
+            *(f"A room in this conversation: \"{t['name']}\" ({t['id']}): {', '.join(s['name'] for s in self.core._seats(t['id']))}."
               for t in teams[:5]),
             f"Current project: {room['project'] or 'none chosen'}. Projects: {', '.join(projects) or 'none configured'}.",
-            f"Harnesses: {', '.join(ready)}. Models your teams may use: {', '.join(loaded['lead']['models']) or 'any that list_models shows'}.",
+            f"Harnesses: {', '.join(ready)}. Models that the members of your rooms may use: {', '.join(loaded['lead']['models']) or 'any that list_models shows'}.",
             *(["Named members, whom the person knows by name. To use one, give its name as `harness`: " + "; ".join(
                 f"{m['name']} ({' '.join(filter(None, [m['harness'], m['model']]))}){': ' + m['role'] if m['role'] else ''}"
                 for m in self.core.members() if m["harness"] in ready) + "."] if any(m["harness"] in ready for m in self.core.members()) else []),
-            *(["Teams that the person has set up. To use one, give its name as `team` to start_team: " + "; ".join(
+            *(["Groups that the person has set up. To use one, give its name as `team` to start_team: " + "; ".join(
                 f"{t['name']} ({t['about'] or ', '.join(m['name'] for m in t['members'])})" for t in self.core.teams.listed() if not t["problem"]) + "."]
               if self.core.teams.names() else []),
-            f"Team runs left for this request: {loaded['lead']['max_teams'] - used}. A team has at most "
+            f"Runs of rooms left for this request: {loaded['lead']['max_teams'] - used}. A room has at most "
             f"{loaded['limits']['seats']} seats."])
 
     def _crew_note(self, room: dict) -> list[str]:

@@ -1,7 +1,7 @@
-"""Saved teams: who is in them, how they work together, and where the person is asked. (teams.py is Microsoft Teams.)
+"""Groups (inside: saved teams): who is in them, how they work together, and where the person is asked. (teams.py is Microsoft Teams.)
 
-A team carries no rights: what its working member may change is decided where the team is started. A room keeps a copy
-of the team it was made with. How far a run has come is in `runs.flow`, saved in the transaction that queues the next
+A group carries no rights: what its working member may change is decided where the group is started. A room keeps a copy
+of the group it was made with. How far a run has come is in `runs.flow`, saved in the transaction that queues the next
 turns, so a run goes on after a restart in any phase. No model decides who comes next; `step` does.
 """
 from __future__ import annotations
@@ -63,7 +63,7 @@ class SavedTeams:
         return [r["name"] for r in self.db.all("SELECT name FROM saved_teams ORDER BY created")]
 
     def listed(self) -> list[dict]:
-        """For the page and the lead: each member with what it works with now, and what keeps the team from starting."""
+        """For the page and the lead: each member with what it works with now, and what keeps the group from starting."""
         out, agents = [], self.core._agents()
         for team in self.all():
             members, problem = [], None
@@ -90,7 +90,7 @@ class SavedTeams:
             raise refuse("invalid", f"There is no way of working {way!r}.", allowed=WAYS)
         old = self.find(was) if was else None
         if was and not old:
-            raise refuse("not_found", f"There is no team {was!r}.", 404)
+            raise refuse("not_found", f"There is no group {was!r}.", 404)
         members = self._members(members, name, old, way)
         parts = [m["part"] for m in members]
         ask_me = self._object(ask_me, "ask_me", ("plan", "result"))
@@ -100,7 +100,7 @@ class SavedTeams:
         limits = {k: _int(v, k, 1, int(most[k])) for k, v in limits.items() if v is not None}
         least = self._least(way, parts, bool(ask_me.get("plan")))
         if limits.get("turns", most["turns"]) < least:
-            raise refuse("limit_turns", f"This team needs at least {least} turns, and its limit is {limits.get('turns', int(most['turns']))}.", field="turns")
+            raise refuse("limit_turns", f"This group needs at least {least} turns, and its limit is {limits.get('turns', int(most['turns']))}.", field="turns")
         spec = {"way": way, "rounds": _int(rounds, "rounds", 1, 3) if way == "review" else None, "members": members,
                 "ask_me": {"plan": bool(ask_me.get("plan")), "result": bool(ask_me.get("result")) and way != "share"},
                 "limits": {} if way == "share" else limits}
@@ -117,7 +117,7 @@ class SavedTeams:
         self.core._allow(p, "owner", "web")
         with self.db.tx():
             if not self.db.run("DELETE FROM saved_teams WHERE name=?", name).rowcount:
-                raise refuse("not_found", f"There is no team {name!r}.", 404)
+                raise refuse("not_found", f"There is no group {name!r}.", 404)
         return {"removed": name}
 
     def renamed(self, old: str, new: str) -> None:
@@ -136,9 +136,9 @@ class SavedTeams:
         return value or {}
 
     def _members(self, raw, team: str, old: dict | None, way: str) -> list[dict]:
-        """Check who is in a team. A named member stays a reference, so that a later change of it counts here too."""
+        """Check who is in a group. A named member stays a reference, so that a later change of it counts here too."""
         if not isinstance(raw, list) or not raw or not all(isinstance(m, dict) for m in raw):
-            raise refuse("invalid", "A team needs at least one member.")
+            raise refuse("invalid", "A group needs at least one member.")
         named = {m["name"].lower() for m in self.core.members()}
         others = {t.lower() for t in self.names() if not old or t != old["name"]} | {team.lower()}
         taken, seats, out = named | others | {str(m.get("name") or "").lower() for m in raw}, [], []
@@ -159,7 +159,7 @@ class SavedTeams:
             if not seat["name"]:
                 seat["name"] = self._called(NAMED[part] if len({x.get("part") for x in raw}) > 1 else seat["model"] or seat["harness"], taken)
             elif str(seat["name"]).lower() in named | others:
-                raise refuse("bad_name", f"The name {seat['name']!r} belongs to a member or a team already.")
+                raise refuse("bad_name", f"The name {seat['name']!r} belongs to a member or a group already.")
             seat["skills"] = Skills.check(seat["skills"]) if seat["skills"] else []
             seat["tools"] = toolbox.check(seat["tools"]) if seat["tools"] else []
             out.append({**seat, "part": part})
@@ -193,9 +193,9 @@ class SavedTeams:
         if way == "relay" and (len(parts) < 2 or not {"plans", "works"} & set(parts)):
             raise no("One after another needs at least two members, and one of them plans or works.")
         if way in ("parallel", "deliberation") and "plans" in parts:
-            raise no("A member who plans fits only in a team that works one after another.")
+            raise no("A member who plans fits only in a group that works one after another.")
         if way == "deliberation" and len(parts) < 2:
-            raise no("To check each other, a team needs at least two members.")
+            raise no("To check each other, a group needs at least two members.")
 
     @staticmethod
     def _least(way: str, parts: list[str], plan: bool) -> int:
@@ -204,7 +204,7 @@ class SavedTeams:
     # ---- starting one ---------------------------------------------------------------------------
 
     def unsaved(self, names: list[str], way: str) -> dict:
-        """The members named in one message as a team that is not saved. The order of the names says who does what."""
+        """The members named in one message as a group that is not saved. The order of the names says who does what."""
         first, last = {"relay": (["plans", "works"] if len(names) > 2 else ["works"], "checks"), "review": (["works"], "checks"),
                        "deliberation": ([], "checks")}.get(way) or (None, None)
         if last is None or len(names) < 2:
@@ -214,20 +214,20 @@ class SavedTeams:
                                  for n, part in zip(names, parts)], "", None, way)
         called = [_title(m.get("member") or m["name"]) for m in members]
         spec = {"way": way, "rounds": 2 if way == "review" else None, "members": members, "ask_me": {"plan": False, "result": False}, "limits": {}}
-        # The same members in the same way go on in their room, as a saved team does.
+        # The same members in the same way go on in their room, as a saved group does.
         return {"name": f"{', '.join(called[:-1])} and {called[-1]}", **spec, "version": hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:32]}
 
     def ready(self, name, write: bool) -> tuple[list[dict], dict]:
-        """The seats for a room, and what it keeps of the team (a saved one by its name, or an unsaved one). With `write` the working member may change files."""
+        """The seats for a room, and what it keeps of the group (a saved one by its name, or an unsaved one). With `write` the working member may change files."""
         team = name if isinstance(name, dict) else self.find(name)
         if not team:
-            raise refuse("not_found", f"There is no team {name!r}.", 404, allowed=self.names())
+            raise refuse("not_found", f"There is no group {name!r}.", 404, allowed=self.names())
         seats, there = [], toolbox.known()
         for m in team["members"]:
             known = self.core._member(m["member"]) if m.get("member") else m
             if not known:
-                raise refuse("member_gone", f"{m['member']} is in the team {team['name']} but is no longer a member.", 409,
-                             next="Change the team in Settings > Crew > Teams.")
+                raise refuse("member_gone", f"{m['member']} is in the group {team['name']} but is no longer a member.", 409,
+                             next="Change the group under Team > Groups.")
             works = write and m["part"] == "works"
             seats.append({**{k: known.get(k) for k in MEMBER_FIELDS}, "write": works,
                           "web": bool(known.get("web")) and self.core.adapters.reads_web(known["harness"], works),
@@ -242,7 +242,7 @@ class SavedTeams:
 
     def run_in_thread(self, p, name, *, text: str, origin_ref: str, project=None, request_id=None, files=None, access=None, place=None,
                       lead=None, now=False, web=False) -> dict:
-        """The person named a team. It starts at once in its own way; a team of several gets a lead, which only sums up."""
+        """The person named a group. It starts at once in its own way; a group of several gets a lead, which only sums up."""
         core = self.core
         lead_room, rooms = core._thread(p.scope, origin_ref)
         around = ([lead_room] if lead_room else []) + rooms
@@ -303,14 +303,14 @@ class SavedTeams:
         return core._once(p, request_id, action)
 
     def crew(self, name: str) -> tuple[dict | None, dict]:
-        """Who leads a team that shares one task list, and the seats that the list may name."""
+        """Who leads a group that shares one task list, and the seats that the list may name."""
         seats, flow = self.ready(name, False)
         lead = next((s for s in seats if flow["parts"][s["name"]] == "plans"), None)
         return lead, {"team": flow["team"], "plan_first": flow["ask_me"]["plan"],
                       "members": [{**s, "reads": flow["parts"][s["name"]] == "checks"} for s in seats if s is not lead]}
 
     def share(self, p, name: str, *, text: str, project, lead_room=None, lead=None, **more) -> dict:
-        """A lead splits the work, and the members of this team do it from one list. A conversation that has a lead keeps it."""
+        """A lead splits the work, and the members of this group do it from one list. A conversation that has a lead keeps it."""
         head, crew = self.crew(name)
         if lead_room:
             self.db.update("rooms", lead_room["id"], crew=json.dumps(crew))
@@ -321,7 +321,7 @@ class SavedTeams:
         return [self.db.one("SELECT * FROM files WHERE id=?", f["id"]) for f in rows or ()]
 
     def _parent(self, p, top: dict, text: str, files, team: str, policy: dict | None = None) -> int:
-        """The run of the lead that waits for the team: the one that is active, or a new one in which the lead says nothing yet."""
+        """The run of the lead that waits for the group: the one that is active, or a new one in which the lead says nothing yet."""
         core = self.core
         active = core._active(top["id"])
         if active:
@@ -347,7 +347,7 @@ class SavedTeams:
         turns = min(flow["limits"].get("turns") or 10**6, int(load()["limits"]["turns"]))
         least = self._least(flow["way"], list(flow["parts"].values()), flow["ask_me"]["plan"])
         if turns < least:
-            raise refuse("limit_turns", f"The team {flow['team']} needs at least {least} turns, and the limit is {turns}.", 429)
+            raise refuse("limit_turns", f"The group {flow['team']} needs at least {least} turns, and the limit is {turns}.", 429)
         flow.update(todo=todo, now=None, repairs=0, open=[], unchecked=False, wishes=[], turns=turns, minutes=self.minutes(flow), ask=None)
         self._start(run, *flow["todo"].pop(0))
 
@@ -357,7 +357,7 @@ class SavedTeams:
 
     @staticmethod
     def grace() -> float:
-        """The limit of a team is looked at between turns, so its last turn may end; the deadline of the run lies behind that."""
+        """The limit of a group is looked at between turns, so its last turn may end; the deadline of the run lies behind that."""
         return load()["limits"]["turn_minutes"] * 60
 
     def deadline(self, flow: dict) -> float:
@@ -404,7 +404,7 @@ class SavedTeams:
                 flow["todo"] = [[ph, left] for ph, _ in flow["todo"] if len(left) > 1]
         if flow.get("back"):
             flow["back"] = False
-            return self._ask(run, "back", "What should be different? Your words go to the team.")
+            return self._ask(run, "back", "What should be different? Your words go to the group.")
         if flow["todo"]:
             why = self._limit(run, len(turns), len(flow["todo"][0][1]))
             if why:
@@ -447,8 +447,8 @@ class SavedTeams:
     def _limit(self, run: dict, used: int, more: int) -> str | None:
         flow = run["flow"]
         if used + more > flow["turns"]:
-            return f"The team has used {used} of its {flow['turns']} turns."
-        return f"The {flow['minutes']:g} minutes of this team are used up." if self.late(run) else None
+            return f"The group has used {used} of its {flow['turns']} turns."
+        return f"The {flow['minutes']:g} minutes of this group are used up." if self.late(run) else None
 
     def _left(self, flow: dict) -> str | None:
         parts = [flow.get("cut")]
@@ -468,7 +468,7 @@ class SavedTeams:
             now_tree = now_tree or projects.tree(room["cwd"])     # missing only after a restart
             names = projects.changed(room["cwd"], json.loads(run["tree_before"] or "{}"), now_tree)
             if names or not now_tree:
-                words = f"The team changed {_files(names)}." if names else "The team worked in the files. What changed cannot be shown, because this is not a git repository."
+                words = f"The group changed {_files(names)}." if names else "The group worked in the files. What changed cannot be shown, because this is not a git repository."
                 self._save(run, tree_after=json.dumps(now_tree))
                 copy = projects.is_copy(room["cwd"]) and bool(names)
                 more = " “Discard” puts the files of the separate copy back." if copy else ""
@@ -571,7 +571,7 @@ class SavedTeams:
                     if not self.asked(run, ask["seq"]):
                         continue
                     self.core._message(run["room"], run["id"], "openteam", "notice", "Nobody answered within four hours.", reply_to=ask["seq"])
-                    run["flow"].update(ask=None, end="The team stopped, because this was not answered within four hours. To go on, write to "
+                    run["flow"].update(ask=None, end="The group stopped, because this was not answered within four hours. To go on, write to "
                                                      f"{'' if ' ' in run['flow']['team'] else '@'}{run['flow']['team']} here again. The members still know what they did.")
                     self._stop(run)
 
@@ -598,7 +598,7 @@ class SavedTeams:
         return not run["flow"] or self.phase(run, seat) in WRITES
 
     def told(self, run: dict, seat: str, cwd: str) -> dict | None:
-        """What the prompt of a turn says about the way the team works. Reads git, so it is called outside the transaction."""
+        """What the prompt of a turn says about the way the group works. Reads git, so it is called outside the transaction."""
         if not run["flow"]:
             return None
         flow, phase, works = run["flow"], self.phase(run, seat), self._part(run["flow"], "works")

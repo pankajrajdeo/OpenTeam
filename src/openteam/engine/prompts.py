@@ -127,14 +127,14 @@ def _inbox(messages: list[dict], attached: dict) -> str:
     return "\n\n".join(parts)
 
 
-# A saved team works in phases (saved_teams.py). The words name what comes next, for the person.
+# A group works in phases (saved_teams.py). The words name what comes next, for the person.
 PHASES = {"plan": "the plan", "work": "the work", "repair": "the repair", "check": "the check", "open": "the answers", "settle": "the checking round"}
 CHECKED = ("Hand it in with `submit_result` and its field `findings`: \"some\" if anything must be repaired, else \"none\". \"none\" is a normal "
            "outcome; do not look for something to say.")
 
 
 def _phase(stage: dict, write: bool) -> str:
-    """What a member of a saved team does in this turn."""
+    """What a member of a group does in this turn."""
     own, so_far = _does(stage, write), stage.get("findings")
     return f"{own}\n\n{so_far}" if own and so_far else own
 
@@ -199,8 +199,8 @@ def _task(run: dict, turn: dict, inbox: list[dict], attached: dict, lead: bool, 
         if shared and any(m["sender"] == "openteam" for m in inbox):
             end = SHARED
         elif attached:
-            end = ("A team you started has ended. Compare its answers with what the person asked for. If that settles it, "
-                   "reply to the person now: the outcome, who found what, and where they disagree. Continue the team only "
+            end = ("A room you started has ended. Compare its answers with what the person asked for. If that settles it, "
+                   "reply to the person now: the outcome, who found what, and where they disagree. Continue the room only "
                    "for a gap that you can name.")
         else:
             end = "Decide what to do next." if lead else "Take this into account and submit your complete, updated answer."

@@ -54,6 +54,11 @@ def _int(value, name: str, low: int, high: int) -> int:
     return value
 
 
+def called(name):
+    """`@team` is how the lead is addressed. `@crew`, the older word, works too and is what is kept inside."""
+    return "crew" if isinstance(name, str) and name.lower() == "team" else name
+
+
 def _text(value, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise Refused("invalid", f"{name} must be a text that is not empty.")

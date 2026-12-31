@@ -82,7 +82,7 @@ def account_entry(harness: str, account: str | None) -> dict:
         return {}
     known = config.load()["accounts"].get(harness) or {}
     if account not in known:
-        if account == "main":     # the usual login, by name: for a member of a crew whose default is another one
+        if account == "main":     # the usual login, by name: for a member of a team whose default is another one
             return {}
         raise Invalid("unknown_account", f"no {harness} account named {account!r} in the config", known)
     entry = known[account]

@@ -146,7 +146,7 @@ class Links:
         lines = self._lines(room, row)
         found = [{**f, "inside": self._inside(f, lines)} for f in self._findings(room)]
         names = self.db.all("SELECT DISTINCT seat FROM turns WHERE room=? AND state='done'", room["id"])
-        made = " and ".join("the crew" if n["seat"] == "lead" else n["seat"][:1].upper() + n["seat"][1:] for n in names)
+        made = " and ".join("the team" if n["seat"] == "lead" else n["seat"][:1].upper() + n["seat"][1:] for n in names)
         return {"number": row["number"], "repo": row["repo"], "login": who, "head": row["head"], "current": now["headRefOid"] == row["head"], "open": now["state"] == "OPEN",
                 "findings": found, "text": f"Read with OpenTeam by {made}." if made else ""}
 

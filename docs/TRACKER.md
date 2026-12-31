@@ -7,7 +7,7 @@ State on 2026-12-30. No version is released yet. What changes for somebody who u
 The automated tests cover these, with stand-ins for the coding agents and for the chat services.
 
 - Conversations that last and can be continued, archived, pinned and exported. Search over titles and everything said, also with typing errors.
-- Teams of Claude Code, Codex and Antigravity, in parallel, with a checking round, or with a lead. Named members, saved teams and sub-agents.
+- Claude Code, Codex and Antigravity together, in parallel, with a checking round, or with a lead. Named members, groups and sub-agents.
 - Approvals before an action, the steps of each answer, images and files in both directions.
 - Projects, separate copies so that your own files stay as they are, setup commands and checks, pull requests.
 - Shared work on one list of tasks, and work that goes on for hours, also after the program was stopped.
@@ -20,7 +20,7 @@ Tried with the real programs: going back (Claude Code, Codex and Antigravity), l
 
 ## Not tested with real services yet
 
-- Slack, Teams and Telegram in a real workspace.
+- Slack, Microsoft Teams and Telegram in a real workspace.
 - Sign-ins of connected services (OAuth), real GitHub pull requests, copying a project from GitHub.
 - AWS Bedrock, a usage limit that is really used up, a service that is overloaded.
 - Shared work with real agents. Going back with real agents for files only, conversation only and undo.
@@ -35,7 +35,7 @@ Tried with the real programs: going back (Claude Code, Codex and Antigravity), l
 - Files that a setup command creates, and that git does not ignore, count as the work of the team.
 - A memory over 6,000 characters is not tidied by itself.
 - Going back: after Claude Code has shortened its own memory, it may not be able to go back to a point before that, and then starts fresh there. This is not checked with the real program.
-- Teams loses messages while the computer sleeps. Channel agents read them again only if the app has two permissions (see [TEAMS.md](TEAMS.md#every-message)).
+- Microsoft Teams loses messages while the computer sleeps. Channel agents read them again only if the app has two permissions (see [TEAMS.md](TEAMS.md#every-message)).
 
 ## What comes next
 

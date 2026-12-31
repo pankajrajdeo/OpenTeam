@@ -1,4 +1,4 @@
-"""What the crew remembers about a project from one conversation to the next: one plain file that the person sees and edits.
+"""What the team remembers about a project from one conversation to the next: one plain file that the person sees and edits.
 
 An agent can only propose a line. It counts after the person has accepted it, because a line that a hostile text brought in would
 otherwise work in every later conversation. The CLIs' own memories are off in our turns (`Adapter.own_memory`), so all members know the same.
@@ -27,11 +27,11 @@ WEEK = 7 * 86400
 STAMP = re.compile(r"\s*\((\d{4}-\d\d-\d\d)(?:, [^()]{1,60})?\)$")
 INSIDE = Path(".openteam") / "memory.md"     # in the project's own folder, when the person wants to share it there
 
-HEAD = ("## What the crew remembers\nThe person keeps these lines. Each may end with the day it was written. A line can be out of date: the files and the "
+HEAD = ("## What the team remembers\nThe person keeps these lines. Each may end with the day it was written. A line can be out of date: the files and the "
         "person's words in this conversation come first. If one is wrong, propose the correction with `remember` and `replaces`. "
         "When it is nearly full, propose a line with `replaces` instead of one more.")
 
-TIDY = ("Tidy what the crew remembers about this project. Its lines are above, under \"What the crew remembers\"; leave \"Everywhere\" as it is.\n"
+TIDY = ("Tidy what the team remembers about this project. Its lines are above, under \"What the team remembers\"; leave \"Everywhere\" as it is.\n"
         "- Join lines that say the same, and keep the newer one where two contradict each other.\n"
         "- Take out what the files say anyway, what was only true for one task, and what is no longer true. Check it in the files before you do.\n"
         "- Keep every decision with its reason. Keep the date at the end of a line; a line that you join gets the latest date of its parts.\n"
@@ -292,7 +292,7 @@ class Memory:
         if not path:
             raise refuse("not_there", "The memory could not be written into the project's folder. Look whether .openteam there is a link.", 409)
         path.parent.mkdir(exist_ok=True)
-        path.write_text("# What the crew remembers\n\n" + text + "\n")
+        path.write_text("# What the team remembers\n\n" + text + "\n")
 
     def from_inside(self, project: str | None) -> str | None:
         """The text of the project's own copy when somebody else has changed it. It counts only after the person has taken it over,
@@ -301,7 +301,7 @@ class Memory:
             return None
         path = self._inside_file(project)
         try:
-            text = path.read_text(errors="replace")[:MAX_FILE].removeprefix("# What the crew remembers").strip() if path else ""
+            text = path.read_text(errors="replace")[:MAX_FILE].removeprefix("# What the team remembers").removeprefix("# What the crew remembers").strip() if path else ""
         except OSError:
             return None
         return text if text and text != self.read(project) else None
@@ -333,7 +333,7 @@ class Memory:
             raise refuse("too_long", f"The memory is longer than {MAX_TEXT:,} characters, so a member cannot read all of it. Take lines out first.")
         with self.db.tx():
             self.core._set("memory_tidied", {**self.core._setting("memory_tidied", {}), project: time.time()})
-        return self.core.start_task(Principal("web"), text=f"Tidy what the crew remembers about {project}.", project=project, access="read", tidy=project)
+        return self.core.start_task(Principal("web"), text=f"Tidy what the team remembers about {project}.", project=project, access="read", tidy=project)
 
     def weekly(self, project: str, on: bool) -> dict:
         with self.db.tx():

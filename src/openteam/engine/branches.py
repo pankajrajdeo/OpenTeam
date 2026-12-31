@@ -21,7 +21,7 @@ from ..system.routes import route
 from .backs import clock, marks, name_of, refuse
 
 DONE_THERE = ("This is a branch of the conversation that you know, begun at this point. What you or others did there later is not known here. What was handed out, "
-              "begun or sent there stays there: do not hand out the same tasks, start the same team or send the same thing again, unless the person asks for it here.")
+              "begun or sent there stays there: do not hand out the same tasks, start the same room or send the same thing again, unless the person asks for it here.")
 MOVED = "You now work in {new}. Where you remember {old}, use the same place under {new}, and never read or change {old}."
 SAID = 1500              # characters of the last answer in a comparison
 PATCH = 200_000
@@ -280,7 +280,7 @@ class Branches:
             raise refuse("changed_meanwhile", "The files changed since this was shown. Nothing was changed by this click.", next="Look again.")
         if look["unfit"]:
             raise refuse("does_not_fit", f"Somebody changed the same place in the original by another way: {', '.join(look['unfit'][:8])}. Nothing was changed.",
-                         next="Take that change back first, or have the crew bring these files over.")
+                         next="Take that change back first, or have the team bring these files over.")
         if not any(f["branch"] for f in look["files"]):
             raise refuse("nothing", "The branch has changed no files, so there is nothing to take over.")
         mine, old = look["pairs"][0]
@@ -319,7 +319,7 @@ class Branches:
         for rooms in (look["theirs"], look["ours"]):
             if self.backs._busy({"ids": rooms}):
                 name = self.db.value(f"SELECT name FROM rooms WHERE id IN ({marks(rooms)}) ORDER BY lead DESC, created LIMIT 1", *rooms)
-                raise refuse("busy", f"The crew is still at work in “{name}”. Nothing was changed.", next="Wait for it to finish, or stop it.")
+                raise refuse("busy", f"The team is still at work in “{name}”. Nothing was changed.", next="Wait for it to finish, or stop it.")
 
     @staticmethod
     def _save(folder: dict) -> str:

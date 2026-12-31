@@ -18,7 +18,7 @@ from ..engine.db import ACTIVE
 from ..engine import prompts
 from ..projects import folders as projects
 from ..system import config
-from ..system.callers import Principal, Refused, _int, _text, refuse
+from ..system.callers import Principal, Refused, _int, _text, called, refuse
 from ..system.redact import redact
 from ..system.routes import route
 from . import goals, looks, standing
@@ -168,7 +168,7 @@ class Routines:
     # ---- what the person does ------------------------------------------------------------------
 
     def targets(self) -> list[str]:
-        """Who a routine can be for, apart from the crew."""
+        """Who a routine can be for, apart from the team."""
         return [m["name"] for m in self.core.members()] + self.core.teams.names() + [n for n, s in self.core._agents().items() if s["ok"]]
 
     def _get(self, ident) -> dict:
@@ -213,7 +213,7 @@ class Routines:
         self.core._allow(p, "web")
         name = redact(_text(name, "name")).split("\n")[0].strip()[:60]
         text = redact(_text(text, "text"))
-        to = None if to in (None, "", "crew") else str(to)
+        to = None if called(to) in (None, "", "crew") else str(to)
         if to and to.lower() not in {t.lower() for t in self.targets()}:
             raise refuse("invalid", f"There is no member {to!r}.", allowed=self.targets(), field="to")
         project = project or None
@@ -572,7 +572,7 @@ class Routines:
 
 
 def _who(seat: str) -> str:
-    return "The crew" if seat == "lead" else seat[:1].upper() + seat[1:]
+    return "The team" if seat == "lead" else seat[:1].upper() + seat[1:]
 
 
 def _time(at: float) -> str:

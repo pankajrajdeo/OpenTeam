@@ -22,7 +22,7 @@ def as_question(server: str, asked: dict) -> tuple[str, dict | None]:
     [(name, field), *more] = fields.items()
     kind, label = (field or {}).get("type"), str((field or {}).get("title") or name)
     if SECRET.search(f"{name} {label} {field.get('description') or ''} {asked.get('message') or ''}"):
-        return f"{server} asks for something that looks like a password or a key. That does not belong into a conversation: the person sets it in Settings, Tools.", None
+        return f"{server} asks for something that looks like a password or a key. That does not belong into a conversation: the person sets it under Tools > Services.", None
     if more or kind not in ("boolean", "string", "number", "integer"):
         return f"{server} shows a form that OpenTeam cannot show to the person. Ask the person yourself for what is needed, and give it to the tool if it takes it.", None
     words += "\n\n" + ": ".join(filter(None, [label, field.get("description")]))

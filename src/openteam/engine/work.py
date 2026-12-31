@@ -1,4 +1,4 @@
-"""Starting work and going on with it: a team, a task with a lead, a message to a room; and stopping it."""
+"""Starting work and going on with it: a room of members, a task with a lead, a message to a room; and stopping it."""
 from __future__ import annotations
 
 import json
@@ -24,12 +24,12 @@ class Work:
 
     def start_team(self, p: Principal, *, task=None, seats=None, like=None, name=None, mode=None,
                    cwd=None, project=None, share=False, dry_run=False, request_id=None, team=None, write=None) -> dict:
-        """`team` is a saved one, with its own seats and way of working; `write` says whether its working member may change files."""
+        """`team` names a group, with its own seats and way of working; `write` says whether its working member may change files."""
         self.core._allow(p, "owner", "lead")
         limits, flow, notices = config.load()["limits"], None, []
         task = _text(task, "task")
         if team and (seats or like or mode):
-            raise Refused("invalid", "A saved team has its own seats and way of working: leave out `seats`, `like` and `mode`.")
+            raise Refused("invalid", "A group has its own seats and way of working: leave out `seats`, `like` and `mode`.")
         if write is not None and not team:
             raise Refused("invalid", "`write` belongs to `team`; otherwise give it to a seat.")
         if team and (self.core.teams.find(team) or {}).get("way") == "share":
@@ -52,7 +52,7 @@ class Work:
         if team:
             rules = self.core._run(self.core._turn(p)["run"])["policy"] if p.scope == "lead" else {"door": p.scope, "write": bool(write)}
             if write and not rules["write"]:
-                raise Refused("read_only", "In this conversation no team member may change files.", 403, next="Leave out `write`: the team then proposes the change.")
+                raise Refused("read_only", "In this conversation no team member may change files.", 403, next="Leave out `write`: the members then propose the change.")
             seats, flow = self.core.teams.ready(team, rules["write"] if write is None else write)
             worker = self.core.teams.worker(seats, flow)
             held = write is None and worker and worker["write"] and self.core._held_back(rules["door"], rules, worker)
@@ -115,18 +115,18 @@ class Work:
     def _team_budget(self, parent: dict) -> None:
         most = config.load()["lead"]["max_teams"]
         if self.db.value(f"SELECT count(*) FROM runs {TEAM_RUNS}", parent["id"]) >= most:
-            raise Refused("limit_teams", f"One request may use {most} team runs, and they are used up.", 429,
+            raise Refused("limit_teams", f"One request may use {most} runs of rooms, and they are used up.", 429,
                           next="Answer with what you have.")
 
     def _start_sharing(self, p: Principal, team: str, task: str, cwd, project, request_id) -> dict:
-        """A saved team with one task list. A lead takes its members into its own list; a coding agent starts it with a lead of its own."""
+        """A group with one task list. A lead takes its members into its own list; a coding agent starts it with a lead of its own."""
         if p.scope == "lead":
             _, crew = self.core.teams.crew(team)
             self.db.update("rooms", p.room, crew=json.dumps(crew))
-            return {"team": team, "members": [s["name"] for s in crew["members"]], "next": "This team works from one task list. Split the work now with plan_tasks and name these members in `for`."}
+            return {"team": team, "members": [s["name"] for s in crew["members"]], "next": "This group works from one task list. Split the work now with plan_tasks and name these members in `for`."}
         project = self.core._folder(p, cwd, project)[1]
         if not project:
-            raise Refused("project_required", "A team that shares a task list works in a project.", allowed=list(config.load()["projects"]))
+            raise Refused("project_required", "A group that shares a task list works in a project.", allowed=list(config.load()["projects"]))
         return self.core.teams.share(p, team, text=task, project=project, request_id=request_id)
 
     def start_task(self, p: Principal, *, text=None, project=None, origin_ref=None, request_id=None, files=None, access=None, place=None,
@@ -157,7 +157,7 @@ class Work:
 
     def say(self, p: Principal, room_id: str, *, text=None, to=None, mode=None, share=False,
             request_id=None, files=None, access=None, now=False, under=None) -> dict:
-        """Continue a room: answer its open question, add to its active run, or begin a new run. A saved team goes on in its
+        """Continue a room: answer its open question, add to its active run, or begin a new run. A group goes on in its
         own way, unless only some of it are asked or a mode is named. `under` makes the run that a new one belongs to."""
         self.core._allow(p, "owner", "lead", "web", *CHATS)
         room = self.core._room(p, room_id)
@@ -169,7 +169,7 @@ class Work:
         if to is not None and (not isinstance(to, list) or not to or set(map(str, to)) - set(everyone)):
             raise Refused("unknown_seat", f"`to` names a seat that is not in this room: {to}.", allowed=everyone)
         if p.scope == "lead" and room["lead"]:
-            raise Refused("not_allowed", "A lead can only continue team rooms.", 403)
+            raise Refused("not_allowed", "A lead can only continue the rooms of members.", 403)
         if share:
             self.core._allow(p, "owner")
         seats = [s for s in everyone if not to or s in to]
@@ -179,7 +179,7 @@ class Work:
         door, project = self.core._door(p), self.core._project(room)
         if door in CHATS and not project and room["cwd"] != self._own_folder():
             raise Refused("project_required", "This room works in a folder that is not a configured project, so it cannot "
-                          f"be continued from {door.capitalize()}.", 403, next="On the machine, add the folder under [projects] in config.toml.")
+                          f"be continued from {config.app_name(door)}.", 403, next="On the machine, add the folder under [projects] in config.toml.")
         if projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir():
             raise Refused("copy_gone", f"The separate copy of this conversation was removed. Its work is on the branch {room['branch']}.", 409,
                           next="Start a new conversation from that branch.")
@@ -204,8 +204,8 @@ class Work:
                 if parent and active["parent_run"] != parent["id"]:
                     raise Refused("busy", "Someone else's run is active in this room.", 409, next="Try again later.")
                 if parent and self.core._open_questions(active["id"]):
-                    raise Refused("waiting_for_person", "This team asked the person something, and only the person may answer.",
-                                  409, next="End your turn. You are woken when the team is done.")
+                    raise Refused("waiting_for_person", "This room asked the person something, and only the person may answer.",
+                                  409, next="End your turn. You are woken when the room is done.")
                 if not parent:
                     self.core.lasting.heard(active)
                 answered = self.core.questions.answer(active, p.sender, text, door, to, files, bool(p.device))

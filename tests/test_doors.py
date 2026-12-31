@@ -3,6 +3,7 @@ import threading
 
 from stage import SLACK, WEB, configure, lead_act, refused, until
 
+from openteam.channels.door import names_in
 from openteam.system.callers import OWNER
 
 
@@ -136,6 +137,16 @@ def test_a_page_conversation_can_be_shared_and_a_chat_one_joined(stage, repo, ho
     stage.finish(lead)
     assert {r["id"] for r in core.thread(SLACK, "D1:5")["rooms"]} == {chat, lead}
     assert {r["room"]["id"] for r in core.conversation(WEB, lead)["rooms"]} == {chat, lead}
+
+
+def test_team_and_crew_both_reach_the_lead_and_no_member_takes_the_name(stage):
+    core = stage.start().core
+    assert names_in("@team look") == names_in("@crew look") == ["crew"]          # how a chat door reads it
+    for number, word in enumerate(("team", "crew")):                              # how the API takes it
+        room = core.say_in_thread(WEB, origin_ref=f"web:{number}", text="sum it up", to=[word])["room"]
+        assert core.room(WEB, room)["room"]["lead"]
+        stage.finish(room)
+    refused("bad_name", core.save_member, WEB, name="Team", harness="claude")
 
 
 def test_a_late_stop_does_not_stop_the_next_run(stage, repo):

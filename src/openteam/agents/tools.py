@@ -1,4 +1,4 @@
-"""Tool servers (MCP) of the person, such as an issue tracker or a database, that a member of the crew may use.
+"""Tool servers (MCP) of the person, such as an issue tracker or a database, that a member of the team may use.
 
 They are added on the page, on the computer itself, or as [mcp.NAME] in config.toml. A member gets only those that were given to it. For each
 tool the person decides (`tools`):
@@ -143,7 +143,7 @@ def of_seat(names, *, write: bool, asks: bool, lasts: float = 0) -> tuple[dict[s
         else:
             key = signin.header(name, entry, lasts)
         if key is None:
-            withheld[name] = "the person must sign in to it again, in Settings, Crew, Tools"
+            withheld[name] = "the person must sign in to it again, under Tools > Services"
             continue
         if not entry["tools"]:
             how = {"ask": asks and not entry["free"], "allow": [], "off": [], "only": False}

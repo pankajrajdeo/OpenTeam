@@ -298,7 +298,7 @@ class Core:
         confined = [h for h in self.adapters.available() if self.adapters.writes_confined(h)]
         return Refused("writer_not_confined", f"{name} may not change files for {door}: nothing would keep it in the project "
                        "folder.", 403, next="Give `write` to a seat that works in a sandbox"
-                       f"{' (' + ', '.join(confined) + ')' if confined else ''}, or start the team on the computer.")
+                       f"{' (' + ', '.join(confined) + ')' if confined else ''}, or start the work on the computer.")
 
     # ---- where work may be done ------------------------------------------------------------------------
 
