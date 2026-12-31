@@ -159,14 +159,18 @@ What it does not protect against:
 | `openteam status` | The daemon and recent rooms |
 | `openteam open` | The web page, signed in |
 | `openteam app install`, `remove` | The [Mac app](docs/MAC-APP.md), built on your computer |
+| `openteam watch [ROOM]` | See a conversation at work: each member, its sub-agents and what they do now (`--once`) |
 | `openteam tail [ROOM]` | Follow one room, or everything new |
 | `openteam team list`, `team run NAME "TASK"` | Your saved teams; give one a task (`--project NAME`, `--access read\|ask\|write`, read only unless you say more) |
+| `openteam routine list`, `run NAME`, `pause NAME` | Tasks that run by themselves; `pause NAME --off` lets one run again |
 | `openteam export ROOM` | A room as Markdown, or `--json` |
 | `openteam grant` | List write grants; with `--project NAME --write` make one, with `--revoke` take it back |
 | `openteam share ROOM` | Show a room in Slack, Teams or Telegram (`--door telegram`), in a thread of its own; `--off` hides it again |
 | `openteam slack setup`, `on`, `off`, `status` | The Slack connection |
 | `openteam teams setup`, `on`, `off`, `status` | The Teams connection (preview) |
 | `openteam telegram setup`, `on`, `off`, `status` | The Telegram connection |
+| `openteam remote on`, `off`, `status` | The page on your [phone](docs/PHONE.md), over Tailscale |
+| `openteam desk list`, `on`, `off`, `check` | [Channel agents](docs/CHANNEL-AGENT.md), by name |
 | `openteam prune --days 30`, `delete ROOM` | Remove old rooms |
 | `openteam serve`, `stdio` | What launchd and the clients start |
 
