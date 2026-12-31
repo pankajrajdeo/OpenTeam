@@ -655,6 +655,9 @@ def view(path: Path, name: str, args: dict) -> dict:
             found = _csv(path, suffix, number("from"))
         elif suffix in (".xlsx", ".xlsm"):
             found = _xlsx(path, number("sheet"), number("from"))
+        elif suffix == ".epub":
+            from .epub import book  # it builds on this module
+            found = book(path, number("chapter"))
         elif suffix == ".docx":
             found = _docx(path)
         elif suffix == ".pptx":
@@ -698,8 +701,10 @@ def part(path: Path, name: str, wanted: str) -> Download | tuple[bytes, str]:
 
 # ---- which file, and what of it may be shown -------------------------------------------------------------------
 
-def inside(folder: str, target: str) -> Path:
-    """A file in the folder of a conversation. Not hidden, not secret, and not reached through a link that leads out."""
+def inside(folder: str, target: str, listed: bool = False, secret: bool = False) -> Path:
+    """A file in the folder of a conversation. Not hidden, not secret, and not reached through a link that leads out.
+    `listed` is for what the person opens from the tree of the project, which shows hidden files too (never `.git`); a secret one only with `secret`,
+    which the page sends after the person asked for it."""
     hidden = refuse("not_shown", "This file is not shown here: it is hidden, may hold passwords or keys, or lies outside the folder of "
                     "this conversation.", 403)
     if not target or "\0" in target or len(target) > 4000:
@@ -713,7 +718,9 @@ def inside(folder: str, target: str) -> Path:
         if not path.is_relative_to(base):
             raise hidden
         names = [*path.relative_to(base).parts, *([] if asked.is_absolute() else (p for p in asked.parts if p != ".."))]
-        if any(n.startswith(".") or SECRET.match(n) for n in names):
+        if any(n.lower() == ".git" for n in names) if listed else any(n.startswith(".") for n in names):
+            raise hidden
+        if not (listed and secret) and any(SECRET.match(n) for n in names):
             raise hidden
         if not path.is_file():
             raise refuse("not_found", f"There is no file {target} in the folder of this conversation.", 404)

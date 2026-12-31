@@ -15,15 +15,17 @@ import { waitsHere } from './remembered.js';
 import { hooks } from '../../app/hooks.js';
 import { editChecks } from '../panel/checks.js';
 import { sayBad, byHand } from '../said.js';
+import { editFormat, sayFormat } from './formatting.js';
 import { allowChanges, branches, endChanges, removeProject } from './projects.js';
 
 export async function load(project) {
   const at = encodeURIComponent(project);
-  const [{ crew }, git, memory, asked] = await Promise.all([
+  const [{ crew }, git, memory, asked, format] = await Promise.all([
     api(`/api/todo?project=${at}`),
     branches(project, true),
     api(`/api/memory?project=${at}`),
     api('/api/github-in'),
+    api(`/api/projects/${at}/format`).catch(() => null), // a daemon from before it
   ]);
   return {
     crew,
@@ -31,6 +33,7 @@ export async function load(project) {
     inside: memory.inside,
     waiting: waitsHere(memory.proposals, project).length,
     fromGitHub: asked[project] ?? null,
+    format,
   };
 }
 
@@ -139,7 +142,7 @@ function belongs(p, here, after) {
   );
 }
 
-export function draw(box, { crew, git, inside, fromGitHub }, again, project) {
+export function draw(box, { crew, git, inside, fromGitHub, format }, again, project) {
   const p = app.me.projects.find((x) => x.name === project);
   const here = !app.me.device; // a phone looks at these, the computer changes them
   const after = async () => {
@@ -200,6 +203,23 @@ export function draw(box, { crew, git, inside, fromGitHub }, again, project) {
             : 'This folder does not use git. Members work in it one after the other, and there are no separate copies.',
         ),
       ),
+      ...(format
+        ? [
+            item('format', [format, here], () =>
+              line(
+                'compose',
+                'When you save a file',
+                sayFormat(format),
+                here
+                  ? button('Change', () => editFormat(project, after), {
+                      class: 'low',
+                      'aria-label': 'Change what happens when you save a file',
+                    })
+                  : '',
+              ),
+            ),
+          ]
+        : []),
       ...(git.git || p.checks?.length || asked
         ? [
             item('checks', [p.checks, asked], () =>

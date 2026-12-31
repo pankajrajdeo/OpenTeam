@@ -867,3 +867,19 @@ img.in-doc {
     flex-basis: 100%;
   }
 }
+
+/* saving a file by itself */
+.edit-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4) var(--s16);
+  padding: var(--s8) var(--s16);
+  border-top: 1px solid var(--line);
+}
+.edit-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s8);
+  font-size: var(--t13);
+}

@@ -15,10 +15,11 @@ from . import folders, records
 from .files import SECRET
 from .preview import inside
 from .search import fold
+from .tree import _folder, _status
 
 SHOWN = 12
 MOST = 200
-LOOKED = 30_000                 # names that are looked at in one folder
+LOOKED = 100_000                # names that are looked at in one folder
 WALK_S = 2                      # and for how long, where git does not know them
 FRESH_S = 5                     # a list that is not older serves the next letter too
 
@@ -26,31 +27,34 @@ _kept: dict[str, tuple[float, list[str]]] = {}
 _lock = threading.Lock()
 
 
-def _open(name: str) -> bool:
-    """Neither hidden nor secret by its name, nor in a folder that programs fill."""
+def _open(name: str, hidden: bool = False) -> bool:
+    """Neither hidden nor secret by its name, nor in a folder that programs fill. With `hidden`, hidden ones are fine, except `.git`."""
     parts = name.split("/")
-    return not (any(p.startswith(".") or SECRET.match(p) or records.PROGRAMS.match(p) or p == "__pycache__" for p in parts) or records.KEYS.match(parts[-1]))
+    return not (any((p.lower() == ".git" if hidden else p.startswith(".")) or SECRET.match(p) or records.PROGRAMS.match(p) or p == "__pycache__" for p in parts)
+                or records.KEYS.match(parts[-1]))
 
 
-def _walked(folder: str) -> list[str]:
+def _walked(folder: str, hidden: bool = False) -> list[str]:
     out, end = [], time.monotonic() + WALK_S
     for at, inner, files in os.walk(folder):
-        inner[:] = sorted(f for f in inner if _open(f))
+        inner[:] = sorted(f for f in inner if _open(f, hidden))
         out += [os.path.relpath(os.path.join(at, f), folder) for f in files]
         if len(out) > LOOKED or time.monotonic() > end:
             break
     return out
 
 
-def _all(folder: str) -> list[str]:
+def _all(folder: str, hidden: bool = False) -> list[str]:
+    key = f"{folder}\0{hidden}"
     with _lock:                     # one letter after another asks for the same
-        at, found = _kept.get(folder, (0.0, []))
+        at, found = _kept.get(key, (0.0, []))
         if time.monotonic() - at > FRESH_S or not at:
             listed = folders._git(folder, "ls-files", "-co", "--exclude-standard", "-z")
-            names = _walked(folder) if listed is None else [n for n in listed.split("\0") if n]
-            found = [n for n in dict.fromkeys(names) if _open(n)][:LOOKED]
-            _kept.clear()
-            _kept[folder] = time.monotonic(), found
+            names = _walked(folder, hidden) if listed is None else [n for n in listed.split("\0") if n]
+            found = [n for n in dict.fromkeys(names) if _open(n, hidden)][:LOOKED]
+            if len(_kept) > 4:
+                _kept.clear()
+            _kept[key] = time.monotonic(), found
         return found
 
 
@@ -79,6 +83,45 @@ def named(folder: str, query: str) -> list[str]:
             continue
         out.append(name)
         if len(out) == SHOWN:
+            break
+    return out
+
+
+# ---- Quick Open: every file of the folder ----------------------------------------------------------------------
+
+QUICK = 30
+
+
+def _line(query: str) -> tuple[str, int | None]:
+    """`name:12` and `name:12:3` open at a line."""
+    found = re.fullmatch(r"(.+?):(\d{1,7})(?::\d{1,7})?", query.strip())
+    return (found[1], int(found[2])) if found else (query.strip(), None)
+
+
+def quick(folder: str, query: str, recent: list[str]) -> list[dict]:
+    """The files that fit what is typed, hidden ones included (never `.git`, never a key), the best first; files that were opened lately win
+    among those that fit equally well. Nothing typed: the files opened lately, then those with changes."""
+    text, line = _line(query)
+    asked = fold(text)[:200]
+    parts = [p for p in re.split(r"[\s/]+", asked) if p]
+    names = _all(folder, hidden=True)
+    rank = {n: i for i, n in enumerate(recent)}
+    if parts:
+        fits = sorted((w[0], 0 if n in rank else 1, rank.get(n, 0), *w[1:], n) for n in names if (w := _worth(n, asked, parts)))
+        order = [f[-1] for f in fits]
+    else:
+        known = set(names)
+        changed = [n for n, code in _status(Path(folder))["codes"].items() if code != "ignored" and not n.endswith("/") and n in known and n not in rank]
+        order = [*(n for n in recent if n in known), *sorted(changed)]
+    out = []
+    for name in order:
+        try:
+            inside(folder, os.path.join(folder, name), listed=True)
+        except Refused:
+            continue
+        out.append({"path": name, "name": name.rpartition("/")[2], "folder": name.rpartition("/")[0], **({"line": line} if line else {}),
+                    **({"why": "recent" if name in rank else "changed"} if not parts else {})})
+        if len(out) == QUICK:
             break
     return out
 
@@ -137,6 +180,17 @@ def _names(call, ident):
     if room["cwd"] == call.core.work._own_folder() or not Path(room["cwd"]).is_dir():      # talk without a project
         return {"files": []}
     return {"files": named(os.path.realpath(room["cwd"]), str(call.args.get("q") or ""))}
+
+
+@route("GET", r"/api/rooms/([^/]+)/quick", "owner", "web")
+def _quick(call, ident):
+    _, base = _folder(call, ident)
+    try:
+        recent = json.loads(str(call.args.get("recent") or "[]"))
+    except ValueError:
+        recent = []
+    recent = [r for r in recent[:30] if isinstance(r, str)] if isinstance(recent, list) else []
+    return {"files": quick(str(base), str(call.args.get("q") or ""), recent)}
 
 
 @route("GET", r"/api/projects/([^/]+)/file-names", "owner", "web")

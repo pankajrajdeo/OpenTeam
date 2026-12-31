@@ -27,7 +27,7 @@ from ..engine import allowances, approvals, awake, backup, earlier, steps, toola
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S
-from ..projects import begin, editing, files, github_in, links, listing, opening, preview, pulls, pullwatch, removal, search, terminal  # noqa: F401
+from ..projects import begin, editing, files, github_in, grep, links, listing, opening, preview, pulls, pullwatch, removal, search, terminal, tree  # noqa: F401
 from ..system import checkup, config, keys, routes, trust  # noqa: F401
 from ..system.callers import Principal, Refused
 from . import api, mcp, voice  # noqa: F401  api adds routes

@@ -215,6 +215,18 @@ export async function screenOf(id, on) {
   term.onSelectionChange(() => on.selected(term.getSelection()));
   const host = document.createElement('div');
   host.className = 'term-screen';
+  // A row of the file tree, dropped here, puts in its path as one word. Nothing runs before the person presses Enter.
+  const ours = (e) => e.dataTransfer?.types.includes('application/x-openteam-file');
+  host.addEventListener('dragover', (e) => {
+    if (ours(e)) e.preventDefault();
+  });
+  host.addEventListener('drop', (e) => {
+    if (!ours(e)) return;
+    e.preventDefault();
+    const path = e.dataTransfer.getData('text/plain');
+    term.paste(/^[\w@%+=:,./-]+$/.test(path) ? `${path} ` : `'${path.replaceAll("'", "'\\''")}' `);
+    term.focus();
+  });
   host.setAttribute('translate', 'no'); // a translating browser would change what programs printed
   const screen = {
     term,

@@ -4,11 +4,16 @@ import { h } from '../../parts/element.js';
 import { button, busy, copied, mainButton, plainButton } from '../../parts/button.js';
 import { close, dialog } from '../../parts/dialog.js';
 import { note } from '../../parts/notice.js';
+import { toggle } from '../../parts/choice.js';
 import { clock } from '../../parts/words.js';
 import { hooks } from '../../app/hooks.js';
 import { store } from '../../app/store.js';
+import { api } from '../../app/server.js';
+import { upload } from './viewer.js';
 
 const PATIENCE = 30000;
+const IDLE = 2000; // after this long without a key, a file saves itself where the person asked for that
+const SAME = 'application/x-openteam-file'; // what the tree puts on a dragged file
 const MOST = 10; // unsaved files that are kept
 
 /* ---------- writing to the server: the refusals carry the file as it is now ---------- */
@@ -125,6 +130,10 @@ function check() {
     if (shown(editor)) continue;
     live.delete(editor);
     if (!editor.dirty() || [...live].some((other) => other.key === editor.key && shown(other))) continue;
+    if (editor.auto()) {
+      editor.autosave(); // it was asked for: leaving the file saves it
+      continue;
+    }
     dialog(
       'Your changes are not saved',
       h('p', {}, `You were writing in ${editor.name}. Your text is kept in this browser until you decide.`),
@@ -171,7 +180,7 @@ function unitOf(text, name) {
 
 // room, path, name: the file. text, hash: what was read. address: the place that leads back here.
 // done(result) after a save ({ hash, edit }) and after giving up (null).
-export function editor({ room, path, name, text, hash, address, done }) {
+export function editor({ room, path, name, text, hash, address, done, secret }) {
   const kept = unsaved(room, path);
   let base = kept?.hash ?? hash; // the file the person started from
   let original = normal(kept?.original ?? text);
@@ -200,8 +209,24 @@ export function editor({ room, path, name, text, hash, address, done }) {
     'Tab indents. Press Escape, then Tab, to leave the field.',
   );
   const mine = h('div', { class: 'edit-area' }, numbers, field);
+  let paused = false; // somebody changed the file, or a save failed: it is not saved by itself until the person decides
+  let timer = 0;
+  const stamp = h('span', { class: 'quiet small', role: 'status' });
+  const auto = () => store.get('autosave') === 'on';
+  const switchEl = toggle('Save automatically', auto(), () => {
+    store.set('autosave', auto() ? null : 'on');
+    switchEl.setAttribute('aria-checked', String(auto()));
+    stamp.textContent = auto() ? 'Saves when you stop typing or leave the file.' : '';
+    if (auto()) autosave();
+  });
+  const foot = h(
+    'div',
+    { class: 'edit-foot' },
+    h('label', { class: 'edit-auto' }, switchEl, h('span', {}, 'Save automatically')),
+    stamp,
+  );
   const label = h('p', { class: 'quiet small edit-label', hidden: true }, 'Your text');
-  const el = h('div', { class: 'edit' }, said, theirs, label, mine, hint);
+  const el = h('div', { class: 'edit' }, said, theirs, label, mine, hint, foot);
 
   let lines = 0;
   const number = () => {
@@ -221,7 +246,52 @@ export function editor({ room, path, name, text, hash, address, done }) {
   field.addEventListener('input', () => {
     number();
     draft();
+    clearTimeout(timer);
+    if (auto() && !paused) timer = setTimeout(autosave, IDLE);
   });
+  // Leaving the field, the window or the tab saves a file that saves itself.
+  field.addEventListener(
+    'blur',
+    () => auto() && setTimeout(() => !el.contains(document.activeElement) && autosave(), 0),
+  );
+  addEventListener('blur', () => auto() && live.has(self) && autosave());
+  // A file from the tree or from the computer is put in as a path, and a picture of a Markdown file as a picture.
+  field.addEventListener('dragover', (e) => {
+    if ([...e.dataTransfer.types].some((t) => t === SAME || t === 'Files')) e.preventDefault();
+  });
+  field.addEventListener('drop', async (e) => {
+    const kind = [...e.dataTransfer.types].includes(SAME);
+    if (!kind && !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    field.focus();
+    try {
+      const paths = kind ? [JSON.parse(e.dataTransfer.getData(SAME)).path] : await bring([...e.dataTransfer.files]);
+      insert(paths.map((p) => link(p)).join('\n'));
+    } catch (error) {
+      tell(error.message);
+    }
+  });
+  const folder = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+  async function bring(files) {
+    const out = [];
+    for (const file of files) {
+      const sent = await upload(file);
+      out.push(
+        (await api(`/api/rooms/${encodeURIComponent(room)}/tree-do`, { do: 'bring', in: folder, file: sent.id })).path,
+      );
+    }
+    return out;
+  }
+  function link(target) {
+    const from = folder ? folder.split('/') : [];
+    const to = target.split('/');
+    let same = 0;
+    while (same < from.length && same < to.length - 1 && from[same] === to[same]) same++;
+    const way = [...from.slice(same).map(() => '..'), ...to.slice(same)].join('/');
+    if (!/\.(md|markdown)$/i.test(name)) return way;
+    const picture = /\.(png|jpe?g|gif|webp|svg)$/i.test(target);
+    return `${picture ? '!' : ''}[${target.split('/').pop()}](${way.includes(' ') ? `<${way}>` : way})`;
+  }
   field.addEventListener('scroll', () => {
     numbers.scrollTop = field.scrollTop;
   });
@@ -282,10 +352,24 @@ export function editor({ room, path, name, text, hash, address, done }) {
     done(result);
   };
 
-  async function write() {
+  // `byItself`: nobody pressed Save, so the project's formatter does not change the text under the cursor, and the field stays.
+  async function write(byItself = false) {
     const sent = out();
     try {
-      const saved = await send(`/api/rooms/${encodeURIComponent(room)}/file`, { path, text: sent, hash: base });
+      const saved = await send(`/api/rooms/${encodeURIComponent(room)}/file`, {
+        path,
+        text: sent,
+        hash: base,
+        ...(!byItself && { tidy: true }),
+        ...(secret && { secret: true }),
+      });
+      if (byItself) {
+        base = saved.hash;
+        original = normal(sent);
+        draft();
+        stamp.textContent = `Saved at ${clock.format(Date.now())}.`;
+        return;
+      }
       if (out() !== sent) {
         // They wrote on while it was saved.
         base = saved.hash;
@@ -296,10 +380,16 @@ export function editor({ room, path, name, text, hash, address, done }) {
       }
       finish(saved);
     } catch (error) {
+      paused = true;
       if (error.code === 'changed') {
         // The answer to an earlier save was lost on the way, and the file holds this text already.
-        if (normal(error.text ?? '') === normal(sent)) finish({ hash: error.hash, edit: null });
-        else conflict(error);
+        if (normal(error.text ?? '') === normal(sent)) {
+          paused = false;
+          if (!byItself) return finish({ hash: error.hash, edit: null });
+          base = error.hash;
+          original = normal(sent);
+          draft();
+        } else conflict(error);
       } else if (error.code === 'busy')
         // It lasts as long as that member's work, also while it waits for a yes.
         tell(`${who(error)} is writing in this folder. Your text is still here. Save again when that is done.`);
@@ -309,9 +399,21 @@ export function editor({ room, path, name, text, hash, address, done }) {
           copyButton('Copy my text', () => field.value),
         );
     }
+    return undefined;
+  }
+
+  let sending = false;
+  function autosave() {
+    clearTimeout(timer);
+    if (!auto() || paused || sending || aside !== null || !dirty() || field.value === original) return;
+    sending = true;
+    write(true).finally(() => {
+      sending = false;
+    });
   }
 
   const take = (next, value) => {
+    paused = false; // the person has decided
     base = next.hash;
     original = normal(next.text ?? '');
     windows = (next.text ?? '').includes('\r\n');
@@ -393,6 +495,7 @@ export function editor({ room, path, name, text, hash, address, done }) {
 
   const save = () =>
     busy(saveButton, async () => {
+      paused = false;
       if (!dirty() || field.value === original) return finish(null);
       return write();
     });
@@ -432,12 +535,15 @@ export function editor({ room, path, name, text, hash, address, done }) {
     key: key(room, path),
     address,
     dirty,
+    auto,
+    autosave,
     drop: () => keep(room, path, null),
     save,
     buttons: [cancelButton, saveButton],
     focus: () => field.focus({ preventScroll: true }),
     // Somebody saved the file while the person writes.
     movedOn(by, at) {
+      paused = true;
       tell(`${by} changed this file at ${clock.format(at * 1000)}. When you save you can choose what to keep.`);
     },
   };

@@ -21,6 +21,15 @@ The first version.
 - Earlier sessions: list and search what Claude Code, Codex and Antigravity saved on this computer (after you choose them), and continue one here in the same session; read only, nothing sent.
 - A terminal in the page: shells in the conversation's folder, beside the conversation or floating over every view (Control `), with tabs, side by side, find, links, quoting into a message, saved commands with keys, and a reload that keeps them; only on this computer, and closing stops all a shell started.
 
+**Files**
+
+- The Files tab shows the whole project as a tree: hidden files, git's word on each (changed, new, added, conflict, ignored), natural order, big folders a page at a time, changes from outside within seconds. Make, rename, move (drag), delete and copy in (drop), each with Undo as far as a copy is kept.
+- Search in files (Cmd Shift F): words or a pattern, capitals, whole words, which files; a hit opens at its line. Key files and what git ignores are not read.
+- Open a file by name (Cmd P), also `name:12` at a line, files opened lately first.
+- Open in an editor found on the computer (Visual Studio Code, Cursor, Windsurf, Zed, Sublime Text, Xcode, JetBrains), the last one remembered for the project, Cmd Option O.
+- Save automatically (after a pause, on leaving the field or the file, paused while somebody changed the file), drop a file into the text to put its path in, and a formatter, a final newline and one kind of line ending per project.
+- EPUB books open chapter by chapter.
+
 **Data safety**
 
 - Backups: one a day, kept for two weeks and then one a week, and one when you press the button (`openteam backup`); Settings > General shows the last one. A backup holds conversations, settings and memory, never keys or sign-ins. `openteam restore` and "Put a backup back" bring one back: it waits while anybody is at work and keeps a backup of the present first.

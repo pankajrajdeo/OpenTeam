@@ -6,6 +6,7 @@ import { hrefOf } from '../../app/address.js';
 import { store } from '../../app/store.js';
 import { sendKey, sendsWith } from '../../app/send-key.js';
 import { announce } from '../notices.js';
+import { OPEN_KEY } from '../panel/outside.js';
 import { talks, unseen, waitsForYou } from '../talks.js';
 
 const MAC = /Mac|iP/.test(navigator.platform);
@@ -59,6 +60,16 @@ const keys = () => [
       [['F6'], 'Leave the terminal for its tabs'],
       [[withCommand('F')], 'Find in the output'],
       [[MAC ? '⌃\u202f1…9' : 'Alt 1…9'], 'Run a saved command'],
+    ],
+  ],
+  [
+    'In the files of a project',
+    [
+      [[withCommand('P')], 'Open a file by name, or name:12 at a line'],
+      [[withCommand('⇧\u202fF')], 'Search in the files'],
+      [[OPEN_KEY], 'Open the file in your editor'],
+      [['F2'], 'Rename in the tree'],
+      [['Delete'], 'Delete in the tree'],
     ],
   ],
   [

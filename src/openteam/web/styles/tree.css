@@ -1,0 +1,314 @@
+/* The tab "Files": the tree of the project, the search in files, and Cmd P. The list beside the open file is a little wider when it has parts. */
+.files-view.wide-index:not(.alone, .stacked) {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 300px);
+}
+.files-modes {
+  padding: 0 var(--s8) var(--s8);
+}
+.files-modes .seg {
+  display: flex;
+  width: 100%;
+}
+.files-modes .seg label {
+  flex: 1;
+  padding: 0 var(--s8);
+  font-size: var(--t13);
+}
+.files-modes[hidden],
+:is(.files-talk, .files-tree, .files-grep)[hidden] {
+  display: none;
+}
+
+/* a narrow panel: the list that is unfolded gets the larger part, the file keeps the rest */
+.files-view.stacked.wide-index:not(.alone):has(> .file-index:not(.folded)) {
+  grid-template-rows: minmax(0, 36%) minmax(0, 1fr);
+}
+
+/* ---------- the tree ---------- */
+.tree-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: 0 var(--s8) var(--s8);
+}
+.tree-bar > .with-i {
+  flex: 1;
+  min-width: 0;
+}
+.tree-status,
+.tree-said {
+  padding: 0 var(--s8);
+}
+.tree-said:not(:empty) {
+  padding-top: var(--s8);
+}
+.tree {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  border-radius: var(--r-in);
+}
+.tree.drop {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+.tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--small);
+  padding-inline-end: var(--s4);
+  border-radius: var(--r-in);
+  font-size: var(--t14);
+  line-height: 1.35;
+  cursor: pointer;
+  outline-offset: -2px;
+  user-select: none;
+}
+.tree-row > svg {
+  flex: none;
+  color: var(--quiet);
+}
+.tree-row .tree-chev {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.tree-row[aria-expanded='true'] .tree-chev,
+.grep-file[aria-expanded='true'] .tree-chev {
+  transform: rotate(90deg);
+}
+.tree-name {
+  flex: 1;
+  min-width: 0;
+}
+.tree-name small {
+  font-size: var(--t13);
+}
+.tree-row.ignored .tree-name {
+  color: var(--quiet);
+}
+.tree-row[aria-current] {
+  background: var(--chosen);
+}
+.tree-row.drop {
+  background: var(--work-tint);
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+.tree-git {
+  flex: none;
+  min-width: 16px;
+  font-size: var(--t12);
+  font-weight: 600;
+  text-align: center;
+}
+.tree-git[data-s='modified'] {
+  color: var(--accent);
+}
+.tree-git:is([data-s='added'], [data-s='untracked']) {
+  color: var(--good);
+}
+.tree-git[data-s='conflict'] {
+  color: var(--bad);
+}
+.tree-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-inline: 5px;
+  border-radius: var(--r-full);
+  background: var(--accent);
+}
+.tree-more {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-in);
+  background: none;
+  color: var(--quiet);
+  cursor: pointer;
+}
+.tree-row:focus-within .tree-more,
+.tree-row[aria-current] .tree-more {
+  display: grid;
+}
+.tree-more:focus-visible {
+  display: grid;
+  outline-offset: -2px;
+}
+.tree-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--small);
+  padding-inline-end: var(--s8);
+  font-size: var(--t13);
+}
+.tree-new > svg {
+  flex: none;
+  color: var(--quiet);
+}
+.tree-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 var(--s8);
+  font-size: var(--t14);
+}
+.tree-new > .error {
+  flex-basis: 100%;
+  padding-inline-start: 22px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tree-row:hover {
+    background: var(--hover);
+  }
+  .tree-row:hover .tree-more {
+    display: grid;
+  }
+  .tree-row[aria-current]:hover {
+    background: var(--chosen);
+  }
+  .tree-more:hover {
+    background: var(--chosen);
+    color: var(--text);
+  }
+}
+@media (pointer: coarse) {
+  .tree-row {
+    min-height: 44px;
+  }
+  .tree-more {
+    display: grid;
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* ---------- search in files ---------- */
+.grep-view {
+  padding: 0 var(--s8);
+}
+.grep-opts {
+  display: flex;
+  gap: var(--s4);
+  padding: var(--s8) 0;
+}
+.grep-opt {
+  min-width: var(--small);
+  min-height: var(--small);
+  padding: 0 var(--s8);
+  border: 1px solid var(--rim);
+  border-radius: var(--r-in);
+  background: none;
+  color: var(--text);
+  font: 500 var(--t13) / 1 var(--mono);
+  cursor: pointer;
+}
+.grep-opt[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--work-tint);
+  color: var(--accent);
+}
+.grep-more {
+  padding-bottom: var(--s8);
+  font-size: var(--t13);
+}
+.grep-more summary {
+  min-height: var(--small);
+  padding-block: var(--s4);
+  color: var(--quiet);
+  cursor: pointer;
+}
+.grep-more label {
+  display: grid;
+  gap: var(--s4);
+  margin-top: var(--s8);
+}
+.grep-more input {
+  width: 100%;
+  font-family: var(--mono);
+}
+.grep-status {
+  padding-bottom: var(--s8);
+}
+.grep-hits h3 {
+  margin: 0;
+}
+.grep-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--small);
+  padding: 0 var(--s4);
+  border: 0;
+  border-radius: var(--r-in);
+  background: none;
+  font-size: var(--t13);
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+.grep-file > .path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.grep-hits ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.grep-hit {
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr);
+  gap: var(--s8);
+  width: 100%;
+  min-height: var(--small);
+  padding: var(--s4) var(--s8);
+  border: 0;
+  border-radius: var(--r-in);
+  background: none;
+  font-size: var(--t13);
+  text-align: start;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+.grep-hit .num {
+  text-align: end;
+}
+.grep-text {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.grep-text mark {
+  border-radius: 2px;
+  background: var(--work-tint);
+  color: inherit;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .grep-file:hover,
+  .grep-hit:hover {
+    background: var(--hover);
+  }
+}
+@media (pointer: coarse) {
+  .grep-opt,
+  .grep-file,
+  .grep-hit {
+    min-height: 44px;
+  }
+}

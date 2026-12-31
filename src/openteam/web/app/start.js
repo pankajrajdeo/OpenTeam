@@ -39,6 +39,7 @@ import '../views/settings/alerts.js';
 import { drawChecks } from '../views/settings/routines.js';
 import '../views/find/keys.js';
 import '../views/find/palette.js';
+import '../views/find/quick.js';
 import { memberRemembered } from '../views/settings/memory.js';
 
 const touch = matchMedia('(pointer: coarse)');
