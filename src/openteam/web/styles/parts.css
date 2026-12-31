@@ -83,7 +83,8 @@ dialog[open] { opacity: 1; transform: none; transition-duration: var(--panel); }
 dialog::backdrop { background: var(--veil); opacity: 0; transition: opacity var(--panel-out) var(--ease), overlay var(--panel-out) allow-discrete, display var(--panel-out) allow-discrete; }
 dialog[open]::backdrop { opacity: 1; }
 @starting-style { dialog[open]::backdrop { opacity: 0; } }
-dialog > h2 { font-size: var(--t16); }
+dialog > h2 { padding-inline-end: var(--s32); font-size: var(--t16); }
+.dialog-x { position: absolute; inset-block-start: var(--s16); inset-inline-end: var(--s16); }
 dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s16); margin-top: var(--s12); }
 dialog p { overflow-wrap: anywhere; }
 dialog textarea { min-height: 88px; }
@@ -149,7 +150,7 @@ button.taskbar { cursor: pointer; touch-action: manipulation; transition: transf
 /* notice.js: notes, an empty place, loading, what could not be loaded */
 .note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8) var(--s12); padding: var(--s12) var(--s16); border-radius: var(--r); background: var(--side); }
 .note > p { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
-.note.bad { background: var(--bad-tint); } .note.bad > svg { color: var(--bad); } .note.good { background: var(--good-tint); } .note.good > svg { color: var(--good); }
+.note.warn { align-items: flex-start; flex-wrap: nowrap; background: var(--you-tint); } .note.warn > svg { flex: none; color: var(--you-text); } .note.bad { background: var(--bad-tint); } .note.bad > svg { color: var(--bad); } .note.good { background: var(--good-tint); } .note.good > svg { color: var(--good); }
 .empty { display: grid; justify-items: start; gap: var(--s4); padding: var(--s24) 0; } .empty p { max-width: 60ch; color: var(--quiet); } .empty .b { margin-top: var(--s12); }
 .bones { display: grid; gap: var(--s12); padding: var(--s16) 0; animation: late 1ms 300ms both; }     /* nothing to see for a short wait */
 .bones i { display: block; height: 12px; border-radius: var(--r-xs); background: var(--hover); } .bones i:nth-child(3n + 2) { width: 72%; } .bones i:nth-child(3n) { width: 46%; }

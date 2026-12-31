@@ -6,7 +6,7 @@ import { choices, toggle } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form } from '../../parts/field.js';
 import { pick } from '../../parts/menu.js';
-import { note } from '../../parts/notice.js';
+import { caution, note } from '../../parts/notice.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
@@ -101,7 +101,7 @@ async function takeOut(row) {
   if (last?.action === 'removed') undo('Taken out. It stays under “Earlier changes”.', async () => { await api(`/api/memory/history/${last.id}`, {}); await read(); });
 }
 const forGood = (words, what) => dialog('Delete this for good?', form(async () => { await api('/api/memory/erase', { project: about || null, ...what }); close(); dropUndo(); await read(); },
-  h('p', { dir: 'auto' }, words), h('p', { class: 'quiet' }, 'It goes from the earlier changes too, and cannot be put back. What a conversation said about it stays there.'),
+  h('p', { dir: 'auto' }, words), caution('It goes from the earlier changes too, and cannot be put back. What a conversation said about it stays there.'),
   h('div', { class: 'acts' }, cancel(), submitForGood('Delete for good'))));
 
 function entry(row) {

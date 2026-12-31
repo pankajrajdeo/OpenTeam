@@ -94,7 +94,7 @@ export async function openReview(p) {
   const box = dialog(heading, note, h('div', { class: 'acts' }, cancel()));
   let seen;
   try { seen = await api(`/api/pulls/${p.id}/review`); } catch (error) {
-    if (box.open && note.isConnected) dialog(heading, h('p', { class: 'error', role: 'alert' }, spoken(error.message)), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'b', onclick: close }, 'Close'), h('button', { type: 'button', class: 'b main', onclick: () => openReview(p) }, 'Try again')));
+    if (box.open && note.isConnected) dialog(heading, h('p', { class: 'error', role: 'alert' }, spoken(error.message)), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'b main', onclick: () => openReview(p) }, 'Try again')));
     return;
   }
   if (!box.open || !note.isConnected) return;
@@ -129,7 +129,7 @@ export async function openReview(p) {
       const done = await api(`/api/pulls/${p.id}/review`, { head: seen.head, text: text.value, findings: picked().map(({ f, words }) => ({ path: f.path, line: f.line, end: f.end, text: words.value })), request_id: request });
       kept.delete(p.id);
       hooks.refresh();
-      dialog('The review is sent', h('p', {}, `It stands on pull request #${done.number}.`), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'b', onclick: close }, 'Close'), h('a', { class: 'b', href: done.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open on GitHub')));
+      dialog('The review is sent', h('p', {}, `It stands on pull request #${done.number}.`), h('div', { class: 'acts' }, h('a', { class: 'b', href: done.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open on GitHub')));
     } catch (problem) {
       error.replaceChildren(...spoken(problem.message));
       error.hidden = false;

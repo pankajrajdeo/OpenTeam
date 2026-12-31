@@ -3,6 +3,7 @@ import { $, h } from '../../../parts/element.js';
 import { clock, count, label, list, who } from '../../../parts/words.js';
 import { face } from '../../../parts/face.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
+import { caution } from '../../../parts/notice.js';
 import { form } from '../../../parts/field.js';
 import { pick } from '../../../parts/menu.js';
 import { app, mayLead, named, ready } from '../../../app/state.js';
@@ -148,7 +149,7 @@ function copyWork(room, what) {
     await api(`/api/rooms/${encodeURIComponent(room.id)}/copy`, { do: what, message: data.get('message')?.trim() || undefined });
     close();
     hooks.refresh();
-  }, what === 'save' ? h('p', {}, `All changes in the copy are committed on ${room.branch}. Nothing is sent anywhere.`) : h('p', {}, 'The copied folder is deleted. The branch keeps what is saved on it. You cannot go on in this conversation afterwards.'),
+  }, what === 'save' ? h('p', {}, `All changes in the copy are committed on ${room.branch}. Nothing is sent anywhere.`) : caution('The copied folder is deleted. The branch keeps what is saved on it. You cannot go on in this conversation afterwards.'),
   what === 'save' ? h('label', { class: 'f' }, 'Message of the commit (optional)', h('input', { name: 'message', maxlength: 200, autocomplete: 'off' })) : '',
   h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: what === 'save' ? 'b main' : 'b main bad' }, what === 'save' ? 'Save on the branch' : 'Remove the copy'))));
 }
