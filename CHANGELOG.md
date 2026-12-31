@@ -6,6 +6,10 @@ What changes for somebody who updates. Versions before 1.0 may change anything, 
 
 The first public version.
 
+- Everybody has a face: 103 ready-made pictures to choose from, or one of your own, for each member, the Team lead and yourself.
+- Other agents can join the team: OpenCode, Gemini CLI, Pi and more from a list, any program that speaks ACP, and any agent behind an address that speaks A2A, such as one on LangSmith. OpenCode and a local LangGraph server were tried with real turns, the others were not yet.
+- `openteam` alone sets everything up after one yes, or opens the page.
+- Members read the web in what you begin yourself. You switch it off for a conversation below the message box.
 - You write to your team in one conversation; `@team` goes to the lead. Members who work the same way each time make a group.
 - Claude Code, Codex and Antigravity together in a saved room, in parallel or with one checking round. Rooms can be continued days later.
 - Channel agents answer questions in a Slack channel, a Telegram group, or a channel or group chat of Microsoft Teams (a preview, not yet tried in a real organisation) from sources you name, and ask your core team when they are not sure. Slack apps made before this need more permissions.

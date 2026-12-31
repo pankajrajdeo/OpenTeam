@@ -76,7 +76,7 @@ def overview(core) -> dict:
         who = {"slack": " in ".join(filter(None, [saved.get("bot"), saved.get("workspace")])),
                "telegram": f"@{saved['bot']}" if saved.get("bot") else "", "teams": ""}[name]
         out[name] = {**status, "problem": status.get("problem"), "who": who, "decide": name in decide, "tell": core.posts.told_to() == name,
-                     "sdk": has_sdk(name), "install": INSTALLS.get(name), "starts": installed()}
+                     "install": INSTALLS.get(name), "sdk": has_sdk(name), "starts": installed()}
     scopes = app("slack")._load().get("scopes")
     out["slack"]["outdated"] = bool(scopes) and "files:write" not in scopes
     slack = app("slack")

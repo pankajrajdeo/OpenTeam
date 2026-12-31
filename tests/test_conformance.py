@@ -84,9 +84,10 @@ def test_a_seat_inherits_nothing_that_changes_the_cli(tmp_path, harness, monkeyp
 
 
 @every
-def test_read_only_is_set_on_every_turn(tmp_path, harness):
+def test_read_only_is_set_on_every_turn(tmp_path, harness, monkeypatch):
     """What makes a first turn read-only is there again when the session is resumed, and nothing that only a writer
     gets. The options are found by comparing the two commands, so an adapter cannot forget to name one."""
+    monkeypatch.setattr(fence, "_servers", lambda allowed: [])         # the servers of this computer change between two looks
     if adapters.get(harness).read_only_by == "none":
         assert turn(tmp_path, harness)[0].status == "failed"
         return
