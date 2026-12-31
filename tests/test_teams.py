@@ -188,7 +188,8 @@ def test_run_reconnects_reports_and_stops(world, monkeypatch):
     fake.refuse, before = NegotiateError(403), fake.starts
     with running(teams):
         until(lambda: fake.starts > before + 1)                       # it tries again by itself
-        assert "refused socket mode" in teams.link_status()["problem"] and teams.link_status()["running"]
+        until(lambda: "refused socket mode" in (teams.link_status()["problem"] or ""))     # between two tries it says "Connecting"
+        assert teams.link_status()["running"]
         with pytest.raises(SystemExit, match="already running"):
             teams.run()
         fake.refuse = None
