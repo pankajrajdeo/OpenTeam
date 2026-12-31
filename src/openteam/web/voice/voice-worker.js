@@ -52,7 +52,7 @@ async function threaded(code, count) {
         { length: count - 1 },
         () =>
           new Promise((resolve, reject) => {
-            const helper = new Worker('/voice/voice-helper.js');
+            const helper = new Worker('voice-helper.js');
             started.push(helper);
             helper.onmessage = resolve;
             helper.onerror = reject;

@@ -27,7 +27,7 @@ import { drawBox, openDraft } from '../views/conversation/compose.js';
 import { drawIdeas } from '../views/conversation/ideas.js';
 import { rooms, take } from '../views/conversation/talk.js';
 import '../views/conversation/typing.js';
-import { dropDictation } from '../voice/dictate.js';
+import { leaveDictation } from '../voice/dictate.js';
 import { jumpTo } from '../views/search.js';
 import { drawProject } from '../views/project/project.js';
 import { drawAtWork } from '../views/at-work.js';
@@ -172,7 +172,7 @@ function route(first = false) {
   const moved = ['id', 'view', 'page', 'project'].some((x) => to[x] !== from[x]);
   if (moved) {
     leave();
-    dropDictation();
+    leaveDictation();
     $('mentions').hidden = true;
   }
   Object.assign(app, { view: to.view, id: to.id, page: to.page, project: to.project, jump: to.jump, shelf: to.shelf });

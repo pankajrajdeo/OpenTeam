@@ -42,7 +42,7 @@ The first version.
 **Made to be used all day**
 
 - Light and dark, text size, width, an easier font, more contrast; notices with a sound; Enter or Cmd Enter to send; keys for everything.
-- Dictation on your own computer, with a waveform while you speak.
+- Dictation on your own computer, with a waveform while you speak. It works without the internet and loses nothing when a connection breaks.
 - One button checks the whole setup and says what to repair.
 
 **Accounts and setup**

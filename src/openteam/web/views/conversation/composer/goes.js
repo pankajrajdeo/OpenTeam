@@ -50,18 +50,23 @@ const brief = (way, n) =>
 export function sentence(s) {
   const say = (words, kind = '', short = words) => ({ words, kind, short });
   const { to, team, way, question } = s.goes;
-  if (s.offline) return say('No connection. What you write is kept here.', 'warn', 'No connection, text is kept');
   if (s.voice)
     return say(
       {
         wait: 'Getting the microphone ready…',
         ask: 'Waiting for the microphone. Your browser or your Mac may be asking you to allow it.',
+        warm: 'You can speak. The words come in a moment.',
         on: s.touch ? 'Listening' : 'Listening. Enter ends it, Escape discards it.',
+        late: 'No connection. Keep talking: what you say is kept, and the words come when it is back.',
+        again: 'Keep talking. What you say is kept, and the words come in a moment.',
+        muted: 'The microphone is off, or a call uses it. What you said is kept.',
         end: 'Writing down the last words…',
+        endlate: 'No connection. What you said is kept and written down when it is back. Escape discards it.',
       }[s.voice],
       '',
       s.voice === 'on' ? 'Listening' : undefined,
     );
+  if (s.offline) return say('No connection. What you write is kept here.', 'warn', 'No connection, text is kept');
   if (s.blocked) return say(`OpenTeam cannot read the folder of ${s.blocked}`, 'blocked');
   if (s.uploading)
     return say(`You can send when ${s.uploading > 1 ? `all ${s.uploading} files are` : 'the file is'} here`);

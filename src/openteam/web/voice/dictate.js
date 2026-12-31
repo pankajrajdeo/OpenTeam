@@ -12,7 +12,8 @@ import { suggest } from '../views/conversation/composer/lists.js';
 import { Dictation, correct, supported } from './voice.js';
 import { addToWave, beginWave, waveRuns } from './wave.js';
 
-const ASKING = 3000;
+const ASKING = 3000; // ms until it is said that somebody may have to allow the microphone
+const READY = 'voice'; // the model that was ready last
 const voice = new Dictation();
 
 function language() {
@@ -64,11 +65,16 @@ export async function dictate() {
     );
   let state;
   try {
-    state = await api(`/api/voice?language=${encodeURIComponent(language())}`).catch(() =>
-      api('/api/voice?language=en'),
-    );
+    state = await api(`/api/voice?language=${encodeURIComponent(language())}`).catch((error) => {
+      if (error.unreachable) throw error;
+      return api('/api/voice?language=en');
+    });
+    if (state.ready) store.write(READY, { pack: state.pack, language: state.language });
   } catch (error) {
-    return fail(error.message);
+    // Without a way to OpenTeam one can still speak: the model is kept in the browser, or comes when the way is back.
+    const before = store.read(READY, (r) => typeof r?.pack === 'string', null);
+    if (!error.unreachable || !before) return fail(error.message);
+    state = { ...before, ready: true };
   }
   if (!state.ready && app.me?.device)
     return fail('Dictation is set up on the computer first. Until then, use the microphone on your keyboard.');
@@ -82,8 +88,12 @@ export async function dictate() {
     drawBox();
   }, ASKING);
   try {
-    if ((await voice.start(state.pack, state.language)) && app.dictating === mine) {
-      mine.state = 'on';
+    if (
+      (await voice.start(state.pack, state.language)) &&
+      app.dictating === mine &&
+      ['wait', 'ask'].includes(mine.state)
+    ) {
+      mine.state = 'warm';
       drawBox();
     }
   } catch (error) {
@@ -99,7 +109,7 @@ export async function endDictation() {
   const mine = app.dictating;
   if (!mine || mine.ending) return;
   mine.ending = true;
-  mine.state = 'end';
+  mine.state = mine.state === 'late' ? 'endlate' : 'end';
   drawBox();
   const words = await voice.finish();
   if (app.dictating !== mine) return;
@@ -119,8 +129,25 @@ export function dropDictation() {
   typed();
 }
 
+// The person goes to another place: what was said until now stays in the draft of the one they leave.
+export function leaveDictation() {
+  if (!app.dictating) return;
+  voice.cancel();
+  dictating(false);
+}
+
 voice.onwords = put;
 voice.onlevel = addToWave;
+voice.onstate = (state) => {
+  const mine = app.dictating;
+  if (!mine) return;
+  if (state === 'gone') {
+    endDictation().then(() => fail('The microphone was disconnected. What you said is kept.'));
+    return;
+  }
+  mine.state = mine.ending ? (state === 'late' ? 'endlate' : 'end') : state;
+  drawBox();
+};
 voice.onfail = (error) => {
   if (app.dictating) {
     dictating(false);
@@ -166,12 +193,21 @@ function setUpVoice(state) {
           bar.hidden = false;
           select.disabled = true;
           try {
+            let missed = 0;
             now = await api('/api/voice', { language: select.value });
             while (!now.ready) {
               draw();
               await new Promise((r) => setTimeout(r, 500));
               if (!dialogOpen()) return;
-              now = await api(`/api/voice?language=${encodeURIComponent(store.get('language'))}`);
+              // The download goes on without this page, so a short break of the way to it changes nothing.
+              const next = await api(`/api/voice?language=${encodeURIComponent(store.get('language'))}`).catch(
+                (error) => {
+                  if (!error.unreachable || ++missed > 20) throw error;
+                },
+              );
+              if (!next) continue;
+              missed = 0;
+              now = next;
               if (!now.downloading && !now.ready) throw new Error(now.error || 'The download stopped. Try again.');
             }
           } finally {

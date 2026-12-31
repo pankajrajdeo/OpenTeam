@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from ..system import config
@@ -67,6 +68,10 @@ PACKS = {  # by the languages they know
 }
 
 
+PAUSES = (1, 2, 4, 8, 15)            # seconds before another try, as long as nothing comes
+CURL_NO_RESUME = (33, 36)            # the server cannot go on in the middle
+
+
 def folder() -> Path:
     return config.home() / "voice"
 
@@ -96,16 +101,10 @@ class Voice:
         with self._lock:
             busy = bool(self._busy and self._busy["language"] == language)
             error = self._error
-        done = sum(have.values()) + (self._partial() if busy else 0)
+        done = sum(have.values()) + sum(_size(_part(folder() / name)) for name in files if name not in have)
         return {"language": language, "languages": languages(), "ready": len(have) == len(files), "downloading": busy, "error": error,
                 "bytes": sum(size for _, size in files.values()), "done": done,
                 "pack": next(name for name in files if name.endswith(".tzf.gz"))}
-
-    def _partial(self) -> int:
-        try:
-            return sum(f.stat().st_size for f in folder().glob("*.part"))
-        except OSError:
-            return 0
 
     def fetch(self, language: str) -> dict:
         files = _files(language)
@@ -138,21 +137,50 @@ class Voice:
         return path
 
 
-def _download(url: str, target: Path, digest: str, size: int) -> None:
-    """With curl, which trusts the certificates of the system; Python often has none of its own."""
-    curl = shutil.which("curl") or "/usr/bin/curl"
-    part = target.with_name(target.name + ".part")
+def _part(target: Path) -> Path:
+    return target.with_name(target.name + ".part")
+
+
+def _size(path: Path) -> int:
     try:
-        done = subprocess.run([curl, "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https",
-                               "--connect-timeout", "20", "--max-time", "900", "--retry", "2", "--max-filesize", str(size),
-                               "--output", str(part), url], capture_output=True, text=True)
-        if done.returncode:
-            raise RuntimeError(f"The speech model could not be downloaded: {done.stderr.strip()[-200:] or 'curl failed'}")
-        with open(part, "rb") as data:
-            found = hashlib.file_digest(data, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else hashlib.sha256(data.read()).hexdigest()
-        if found != digest:
-            raise RuntimeError(f"{target.name} is not the file that was expected, so it was not kept.")
-        part.chmod(0o600)
-        os.replace(part, target)
-    finally:
-        part.unlink(missing_ok=True)
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def _download(url: str, target: Path, digest: str, size: int) -> None:
+    """With curl, which trusts the certificates of the system; Python often has none of its own. What a broken connection
+    left is kept, and the next try goes on from there, also after a restart."""
+    curl = shutil.which("curl") or "/usr/bin/curl"
+    part, problem, pauses = _part(target), "", list(PAUSES)
+    while True:
+        before = _size(part)
+        if before < size:
+            done = subprocess.run([curl, "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https",
+                                   "--connect-timeout", "20", "--max-time", "900", "--speed-limit", "1000", "--speed-time", "20",
+                                   "--max-filesize", str(size), "--continue-at", "-", "--output", str(part), url],
+                                  capture_output=True, text=True)
+            problem = f"The speech model could not be downloaded: {done.stderr.strip()[-200:] or 'curl failed'}" if done.returncode else ""
+            if done.returncode in CURL_NO_RESUME:
+                part.unlink(missing_ok=True)
+        if not problem:
+            if _digest(part) == digest:
+                part.chmod(0o600)
+                os.replace(part, target)
+                return
+            part.unlink(missing_ok=True)
+            problem = f"{target.name} is not the file that was expected, so it was not kept."
+        if _size(part) > before:                            # it goes forward, so the patience starts anew
+            pauses = list(PAUSES)
+        if not pauses:
+            raise RuntimeError(problem)
+        time.sleep(pauses.pop(0))
+        problem = ""
+
+
+def _digest(path: Path) -> str:
+    found = hashlib.sha256()
+    with open(path, "rb") as data:
+        while block := data.read(1 << 20):
+            found.update(block)
+    return found.hexdigest()
