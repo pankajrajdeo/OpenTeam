@@ -866,7 +866,4 @@ img.in-doc {
     order: 1;
     flex-basis: 100%;
   }
-  .viewer-bar .extra .seg {
-    flex: 1;
-  }
 }
