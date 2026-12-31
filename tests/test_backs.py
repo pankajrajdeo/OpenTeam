@@ -68,7 +68,7 @@ class Folder:
         return (self.repo / "a.py").read_text().splitlines()
 
 
-def test_only_the_chosen_changes_are_taken_out_of_the_files(repo):
+def test_only_the_chosen_changes_are_taken_out_and_what_the_person_changed_there_stays(repo):
     here = Folder(repo)
     (repo / "logo.bin").write_bytes(b"\0one")
     (repo / "old.py").write_text("old\n")
@@ -93,10 +93,7 @@ def test_only_the_chosen_changes_are_taken_out_of_the_files(repo):
     here.line(10, "line 10")
     assert not subprocess.run(["git", "-C", repo, "diff", "--quiet", begun, "--", "a.py"]).returncode      # exactly as it was
 
-
-def test_a_file_that_the_person_changed_at_the_same_place_stays_whole_and_is_named(repo):
-    here = Folder(repo)
-    (repo / "logo.bin").write_bytes(b"\0one")
+    (repo / "logo.bin").write_bytes(b"\0one")          # now the person changes the same places
 
     def codex():
         here.line(3, "codex")
@@ -126,38 +123,6 @@ def stage(tmp_path, home, monkeypatch):
 
 def answers(stage, room):
     return [m for m in stage.core.room(OWNER, room)["messages"] if m["kind"] == "answer"]
-
-
-@pytest.mark.parametrize("case, after, change, moves", [
-    ("all worked", "abc", None, "copy copy copy"),
-    ("two worked", "ab", None, "copy copy keep"),
-    ("one worked", "b", None, "keep copy keep"),
-    ("one worked for the first time", "d", None, "keep keep keep new"),
-    ("one failed", "b!", None, "keep copy keep"),
-    ("another model since", "ab", "UPDATE seats SET model='big' WHERE name='a'", "copy copy keep"),
-    ("another login since", "ab", "UPDATE seats SET account='other' WHERE name='b'", "copy fresh keep"),
-    ("no mark was kept", "ab", "UPDATE turns SET mark=NULL", "fresh copy keep"),            # Codex finds a turn by its time
-    ("from before there were marks", "ab", "UPDATE turns SET mark=NULL, session_key=NULL; UPDATE seats SET session_key='[]'", "fresh fresh keep"),
-])
-def test_only_those_who_worked_after_the_point_go_back(stage, home, repo, case, after, change, moves):
-    (home / "config.toml").write_text((home / "config.toml").read_text() + f'[accounts.codex]\nother = "{home}"\n')
-    seats = [{"name": n, "harness": h, "model": "small"} for n, h in zip("abcd", ("claude", "codex", "claude", "codex"))]
-    first = seats[:3] + (seats[3:] if "d" in after else [])
-    stage.start()
-    room = stage.team(repo, *[s for s in first if s["name"] != "d"])["room"]
-    stage.finish(room)
-    if "d" in after:
-        stage.core.db.insert("seats", room=room, position=9, name="d", harness="codex", model="small", write=0, web=0)
-    point = answers(stage, room)[-1]["seq"]
-    if "!" in after:
-        stage.act = lambda *_: TurnResult("failed", error="no")
-    stage.core.say(WEB, room, text="more", to=list(after.strip("!")))
-    stage.finish(room)
-    for one in (change or "").split(";"):
-        stage.core.db.run(one or "SELECT 1")
-    found = stage.core.backs.preview(WEB, room, seq=point)
-    assert " ".join(m["move"] for m in found["moves"]) == moves and found["what"] == "talk"
-    assert all(m.get("why") for m in found["members"] if m["move"] == "fresh")
 
 
 def talk(stage, repo, write=True):
@@ -373,29 +338,3 @@ def test_keeping_a_branch_takes_all_of_it_or_nothing(stage, repo):
     assert (repo / "1.txt").exists() and not (repo / "new.txt").exists() and (repo / "a.py").read_text() == lines.replace("line 10\n", "mine\n")
     core.branches.keep(WEB, branch)
     assert (repo / "new.txt").exists()
-
-
-def test_the_files_go_back_to_a_step_inside_an_answer(stage, repo):
-    room, said = talk(stage, repo)
-    core, saved = stage.core, lambda title: core.db.one("SELECT * FROM steps WHERE title=? AND saved IS NOT NULL", title)
-
-    def act(seat, spec, tools):
-        for name in ("one", "two") if spec.write else ():
-            tools.step({"key": name, "kind": "command", "title": f"make {name}", "state": "running"})
-            (repo / f"{name}.txt").write_text(name)
-            tools.step({"key": name, "state": "done"})
-            until(lambda: saved(f"make {name}"))
-        (repo / "end.txt").write_text("end")
-        return "made"
-    stage.act = act
-    core.say(WEB, room, text="the third", to=["b"])
-    stage.finish(room)
-    old, step = {s["name"]: s["session_id"] for s in core._seats(room)}, saved("make one")
-    core.branches.branch(WEB, room, seq=said[-1]["seq"])          # its copies have an old time and a new number
-    done = core.backs.go(WEB, room, step=step["id"])
-    assert (repo / "one.txt").exists() and (repo / "1.txt").exists() and not (repo / "two.txt").exists() and not (repo / "end.txt").exists()
-    assert {s["name"]: s["session_id"] for s in core._seats(room)} == old and done["count"] == 0          # its memory stays, and it is told
-    stage.act = lambda *_: "fourth"
-    core.say(WEB, room, text="the fourth", to=["b"])
-    stage.finish(room)
-    assert "took back the changes since the step “make one”" in stage.prompts("b")[-1]

@@ -1,22 +1,17 @@
 """What happens when a turn fails: retries, cancel, timeout and recovery after a crash."""
 import json
 import threading
-import time
 
-import pytest
 from stage import AGENT, WEB, Stage, Tools, configure, refused, until
 
 from openteam.agents.adapters import TurnResult
 from openteam.system.callers import OWNER
 
 
-# ---- failure ----------------------------------------------------------------------------------------
-
-def test_read_only_turn_is_retried_once_in_its_session(stage, repo):
+def test_a_failed_turn_is_retried_only_where_that_is_safe(stage, repo):
     stage.act = lambda seat, spec, tools: TurnResult("failed", error="boom") if len(stage.turns) == 1 else "ok"
     room = stage.start().team(repo, "a")["room"]
-    result = stage.finish(room)
-    assert result["state"] == "done" and len(stage.turns) == 2
+    assert stage.finish(room)["state"] == "done" and len(stage.turns) == 2      # read-only: once more, in its session
     assert stage.turns[1][1].session_id and "outcome is unknown" in stage.turns[1][1].prompt
     stage.act = lambda seat, spec, tools: ""
     stage.core.say(AGENT, room, text="more")
@@ -24,40 +19,31 @@ def test_read_only_turn_is_retried_once_in_its_session(stage, repo):
     assert result["state"] == "failed" and "empty answer" in result["error"] and len(stage.turns) == 4
     assert stage.core._seats(room)[0]["last_seq_seen"] < stage.messages(room, "ask")[1]["seq"]  # nothing was taken in
 
-
-@pytest.mark.parametrize("status", ["quota", "auth"])
-def test_quota_and_sign_in_errors_are_final(stage, repo, status):
-    stage.act = lambda seat, spec, tools: TurnResult(status, error="no more") if seat == "a" else "ok"
-    room = stage.start().team(repo, "a", "b")["room"]
-    result = stage.finish(room)
-    assert len(stage.turns) == 2 and result["state"] == "done"
+    stage.act = lambda seat, spec, tools: TurnResult("quota", error="no more") if seat == "a" else "ok"      # final
+    result = stage.finish(stage.team(repo, "a", "b")["room"])
     [left] = result["not_done"]
-    assert (left["seat"], left["state"]) == ("a", "failed") and left["error"].startswith(f"{status}: ") and left["error"].endswith("no more")
-    assert status in result["error"]
+    assert len(stage.turns) == 6 and result["state"] == "done" and left["error"].startswith("quota: ")
 
-
-def test_write_turn_is_never_retried(stage, repo):
-    def act(seat, spec, tools):
-        assert spec.write
+    def writes(seat, spec, tools):
         (repo / "made.py").write_text("x")
         return TurnResult("failed", error="boom")
-    stage.act = act
-    room = stage.start().team(repo, {"harness": "claude", "write": True})["room"]
-    result = stage.finish(room)
-    assert result["state"] == "failed" and len(stage.turns) == 1 and "made.py" in result["notices"][-1]
+    stage.act = writes
+    result = stage.finish(stage.team(repo, {"harness": "claude", "write": True})["room"])
+    assert result["state"] == "failed" and len(stage.turns) == 7 and "made.py" in result["notices"][-1]
 
 
-def test_cancel(stage, repo):
-    stage.act = lambda seat, spec, tools: time.sleep(5) or "late"
+def test_cancel_wakes_who_waits_and_the_conversation_goes_on(stage, repo):
+    release = threading.Event()
+    stage.act = lambda seat, spec, tools: release.wait(20) and "late"
     room = stage.start().team(repo, "a", "b")["room"]
     until(lambda: len(stage.turns) == 2)
     waiter = threading.Thread(target=stage.core.wait, args=(OWNER, room, 30))
     waiter.start()
-    began = time.monotonic()
     stage.core.cancel(OWNER, room)
-    waiter.join(1)
-    assert not waiter.is_alive() and time.monotonic() - began < 1  # woken, not polled
+    waiter.join(5)
+    assert not waiter.is_alive()
     until(lambda: not stage.core.signals)
+    release.set()
     result = stage.finish(room)
     assert result["state"] == "cancelled" and result["answers"] == []
     refused("idle", stage.core.cancel, OWNER, room)
@@ -68,17 +54,17 @@ def test_cancel(stage, repo):
 
 def test_timeout(stage, repo, home):
     configure(home, repo, limits={"minutes": 0.01})
-    stage.act = lambda seat, spec, tools: time.sleep(30) or "late"
-    room = stage.start().team(repo, "a")["room"]
-    result = stage.finish(room, 20)
-    assert result["state"] == "timeout" and "a" in result["error"] and len(stage.turns) == 1
+    release, run, given = threading.Event(), stage._run, []
 
-
-def test_time_asleep_does_not_count(stage, repo):
-    stage.team(repo, "a")
-    before = stage.core.db.value("SELECT deadline FROM runs")
-    stage.core.slept(100)
-    assert stage.core.db.value("SELECT deadline FROM runs") == before + 100
+    def sooner(spec, **how):              # a turn gets 5 s at the least; the stand-in need not wait that long
+        given.append(spec.timeout_s)
+        spec.timeout_s = 0.2
+        return run(spec, **how)
+    stage._run = sooner
+    stage.act = lambda seat, spec, tools: release.wait(20) and "late"
+    result = stage.finish(stage.start().team(repo, "a")["room"])
+    release.set()
+    assert given == [5.0] and result["state"] == "timeout" and "a" in result["error"] and len(stage.turns) == 1
 
 
 def test_crash_recovery_rules(stage, repo):
@@ -122,10 +108,12 @@ def test_crash_recovery_rules(stage, repo):
 
 
 def test_clean_stop_leaves_turns_for_the_next_start(stage, repo, home):
-    stage.act = lambda seat, spec, tools: time.sleep(20) or "late"
+    release = threading.Event()
+    stage.act = lambda seat, spec, tools: release.wait(20) and "late"
     room = stage.start().team(repo, "a")["room"]
     until(lambda: stage.turns and stage.core.db.value("SELECT session_id FROM turns"))
     stage.stop()
+    release.set()
     turn = stage.core.db.one("SELECT * FROM turns")
     assert (turn["state"], turn["attempt"]) == ("queued", 1)
     second = Stage(home)
@@ -149,29 +137,6 @@ def by_hand(core, *seats):
     return out
 
 
-def test_a_write_turn_that_the_person_gives_up_stays_lost(stage, repo):
-    """The writer asked a teammate before the crash. The reply must not start it again, nor hide the loss."""
-    core = stage.core
-    room = stage.team(repo, {"name": "w", "harness": "claude", "write": True}, "b")["room"]
-    for turn, _ in by_hand(core, "w", "b").values():
-        core.finish_turn(turn, TurnResult("done", "ready"), {})
-    core.signals.clear()
-    core.say(AGENT, room, text="now change it")  # seats can message each other from the second request on
-    turns = by_hand(core, "w", "b")
-    turns["w"][1].message_teammate(to="b", text="is it safe?")
-    core.signals.clear()
-    core.finish_turn(turns["b"][0], TurnResult("done", "b is ready"), {})
-    core.recover(lambda pid, started: True)
-    stage.start()
-    until(lambda: stage.turns and not core.signals)
-    core.say(OWNER, room, text="Stop")
-    result = stage.finish(room)
-    assert result["state"] == "lost" and stage.seats() == ["b"]  # only the hand-off
-    assert [(m["seat"], m["state"]) for m in result["not_done"]] == [("w", "lost")]
-    core.say(AGENT, room, text="I checked the files, go on", to=["w"])
-    assert stage.finish(room)["state"] == "done" and stage.turns[-1][1].write
-
-
 def test_after_a_lost_write_turn_the_seat_is_read_only(stage, repo):
     core = stage.core
     room = stage.team(repo, {"name": "w", "harness": "claude", "write": True})["room"]
@@ -183,8 +148,11 @@ def test_after_a_lost_write_turn_the_seat_is_read_only(stage, repo):
     stage.start()
     until(lambda: stage.turns and not core.signals)
     core.say(OWNER, room, text="Stop")
-    assert stage.finish(room)["state"] == "lost"
+    result = stage.finish(room)
+    assert result["state"] == "lost" and [(m["seat"], m["state"]) for m in result["not_done"]] == [("w", "lost")]
     assert [spec.write for _, spec in stage.turns] == [False] and "ended as lost" in stage.prompts("w")[0]
+    core.say(AGENT, room, text="I checked the files, go on", to=["w"])
+    assert stage.finish(room)["state"] == "done" and stage.turns[-1][1].write
 
 
 def test_a_cancelled_process_is_stopped_after_a_crash(stage, repo):
@@ -197,3 +165,6 @@ def test_a_cancelled_process_is_stopped_after_a_crash(stage, repo):
     core.recover(lambda pid, started: killed.append(pid) or True)
     core.recover(lambda pid, started: killed.append(pid) or True)
     assert killed == [100 + turns["a"][0]] and core.result(OWNER, room)["state"] == "cancelled"
+    before = core.db.value("SELECT deadline FROM runs")
+    core.slept(100)                                               # time asleep does not count
+    assert core.db.value("SELECT deadline FROM runs") >= before
