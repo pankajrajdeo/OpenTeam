@@ -39,7 +39,7 @@ The front end is `src/openteam/web/`:
 | `styles/` | One file for each view or part, and the tokens |
 | `voice/`, `assets/` | Dictation; icons, fonts and vendored libraries |
 
-Tests are in `tests/`: `stage.py` is a core and scheduler with in-process turns, `fakes/` holds stand-ins for the CLIs (their directives are listed in `fake.py`), and `test_conformance.py` is the contract that runs for every adapter.
+Tests are in `tests/`: `conftest.py` has the common fixtures, `stage.py` is a core and scheduler with in-process turns, `fakes/` holds stand-ins for the CLIs (their directives are listed in `fake.py`), and `test_conformance.py` is the contract that runs for every adapter.
 
 **Where new things go.** A new operation: a module in the package of its concern, with a class that gets the core, and its routes in the same file with `@route`; add it to the import line in `server/http.py`. A new view: a file in `views/` and one in `styles/`. No file above 800 lines: split it by concern first. Nothing named `utils`, `helpers` or `common`.
 

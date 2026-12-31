@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you. [AGENTS.md](AGENTS.md) holds the layout, the commands and the rules that must stay true. It is written for people and for coding agents alike.
+Thank you. [AGENTS.md](AGENTS.md) holds the layout, the commands and the rules that must stay true. It is written for people and for coding agents alike. Everybody who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 - **A bug**: open an issue with the output of `openteam doctor`, or send a fix with a test that fails without it.
 - **A CLI changed its options**: use the issue form for that. It is the most useful report of all, because the tests use stand-ins and cannot notice it.
