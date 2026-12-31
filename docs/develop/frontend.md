@@ -110,6 +110,7 @@ People and agents work together on a project. Every view answers within seconds:
 - Independent requests start together, an old answer never overwrites a newer one, a pending state clears in `finally`.
 - Text from people, agents and files goes in as text. The strict content policy stays: no inline script or style, nothing from another address.
 - Rarely opened views load when needed. Listeners, timers and observers end with their owner. Stored browser values have a version and hold no secrets.
+- `views/conversation/quotes.js` owns the passages that go with a message: `quote({ where, text, path?, lines? })`, kept per conversation like the draft. `app/send-key.js` is the one place that says which key sends.
 - No new part where an old one serves. Unused styles and modules are deleted in the same change.
 
 ## Before a change is finished

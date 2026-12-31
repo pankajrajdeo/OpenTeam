@@ -32,6 +32,7 @@ import { drawGround } from './composer/ground.js';
 import { shutList } from './composer/lists.js';
 import { makeStarters, startersDue, tellTeam } from './starters.js';
 import { drawTiles } from './composer/tiles.js';
+import { drawQuotes, keepQuotes, quoted, quotesOf } from './quotes.js';
 
 export const MOST = 10; // files of one message
 const PATIENCE = 60000; // so long a message may be on its way. Sent again it has the same number, so it cannot start twice.
@@ -384,10 +385,12 @@ export function drawBox() {
   const question = to.question;
   const { project, access } = setting();
   const attached = files();
-  const full = !!(text.trim() || attached.some((f) => f.row));
+  const full = !!(text.trim() || attached.some((f) => f.row) || quotesOf(app.id).length);
+  // A quote alone says nothing about what to do with it.
+  const said = !!(text.trim() || attached.some((f) => f.row));
   const uploading = attached.filter((f) => !f.row && !f.failed).length;
   const reading = linked()?.reading;
-  const whole = !!app.me && !!app.online && full && !uploading && !reading && (!app.id || !!app.talk);
+  const whole = !!app.me && !!app.online && said && !uploading && !reading && (!app.id || !!app.talk);
   const members = app.me ? crew(to) : [];
   $('composer').classList.toggle('talks', !!app.dictating);
   $('text-label').textContent = question ? `Your answer to ${who(question.sender)}` : 'Message';
@@ -397,17 +400,20 @@ export function drawBox() {
       ? question.options?.length
         ? 'Or write your answer'
         : 'Your answer'
-      : !app.id
-        ? 'Describe the work'
-        : !working().length
-          ? 'Write a message'
-          : mine().now
-            ? 'Message, read at once'
-            : 'Message, read after this step';
+      : quotesOf(app.id).length
+        ? 'Say what should change'
+        : !app.id
+          ? 'Describe the work'
+          : !working().length
+            ? 'Write a message'
+            : mine().now
+              ? 'Message, read at once'
+              : 'Message, read after this step';
   $('plus').hidden = $('mic').hidden = !!app.dictating;
   $('plus').disabled = $('mic').disabled = !app.me;
   $('voice-cancel').hidden = $('meter').hidden = !app.dictating;
   drawLink();
+  drawQuotes();
   drawText();
   drawTiles(members, press, () => put('@'));
   drawLine(
@@ -487,13 +493,15 @@ export async function send(option, other) {
     mark(gap);
     return;
   }
-  const text = own
+  const words = own
     ? $('text')
         .value.replace(gap || '', '')
         .trim() || (sent.length ? `Look at the attached ${sent.length > 1 ? 'files' : 'file'}.` : '')
     : option;
   const { id } = app;
   const key = id ?? '';
+  const held = own ? quotesOf(id) : [];
+  const text = words && held.length ? `${quoted(held)}\n\n${words}` : words;
   if (!text || making || app.sending.has(key) || (own && !can)) return;
   if (own && startersDue()) {
     making = true;
@@ -506,7 +514,7 @@ export async function send(option, other) {
       making = false;
     }
   }
-  const fact = own && !sent.length && toRemember(text);
+  const fact = own && !sent.length && !held.length && toRemember(text);
   if (fact) {
     $('text').value = '';
     typed();
@@ -551,6 +559,7 @@ export async function send(option, other) {
     if (own) {
       $('text').value = '';
       waiting.delete(key);
+      keepQuotes(id, []);
       drawFiles();
       typed();
     }
@@ -583,16 +592,17 @@ export async function send(option, other) {
     app.sending.delete(key);
     const old = link && ['link_gone', 'changed'].includes(error.code);
     if (sent.length) waiting.set(key, [...sent, ...(waiting.get(key) ?? [])]);
+    if (held.length) keepQuotes(id, [...held, ...quotesOf(id)]);
     if (app.id === id) {
       // What was typed in the meantime stays below it.
-      if (own) $('text').value = [text, $('text').value].filter(Boolean).join('\n\n');
+      if (own) $('text').value = [words, $('text').value].filter(Boolean).join('\n\n');
       drawFiles();
       if (old) readAgain();
       typed();
       fail(error.message);
     } else {
       // The person is somewhere else by now: the text is kept where it was written, and a note leads back to it.
-      if (own) drafts.set(id, [text, drafts.get(id)].filter(Boolean).join('\n\n'));
+      if (own) drafts.set(id, [words, drafts.get(id)].filter(Boolean).join('\n\n'));
       hooks.tell(
         `unsent-${key}`,
         `A message ${id ? `in “${name}”` : 'for a new conversation'} was not sent. ${error.message}`,

@@ -383,6 +383,46 @@ button.says::after {
   overflow-y: auto;
 }
 
+/* Passages that go with the message. */
+.quoted-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s8);
+  max-height: max(116px, 28dvh);
+  padding: var(--s8) var(--s8) 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.quoted-chips li {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--s4) 0 var(--s8);
+  border-radius: var(--r);
+  background: var(--chosen);
+  font-size: var(--t13);
+}
+.quoted-chips li > svg {
+  flex: none;
+  color: var(--quiet);
+}
+.quoted-chips b {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 500;
+}
+.quoted-chips span {
+  flex: 0 1 20ch;
+  min-width: 0;
+  color: var(--quiet);
+}
+.quoted-chips button {
+  flex: none;
+}
+
 /* Below it: where, and how far. Only the name of the folder shrinks: where there is no room, ground.js takes words away one item at a time. */
 .ground {
   display: flex;
@@ -767,7 +807,7 @@ button.says::after {
 }
 /* A card that waits for the person needs the room. Plus has what is below the box then. */
 @media (max-width: 700px), (max-height: 640px) {
-  .dock:has(.yours-card) :is(.team-row, .ground, .link-card, .attached) {
+  .dock:has(.yours-card) :is(.team-row, .ground, .link-card, .attached, .quoted-chips) {
     display: none;
   }
 }
