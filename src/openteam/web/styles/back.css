@@ -1,10 +1,11 @@
 /* Going back: the button at a message, the form, and the row that stays. */
 .msg > header > .more { align-self: center; margin: -6px 0 -6px -4px; color: var(--quiet); } .msg .after > .more { margin: 0; }
+.log > .msg { overflow-clip-margin: 12px; }          /* the button is higher than its line, above all under a finger */
 
 dialog:has(> .back-form) { width: min(560px, calc(100vw - 32px)); }
 .back-form h3 { font-size: var(--t14); font-weight: 600; }
 .back-form p.low { color: var(--quiet); font-size: var(--t13); }
-dialog .back-form fieldset { gap: 0; margin: var(--s4) calc(-1 * var(--s8)) 0; padding: 0; border: 0; }
+dialog .back-form fieldset:not(.seg) { gap: 0; margin: var(--s4) calc(-1 * var(--s8)) 0; padding: 0; border: 0; }
 .back-form .pick:has(:disabled) { color: var(--quiet); cursor: default; }
 .back-form .why { margin: var(--s4) 0 0 28px; font-size: var(--t13); }
 .back-form textarea { max-height: 40dvh; field-sizing: content; }
