@@ -1,7 +1,7 @@
 <p align="center"><img src="src/openteam/web/assets/icon-192.png" width="80" alt=""></p>
 <h1 align="center">OpenTeam</h1>
-<p align="center"><b>Ask once. Your AI agents answer separately, check each other, and show you where they disagree.</b><br>
-Claude Code, Codex, Antigravity, OpenCode and more, in one team with you. On your own computer, with the subscriptions you already have.</p>
+<p align="center"><b>Build your human and AI team with the subscriptions you already have.</b><br>
+Claude Code, Codex, Antigravity, OpenCode and more work with you on your projects, on your own computer.</p>
 
 ![A tea shop asks whether to open on Sundays. Two agents answer side by side, then check each other. After that the team asks before it changes a file, and the change is taken back](docs/images/demo.gif)
 
