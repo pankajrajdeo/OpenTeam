@@ -87,9 +87,9 @@ export const leadWords = (lead) => (!lead ? '' : typeof lead === 'string' ? labe
 
 // The one from the settings, or the program that OpenTeam takes.
 const usual = () => { const { member, harness } = app.me?.leads?.[projectNow()] ?? {}; return member ?? harness; };
-const leadName = () => leadWords(choice.lead) || label(usual()) || 'Chosen for you';
+export const leadName = () => leadWords(choice.lead) || label(usual()) || 'Chosen for you';
 
-function leads() {
+export function leads() {
   const { lead } = choice;
   const one = (name, about) => ({ title: label(name), about, face: face(name), checked: (lead ?? usual()) === name, act: () => choose({ lead: name === usual() ? null : name }) });
   return [
@@ -257,11 +257,11 @@ const more = () => {
     { title: 'Write to someone', about: 'Only they answer', icon: 'agent', keys: '@', act: () => put('@') },
     { line: true },
     together() ? { title: 'How they work', about: 'Together or in turns', value: team ? label(team.name) : WAYS[to.length > 1 ? way ?? 'parallel' : 'share'][0], icon: 'people', more: ways } : null,
-    app.id || !ready().length ? null : { title: 'Team lead', about: 'Answers when you name nobody', value: leadName(), icon: 'say', more: leads },
+    app.id || !ready().length || $('model').checkVisibility() ? null : { title: 'Team lead', about: 'Answers when you name nobody', value: leadName(), icon: 'say', more: leads },
     working().length && app.id ? { title: 'When they get it', about: 'While they are at work', value: mine().now ? 'Now' : 'After this step', icon: 'after', more: whens } : null,
     shown ? null : { title: 'Project', about: 'Where your team works', value: setting().project?.name ?? 'None', icon: 'folder', act: () => pickPlace($('plus')) },
     shown ? null : { title: 'How far they go', about: 'What they may change', value: ACCESS[setting().access][0], icon: ACCESS[setting().access][1], more: access },
-    web(),
+    $('access').checkVisibility() ? null : web(),
     ...(stops.length ? [{ line: true }, { title: stops.length > 1 ? 'Stop all work here' : 'Stop the work', about: 'Ends what runs now', icon: 'stop', act: () => stops.forEach((s) => stop(s.room, s.run)) }] : []),
   ];
 };

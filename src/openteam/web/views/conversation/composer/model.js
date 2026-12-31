@@ -11,6 +11,7 @@ import { api } from '../../../app/server.js';
 import { big, known, models, nameOf, readModels } from '../../settings/fields.js';
 import { addressed, choose, fail, leadNow, setting } from '../compose.js';
 import { leadRoom, rooms } from '../talk.js';
+import { leadName, leads } from './choosers.js';
 
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const member = (name) => named().find((m) => same(m.name, name));
@@ -124,7 +125,7 @@ function items() {
   const { harness, model, effort } = person.now;
   const offered = known.get(harness);
   const who = { title: person.title, about: person.scope, face: person.face(), stay: true, more: () => all.map((p) => ({ title: p.title, about: small(p.now), face: p.face(), checked: p === person, stay: true, act: () => { shown = p.key; } })) };
-  if (!offered) { models(harness).then(() => $('model').menu?.again()); return [who, { line: true }, { text: 'Reading its models…' }]; }
+  if (!offered) { models(harness).then(() => $('model').menu?.again()); return [who, !app.id && person.leads ? { title: 'Who leads', value: leadName(), more: leads } : null, { line: true }, { text: 'Reading its models…' }]; }
   const own = offered.some((m) => m.id === 'default');
   const every = [...(own ? [] : [{ id: '', name: 'Default model' }]), ...offered];
   const now = every.find((m) => m.id === (model || (own ? 'default' : '')));
@@ -136,7 +137,9 @@ function items() {
   const away = ['claude', 'codex', 'antigravity'].filter((n) => !ready().includes(n));
   // What helps, where the ring shows.
   const helps = person.full >= HALF ? { text: 'A new conversation starts with an empty context.' } : null;
-  return [who, helps, { line: true }, ...first.map(row), rest.length ? { title: 'More models', more: () => [rest.length > 8 ? { find: 'Search models' } : null, ...rest.map(row)] } : null,
+  // In a new conversation also who the lead is: here is its one place while the model's button is in sight.
+  const lead = !app.id && person.leads ? { title: 'Who leads', value: leadName(), more: leads } : null;
+  return [who, helps, lead, { line: true }, ...first.map(row), rest.length ? { title: 'More models', more: () => [rest.length > 8 ? { find: 'Search models' } : null, ...rest.map(row)] } : null,
     efforts.length || !person.fixed ? { line: true } : null,
     efforts.length ? { title: 'Effort', value: effort ? big(effort) : 'Default', more: () => [{ text: 'With more effort an answer is more thorough. It takes longer and uses more of your limit.' },
       ...['', ...efforts].map((e) => ({ title: e ? big(e) : 'Default', checked: (effort ?? '') === e, act: () => set(person, { harness, model: model || null, effort: e || null }) }))] } : null,

@@ -67,7 +67,9 @@ People and agents work together on a project. Every view answers within seconds:
 - Menus grow from their button, a panel leaves the way it came; every movement can be reversed half way, and no state waits for one to end.
 - Endless movement only while something loads or works, and not off screen. Placeholders only after 300 ms.
 - With reduced motion, fades stay and travel goes.
-- No shimmer or pulse while an agent writes: a word and the running time.
+- No shimmer or pulse while an agent writes: a word and the running time, said with units ("2 min 11 s"), never like a time of day.
+- Where it is certain what a command is for (`outcome.says`), the live line says so ("Runs the tests"), and the command stands in the step.
+- A used-up limit is "limit used up until 11:35 AM" everywhere. At the upper right it stands only where work can be started: a conversation, Home and At work.
 
 ## Live work
 
@@ -83,6 +85,7 @@ People and agents work together on a project. Every view answers within seconds:
 
 - The person's message stands right on a soft surface, without face or name; everyone else left, with both, as plain text. Actions on a message are signs under it; on older and own messages they show on hover and focus, and always on touch.
 - A list section folds; the whole list hides (⌘B or Ctrl+B) with a button to bring it back. Both are remembered. A row has at most one sign: a ring (working) or a dot (unread).
+- A page does not repeat the word of the bar above it (its heading is for a screen reader only). Pages outside a conversation share one frame of 1016 px, so their left edge does not jump.
 - List, work, one panel on the right. The panel (diffs, files, documents, details) never covers the message box; on a phone it is a full view with a way back. Its left edge can be dragged or moved with the arrows, the width is remembered, and the conversation keeps at least 480 px. One button that closes it is in view.
 - The message box shows the team and at most three faces, then "+N" for all; who gets the message, works or waits always shows.
 - How full a member's context is shows beside the model from 50 %, and in words from 80 %; only a figure that its program told.

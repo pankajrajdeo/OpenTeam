@@ -27,7 +27,7 @@ function doing(one) {
   if (task) return task.title;
   const { t, r } = one.now;
   const step = own(stepsOf(r, t.id)).findLast((s) => s.state === 'running');
-  if (step && DOES[step.kind]) return `${DOES[step.kind]} ${visible(step.title)}`;
+  if (step && DOES[step.kind]) return step.says ?? `${DOES[step.kind]} ${visible(step.title)}`;
   return capital(phase(active(r)) ?? 'working');
 }
 

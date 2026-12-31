@@ -14,6 +14,8 @@ export const go = (page, more) => { location.hash = address(page, more); };
 
 export const backTo = (page, title) => h('a', { class: 'way-back', href: address(page) }, icon('back', 's'), title);
 export const titled = (title, ...actions) => h('div', { class: 'sechead' }, h('h2', { tabindex: '-1', dir: 'auto' }, title), actions);
+// The head of a page that stands alone: the bar above has its name already, so the heading is only heard, and the row says what the page is for.
+export const headed = (title, about, ...actions) => h('div', { class: 'sechead' }, h('h2', { class: 'sr', tabindex: '-1' }, title), about ? h('p', { class: 'quiet' }, about) : '', actions);
 // A part of a page: a title, perhaps a button at its right, and what belongs to it.
 export const part = (title, action, ...content) => h('section', {}, titled(title, action ?? ''), content);
 // One setting in a line: what it is, one short sentence, its control.

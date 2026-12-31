@@ -304,6 +304,7 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - A question (`message_teammate` with `?`) to a finished member starts a read-only `handoff` run in that member's room, at most ten minutes, once per asker and task. The asker's run stays open until the answer arrives.
 - `goes_out` of `plan_tasks` is what the lead says leaves the computer; it changes no right.
 - A terminal takes a task with one `UPDATE … WHERE state='open' AND taken IS NULL`, which makes it the person's. After `finish_task` the team goes on with the conversation's door, never the owner's.
+- A shown step of a command has `says` ("Runs the tests", "Checks the code", "Checks the types", "Builds the project") only when the command is one plain check (`outcome.says`).
 - `did` of a run (`outcome.py`) lists files and saved checks from the record; a command behind a pipe or `;` is `unknown`.
 - `runs.task` says which task a run works on, so `used` counts repairs and time before pauses. No money. `progress` keeps one line, shown and given back after a break.
 - Stop ends all members' runs, join checks and everything not begun.

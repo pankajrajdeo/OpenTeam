@@ -23,8 +23,9 @@ const VERBS = { command: '', read: 'Read', edit: 'Changed', search: 'Searched', 
 const NOW = { read: 'Reads', edit: 'Changes', search: 'Searches', tool: 'Uses', image: 'Looks at' };
 const DOES = { ...NOW, command: 'Runs', agent: 'Waits for' };
 
-// What a running step is about, for the one line of a member at work.
-export const doing = (step) => `${DOES[step.kind] ?? ''} ${visible(step.title)}`.trim();
+// What a running step is about, for the one line of a member at work. Where the server knows what a command is for, it says so
+// (`says`), and the command itself stands in the step.
+export const doing = (step) => step.says ?? `${DOES[step.kind] ?? ''} ${visible(step.title)}`.trim();
 export const ENDED = { failed: 'failed', denied: 'not allowed', stopped: 'stopped' };
 
 export function planView(items) {
@@ -91,7 +92,7 @@ function agentRow(step, room, all, depth = 1) {
     h('button', { type: 'button', class: 'line-of', onclick: () => hooks.panels.thread(room.room.id, step.turn, step.key) }, running ? ring() : icon('agent'),
       h('span', { class: 'does' }, step.title, h('span', { class: 'quiet small' }, [engineOf(step), count && `${count} ${count === 1 ? 'step' : 'steps'}`].filter(Boolean).map((x) => `, ${x}`).join(''))),
       ENDED[step.state] ? h('span', { class: 'end' }, ENDED[step.state]) : running ? ticking(step.started) : '', icon('right', 's')),
-    now ? h('p', { class: 'now' }, `${(now.state === 'running' && NOW[now.kind]) || VERBS[now.kind] || ''} ${visible(now.title)}`.trim()) : '',
+    now ? h('p', { class: 'now' }, (now.state === 'running' && now.says) || `${(now.state === 'running' && NOW[now.kind]) || VERBS[now.kind] || ''} ${visible(now.title)}`.trim()) : '',
     inner.length ? depth < 3 ? h('ol', { class: 'steps' }, inner.map((s) => agentRow(s, room, all, depth + 1))) : h('p', { class: 'now' }, `${inner.length} more inside`) : '');
 }
 

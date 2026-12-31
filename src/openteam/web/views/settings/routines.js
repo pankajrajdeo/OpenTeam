@@ -11,7 +11,7 @@ import { state } from '../../parts/state.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
-import { act, address, notYet, only, part, source, titled, wrongAt } from './page.js';
+import { act, address, notYet, only, headed, part, source, wrongAt } from './page.js';
 import { loadProposed, proposals } from './proposed.js';
 import { DAYS, READY, editRoutine } from './routine.js';
 import { byHand } from '../said.js';
@@ -158,8 +158,7 @@ export function draw() {
   const here = !app.me.device;
   const add = () => mainButton('New routine', () => editRoutine(null, read));
   return [
-    titled('Routines', here && data?.routines.length ? add() : ''),
-    h('p', { class: 'quiet' }, 'Tasks that run by themselves at the times you choose. Each is “Read only” or “Ask before changes”.'),
+    headed('Routines', 'Tasks that run by themselves at the times you choose. Each is “Read only” or “Ask before changes”.', here && data?.routines.length ? add() : ''),
     here ? '' : only('Routines are changed'),
     notYet(routines, 'Loading the routines') ?? [
       proposals('routine', fields, routines.load),

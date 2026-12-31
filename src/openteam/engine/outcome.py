@@ -59,6 +59,23 @@ def _checks(words: list[str]) -> str | None:
     return f"{program}{' run' if 'run' in rest[:1] else ''} {goal}"
 
 
+# What a check does, by its name from check_in or the last word of it. `check`, `all`, `tox` and the like can be anything.
+DOES = {"Runs the tests": {"pytest", "unittest", "jest", "vitest", "rspec", "phpunit", "test", "t"}, "Checks the types": {"mypy", "pyright", "tsc", "typecheck", "type-check"},
+        "Checks the code": {"eslint", "lint", "clippy", "vet", "ruff check"}, "Builds the project": {"build"}}
+
+
+def says(command: str) -> str | None:
+    """What a command does, in words for a person, and only where that is certain: one command that does this and nothing else."""
+    one = re.sub(r"^\s*cd [\w./~-]+\s*&&|2>&1\s*$", "", command)
+    if any(c in one for c in "\n;|&<>`()") or re.search(r"\s--?(fix|write)\b", one):
+        return None
+    name = (check_in(one) or (None,))[0]
+    if not name or (name == "tsc" and "--noEmit" not in one):       # without it, it writes files
+        return None
+    word = name if name == "ruff check" else name.split()[-1].split(":")[0]
+    return next((said for said, words in DOES.items() if word in words), None)
+
+
 def of_run(core, run: dict) -> dict | None:
     """What this work and all that worked for it did, or None when it changed and checked nothing. `made` names files, with their path
     where they can be opened in this conversation; `more`: other files may have changed too, `own`: it changed some itself."""

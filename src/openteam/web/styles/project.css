@@ -1,5 +1,5 @@
 /* The page of a project with its tabs, what goes on in all of them, and the choice of a folder for a new one. */
-.project-frame { max-width: 1168px; margin: 0 auto; padding: 0 var(--s24) var(--s48); }
+.project-frame { max-width: 1016px; margin: 0 auto; padding: 0 var(--s24) var(--s48); }
 .project-top { display: flex; flex-wrap: wrap-reverse; align-items: center; justify-content: space-between; gap: var(--s12); margin-bottom: var(--s16); border-bottom: 1px solid var(--line); } .project-top .tabs { margin-left: -10px; } .project-top > .b { margin-left: auto; } .project-top .tabs .st { gap: 4px; }
 .project-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s32); } #project-body > .note { margin-bottom: var(--s24); }
 .project-frame h2 { font-size: var(--t16); }

@@ -37,6 +37,7 @@
 .newsign.unread { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--accent); }
 .newsign.ring { width: 12px; height: 12px; color: var(--accent); border: 2px solid color-mix(in oklab, currentColor 35%, transparent); border-top-color: currentColor; border-radius: var(--r-full); animation: turn 1.1s linear infinite; }
 .talk > .end { display: flex; align-items: center; gap: var(--s4); color: var(--quiet); font-size: var(--t12); }
+.talk > .end:empty { display: none; } .talk:has(> .end:empty) > .fade { grid-column: 1 / -1; }
 .item { position: relative; } .item > .b { position: absolute; top: 2px; right: 2px; opacity: 0; } .item > .b[aria-expanded="true"], .item > .b:focus-visible { opacity: 1; background: var(--chosen); }
 label.talk { grid-template-columns: 18px minmax(0, 1fr); gap: var(--s12); cursor: pointer; }
 .naming { padding: 2px var(--s4); } .naming input { width: 100%; } .naming .error { padding: var(--s4); } .top .naming { max-width: 460px; padding: 0; } .top .naming input { font-size: var(--t16); font-weight: 600; }
@@ -45,6 +46,7 @@ label.talk { grid-template-columns: 18px minmax(0, 1fr); gap: var(--s12); cursor
 .choosing { display: grid; gap: var(--s4); padding: var(--s8) var(--s8) var(--s12); border-top: 1px solid var(--line); } .choosing p { flex: 1; padding-left: var(--s8); font-weight: 500; }
 .goes { display: grid; gap: 2px; margin-bottom: var(--s12); padding: var(--s8) var(--s12); border-radius: var(--r); background: var(--side); }
 .talk .under { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s8); min-width: 0; margin-top: 1px; overflow: hidden; font-size: var(--t13); white-space: nowrap; }
+.talk .under > time { flex: none; margin-left: auto; padding-left: var(--s4); color: var(--quiet); font-size: var(--t12); } .talk .under > :not(time) { min-width: 0; overflow: hidden; }
 .talk .st { font-weight: 400; } .talk .st.yours > svg { width: 8px; height: 8px; margin: 0 3px; padding: 0; border-radius: var(--r-full); color: transparent; }
 .talk[aria-current] { background: var(--chosen); }
 #foot { padding: var(--s8); }
@@ -69,8 +71,11 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
 .top h1 { font-size: var(--t16); line-height: 1.35; }
 #about { color: var(--quiet); font-size: var(--t13); } #about:empty { display: none; }
 #about a { position: relative; color: inherit; } #about .i { margin-inline-end: 6px; vertical-align: -3px; } #about a::after { content: ""; position: absolute; inset: -4px -6px -10px; }
-@media (pointer: coarse) { .list h2 a { min-width: 44px; min-height: 44px; } #about a::after { inset: -12px -8px -16px; } }
+/* For a finger the folder link reaches out 44 px; the line cuts what leaves it, so it gets that room inside and gives it back. */
+@media (pointer: coarse) { .list h2 a { min-width: 44px; min-height: 44px; } #about { position: relative; margin: -16px -8px -18px; padding: 16px 8px 18px; pointer-events: none; } #about a { pointer-events: auto; } #about a::after { inset: -15px -8px -16px; } }
 .top .back { display: none; }
+/* The limit stands where work can be started: not on the pages of the settings or of a project. */
+body:is([data-view="settings"], [data-view="project"]) #usage { display: none; }
 /* The name of the conversation comes first: where the column is narrow, the usage is a mark and a number. */
 #usage-open { flex: none; gap: 6px; }
 #usage-open .full { display: inline; } #usage-open .short { display: none; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
@@ -80,7 +85,7 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
 .col { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24); }
 .notices:not(:empty) { display: grid; gap: var(--s8); width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24) var(--s8); }
 
-@media (hover: hover) and (pointer: fine) { .list h2:not(:hover, :focus-within) .head-fold[aria-expanded="true"] > svg { opacity: 0; } .item:hover > .b { opacity: 1; } .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > .b + *, .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > a:has(+ .b) > .end { visibility: hidden; } .talk:hover, .item:hover > a.talk, #foot a:hover, .always:hover, .find input:hover:not(:focus) { background: var(--hover); } :is(.talk, #foot a, .always)[aria-current]:hover { background: var(--chosen); } .list h2 a:hover, .brand > a:first-child:hover { text-decoration: underline; text-underline-offset: 3px; } }
+@media (hover: hover) and (pointer: fine) { .list h2:not(:hover, :focus-within) .head-fold[aria-expanded="true"] > svg { opacity: 0; } .item:hover > .b { opacity: 1; } .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > a:has(> .end:empty) > .fade { margin-right: 28px; } .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > .b + *, .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > a:has(+ .b) > .end { visibility: hidden; } .talk:hover, .item:hover > a.talk, #foot a:hover, .always:hover, .find input:hover:not(:focus) { background: var(--hover); } :is(.talk, #foot a, .always)[aria-current]:hover { background: var(--chosen); } .list h2 a:hover, .brand > a:first-child:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* The list hidden: the work takes its room, and a button at the head brings it back. On a phone nothing changes. */
 @media (min-width: 701px) {

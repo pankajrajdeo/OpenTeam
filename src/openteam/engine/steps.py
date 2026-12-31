@@ -8,6 +8,7 @@ from pathlib import Path
 from ..system.callers import Refused
 from ..system.redact import redact
 from ..system.routes import route
+from .outcome import says
 
 KINDS = ("command", "read", "edit", "search", "web", "tool", "plan", "think", "agent", "image", "say")
 STATES = ("running", "done", "failed", "denied", "stopped")
@@ -83,6 +84,8 @@ class Steps:
         detail = json.loads(row["detail"])
         out = {k: row[k] for k in ("id", "turn", "run", "seat", "key", "kind", "title", "state", "started", "ended")}
         out.update({k: detail[k] for k in SHOWN if detail.get(k) is not None})
+        if row["kind"] == "command" and (words := says(str(detail.get("command") or ""))):
+            out["says"] = words
         if row["parent"]:
             out["parent"] = row["parent"]
         if row["file"]:

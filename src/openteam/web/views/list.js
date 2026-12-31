@@ -58,8 +58,12 @@ function row({ id, title, sign = '', at, jump = null, words = title, under = nul
   if (choosing.on) return { key: id, sign: `box|${title}|${choosing.has(t)}`, make: () => h('li', { class: 'item' }, h('label', { class: 'talk' }, h('input', { type: 'checkbox', checked: choosing.has(t), onchange: (e) => choosing.turn(t, e.target.checked) }), h('span', { class: 'fade', dir: 'auto', title }, words))) };
   return { key: id, sign: [title, sign, at ? ago(at) : '', under?.textContent, under?.firstChild?.className, mark?.className, mark?.title, current, pinned, app.shelf].join('|'), make: () => {
     const menu = iconButton('more', `More for “${title}”`, () => talkMenu(menu, talkOf(id) ?? t, 'list'), { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+    // In a row with a second line the age stands at the end of that one, so that the title has the whole width.
+    const age = mark?.classList?.contains('ring') ? '' : time(at);
+    const below = age && under?.classList.contains('under');
+    if (below) under.append(age);
     const link = h('a', { class: 'talk', href: hrefOf(id, jump), 'data-talk': id, 'aria-current': current ? 'page' : null, onclick: () => { if (jump && location.hash === link.hash) { app.jump = jump; hooks.redraw(); } } },
-      h('span', { class: 'fade', dir: 'auto', title }, words), h('span', { class: 'end' }, pinned ? [icon('pin', 's'), h('span', { class: 'sr' }, 'pinned')] : '', mark, mark?.classList?.contains('ring') ? '' : time(at)), under ?? '');
+      h('span', { class: 'fade', dir: 'auto', title }, words), h('span', { class: 'end' }, pinned ? [icon('pin', 's'), h('span', { class: 'sr' }, 'pinned')] : '', mark, below ? '' : age), under ?? '');
     return h('li', { class: 'item', oncontextmenu: (e) => { if (e.shiftKey) return; e.preventDefault(); talkMenu(menu, talkOf(id) ?? t, 'list', { x: e.clientX, y: e.clientY }); } }, link, menu);
   } };
 }

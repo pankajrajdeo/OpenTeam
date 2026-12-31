@@ -26,3 +26,11 @@
 @media (pointer: coarse) { .tickrow { min-height: 44px; } }
 @media (hover: hover) and (pointer: fine) { .service:hover { background: var(--hover); } .tickrow:hover span { text-decoration: underline; text-underline-offset: 3px; } }
 @media (forced-colors: active) { .skill-text { border: 1px solid; } }
+/* one line for each skill: its name, what it is for, and who has it; on a phone the sentence goes under the name */
+#settings-body .skills .rows .r > .what { display: flex; align-items: baseline; gap: var(--s12); min-width: 0; }
+.skills .what > b { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#settings-body .skills .rows .what > small { flex: 1 1 0; min-width: 0; }
+#settings-body .skills .rows .what > small > span, .skills .r > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skills .r > small { max-width: 12rem; font-size: var(--t13); }
+.skills li { content-visibility: auto; contain-intrinsic-size: auto 44px; }
+@media (max-width: 560px) { #settings-body .skills .rows .r > .what { display: grid; gap: 0; } }

@@ -32,8 +32,13 @@ function add(a) {
 const tile = (a) => h('button', { type: 'button', class: 'service', 'aria-label': `Add ${a.label}: ${a.about}`, onclick: () => add(a) }, markOf(a.id),
   h('span', {}, h('b', {}, a.label, TRIED.has(a.id) ? '' : beta()), h('small', {}, a.about)), a.installed ? h('span', { class: 'pill' }, 'Installed') : icon('plus', 's'));
 
+// Those found on this computer stand in view; the others are folded under one line. Added ones are in the list above.
 export function gallery(custom) {
-  const rest = agents.data.known.filter((a) => !a.added).sort((a, b) => b.installed - a.installed);
-  return h('section', { class: 'services' }, h('div', { class: 'sechead' }, h('h2', { tabindex: '-1' }, 'More agents'), button('Your own agent', custom, { 'aria-haspopup': 'menu' })),
-    h('div', { class: 'tiles-of' }, rest.map(tile)));
+  const rest = agents.data.known.filter((a) => !a.added);
+  const found = rest.filter((a) => a.installed);
+  const other = rest.filter((a) => !a.installed);
+  const untried = other.every((a) => !TRIED.has(a.id));
+  return h('section', { class: 'services' }, found.length ? h('div', { class: 'tiles-of' }, found.map(tile)) : '',
+    other.length ? h('details', { class: 'more', 'data-key': 'more agents' }, h('summary', {}, `More agents (${other.length}${untried ? ', beta' : ''})`), h('div', { class: 'tiles-of' }, other.map(tile))) : '',
+    button('Your own agent', custom, { class: 'own', 'aria-haspopup': 'menu' }));
 }

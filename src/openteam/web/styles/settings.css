@@ -2,7 +2,7 @@
 .set { display: grid; grid-template-columns: 200px minmax(0, 720px); gap: var(--s24) var(--s48); max-width: 1016px; margin: 0 auto; padding: var(--s16) var(--s24) var(--s48); }
 .set > .with-i { grid-column: 1 / -1; }
 /* a place of its own (Team, Routines, Tools): tabs instead of the search and the menu */
-.set.placed { grid-template-columns: minmax(0, 880px); row-gap: var(--s16); max-width: 928px; } .placed > :is(.with-i, nav) { display: none; }
+.set.placed { grid-template-columns: minmax(0, 880px); row-gap: var(--s16); } .placed > :is(.with-i, nav) { display: none; }
 .settings-tabs { border-bottom: 1px solid var(--line); } .settings-tabs .tabs { margin-left: -10px; }
 .set > nav { position: sticky; top: var(--s16); align-self: start; }
 #settings-nav { display: grid; gap: 2px; }
@@ -15,7 +15,7 @@
 #settings-body h2 { font-size: var(--t16); overflow-wrap: anywhere; } #settings-body :is(.way-back, .long-form > .way-back) + .sechead h2, #settings-body > .sechead:first-child h2 { font-size: var(--t20); }
 #settings-body p { max-width: 60ch; overflow-wrap: anywhere; }
 .way-back { display: inline-flex; align-items: center; gap: var(--s4); min-height: var(--small); margin-left: -3px; color: var(--quiet); font-weight: 400; text-decoration: none; } .way-back + .sechead { margin-top: 0 !important; }
-.sechead { display: flex; align-items: center; justify-content: space-between; gap: var(--s4) var(--s12); min-height: var(--control); } .sechead > :is(h2, h3) { flex: 1; min-width: 0; } .sechead > .b { flex: none; }
+.sechead { display: flex; align-items: center; justify-content: space-between; gap: var(--s4) var(--s12); min-height: var(--control); } .sechead > :is(h2, h3) { flex: 1; min-width: 0; } .sechead > .b { flex: none; } .sechead > p { flex: 1; min-width: 0; }
 
 /* rows: a name, a second line, and at most a button and a menu at the end */
 #settings-body .rows .what > span, .r.bare > .what > span { color: inherit; font-size: var(--t14); }

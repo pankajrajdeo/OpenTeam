@@ -27,7 +27,7 @@ export const enter = (at) => {
   agents.load();
   logins.load();
   if (at.do !== 'own') return undefined;
-  queueMicrotask(() => document.querySelector('.services .sechead button')?.click());
+  queueMicrotask(() => document.querySelector('.services .own')?.click());
   return address('programs');
 };
 

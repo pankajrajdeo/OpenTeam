@@ -39,16 +39,12 @@ export function when(t) {
   return h('time', { datetime: at.toISOString(), title: at.toLocaleString() }, today ? clock.format(at) : `${date.format(at)}, ${clock.format(at)}`);
 }
 
-// How long something took: "1 min 50 s". What still runs counts as "1:50"; start.js keeps those with data-since going.
+// How long something took: "1 min 50 s". What still runs is said the same way; start.js keeps those with data-since going.
 export function lasted(from, to) {
   const s = Math.max(0, Math.round(to - from));
   return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`;
 }
-export function running(from) {
-  const s = Math.max(0, Math.round(Date.now() / 1000 - from));
-  const two = (n) => String(n).padStart(2, '0');
-  return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
-}
+export const running = (from) => lasted(from, Date.now() / 1000);
 export const ticking = (from) => h('time', { 'data-since': from }, running(from));
 
 export const tokens = (u) => [u.input != null && `${compact.format(u.input)} read`, u.cached ? `${compact.format(u.cached)} of it cached` : '', u.output != null && `${compact.format(u.output)} written`,

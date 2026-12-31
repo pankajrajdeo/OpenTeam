@@ -6,7 +6,7 @@ import { row, rows } from '../../../parts/row.js';
 import { bones, failed } from '../../../parts/notice.js';
 import { pick } from '../../../parts/menu.js';
 import { app } from '../../../app/state.js';
-import { address, only, part, titled } from '../page.js';
+import { address, only, headed, part } from '../page.js';
 import { having } from '../giving.js';
 import { attempt, load, markOf, nameOf, tools } from './data.js';
 import { edit } from './form.js';
@@ -36,12 +36,12 @@ export const title = (at) => ({ bring: 'Bring in from other programs', paste: 'P
 export const enter = () => { if (!app.me.device) load(); };
 
 export function draw(at) {
-  if (app.me.device) return [titled('Tools'), only('Tool servers are added and changed')];
+  if (app.me.device) return [headed('Tools'), only('Tool servers are added and changed')];
   if (['bring', 'paste'].includes(at.do)) return [foundPage(at.do)];
   if (at.of && tools.all) { const box = h('div', {}); paintServer(box, at.of); return [...box.childNodes]; }
   const other = h('details', { class: 'more', 'data-key': 'advanced' }, h('summary', {}, 'Advanced'), button('Add another service', custom, { 'aria-haspopup': 'menu' }));
   return [
-    h('div', { class: 'sechead' }, h('p', { class: 'quiet' }, 'The services your team can work with. A member uses only what you give it, and asks before it changes something there.')),
+    headed('Tools', 'The services your team can work with. A member uses only what you give it, and asks before it changes something there.'),
     tools.error ? failed(tools.error, load) : !tools.all ? bones('Loading the tools') : [
       tools.all.length ? part('Connected', '', rows(tools.all.map(line))) : '',
       gallery(() => edit(null)), other],

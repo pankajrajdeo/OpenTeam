@@ -53,3 +53,5 @@ progress { accent-color: var(--accent); }
   input:where(:not([type="checkbox"], [type="radio"], [type="file"])), select, textarea { font-size: var(--t16); }   /* smaller, and a phone zooms in */
   input:is([type="checkbox"], [type="radio"]) { width: 22px; height: 22px; }
 }
+/* a time that counts does not shake the line each second */
+[data-since] { font-variant-numeric: tabular-nums; }

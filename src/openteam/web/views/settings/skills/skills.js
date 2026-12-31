@@ -15,9 +15,8 @@ import { changed, load, origin, show, skills, where } from './data.js';
 import { paintReading } from './reading.js';
 import { paintSkill } from './skill.js';
 
-const FIRST = 40;
 let words = '';
-let whole = false;
+const open = new Set();      // groups that the person opened
 
 const add = (e) => pick(e.currentTarget, 'Add a skill', [
   { title: 'From a folder', about: 'On this computer', act: fromFolder },
@@ -26,22 +25,31 @@ const add = (e) => pick(e.currentTarget, 'Add a skill', [
   { title: 'Write or paste one', act: write },
 ]);
 
+// The first sentence says what a skill is for; the rest is on its page.
+const first = (text) => text.match(/^[\s\S]*?[.!?](?=\s+[A-Z]|$)/)?.[0] ?? text;
+
+function skill(s) {
+  const who = having('skills', s.name);
+  return row({ title: h('a', { class: 'open', href: address('skills', { of: s.name }), 'data-of': s.name }, s.name),
+    about: h('span', {}, first(s.description || 'No description')), end: who.length ? h('small', { class: 'quiet' }, who.join(', ')) : null });
+}
+
+// What was added here or given to somebody stands open: with many skills these are the ones a person comes for. The rest is
+// folded by where it comes from. A search opens every group that has a hit.
 function list() {
-  const box = h('div', {});
+  const box = h('div', { class: 'skills' });
   const found = h('p', { class: 'sr', role: 'status' });
   const draw = () => {
     const wanted = words.trim().toLowerCase();
-    // Those that were given to somebody or added here stand first: with many skills these are the ones a person comes for.
-    const rank = (s) => (having('skills', s.name).length ? 0 : s.from === 'OpenTeam' ? 1 : 2);
-    const fit = skills.all.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(wanted)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
-    const shown = whole ? fit : fit.slice(0, FIRST);
+    const fit = skills.all.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(wanted)).sort((a, b) => a.name.localeCompare(b.name));
+    const ours = fit.filter((s) => s.from === 'OpenTeam' || having('skills', s.name).length);
+    const rest = [...Map.groupBy(fit.filter((s) => !ours.includes(s)), origin)].sort(([a], [b]) => a.localeCompare(b));
     found.textContent = wanted ? `${count(fit.length, 'skill')} found` : '';
-    box.replaceChildren(...[rows(shown.map((s) => {
-      const who = having('skills', s.name);
-      return row({ title: h('a', { class: 'open', href: address('skills', { of: s.name }), 'data-of': s.name }, s.name),
-        about: [h('span', { class: 'two' }, s.description || 'No description'), h('span', {}, `${origin(s)}${who.length ? ` · ${who.join(', ')}` : ''}`)] });
-    })), fit.length > shown.length ? button(`Show all ${fit.length}`, () => { whole = true; draw(); box.querySelectorAll('a.open')[FIRST]?.focus(); }, { class: 'add' }) : '',
-    fit.length ? '' : h('p', { class: 'nothing' }, `No skill fits “${words.trim()}”. `, linkButton('Show all skills', () => { words = find.value = ''; draw(); find.focus(); }))].filter(Boolean));
+    box.replaceChildren(...[ours.length ? rows(ours.map(skill)) : '', ...rest.map(([from, some]) => {
+      const group = h('details', { class: 'more', 'data-key': `skills ${from}`, open: !!wanted || open.has(from) }, h('summary', {}, `${from} (${some.length})`), rows(some.map(skill)));
+      group.addEventListener('toggle', () => { if (!words.trim()) group.open ? open.add(from) : open.delete(from); });
+      return group;
+    }), fit.length ? '' : h('p', { class: 'nothing' }, `No skill fits “${words.trim()}”. `, linkButton('Show all skills', () => { words = find.value = ''; draw(); find.focus(); }))].filter(Boolean));
   };
   const finder = search('Find a skill', 'Find a skill', { value: words, oninput: () => { words = find.value; draw(); } });
   const find = finder.querySelector('input');
@@ -63,8 +71,7 @@ export function draw(at) {
   return [
     at.of ? backTo('skills', 'Skills') : '', titled(at.of ?? 'Skills', skills.all && !at.of ? mainButton('Add', add, { 'aria-label': 'Add a skill', 'aria-haspopup': 'menu' }) : ''),
     skills.error ? failed(skills.error, load) : !skills.all ? bones('Looking for skills', 5) : [
-      h('p', { class: 'quiet' }, 'A skill is a folder of instructions for one kind of work, such as how you review a change. A member with a skill reads it when the work calls for it.'),
       proposed(),
-      skills.all.length ? list() : empty('No skill yet', 'Skills of Claude Code and Codex show up here by themselves. You can also write one, or fetch one from GitHub.', button('Write a skill', write))],
+      skills.all.length ? [list(), h('p', { class: 'quiet small' }, 'A skill is a folder of instructions for one kind of work, such as how you review a change. A member with a skill reads it when the work calls for it.')] : empty('No skill yet', 'Skills of Claude Code and Codex show up here by themselves. You can also write one, or fetch one from GitHub.', button('Write a skill', write))],
   ];
 }

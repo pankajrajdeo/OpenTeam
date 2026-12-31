@@ -23,7 +23,7 @@ function now(task) {
   if (!room || !['doing', 'joining'].includes(task.state)) return {};
   const turn = room.turns.findLast((t) => t.state === 'running');
   const step = turn && own(stepsOf(room, turn.id)).findLast((s) => DOES[s.kind]);
-  return { ask: (room.approvals ?? []).some((a) => a.state === 'pending'), step: step ? `${DOES[step.kind]} ${visible(step.title)}` : '' };
+  return { ask: (room.approvals ?? []).some((a) => a.state === 'pending'), step: step ? (step.state === 'running' && step.says) || `${DOES[step.kind]} ${visible(step.title)}` : '' };
 }
 
 const again = () => { lookAtTodo(true); hooks.refresh(); };

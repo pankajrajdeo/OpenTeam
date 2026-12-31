@@ -26,7 +26,7 @@ const span = (name) => name.replace(/^5 hours/, 'These 5 hours').replace(/^Week/
 // The meters of one account, with when each starts again.
 export const meters = (login) => (login.limits?.windows.length ? h('div', { class: 'meters' }, login.limits.windows.map((w) => h('div', {}, meter(span(w.name), w.used, w.used == null ? 'Started again since it was read' : `${w.used}% used`),
   w.used != null && w.resets_at ? h('small', { class: 'quiet' }, `Starts again ${onOrAt(w.resets_at)}`) : ''))) : '');
-export const reached = (login, name) => (login.limits?.hit ? `The limit is reached. ${login.members.length ? list(login.members.map(label)) : name} cannot work ${login.limits.hit.until ? `until ${moment(login.limits.hit.until)}` : 'for now'}.` : '');
+export const reached = (login, name) => (login.limits?.hit ? `The limit is used up. ${login.members.length ? list(login.members.map(label)) : name} cannot work ${login.limits.hit.until ? `until ${moment(login.limits.hit.until)}` : 'for now'}.` : '');
 
 /* ---------- at the upper right ---------- */
 
@@ -40,7 +40,7 @@ function head() {
   host.hidden = !near || used(near) < 80;
   if (host.hidden) return;
   if (!$('usage-open')) host.replaceChildren(h('button', { type: 'button', id: 'usage-open', class: 'b plain low', popovertarget: 'usage-pop' }));
-  const words = near.hit ? `${label(near.name)}: limit reached` : `${label(near.name)}: ${near.tight.used}% used`;
+  const words = near.hit ? `${label(near.name)}: limit used up${near.hit.until ? ` until ${moment(near.hit.until)}` : ''}` : `${label(near.name)}: ${near.tight.used}% used`;
   const button = $('usage-open');
   if (button.dataset.words !== words) {
     button.dataset.words = button.title = words;
