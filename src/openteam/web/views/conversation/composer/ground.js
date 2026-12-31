@@ -49,4 +49,23 @@ export function drawGround() {
   put('access', 'What your team may do', [[sign, words], ...(web ? [] : [['web', 'No web']])], `${words}${web ? '' : ', does not read the web'}`);
   $('access').classList.toggle('far', !!name && access === 'write');
   drawModel();
+  fit();
 }
+
+// Where the row is too narrow for all of it, the words give way to their signs, the least needed first. The name and the tooltip stay.
+// A word is never cut to a letter or two.
+const LESS = ['#model .effort', '#branch', '#model', '#place', '#access'];
+let fitted = '';
+function fit() {
+  const row = $('ground');
+  const now = [row.clientWidth, ...[...row.children].map((el) => `${el.hidden}${el.textContent}`)].join('|');
+  if (now === fitted || !row.clientWidth) return;
+  fitted = now;
+  for (const selector of LESS) row.querySelector(selector)?.classList.remove('tiny');
+  for (const selector of LESS) {
+    if (row.scrollWidth <= row.clientWidth) break;
+    row.querySelector(selector)?.classList.add('tiny');
+  }
+}
+new ResizeObserver(() => fit()).observe($('ground'));
+document.fonts?.ready.then(() => { fitted = ''; fit(); });

@@ -3,6 +3,7 @@ import { $, h } from '../../../parts/element.js';
 import { clock, count, label, list, who } from '../../../parts/words.js';
 import { face } from '../../../parts/face.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
+import { caution } from '../../../parts/notice.js';
 import { form } from '../../../parts/field.js';
 import { pick } from '../../../parts/menu.js';
 import { app, mayLead, named, ready } from '../../../app/state.js';
@@ -12,6 +13,8 @@ import { addProject, allowChanges, branches, branchesNow, endChanges } from '../
 import { changesPanel } from '../../panel/changes.js';
 import { MOST, addressed, choice, choose, fail, mine, projectNow, setting, stoppable, write } from '../compose.js';
 import { handle, leadRoom, mentioned, people, working } from '../talk.js';
+import { talks } from '../../talks.js';
+import { brand } from '../../../parts/brand.js';
 import { running, stop } from '../../head.js';
 import { WAYS, figure, inOrder } from './ways.js';
 
@@ -99,17 +102,26 @@ export function pickPlace(button) {
   if (!app.id) {
     const project = projectNow();
     if (project) branches(project, true).then(() => button.menu?.again());
-    return pick(button, 'Where your team works', () => [...projects(project), project ? { ...where(project), foot: true } : null, app.me?.device ? null : { title: 'Add a project…', icon: 'plus', foot: true, act: () => addProject((name) => choose({ project: name })) }]);
+    return pick(button, 'Where your team works', () => [...projects(project), project ? { ...where(project), foot: true } : null, ...(project ? gitHub(project).map((i) => ({ ...i, foot: true })) : []), app.me?.device ? null : { title: 'Add a project…', icon: 'plus', foot: true, act: () => addProject((name) => choose({ project: name })) }]);
   }
   const { room } = setting();
-  pick(button, 'Where your team works', [
+  if (room?.project) branches(room.project, true).then(() => button.menu?.again());
+  pick(button, 'Where your team works', () => [
     { heading: !room?.project ? 'Without a project, your team reads no files' : room.copy ? `A separate copy of ${room.project}, made from ${room.base}` : `The folder of ${room.project} itself` },
     room?.project ? { title: 'See what changed', icon: 'panel', act: () => changesPanel(room.id) } : null,
     ...(room?.copy && !room.copy_gone ? [{ title: 'Save on the branch', about: `Commits everything in the copy on ${room.branch}`, icon: 'branch', act: () => copyWork(room, 'save') },
       { title: 'Remove the copy', about: 'The branch and what is saved on it stay', icon: 'trash', act: () => copyWork(room, 'remove') }] : []),
+    ...(room?.project ? [copyName(room.copy ? room.branch : branchesNow(room.project)?.current), ...gitHub(room.project)] : []),
     { line: true },
     { title: 'New conversation in another project', icon: 'compose', act: () => { location.hash = 'new'; } },
   ]);
+}
+
+const copyName = (branch) => (branch ? { title: 'Copy branch name', about: branch, icon: 'copy', copy: branch } : null);
+// Only where the server read an address on GitHub from the repository's `origin`.
+function gitHub(project) {
+  const web = branchesNow(project)?.web;
+  return web ? [{ title: 'Open on GitHub', face: brand('github'), act: () => window.open(web, '_blank', 'noopener,noreferrer') }] : [];
 }
 
 // The item of the branch: the same places, without the projects.
@@ -121,11 +133,23 @@ export function pickBranch(button) {
 
 const LONG = 8;       // a longer list has a search field
 
-const projects = (project) => [
-  (app.me?.projects ?? []).length > LONG ? { find: 'Search projects' } : null,
-  ...(app.me?.projects ?? []).map((p) => ({ title: p.name, icon: 'folder', about: p.blocked ? 'macOS does not let OpenTeam read it' : null, tip: p.folder, checked: p.name === project, act: () => choose({ project: p.name }) })),
-  { title: 'No project', icon: 'say', about: 'Your team only talks', checked: !project, act: () => choose({ project: '' }) },
-];
+const RECENT = 3;     // with more projects than this and one, the first list has only the last used
+
+// The folder, as a quiet second word: the one that the project lies in, or its own where the project is named otherwise.
+function place(p) {
+  const parts = String(p.folder ?? '').split('/').filter(Boolean);
+  return parts.at(-1) === p.name ? parts.at(-2) : parts.at(-1);
+}
+
+function projects(project) {
+  const all = app.me?.projects ?? [];
+  const one = (p) => ({ title: p.name, icon: 'folder', about: p.blocked ? 'macOS does not let OpenTeam read it' : null, quiet: place(p), tip: p.folder, checked: p.name === project, act: () => choose({ project: p.name }) });
+  const none = { title: 'No project', icon: 'say', about: 'Your team only talks', checked: !project, act: () => choose({ project: '' }) };
+  if (all.length <= RECENT + 1) return [...all.map(one), none];
+  const used = [project, ...[...talks()].sort((a, b) => b.at - a.at).map((t) => t.project), ...all.map((p) => p.name)];
+  const recent = [...new Set(used)].map((name) => all.find((p) => p.name === name)).filter(Boolean).slice(0, RECENT);
+  return [...recent.map(one), { title: 'All projects', icon: 'list', more: () => [all.length > LONG ? { find: 'Search projects' } : null, ...all.map(one)] }, none];
+}
 
 function where(project) {
   const found = branchesNow(project);
@@ -140,6 +164,7 @@ function places(project, found) {
     { title: 'The folder itself', icon: 'folder', about: found.git ? `On ${now}${found.changed ? `, ${count(found.changed, 'file', 'files')} not committed` : ''}` : 'It is not a git repository, so there are no copies.', checked: !choice.copy, act: () => choose({ copy: false, branch: null }) },
     found.git ? { title: 'A separate copy', icon: 'sheets', about: `A new branch from ${now}. Your folder stays as it is.`, checked: choice.copy && !choice.branch, act: () => choose({ copy: true, branch: null }) } : null,
     ...(others.length ? [{ heading: 'A separate copy of' }, ...others.slice(0, 200).map((b) => ({ title: b, icon: 'branch', checked: choice.copy && choice.branch === b, act: () => choose({ copy: true, branch: b }) }))] : []),
+    ...[copyName(choice.branch ?? found.current), ...(app.id ? [] : gitHub(project))].filter(Boolean).map((i) => ({ ...i, foot: true })),
   ];
 }
 
@@ -148,7 +173,7 @@ function copyWork(room, what) {
     await api(`/api/rooms/${encodeURIComponent(room.id)}/copy`, { do: what, message: data.get('message')?.trim() || undefined });
     close();
     hooks.refresh();
-  }, what === 'save' ? h('p', {}, `All changes in the copy are committed on ${room.branch}. Nothing is sent anywhere.`) : h('p', {}, 'The copied folder is deleted. The branch keeps what is saved on it. You cannot go on in this conversation afterwards.'),
+  }, what === 'save' ? h('p', {}, `All changes in the copy are committed on ${room.branch}. Nothing is sent anywhere.`) : caution('The copied folder is deleted. The branch keeps what is saved on it. You cannot go on in this conversation afterwards.'),
   what === 'save' ? h('label', { class: 'f' }, 'Message of the commit (optional)', h('input', { name: 'message', maxlength: 200, autocomplete: 'off' })) : '',
   h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: what === 'save' ? 'b main' : 'b main bad' }, what === 'save' ? 'Save on the branch' : 'Remove the copy'))));
 }
@@ -166,7 +191,7 @@ const setAccess = (access) => set('access', { access }, { access });
 
 function web() {
   const on = !!setting().web;
-  return { title: 'Read the web', value: on ? 'On' : 'Off', tip: 'Your team may search and open pages. Off for a project whose text must not get out: an address can carry it.', icon: 'web', stay: true, act: () => set('web', { on: !on }, { web: !on }) };
+  return { title: 'Read the web', about: 'Search and open pages', value: on ? 'On' : 'Off', tip: 'Your team may search and open pages. Off for a project whose text must not get out: an address can carry it.', icon: 'web', stay: true, act: () => set('web', { on: !on }, { web: !on }) };
 }
 
 function access() {
@@ -203,7 +228,7 @@ function hours() {
 
 /* ---------- Plus and / ---------- */
 
-const files = () => ({ title: 'Add files', tip: `Up to ${MOST}, each up to 50 MB`, icon: 'clip', act: () => $('file').click() });
+const files = () => ({ title: 'Add files', about: 'Pictures, documents or code', tip: `Up to ${MOST}, each up to 50 MB`, icon: 'clip', act: () => $('file').click() });
 export const together = () => members().length > 1;
 
 // After / one can also name a way directly.
@@ -217,15 +242,15 @@ const more = () => {
   const shown = $('ground').checkVisibility();
   return [
     files(),
-    { title: 'Write to someone', icon: 'agent', keys: '@', act: () => put('@') },
+    { title: 'Write to someone', about: 'Only they answer', icon: 'agent', keys: '@', act: () => put('@') },
     { line: true },
-    together() ? { title: 'How they work', value: team ? label(team.name) : WAYS[to.length > 1 ? way ?? 'parallel' : 'share'][0], icon: 'people', more: ways } : null,
-    app.id || !ready().length ? null : { title: 'Team lead', value: leadName(), icon: 'say', more: leads },
-    working().length && app.id ? { title: 'When they get it', value: mine().now ? 'Now' : 'After this step', icon: 'after', more: whens } : null,
-    shown ? null : { title: 'Project', value: setting().project?.name ?? 'None', icon: 'folder', act: () => pickPlace($('plus')) },
-    shown ? null : { title: 'How far they go', value: ACCESS[setting().access][0], icon: ACCESS[setting().access][1], more: access },
+    together() ? { title: 'How they work', about: 'Together or in turns', value: team ? label(team.name) : WAYS[to.length > 1 ? way ?? 'parallel' : 'share'][0], icon: 'people', more: ways } : null,
+    app.id || !ready().length ? null : { title: 'Team lead', about: 'Answers when you name nobody', value: leadName(), icon: 'say', more: leads },
+    working().length && app.id ? { title: 'When they get it', about: 'While they are at work', value: mine().now ? 'Now' : 'After this step', icon: 'after', more: whens } : null,
+    shown ? null : { title: 'Project', about: 'Where your team works', value: setting().project?.name ?? 'None', icon: 'folder', act: () => pickPlace($('plus')) },
+    shown ? null : { title: 'How far they go', about: 'What they may change', value: ACCESS[setting().access][0], icon: ACCESS[setting().access][1], more: access },
     web(),
-    ...(stops.length ? [{ line: true }, { title: stops.length > 1 ? 'Stop all work here' : 'Stop the work', icon: 'stop', act: () => stops.forEach((s) => stop(s.room, s.run)) }] : []),
+    ...(stops.length ? [{ line: true }, { title: stops.length > 1 ? 'Stop all work here' : 'Stop the work', about: 'Ends what runs now', icon: 'stop', act: () => stops.forEach((s) => stop(s.room, s.run)) }] : []),
   ];
 };
 export const pickMore = () => pick($('plus'), 'Add files and more', more);

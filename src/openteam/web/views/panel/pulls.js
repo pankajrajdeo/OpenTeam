@@ -43,7 +43,7 @@ export async function openPull(room, base) {
     note.textContent = 'Looking at the branch and at GitHub…';
     seen = await api(`${path}${base ? `?base=${encodeURIComponent(base)}` : ''}`);
   } catch (error) {
-    if (here()) dialog(heading, h('p', { class: 'error', role: 'alert' }, spoken(error.message)), h('div', { class: 'acts' }, button('Close', close), button('Try again', () => openPull(room, base))));
+    if (here()) dialog(heading, h('p', { class: 'error', role: 'alert' }, spoken(error.message)), h('div', { class: 'acts' }, button('Try again', () => openPull(room, base))));
     return;
   }
   if (here()) draw(room, path, seen);
@@ -88,7 +88,7 @@ function draw(room, path, seen) {
     h('section', { class: 'pull-files' }, h('h3', {}, `${count(seen.files.length, 'file')} in ${count(seen.commits.length, 'commit')}`), seen.files.map(fileRow)),
     seen.checks.length ? h('section', {}, h('h3', {}, 'Checks'), h('ul', {}, seen.checks.map(({ name, last }) => h('li', { class: 'checkup check-line' }, sign(olderWords(last) ? 'old' : last?.state ?? 'none'), h('b', {}, name), h('span', { class: 'came' }, [checkWords(last), olderWords(last).toLowerCase()].filter(Boolean).join(', ')))))) : '',
     seen.secrets.length ? h('div', { class: 'note bad look', role: 'alert' }, icon('warn'), h('h3', {}, 'This cannot be sent'), h('ul', {}, seen.secrets.map((s) => h('li', {}, h('code', {}, visible(s.file)), ` holds something that looks like a ${s.kind}`, s.commit ? [', in the commit ', h('code', {}, s.commit), '. Taking it out of the file now is not enough'] : '', '.'))), h('p', { class: 'quiet small' }, 'Take it out, then open this again. If it was ever real, replace it where it was made.')) : '',
-    seen.careful.length ? h('div', { class: 'note look' }, icon('warn'), h('h3', {}, 'Look twice'), h('ul', {}, seen.careful.map((c) => h('li', {}, h('code', {}, visible(c.name)), ` ${WHY[c.why]}`))), h('label', { class: 'pick' }, looked, h('span', {}, seen.careful.length === 1 ? 'I looked at this file' : 'I looked at these files'))) : '',
+    seen.careful.length ? h('div', { class: 'note warn look' }, icon('warn'), h('h3', {}, 'Look twice'), h('ul', {}, seen.careful.map((c) => h('li', {}, h('code', {}, visible(c.name)), ` ${WHY[c.why]}`))), h('label', { class: 'pick' }, looked, h('span', {}, seen.careful.length === 1 ? 'I looked at this file' : 'I looked at these files'))) : '',
     h('div', { class: 'pull-end' }, sentence,
       seen.address ? h('p', { class: 'quiet small' }, 'Your git settings send it to ', h('code', {}, visible(seen.address)), '.') : '',
       seen.ssh ? h('p', { class: 'quiet small' }, 'The branch goes over SSH, so with the key of this computer.') : '',
@@ -106,7 +106,7 @@ function draw(room, path, seen) {
         hooks.refresh();
         dialog(done.new ? `${done.draft ? 'Draft' : 'Pull request'} #${done.number} is open` : `Sent to #${done.number}`,
           h('p', {}, done.new ? done.draft ? `It is on ${seen.repo} as a draft. Mark it as ready there when others should look at it.` : `It is on ${seen.repo}.` : 'The new commits are in the pull request.'),
-          h('div', { class: 'acts' }, button('Close', close), out(done.url, 'Open on GitHub')));
+          h('div', { class: 'acts' }, out(done.url, 'Open on GitHub')));
       } catch (problem) { fail(problem.message); }
     });
   });

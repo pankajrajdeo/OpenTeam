@@ -125,5 +125,5 @@ async function compare(id) {
     if (app.id === done.room) hooks.refresh(); else location.hash = hrefOf(done.room);
   }, h('div', { class: 'ways' }, side(found, 'original', ''), side(found, 'branch', '')),
   files.length ? h('div', {}, h('h3', {}, 'Files'), h('ul', { class: 'way-files' }, files.map((f) => fileRow(id, f)))) : '',
-  effect, h('div', { class: 'acts' }, h('button', { type: 'button', class: 'b plain first', onclick: close }, 'Close'), other, send)));
+  effect, h('div', { class: 'acts' }, other, send)));
 }

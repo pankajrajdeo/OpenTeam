@@ -45,6 +45,7 @@ button.ov-row, a.ov-row { cursor: pointer; }
 .ov-row > .face { margin: 0 -1px; }
 .ov-row > b { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .ov-words, .ov-say { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-words small { margin-inline-start: var(--s8); color: var(--quiet); font-size: var(--t13); }
 .ov-say { color: var(--quiet); } .ov-say svg { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; }
 .ov-row.yours .ov-say { color: var(--you-text); font-weight: 500; }
 .ov-row > time { flex: none; color: var(--quiet); font-size: var(--t13); font-variant-numeric: tabular-nums; }

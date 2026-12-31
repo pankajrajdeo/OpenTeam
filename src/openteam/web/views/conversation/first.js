@@ -17,7 +17,7 @@ const STARTERS = {
 };
 const HOME = { claude: 'https://code.claude.com/docs/en/setup', codex: 'https://developers.openai.com/codex/cli', antigravity: 'https://antigravity.google/' };
 
-const signedOut = (name) => { const own = logins.data?.harnesses.find((a) => a.name === name)?.logins ?? []; return own.length > 0 && own.every((l) => l.identity?.signed_in === false); };
+export const signedOut = (name) => { const own = logins.data?.harnesses.find((a) => a.name === name)?.logins ?? []; return own.length > 0 && own.every((l) => l.identity?.signed_in === false); };
 const able = () => ready().filter((n) => STARTERS[n] && !signedOut(n));
 
 export const isFirst = () => !!app.me && !app.me.device && !named().length;
@@ -45,7 +45,7 @@ export function firstTeam() {
   if (!logins.data && !logins.error) logins.load().then(() => hooks.redraw());
   const names = able();
   const go = names.length ? button(names.length > 1 ? `Make a team of ${names.length}` : `Make ${label(names[0])} a member`, () => begin(names, go), { class: 'main' }) : '';
-  return h('section', { class: 'first', 'aria-label': 'Your team' },
+  return h('section', { class: 'first-run', 'aria-label': 'Your team' },
     h('h3', {}, 'Your team works with the programs and subscriptions you have'),
     h('ul', {}, Object.keys(STARTERS).map(program)),
     h('div', { class: 'acts' }, go, h('a', { class: 'b plain', href: '#settings=crew&do=new' }, 'Choose the members myself'), h('a', { class: 'b plain', href: '#settings=programs' }, 'Use another agent')),

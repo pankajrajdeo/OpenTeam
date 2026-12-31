@@ -263,6 +263,7 @@ Groups, members and coding agents share one set of names: `core.crew.name_free`.
 | `GET /api/todo?room=` or `?project=` | `{tasks, doubt}` or `{tasks, crew}`. `word` of a task is its state in words. `doubt`: a task failed or a check fails, so the button should say "Bring it in anyway" |
 | `POST /api/todo`, `POST /api/todo/ID {do}` | The person adds a task; `start`, `done`, `open`, `again`, `drop`, `stop`, `change` |
 | `POST /api/todo/done` | `done 3: …` in a chat thread |
+| `GET /api/projects/NAME/branches` | The branches of a project for the menus below the message box, and `web`: the address of its repository where `origin` is on github.com, else null |
 | `POST /api/projects/NAME/crew` | Lead, members and people of a project; on this computer only |
 | `GET /api/at-work` | What goes on in all projects at once: for each conversation `project`, `busy` (who works), `since`, `run`, `tasks`, `approvals`, `questions`, and `people` whose task is open. With `active: false` nobody works and it waits for one of them |
 | `GET /api/folders?at=` | The folders inside one, for the choice of a project: `branch` (null outside git), `project` when it is one already. The page on this computer only |

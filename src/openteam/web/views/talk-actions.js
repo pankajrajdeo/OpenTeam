@@ -2,6 +2,7 @@
 import { h } from '../parts/element.js';
 import { copied, submitForGood } from '../parts/button.js';
 import { cancel, close, dialog } from '../parts/dialog.js';
+import { caution } from '../parts/notice.js';
 import { form } from '../parts/field.js';
 import { pick } from '../parts/menu.js';
 import { count } from '../parts/words.js';
@@ -117,9 +118,9 @@ export function remove(all) {
     if (all.some(isOpen)) location.hash = matchMedia('(max-width: 700px)').matches ? '' : 'new';
     if (left.length) sayBad(`${count(left.length, 'conversation')} could not be deleted. ${left[0]}`);
     again();
-  }, one ? h('p', {}, `“${all[0].name}” and everything said in it are removed from this computer. This cannot be undone.${busy ? ' The work in it is stopped.' : ''}`)
+  }, one ? [h('p', {}, `“${all[0].name}” and everything said in it are removed from this computer.`), caution(`This cannot be undone.${busy ? ' The work in it is stopped.' : ''}`)]
     : h('div', {}, h('ul', { class: 'goes' }, all.slice(0, SHOWN).map((t) => h('li', { class: 'cut', dir: 'auto' }, t.name)), all.length > SHOWN ? h('li', { class: 'quiet' }, `and ${all.length - SHOWN} more`) : ''),
-      h('p', {}, `They and everything said in them are removed from this computer. This cannot be undone.${busy ? ' The work in them is stopped.' : ''}`)),
+      h('p', {}, 'They and everything said in them are removed from this computer.'), caution(`This cannot be undone.${busy ? ' The work in them is stopped.' : ''}`)),
   h('div', { class: 'acts' }, cancel(), submitForGood(one ? 'Delete conversation' : `Delete ${count(all.length, 'conversation')}`))));
 }
 

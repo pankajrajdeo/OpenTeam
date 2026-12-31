@@ -1,14 +1,22 @@
 // A list of choices at a button: { title, about, value, pill, icon, face, keys, tip, checked, off, bad, far, act }, { heading }, { text } or { line: true }. The
+// `quiet` is a second word at the right. `copy` is text that a press copies, and says so in the row. The
 // arrow keys and the first letters move in it; `far` is a choice that goes far. { more: () => items } opens a second list beside it, or in its place where the
 // window is narrow. `stay` keeps the menu open after a choice. { find: 'Search …' } puts a search field on top, for a long list; what is `foot` stays below it.
-import { h, icon } from './element.js';
+import { $, h, icon } from './element.js';
+import { copied } from './button.js';
 
 function entry(i, box) {
   if (i.heading) return h('h3', { role: 'none' }, i.heading);
   if (i.text) return h('p', { class: 'says' }, i.text);
   if (i.line) return h('hr');
   const one = i.checked === undefined;
-  const act = () => {
+  const act = async () => {
+    if (i.copy) {
+      const said = await copied(i.copy) ? 'Copied' : 'It could not be copied';
+      el.querySelector('span').firstChild.textContent = said;
+      $('announce').textContent = `${said}.`;
+      return;
+    }
     if (i.more) { box.further(i, el, true); return; }
     if (!i.stay) box.shut();
     const done = i.act?.();
@@ -18,7 +26,7 @@ function entry(i, box) {
   };
   const el = h('button', { type: 'button', role: one ? 'menuitem' : 'menuitemradio', 'aria-checked': one ? null : String(!!i.checked), 'aria-haspopup': i.more ? 'menu' : null,
     'aria-expanded': i.more ? 'false' : null, class: i.bad ? 'bad' : i.far ? 'far' : null, title: i.tip ?? null, disabled: !!i.off, onclick: act },
-  i.icon ? icon(i.icon) : i.face ?? '', h('span', {}, i.title, i.about ? h('small', {}, i.about) : ''), i.value ? h('span', { class: 'value' }, i.value) : '', i.pill ? h('span', { class: 'pill' }, i.pill) : '',
+  i.icon ? icon(i.icon) : i.face ?? '', h('span', {}, i.title, i.about ? h('small', {}, i.about) : ''), i.value ? h('span', { class: 'value' }, i.value) : '', i.quiet ? h('span', { class: 'quiet-word' }, i.quiet) : '', i.pill ? h('span', { class: 'pill' }, i.pill) : '',
   i.keys ? h('kbd', {}, i.keys) : '', i.checked ? h('span', { class: 'tick' }, icon('done', 's')) : '', i.more ? icon('right', 's') : '');
   el.item = i;
   return el;

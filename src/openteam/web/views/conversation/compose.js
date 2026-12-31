@@ -227,7 +227,7 @@ export function drawBox() {
   const members = app.me ? crew(to) : [];
   $('composer').classList.toggle('talks', !!app.dictating);
   $('text-label').textContent = question ? `Your answer to ${who(question.sender)}` : 'Message';
-  $('text').placeholder = app.dictating ? 'Your words appear here' : question ? question.options?.length ? 'Or write your answer' : 'Your answer' : app.id ? 'Write a message' : 'Describe the work';
+  $('text').placeholder = app.dictating ? 'Your words appear here' : question ? question.options?.length ? 'Or write your answer' : 'Your answer' : !app.id ? 'Describe the work' : !working().length ? 'Write a message' : mine().now ? 'Message, read at once' : 'Message, read after this step';
   $('plus').hidden = $('mic').hidden = !!app.dictating;
   $('plus').disabled = $('mic').disabled = !app.me;
   $('voice-cancel').hidden = $('meter').hidden = !app.dictating;
