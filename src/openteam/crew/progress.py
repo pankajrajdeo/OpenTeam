@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import time
 
-from ..system.callers import _text
+from ..system.callers import check_text
 from ..system.redact import redact
-from .routines import _time
+from .routines import shown_time
 
 MOST = 160
 
@@ -24,7 +24,7 @@ def offered(core, turn: dict) -> bool:
 def note(core, p, text=None) -> dict:
     """The tool `progress`."""
     core._allow(p, "seat", "lead")
-    turn, said = core._turn(p), redact(" ".join(_text(text, "text").split()))
+    turn, said = core._turn(p), redact(" ".join(check_text(text, "text").split()))
     said = said if len(said) <= MOST else said[:MOST - 1].rstrip() + "…"
     with core.db.tx():
         task = _task(core, turn["room"]) if offered(core, turn) else None
@@ -41,4 +41,4 @@ def told(core, turn: dict, fresh: bool) -> str:
     task = _task(core, turn["room"])
     if not task or not task["progress"] or not (turn["note"] or fresh or task["waits"]):
         return ""
-    return f"How far you were with task {task['number']}, in your own words at {_time(task['progress_at'])}: {task['progress']}"
+    return f"How far you were with task {task['number']}, in your own words at {shown_time(task['progress_at'])}: {task['progress']}"

@@ -3,8 +3,8 @@ from openteam.system.callers import OWNER, Principal
 from pathlib import Path
 
 import pytest
-from stage import AGENT, SLACK, WEB, git, refused
-from test_pulls import KEY, PHONE, ask, cwd, hub, ready, send, work  # noqa: F401  fixtures
+from stage import AGENT, SLACK, WEB, ask, git, refused
+from test_pulls import KEY, PHONE, cwd
 
 
 ISSUE, PULL = "https://github.com/acme/shop/issues/12", "https://github.com/acme/shop/pull/9"

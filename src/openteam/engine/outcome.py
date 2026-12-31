@@ -99,7 +99,7 @@ def of_run(core, run: dict) -> dict | None:
             names["deleted" if last == "deleted" else "made" if first == "made" else "changed"].append((name, folder))
     room = db.one("SELECT * FROM rooms WHERE id=?", run["room"])
     shared = bool(core.tasks.of(run["room"]))
-    checks = [] if shared else _checked(core, run, room, steps, edited, family)        # shared work: its lead says how the checks stood
+    checks = [] if shared else _checked(core, room, steps, edited, family)        # shared work: its lead says how the checks stood
     if not any(names.values()) and not checks and not unsure:
         return None
     asked = db.value(f"SELECT count(*) FROM approvals WHERE run IN ({marks}) AND state IN ('allowed','denied')", *family)
@@ -114,7 +114,7 @@ def _path(room: dict, name: str, folder: str | None) -> str | None:
     return None if path.startswith("..") else path
 
 
-def _checked(core, run: dict, room: dict, steps: list[dict], edited: list[dict], family: list[int]) -> list[dict]:
+def _checked(core, room: dict, steps: list[dict], edited: list[dict], family: list[int]) -> list[dict]:
     """The last result of each check. `early`: files were changed after it."""
     from ..system import config
     project = core._project(room)

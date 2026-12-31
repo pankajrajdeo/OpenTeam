@@ -1,7 +1,7 @@
 """Findings: what a checker found stands at its line, never outside the project, and is settled by its number."""
 import pytest
 from stage import configure, refused
-from test_saved_teams import ended, save, start
+from test_groups import ended, save, start
 
 from openteam.crew import findings
 from openteam.server import mcp

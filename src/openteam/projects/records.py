@@ -317,13 +317,6 @@ def not_kept(top: str, tree: str) -> dict[str, str]:
 
 # ---- the end of it ---------------------------------------------------------------------------------------------
 
-def folder_of(record: Path) -> str:
-    try:
-        return (record / "folder").read_text()
-    except OSError:
-        return ""
-
-
 def remove(record: Path) -> None:
     with _locks[str(record)]:
         shutil.rmtree(record, ignore_errors=True)

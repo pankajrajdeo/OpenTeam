@@ -3,8 +3,7 @@ import json
 import threading
 
 import pytest
-from stage import SLACK, WEB, Stage
-from test_server import Client, site  # noqa: F401  the server inside the test
+from stage import SLACK, WEB, Client, Stage
 
 from openteam.engine import steps
 from openteam.system.callers import OWNER

@@ -1,3 +1,4 @@
+"""One turn as a process: the runner starts a CLI, hears it, and ends it with everything it started."""
 import os
 import subprocess
 import sys

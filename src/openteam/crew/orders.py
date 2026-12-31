@@ -12,7 +12,7 @@ import time
 
 from ..engine import prompts
 from ..projects import folders as projects
-from ..system.callers import _text, called
+from ..system.callers import check_text, called
 from ..system.routes import route
 
 STEPS = 10
@@ -61,7 +61,7 @@ def _working(core, row: dict) -> bool:
 def ask(core, p, ident: str, to: str, run: int) -> dict:
     """Ask a member to put the changes in order. It is an ordinary message of the person, so it shows in the chat."""
     room = core._room(p, ident)
-    to = called(_text(to, "to"))
+    to = called(check_text(to, "to"))
     found = projects.shown(core, room, run)
     offered = {part["id"]: [f["name"], part["hash"]] for f in found["files"] for part in f["parts"]}
     if not offered:
@@ -123,7 +123,7 @@ def hand_in(core, p, steps) -> dict:
     kept, used = [], set()
     for step in steps:
         step = step if isinstance(step, dict) else {}
-        title, names = _text(step.get("title"), "title"), step.get("parts")
+        title, names = check_text(step.get("title"), "title"), step.get("parts")
         if not isinstance(names, list) or not names:
             raise projects.refuse("invalid", f"The step {title[:60]!r} names no parts.", allowed=list(offered))
         for name in names:

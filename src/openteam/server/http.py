@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from .. import __version__  # noqa: F401
 from ..agents import accounts, added, bring, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
-from ..crew import desk, memory, orders, proposals, recall, routines, saved_teams, skills, tasks  # noqa: F401
+from ..crew import desk, groups, memory, orders, proposals, recall, routines, skills, tasks  # noqa: F401
 from ..engine import approvals, awake, steps, toolasks, waiting  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
@@ -180,11 +180,11 @@ class Handler(BaseHTTPRequestHandler):
         found = routes.find(method, path)
         if not found:
             raise Refused("not_found", "No such route.", 404)
-        function, scopes, here, groups = found
+        function, scopes, here, parts = found
         self.server.core._allow(p, *scopes)
         if here and p.device:
             raise Refused("only_here", "This can only be done on the computer that OpenTeam runs on.", 403)
-        self._answer(function(routes.Call(self.server, self.server.core, p, args), *map(unquote, groups)))
+        self._answer(function(routes.Call(self.server, self.server.core, p, args), *map(unquote, parts)))
 
     # ---- who asks
 

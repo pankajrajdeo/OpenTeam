@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from ..agents import tools as toolbox
 from ..crew import comparing, findings as notes, gate, orders, progress
 from ..crew.memory import TIDY, TO_PERSON, rules, rules_told
-from ..crew.routines import _time
+from ..crew.routines import shown_time
 from ..projects.folders import _files, _names, tree, tree_changes
 from ..projects.links import strange
 from ..system import config
@@ -76,7 +76,7 @@ class Turns:
 
     def waits(self, turn: dict) -> str | None:
         """What a queued turn waits for, in words for the person."""
-        return f"Goes on by itself at {_time(turn['not_before'])}." if (turn["not_before"] or 0) > time.time() else self.full(turn)
+        return f"Goes on by itself at {shown_time(turn['not_before'])}." if (turn["not_before"] or 0) > time.time() else self.full(turn)
 
     def full(self, turn: dict, there: list[dict] | None = None) -> str | None:
         """Why there is no place for a turn, in words for the person. One project never has all places: another one can always begin soon."""
@@ -120,7 +120,7 @@ class Turns:
             self.core._restrict(run, run["policy"]["door"])  # a grant may have ended since the run began
         broken = self._broken_write(run["id"], seat["name"])
         held = seat["write"] and run["policy"]["write"] and turn_id not in self.core.holding
-        write = bool(seat["write"] and run["policy"]["write"] and not held and not broken and self.core.teams.may_write(run, seat["name"]))
+        write = bool(seat["write"] and run["policy"]["write"] and not held and not broken and self.core.groups.may_write(run, seat["name"]))
         asks = write and (bool(run["policy"].get("ask")) or strange(room))
         edits = write and not asks and self.core._asks_beyond(run["policy"]["door"], seat["harness"])
         if asks and not self.core._can_ask(seat["harness"]) or self.core.adapters.outside(seat["harness"]):
@@ -131,7 +131,7 @@ class Turns:
         before = tree(room["cwd"]) if write else None
         if write:
             self.core.states.begin(room, turn=turn_id, seat=seat["name"])
-        stage = self.core.teams.told(run, seat["name"], room["cwd"])
+        stage = self.core.groups.told(run, seat["name"], room["cwd"])
         files = []
         if not write and not room["lead"] and not self.core.adapters.lists_files(seat["harness"]):
             files = _files(room["cwd"])
@@ -258,8 +258,8 @@ class Turns:
                 f"{m['name']} ({' '.join(filter(None, [m['harness'], m['model']]))}){': ' + m['role'] if m['role'] else ''}"
                 for m in self.core.members() if m["harness"] in ready) + "."] if any(m["harness"] in ready for m in self.core.members()) else []),
             *(["Groups that the person has set up. To use one, give its name as `team` to start_team: " + "; ".join(
-                f"{t['name']} ({t['about'] or ', '.join(m['name'] for m in t['members'])})" for t in self.core.teams.listed() if not t["problem"]) + "."]
-              if self.core.teams.names() else []),
+                f"{t['name']} ({t['about'] or ', '.join(m['name'] for m in t['members'])})" for t in self.core.groups.listed() if not t["problem"]) + "."]
+              if self.core.groups.names() else []),
             f"Runs of rooms left for this request: {loaded['lead']['max_teams'] - used}. A room has at most "
             f"{loaded['limits']['seats']} seats."])
 

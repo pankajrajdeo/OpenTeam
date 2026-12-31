@@ -25,7 +25,7 @@ from ..crew.pictures import Pictures
 from ..crew.proposals import Proposals
 from ..crew.recall import Recall
 from ..crew.routines import Routines
-from ..crew.saved_teams import SavedTeams
+from ..crew.groups import Groups
 from ..crew.giving import Giving
 from ..crew.skills import Skills
 from ..crew.terminal import Terminal
@@ -98,7 +98,7 @@ class Core:
         self.accounts = Accounts(self)
         self.programs = Programs(self)
         self.routines, self.search, self.states = Routines(self), Search(self), States(self)
-        self.teams, self.tasks, self.peers = SavedTeams(self), Tasks(self), Peers(self)
+        self.groups, self.tasks, self.peers = Groups(self), Tasks(self), Peers(self)
         self.proposals, self.terminal = Proposals(self), Terminal(self)
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
         self.links, self.shelf = Links(self), Shelf(self)

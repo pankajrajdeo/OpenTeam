@@ -10,7 +10,7 @@ from ..crew.members import SEAT_FIELDS
 from ..projects import folders as projects
 from ..projects.folders import _names, tree, tree_changes
 from ..system import config
-from ..system.callers import OWNER, Principal, Refused, _text
+from ..system.callers import OWNER, Principal, Refused, check_text
 from ..system.config import CHATS
 from ..system.redact import redact
 from . import interrupt
@@ -32,12 +32,12 @@ class Work:
         """`team` names a group, with its own seats and way of working; `write` says whether its working member may change files."""
         self.core._allow(p, "owner", "lead")
         limits, flow, notices = config.load()["limits"], None, []
-        task = _text(task, "task")
+        task = check_text(task, "task")
         if team and (seats or like or mode):
             raise Refused("invalid", "A group has its own seats and way of working: leave out `seats`, `like` and `mode`.")
         if write is not None and not team:
             raise Refused("invalid", "`write` belongs to `team`; otherwise give it to a seat.")
-        if team and (self.core.teams.find(team) or {}).get("way") == "share":
+        if team and (self.core.groups.find(team) or {}).get("way") == "share":
             return self._start_sharing(p, team, task, cwd, project, request_id)
         if like:
             if seats:
@@ -58,8 +58,8 @@ class Work:
             rules = self.core._run(self.core._turn(p)["run"])["policy"] if p.scope == "lead" else {"door": p.scope, "write": bool(write)}
             if write and not rules["write"]:
                 raise Refused("read_only", "In this conversation no team member may change files.", 403, next="Leave out `write`: the members then propose the change.")
-            seats, flow = self.core.teams.ready(team, rules["write"] if write is None else write)
-            worker = self.core.teams.worker(seats, flow)
+            seats, flow = self.core.groups.ready(team, rules["write"] if write is None else write)
+            worker = self.core.groups.worker(seats, flow)
             held = write is None and worker and worker["write"] and self.core._held_back(rules["door"], rules, worker)
             if held:
                 worker["write"] = False
@@ -130,20 +130,20 @@ class Work:
     def _start_sharing(self, p: Principal, team: str, task: str, cwd, project, request_id) -> dict:
         """A group with one task list. A lead takes its members into its own list; a coding agent starts it with a lead of its own."""
         if p.scope == "lead":
-            _, crew = self.core.teams.crew(team)
+            _, crew = self.core.groups.crew(team)
             self.db.update("rooms", p.room, crew=json.dumps(crew))
             return {"team": team, "members": [s["name"] for s in crew["members"]], "next": "This group works from one task list. Split the work now with plan_tasks and name these members in `for`."}
         project = self.core._folder(p, cwd, project)[1]
         if not project:
             raise Refused("project_required", "A group that shares a task list works in a project.", allowed=list(config.load()["projects"]))
-        return self.core.teams.share(p, team, text=task, project=project, request_id=request_id)
+        return self.core.groups.share(p, team, text=task, project=project, request_id=request_id)
 
     def start_task(self, p: Principal, *, text=None, project=None, origin_ref=None, request_id=None, files=None, access=None, place=None,
                    lead=None, around=(), web=None, tidy=None, crew=None) -> dict:
         """A task without a coding agent: a room with one lead. `tidy` names the project whose memory it may propose to rewrite;
         `crew` are the seats among which the lead may share the work, else those of the project."""
         self.core._allow(p, "owner", "web", *CHATS)
-        text, files = _text(text, "text"), self.core.files.check(files)
+        text, files = check_text(text, "text"), self.core.files.check(files)
         if self.core._seen(p, request_id):
             return self.core._once(p, request_id, dict)
         door = p.scope
@@ -170,7 +170,7 @@ class Work:
         own way, unless only some of it are asked or a mode is named. `under` makes the run that a new one belongs to."""
         self.core._allow(p, "owner", "lead", "web", *CHATS)
         room = self.core._room(p, room_id)
-        text, files = _text(text, "text"), self.core.files.check(files)
+        text, files = check_text(text, "text"), self.core.files.check(files)
         limits = config.load()["limits"]
         everyone = [s["name"] for s in self.core._seats(room_id)]
         if isinstance(to, str):
@@ -187,14 +187,14 @@ class Work:
             self._mode(mode or "parallel", len(seats), limits)
         door, project = self.core._door(p), self.core._project(room)
         if door in CHATS and not project and room["cwd"] != self._own_folder():
-            raise Refused("project_required", "This room works in a folder that is not a configured project, so it cannot "
+            raise Refused("project_required", "This conversation works in a folder that is not a configured project, so it cannot "
                           f"be continued from {config.app_name(door)}.", 403, next="On the machine, add the folder under [projects] in config.toml.")
         if projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir():
             raise Refused("copy_gone", f"The separate copy of this conversation was removed. Its work is on the branch {room['branch']}.", 409,
                           next="Start a new conversation from that branch.")
         self.core._readable(room["cwd"])
         if not self.core._seen(p, request_id):
-            self.core.teams.discard(p, room_id, text)
+            self.core.groups.discard(p, room_id, text)
         now_tree = tree(room["cwd"])
         stop: list[int] = []
         if access is not None:
@@ -222,8 +222,8 @@ class Work:
                     self.core._restrict(active, door, bool(p.device))
                     seq = self.core._message(room_id, active["id"], p.sender, "ask", text, seats, files=self.core.files.attach(files, room_id) if files else None)
                     if active["flow"]:
-                        self.core.teams.note(active, seq)
-                    who = self.core.teams.joins(active, seats, bool(to)) if active["flow"] else seats
+                        self.core.groups.note(active, seq)
+                    who = self.core.groups.joins(active, seats, bool(to)) if active["flow"] else seats
                     if not interrupt.tell(self.core, active, who, seq, stop, now=bool(now) and p.scope != "lead"):
                         raise Refused("limit_turns", f"This run has used its {limits['turns']} turns.", 429,
                                       next="Wait for it to finish, then say it again.")
@@ -260,7 +260,7 @@ class Work:
                 notices.append(f"No seat can read the web in this run, because it was asked for from {door}.")
             above = parent["id"] if parent else under() if under else None
             run = self.core._begin(room_id, "lead" if under else p.sender, text, seats, flow["way"] if flow else mode or "parallel", policy, now_tree,
-                                   above, notices, self.core.teams._again(files) if files else files, flow=flow)
+                                   above, notices, self.core.groups._again(files) if files else files, flow=flow)
             return {"room": room_id, "run": run, "state": "queued", "seats": seats, "notices": notices}
         result = self.core._once(p, request_id, action)
         self.halt(stop)
@@ -355,7 +355,7 @@ class Work:
         def action():
             run = self.core._active(room_id)
             if not run:
-                raise Refused("idle", "Nothing is running in this room.", 409)
+                raise Refused("idle", "Nothing is running in this conversation.", 409)
             if p.scope == "lead" and run["parent_run"] != self.core._turn(p)["run"]:
                 raise Refused("not_allowed", "A lead can only cancel what it started.", 403)
             if seat and self._stop_one(run, seat, now_tree, stop):
@@ -381,7 +381,7 @@ class Work:
         turns = self.db.all(f"SELECT * FROM turns WHERE run=? AND seat=? AND state IN {LIVE}", run["id"], seat)
         if not turns:
             raise Refused("not_active", f"{seat} is not at work now, so there was nothing to stop.", 409)
-        if len(run["seats"]) < 2 or self.core.teams.phase(run, seat) in ("plan", "work", "repair"):
+        if len(run["seats"]) < 2 or self.core.groups.phase(run, seat) in ("plan", "work", "repair"):
             return False
         for turn in turns:
             stop.append(turn["id"])

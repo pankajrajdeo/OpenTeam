@@ -27,7 +27,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 
 | File | Owns |
 |---|---|
-| `members.py`, `saved_teams.py`, `comparing.py`, `giving.py` | Named members and seat checks; groups; "Check each other"; who has a skill or tool |
+| `members.py`, `groups.py`, `comparing.py`, `giving.py` | Named members and seat checks; groups; "Check each other"; who has a skill or tool |
 | `tasks.py`, `handout.py`, `joining.py` | Shared work: the list, starting and waking, joining finished work |
 | `peers.py`, `terminal.py`, `progress.py`, `used.py` | Messages between tasks; a task in the person's terminal; how far; what it used |
 | `memory.py`, `notes.py`, `gate.py`, `recall.py` | What the team remembers and may save; looking up earlier work |
@@ -104,7 +104,7 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `POST /api/messages/SEQ/now`, `/take-back` | W | A waiting message counts now, or is taken back |
 | `POST /api/rooms/ID/instead` `{run, seat}` | O W | Another program takes over a turn that waits for a limit |
 | `POST /api/stop-everything` P | W | End all work |
-| `GET /api/at-work`, `/approvals`, `/usage`, `/recall?q=` | O W | What goes on; pending approvals; limits and use; earlier work |
+| `GET /api/at-work`, `/usage` | O W | What goes on; limits and use |
 | `GET /api/overview?project=` | O W C | Where a project stands |
 | `GET /api/search?q=` | O W | One entry per conversation, best first |
 | `GET /api/steps/ID` | O W | One step in full |
@@ -120,8 +120,8 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 |---|---|---|
 | `POST /api/members` `{name, harness, model?, effort?, role?, account?, skills?, tools?, sub?, web?, was?}`, `/members/NAME/delete` | O W | Add, change or remove a member |
 | `POST /api/crew` `{lead?, off?}` | O W | Who leads; which harnesses are off |
-| `GET /api/teams` | O W | Groups, each with its last five runs |
-| `POST /api/teams`, `/teams/NAME/delete` | O H | Add, change, delete a group |
+| `GET /api/groups` | O W | Groups, each with its last five runs |
+| `POST /api/groups`, `/groups/NAME/delete` | O H | Add, change, delete a group |
 | `POST /api/give` `{what, name, members}` | H | Who has a skill or tool |
 | `GET /api/voice?language=`, `POST /api/voice` `{language}` | any signed in; POST: O W | Dictation state; download |
 | `GET /api/voice/NAME` | any signed in | A file listed in `server/voice.py` |

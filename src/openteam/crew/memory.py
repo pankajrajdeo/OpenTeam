@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ..engine import prompts
 from ..system import config
-from ..system.callers import Principal, _text, refuse
+from ..system.callers import Principal, check_text, refuse, shown_name
 from ..system.redact import redact
 from ..system.routes import route
 from . import gate, notes
@@ -186,7 +186,7 @@ class Memory:
 
     def add(self, project: str | None, text, by: str = "you", replaces: str | None = None, room=None, action="added", why=None, seq=None, run=None) -> dict:
         """One line: what the person said themselves, what a member saves, or what they accepted."""
-        line = " ".join(_text(text, "text").split())
+        line = " ".join(check_text(text, "text").split())
         if len(line) > MAX_LINE:
             raise refuse("too_long", f"One thing to remember may have {MAX_LINE} characters; this has {len(line)}.")
         with self.db.tx():
@@ -242,7 +242,7 @@ class Memory:
 
     def write_note(self, project: str, name, *, title=None, about=None, kind=None, text=None, seen=None) -> dict:
         """The person's editor for a note. `seen` is the text that they began with."""
-        said = _text(text, "text").strip()
+        said = check_text(text, "text").strip()
         if len(said) > notes.MOST_TEXT:
             raise refuse("too_long", f"A note may have {notes.MOST_TEXT:,} characters; this has {len(said):,}.", field="text")
         now = notes.parse(notes.raw(self.folder(project), name))[1]
@@ -313,7 +313,7 @@ class Memory:
         self.core._allow(p, "seat", "lead", "owner")
         if self.saves() == "off":
             raise refuse("off", "Members remember nothing here: the person set it so.", 403, next="Go on with your work.")
-        said = _text(text, "text").strip() if note else " ".join(_text(text, "text").split())
+        said = check_text(text, "text").strip() if note else " ".join(check_text(text, "text").split())
         why = redact(" ".join(str(why or "").split())[:200]) or None
         if len(said) > (notes.MOST_TEXT if note else MAX_LINE):
             raise refuse("too_long", f"{'A note' if note else 'One thing to remember'} may have {notes.MOST_TEXT if note else MAX_LINE} characters.")
@@ -352,7 +352,7 @@ class Memory:
                             or self.db.value("SELECT max(seq) FROM messages WHERE room=?", room["id"]))
             shown = title or note if note else clean.rstrip(".")
             where = project or "every project"
-            who = "The team lead" if by == "lead" else by[:1].upper() + by[1:]
+            who = shown_name(by, "The team lead")
             if reason:
                 self._wait(turn, project, clean, why, reason, replaces=replaces, cleaned=clean != said, seq=seq, **more)
                 self._tell(turn, f"{who} would like to remember for {where}: “{shown}”. It waits for your yes under Remembered, because {gate.BECAUSE[reason]}.")
@@ -389,7 +389,7 @@ class Memory:
         project = self.core._run(turn["run"])["policy"].get("tidy")
         if not project:
             raise refuse("not_allowed", "Only a tidying run can propose a new text for the whole memory.", 403)
-        said = _text(text, "text").strip()
+        said = check_text(text, "text").strip()
         if len(said) > MAX_TEXT:
             raise refuse("too_long", f"The memory of a project may have {MAX_TEXT} characters; this has {len(said)}.")
         with self.db.tx():
@@ -708,7 +708,7 @@ def _take_out(call):
 @route("POST", "/api/memory/erase", "owner", "web")
 def _erase(call):
     note = call.args.get("note")
-    return call.core.memory.erase(_text(_project(call), "project") if note else _project(call), call.args.get("line"), note)
+    return call.core.memory.erase(check_text(_project(call), "project") if note else _project(call), call.args.get("line"), note)
 
 
 @route("POST", "/api/memory/seen", "web")
@@ -718,18 +718,18 @@ def _seen(call):
 
 @route("GET", "/api/memory/note", "owner", "web")
 def _note(call):
-    return call.core.memory.note(_text(_project(call), "project"), call.args.get("name"))
+    return call.core.memory.note(check_text(_project(call), "project"), call.args.get("name"))
 
 
 @route("POST", "/api/memory/note", "owner", "web")
 def _write_note(call):
-    return call.core.memory.write_note(_text(_project(call), "project"), call.args.get("name"),
+    return call.core.memory.write_note(check_text(_project(call), "project"), call.args.get("name"),
                                        **{k: call.args.get(k) for k in ("title", "about", "kind", "text", "seen")})
 
 
 @route("POST", "/api/memory/note/remove", "owner", "web")
 def _remove_note(call):
-    return call.core.memory.remove_note(_text(_project(call), "project"), call.args.get("name"))
+    return call.core.memory.remove_note(check_text(_project(call), "project"), call.args.get("name"))
 
 
 @route("POST", "/api/memory/settings", "web", here=True)      # never the owner's token: an agent works with it, and could loosen this
@@ -739,12 +739,12 @@ def _settings(call):
 
 @route("POST", "/api/memory/tidy", "owner", "web")
 def _tidy(call):
-    return call.core.memory.tidy(_text(_project(call), "project"))
+    return call.core.memory.tidy(check_text(_project(call), "project"))
 
 
 @route("POST", "/api/memory/inside", "web", here=True)
 def _inside(call):
-    project = _text(_project(call), "project")
+    project = check_text(_project(call), "project")
     if "take" in call.args:
         return call.core.memory.take_over(project, call.args["take"] is True)
     return call.core.memory.keep_inside(project, call.args.get("on") is True)
@@ -752,7 +752,7 @@ def _inside(call):
 
 @route("GET", "/api/memory/found", "web", here=True)
 def _found(call):
-    return {"found": call.core.memory.found(_text(_project(call), "project"))}
+    return {"found": call.core.memory.found(check_text(_project(call), "project"))}
 
 
 @route("POST", r"/api/memory/history/(\d+)", "owner", "web")

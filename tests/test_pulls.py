@@ -1,12 +1,10 @@
 """Pull requests: nothing leaves before the click, and then only what was shown. `gh` is tests/fakes/gh and `origin` a folder."""
 import json
 import re
-import subprocess
 import threading
 from datetime import datetime, timezone
 
-import pytest
-from stage import AGENT, SLACK, WEB, configure, git, refused
+from stage import AGENT, SLACK, WEB, ask, git, refused
 
 from openteam.projects import folders as projects, github
 from openteam.system.callers import OWNER, Principal
@@ -17,89 +15,6 @@ PHONE = Principal("web", device=1)
 def iso(at):
     return datetime.fromtimestamp(at, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 KEY = "ghp_" + "a1B2" * 9
-
-
-def ask(folder, *args):
-    return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True).stdout.strip()
-
-
-class Hub:
-    """What GitHub would be: a bare repository, and the state that the fake gh reads."""
-
-    def __init__(self, folder):
-        self.folder, self.bare = folder / "gh", folder / "hub" / "acme" / "shop.git"
-        self.folder.mkdir()
-        self.bare.mkdir(parents=True)
-        git(self.bare, "init", "-q", "--bare", "-b", "main")
-        self.set(repos={"acme/shop": {}})
-
-    def state(self):
-        return json.loads((self.folder / "state.json").read_text())
-
-    def set(self, **values):
-        file = self.folder / "state.json"
-        now = json.loads(file.read_text()) if file.exists() else {}
-        new = file.with_suffix(".new")
-        new.write_text(json.dumps({**now, **values}))
-        new.replace(file)
-
-    def shop(self, **values):
-        self.set(repos={"acme/shop": {**self.state()["repos"]["acme/shop"], **values}})
-
-    @property
-    def pulls(self):
-        return self.state()["repos"]["acme/shop"].get("pulls", {})
-
-    def pull(self, number, /, **values):
-        pulls = self.pulls
-        pulls[str(number)] = {**pulls.get(str(number), {}), **values}
-        self.shop(pulls=pulls)
-
-    def calls(self, *begin):
-        file = self.folder / "calls.jsonl"
-        lines = [json.loads(x) for x in file.read_text().splitlines()] if file.exists() else []
-        return [c for c in lines if c["args"][:len(begin)] == list(begin)]
-
-    def head(self, branch):
-        return ask(self.bare, "rev-parse", "--verify", "-q", f"refs/heads/{branch}")
-
-    def branches(self):
-        return ask(self.bare, "for-each-ref", "--format=%(refname:short)", "refs/heads").split()
-
-
-@pytest.fixture
-def hub(tmp_path, monkeypatch):
-    made = Hub(tmp_path)
-    settings = tmp_path / "gitconfig"
-    settings.write_text(f'[user]\n name = Sam\n email = sam@example.com\n[url "{tmp_path}/hub/"]\n insteadOf = https://github.com/\n')
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
-    monkeypatch.setenv("FAKE_GH", str(made.folder))
-    return made
-
-
-def connect(folder):
-    git(folder, "branch", "-M", "main")
-    git(folder, "remote", "add", "origin", "https://github.com/acme/shop.git")
-    git(folder, "push", "-q", "origin", "main")
-
-
-@pytest.fixture
-def ready(stage, home, repo, hub):
-    connect(repo)
-    configure(home, repo)
-    stage.hub, stage.edits = hub, {"a.py": "two\n"}
-
-    def act(seat, spec, tools):
-        if "text of a pull request" in spec.prompt.split("## Objective")[-1]:
-            return "Here it is.\n\n**Title: Say two instead of one**\n\nIt said one.\n\nChecked with `make test`."
-        for name, text in stage.edits.items() if spec.write else ():
-            file = projects.Path(spec.cwd) / name
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(text)
-        return "Done"
-    stage.act = act
-    stage.start().core.grant("site", "web")
-    return stage
 
 
 def work(stage, text="Say two", **more):

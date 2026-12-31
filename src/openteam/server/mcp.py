@@ -271,7 +271,7 @@ TOOLS = {
 
 def tools(core: Core, p: Principal) -> list[dict]:
     turn = core._turn(p) if p.scope in ("seat", "lead") else None
-    checks = p.scope == "seat" and core.teams.checking(turn)
+    checks = p.scope == "seat" and core.groups.checking(turn)
     due = comparing.expects(core, turn) if p.scope == "seat" else None
     beside = due and ("claims" if "claims" in due else "compare")
     hidden = [] if turn and core.unasked(turn["run"]) else ["quiet"]      # only where OpenTeam itself started the work
@@ -414,7 +414,7 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
     elif name == "list_teams":
         return core.rooms(p, args.get("limit", 20))
     elif name == "list_models":
-        ready = [{k: t[k] for k in ("name", "about", "way", "members", "problem")} for t in core.teams.listed()]
+        ready = [{k: t[k] for k in ("name", "about", "way", "members", "problem")} for t in core.groups.listed()]
         return {**core.models(p, **args), **({"members": core.members()} if core.members() else {}), **({"ready_teams": ready} if ready else {})}
     elif name == "share_file":
         return core.files.share(p, **args)

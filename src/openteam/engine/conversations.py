@@ -11,7 +11,7 @@ import time
 from ..projects import folders as projects
 from ..projects.folders import tree
 from ..system import config
-from ..system.callers import Principal, Refused, _text, called
+from ..system.callers import Principal, Refused, check_text, called
 from ..system.config import CHATS
 from ..system.redact import redact
 from . import interrupt, prompts, waiting
@@ -56,7 +56,7 @@ class Conversations:
         rooms = [self.core.reading.summary(r) for r in ([lead] if lead else []) + teams]
         ready = [n for n, s in self.core._agents().items() if s["ok"]]
         return {"rooms": rooms, "waiting": any(r["state"] == "needs_input" for r in rooms),
-                "members": list(dict.fromkeys([m["name"] for m in self.core.members()] + self.core.teams.names() + ready + [s["name"] for r in teams for s in self.core._seats(r["id"])]))}
+                "members": list(dict.fromkeys([m["name"] for m in self.core.members()] + self.core.groups.names() + ready + [s["name"] for r in teams for s in self.core._seats(r["id"])]))}
 
     def conversation(self, p: Principal, room_id: str) -> dict:
         """Everything of the conversation that a room belongs to: its rooms in full, the lead's first."""
@@ -88,7 +88,7 @@ class Conversations:
         or else to a new room of just them. With a `way` they work together as a group would. Without names it goes to whoever asked something, else to the lead, else to
         the room this thread is about, else to a new lead. `web`: a new conversation may read the web unless the person says no."""
         self.core._allow(p, "owner", "web", *CHATS)
-        text, origin_ref, chosen = _text(text, "text"), _text(origin_ref, "origin_ref"), lead
+        text, origin_ref, chosen = check_text(text, "text"), check_text(origin_ref, "origin_ref"), lead
         to = [called(n) for n in to] if isinstance(to, list) else to
         lead, teams = self._thread(p.scope, origin_ref)
         if origin_ref.startswith(("web:", "room:")) if p.scope in CHATS else not (lead or teams or origin_ref.startswith("web:")):
@@ -105,15 +105,15 @@ class Conversations:
             return self.core.start_task(p, text=text + self.earlier(teams), project=project, origin_ref=origin_ref, request_id=request_id,
                                         files=files, access=access, place=place, lead=chosen, around=teams, web=web)
         wanted = {str(name).lower() for name in to}
-        named = [t for t in self.core.teams.names() if t.lower() in wanted]
+        named = [t for t in self.core.groups.names() if t.lower() in wanted]
         if named:
             if len(wanted) > 1:
                 raise Refused("one_team", f"{named[0]} is a group. Name one group alone, without other members or groups.")
-            return self.core.teams.run_in_thread(p, named[0], text=text, origin_ref=origin_ref, project=project, request_id=request_id, files=files,
+            return self.core.groups.run_in_thread(p, named[0], text=text, origin_ref=origin_ref, project=project, request_id=request_id, files=files,
                                                  access=access, place=place, lead=chosen, now=now, web=web)
         if way and way != "parallel":
-            team = self.core.teams.unsaved(list(dict.fromkeys(str(name) for name in to)), way)
-            return self.core.teams.run_in_thread(p, team, text=text, origin_ref=origin_ref, project=project, request_id=request_id, files=files,
+            team = self.core.groups.unsaved(list(dict.fromkeys(str(name) for name in to)), way)
+            return self.core.groups.run_in_thread(p, team, text=text, origin_ref=origin_ref, project=project, request_id=request_id, files=files,
                                                  access=access, place=place, lead=chosen, now=now, web=web)
         for team in teams:
             found = [s["name"] for s in self.core._seats(team["id"]) if s["name"].lower() in wanted]
@@ -173,7 +173,7 @@ class Conversations:
 
     def rename(self, p: Principal, room_id: str, name=None) -> dict:
         self.core._allow(p, "owner", "web")
-        name = redact(_text(name, "name")).split("\n")[0][:80]
+        name = redact(check_text(name, "name")).split("\n")[0][:80]
         with self.db.tx():
             self.core._room(p, room_id)
             self.db.update("rooms", room_id, name=name)
@@ -225,7 +225,7 @@ class Conversations:
                 self.core._access(p, access, project, room["access"])
                 self.db.update("rooms", one, access=access)
                 seats = self.core._seats(one)
-                worker = self.core.teams.worker(seats, json.loads(room["team"])) if room["team"] else seats[0] if len(seats) == 1 else None
+                worker = self.core.groups.worker(seats, json.loads(room["team"])) if room["team"] else seats[0] if len(seats) == 1 else None
                 if access != "read" and worker and not worker["write"] and project and (
                         self.core._can_ask(worker["harness"]) or self.core.adapters.writes_confined(worker["harness"])):
                     self.db.run("UPDATE seats SET write=1 WHERE room=? AND name=?", one, worker["name"])
@@ -249,11 +249,11 @@ class Conversations:
     def delete_room(self, room_id: str) -> None:
         with self.db.tx():
             if not self.db.one("SELECT id FROM rooms WHERE id=?", room_id):
-                raise Refused("not_found", f"No room {room_id!r}.", 404)
+                raise Refused("not_found", f"No conversation {room_id!r}.", 404)
             ids = [room_id] + [r["id"] for r in self.db.all("SELECT id FROM main.rooms WHERE parent_room=? OR aside IN (SELECT id FROM backs WHERE room=?)",
                                                             room_id, room_id) if r["id"] != room_id]
             if any(self.core._active(i) for i in ids):
-                raise Refused("busy", "A run is active in this room.", 409, next="Cancel it first.")
+                raise Refused("busy", "A run is active in this conversation.", 409, next="Cancel it first.")
             self.core.states.forget(ids, [(r["cwd"], r["id"]) for r in self.db.all(
                 f"SELECT o.cwd, r.id FROM main.runs r JOIN main.rooms o ON o.id=r.room WHERE o.id IN ({','.join('?' * len(ids))})", *ids)])
             self.core.branches.leave(ids)

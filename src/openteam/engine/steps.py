@@ -11,7 +11,6 @@ from ..system.routes import route
 from .outcome import says
 
 KINDS = ("command", "read", "edit", "search", "web", "tool", "plan", "think", "agent", "image", "say")
-STATES = ("running", "done", "failed", "denied", "stopped")
 SHOWN = ("added", "removed", "exit", "items", "model", "effort", "tokens", "now")     # what one line about a step needs
 CHANGES = ("command", "edit", "tool")          # after these the files may be other ones
 TEXT = 20_000            # characters kept of one part of a step: the beginning and the end

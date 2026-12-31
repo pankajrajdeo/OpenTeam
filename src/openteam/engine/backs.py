@@ -17,7 +17,7 @@ from pathlib import Path
 from ..crew.joining import commit
 from ..crew.tasks import SETTLED
 from ..projects import folders, records, states
-from ..system.callers import Refused
+from ..system.callers import Refused, shown_name
 from ..system.routes import route
 from .db import LIVE
 
@@ -36,10 +36,6 @@ SAYS = {"keep": "did nothing since then, stays as it is", "copy": "goes back, an
 
 def refuse(code: str, message: str, status: int = 409, **more) -> Refused:
     return Refused(code, message, status, **more)
-
-
-def name_of(seat: str) -> str:
-    return "The lead" if seat == "lead" else seat[:1].upper() + seat[1:]
 
 
 def clock(at: float) -> str:
@@ -68,7 +64,7 @@ class Backs:
         said = found[0] if found else None
         if not said or (seq is not None and said["kind"] != "answer") or (before is not None and (said["sender"], said["kind"]) != ("human", "ask")):
             raise refuse("not_found", "There is no such place to go back to.", 404)
-        whose = "the lead" if said["sender"] == "lead" else name_of(said["sender"])
+        whose = shown_name(said["sender"], "the lead")
         words = f"before the person's message of {clock(said['at'])}" if before is not None else f"after {whose}'s answer of {clock(said['at'])}"
         return {"room": room, "seq": said["seq"] - (before is not None), "at": said["at"], "words": words, "said": said}
 
@@ -175,7 +171,7 @@ class Backs:
             if e["before"] and e["ended"] is None:                # still at work: what it did so far, for whoever looks
                 e = {**e, "after": states.state(e["folder"], like=e["before"])[0]}
             if not (e["before"] and e["after"] and states.reached(e)):
-                whose = f"{name_of(e['seat'])}'s work" if e["seat"] else "what was done"
+                whose = f"{shown_name(e['seat'])}'s work" if e["seat"] else "what was done"
                 out["why"] = out["why"] or f"Files cannot go back past {whose} of {clock(e['at'])}: {records.as_of_now(e['why']) or (states.BEGUN if not states.reached(e) else 'its state could not be read')}."
             out["folders"].setdefault(e["folder"], {"room": kept[e["folder"]], "rows": []})["rows"].append(e)
         saved = {e["turn"] for e in rows}
@@ -185,7 +181,7 @@ class Backs:
             old = {int(r) for r in refs if r.isdigit()}         # runs of earlier versions, which kept only the state before a run
             lost = next((t for t in after.values() if t["tree"] and t["id"] not in saved and (t["run"] in old or (t["started"] or begun) < begun or (t["ended"] or 0) < time.time() - states.DAYS * 86400)), None)
             if lost:
-                out["why"] = f"Files cannot go back past {name_of(lost['seat'])}'s work of {clock(lost['started'])}: no state was kept from before it."
+                out["why"] = f"Files cannot go back past {shown_name(lost['seat'])}'s work of {clock(lost['started'])}: no state was kept from before it."
         return out
 
     # ---- what the panel shows --------------------------------------------------------------------------
@@ -233,7 +229,7 @@ class Backs:
     def _busy(self, later: dict) -> list[str]:
         """Who is at work in this conversation. A question that waits for the person is no work."""
         ids = later["ids"]
-        names = [name_of(t["seat"]) for t in self.db.all(f"SELECT seat FROM turns WHERE state IN {LIVE} AND room IN ({marks(ids)})", *ids)]
+        names = [shown_name(t["seat"]) for t in self.db.all(f"SELECT seat FROM turns WHERE state IN {LIVE} AND room IN ({marks(ids)})", *ids)]
         waits = self.db.one(f"SELECT 1 FROM runs WHERE state IN {LIVE} AND room IN ({marks(ids)})", *ids) or self.db.one(
             f"SELECT 1 FROM tasks WHERE state IN ('doing','joining') AND room IN ({marks(ids)})", *ids)
         return list(dict.fromkeys(names)) or (["The team"] if waits else [])
@@ -244,7 +240,7 @@ class Backs:
             if ident > 0 and any(states.overlap(top, folder) for top in tops):
                 t = self.db.one("SELECT t.seat, t.room, r.name FROM turns t JOIN rooms r ON r.id=t.room WHERE t.id=?", ident)
                 if t and t["room"] not in later["ids"]:
-                    return f"Files cannot go back now: {name_of(t['seat'])} is changing this folder in “{t['name']}”."
+                    return f"Files cannot go back now: {shown_name(t['seat'])} is changing this folder in “{t['name']}”."
         return None
 
     def _rest(self, point: dict, later: dict) -> dict:
@@ -388,7 +384,7 @@ class Backs:
         """The row in the conversation. It is also how every member hears of it."""
         names = ", ".join(kept["files"][:20]) + (f" and {len(kept['files']) - 20} more" if len(kept["files"]) > 20 else "")
         if what == "files":
-            whose = f" of {name_of(kept['who'])}" if kept["who"] else ""
+            whose = f" of {shown_name(kept['who'])}" if kept["who"] else ""
             return f"The person took back the changes{whose} since {plan['words'].split(' ', 1)[1]}: {names or 'none'}. Read the files again."
         files = f" The files were put back too: {names}." if names else f" {NOT_BACK}" if what == "talk" and plan["changed"] else ""
         return f"The person went back to {plan['words']}. What was said and done after that does not count any more.{files}"

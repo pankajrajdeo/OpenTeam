@@ -180,11 +180,6 @@ def guarded(cwd: str, path: str) -> bool:
     return any(part.startswith(".") for part in full.relative_to(folder).parts) or full.name.lower() in STEERS | RUNS_LATER
 
 
-@route("GET", "/api/approvals", "owner", "web")
-def _list(call):
-    return call.core.approvals.pending()
-
-
 @route("GET", r"/api/approvals/(\d+)/original", "web", here=True)
 def _original(call, ident):
     """All of an action of which the card shows only a part: each text in pieces, [text, is it a secret]."""

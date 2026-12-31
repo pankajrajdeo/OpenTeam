@@ -13,7 +13,7 @@ from ..engine import prompts
 from ..engine.db import ACTIVE
 from ..projects import search
 from ..system import config
-from ..system.callers import Refused, _int
+from ..system.callers import Refused, check_int, shown_name
 from ..system.routes import route
 
 MOST = 8             # hits
@@ -108,7 +108,7 @@ class Recall:
         if room or seq:
             found = self.db.one("SELECT * FROM rooms WHERE id=?", room)
             entry = found and self._sees(p, door, project, own, found) and next(
-                (m for m in self.core._messages("room=? AND seq=?", room, _int(seq, "seq", 1, 2**60)) if self._ended(m, p)), None)
+                (m for m in self.core._messages("room=? AND seq=?", room, check_int(seq, "seq", 1, 2**60)) if self._ended(m, p)), None)
             if not entry:
                 raise Refused("not_found", "There is no such entry that you can read.", 404)
             text = entry["text"]
@@ -178,7 +178,7 @@ class Recall:
             if run["state"] in ACTIVE:
                 work.append(self._stands(room, run))
             elif len(lately) < 10:
-                lately.append({**self._line(room, run), "at": run["ended"] or run["started"], "result": self._result(room, run)})
+                lately.append({**self._line(room, run), "at": run["ended"] or run["started"], "result": self._result(run)})
         private = p.scope in ("owner", "web")
         return {"project": project, "at_work": work, "finished_lately": lately, "remembered": self.core.memory.read(project),
                 **({"proposals": sum(w["project"] == project for w in self.core.memory.proposals())} if private else {})}
@@ -186,11 +186,11 @@ class Recall:
     def _line(self, room: dict, run: dict) -> dict:
         return {"room": room["id"], "name": room["name"], "members": [s["name"] for s in self.core._seats(room["id"])], "state": run["state"], "ask": _short(run["ask"], 300)}
 
-    def _result(self, room: dict, run: dict) -> str:
+    def _result(self, run: dict) -> str:
         """What came of it, in a sentence or two. With several members each one is named."""
         final = [(name, m) for name, (_, m) in self.core.reading._final(run).items() if m]
         said = [(name, _said(m["text"], 240 if len(final) == 1 else 120)) for name, m in final]
-        return " ".join(f"{name[:1].upper() + name[1:]}: {text}" if len(final) > 1 else text for name, text in said if text)
+        return " ".join(f"{shown_name(name)}: {text}" if len(final) > 1 else text for name, text in said if text)
 
     def _stands(self, room: dict, run: dict) -> dict:
         """One conversation that is at work: who, since when, how far, and what waits for the person."""
@@ -229,11 +229,6 @@ class Recall:
 @route("GET", "/api/at-work", "owner", "web")
 def _at_work(call):
     return call.core.recall.at_work(call.p)
-
-
-@route("GET", "/api/recall", "owner", "web")
-def _recall(call):
-    return call.core.recall.recall(call.p, query=call.args.get("q"), project=call.args.get("project") or None)
 
 
 @route("GET", "/api/overview", "owner", "web", *config.CHATS)

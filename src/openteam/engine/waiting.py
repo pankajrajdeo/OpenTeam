@@ -10,7 +10,7 @@ import json
 import time
 
 from ..system import config
-from ..system.callers import Principal, Refused, _text
+from ..system.callers import Principal, Refused, check_text
 from ..system.config import CHATS
 from ..system.redact import redact
 from ..system.routes import route
@@ -84,12 +84,12 @@ class Waiting:
     def keep(self, p: Principal, *, channel=None, thread=None, msg=None, who=None, text=None, names=None, earlier=None) -> dict:
         """A colleague wrote to the team in a channel that belongs to a project."""
         self.core._allow(p, *CHATS)
-        channel, thread, msg = _text(channel, "channel"), _text(thread, "thread"), _text(msg, "msg")
+        channel, thread, msg = check_text(channel, "channel"), check_text(thread, "thread"), check_text(msg, "msg")
         project = (saved(p.scope).get("channels") or {}).get(channel)
         if project not in config.load()["projects"]:
             raise Refused("not_found", "This channel belongs to no project.", 404)
         ref = f"{channel};messageid={thread}" if p.scope == "teams" else f"{channel}:{thread}"
-        ident = self.add("chat", key=f"{p.scope}:{channel}:{msg}", channel=f"{p.scope}:{channel}", ref=ref, who=who, text=_text(text, "text"),
+        ident = self.add("chat", key=f"{p.scope}:{channel}:{msg}", channel=f"{p.scope}:{channel}", ref=ref, who=who, text=check_text(text, "text"),
                          project=project, door=p.scope, names=names or (), earlier=earlier or ())
         return {"id": ident}
 

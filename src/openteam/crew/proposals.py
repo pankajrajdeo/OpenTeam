@@ -9,7 +9,7 @@ import json
 import time
 
 from ..projects import folders as projects
-from ..system.callers import Principal, _text, called, refuse
+from ..system.callers import Principal, called, check_text, refuse, shown_name
 from ..system.redact import redact
 from ..system.routes import route
 from . import routines, skill_sources, skills
@@ -27,7 +27,7 @@ class Proposals:
 
     def routine(self, p, *, name=None, text=None, when=None, to=None, access=None, same=False) -> dict:
         turn, run, room = self._from(p)
-        name, said = " ".join(_text(name, "name").split())[:60], _text(text, "text").strip()
+        name, said = " ".join(check_text(name, "name").split())[:60], check_text(text, "text").strip()
         if len(said) > ROUTINE_TEXT:
             raise refuse("too_long", f"The task of a routine may have {ROUTINE_TEXT:,} characters.", field="text")
         targets = self.core.routines.targets()
@@ -47,7 +47,7 @@ class Proposals:
 
     def skill(self, p, *, name=None, about=None, text=None) -> dict:
         turn, run, room = self._from(p)
-        said = _text(text, "text")
+        said = check_text(text, "text")
         if len(said) > SKILL_TEXT:
             raise refuse("too_long", f"A proposed skill may have {SKILL_TEXT:,} characters. Leave out what the member finds elsewhere.", field="text")
         try:
@@ -83,7 +83,7 @@ class Proposals:
             self.db.insert("proposals", kind=kind, data=json.dumps(clean), project=project, by=turn["seat"], room=turn["room"], at=time.time(),
                            cleaned=int(cleaned or any(clean[k] != data[k] for k in data)),
                            seq=self.db.value("SELECT max(seq) FROM messages WHERE room=? AND sender='human'", turn["room"]))
-            self.core._message(turn["room"], turn["run"], "openteam", "notice", f"{routines._who(turn['seat'])} proposes the {kind} “{clean['name']}”. "
+            self.core._message(turn["room"], turn["run"], "openteam", "notice", f"{shown_name(turn['seat'], 'The team')} proposes the {kind} “{clean['name']}”. "
                                f"It waits for your yes under {'Routines' if kind == 'routine' else 'Tools > Skills'}.", ["human"], turn=turn["id"])
             self.core._event("room", turn["room"], None, {"room": turn["room"], "state": "proposal"})
         return {"proposed": True, **({"access": clean["access"]} if kind == "routine" else {}),

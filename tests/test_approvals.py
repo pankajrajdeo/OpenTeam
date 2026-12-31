@@ -3,6 +3,7 @@ import pytest
 from stage import SLACK, WEB, FakeAdapters, configure, git, refused, until
 
 from openteam.engine import approvals, questions
+from openteam.engine.acts import touches
 from openteam.engine.core import Core
 from openteam.engine.db import DB
 from openteam.system.callers import OWNER, Principal
@@ -145,3 +146,18 @@ def test_a_question_of_the_cli_is_answered_in_the_same_turn_and_a_late_answer_be
     core.say(WEB, room, text="Ten")
     until(lambda: len(stage.turns) == 2)
     assert "Ten" in stage.prompts("lead")[1] and "Tue" not in stage.prompts("lead")[1]
+
+
+# ---- what a person can allow without seeing it
+
+DANGEROUS = ["rm -rf build", "make test && rm x", "python -c 'import os'", "pytest " + "tests/a_long_file_name.py " * 5]
+
+
+@pytest.mark.parametrize("command", DANGEROUS)
+def test_a_dangerous_or_long_command_is_never_folded(command):
+    assert "fold" not in touches("command", {"command": command})
+
+
+def test_an_everyday_command_folds_but_not_where_something_is_hidden():
+    assert touches("command", {"command": "python -m pytest -q"})["fold"]
+    assert "fold" not in touches("command", {"command": "make test"}, hidden=True)

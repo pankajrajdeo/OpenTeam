@@ -5,7 +5,7 @@ import time
 
 from stage import SLACK, WEB, Stage, configure, git, refused, until
 
-from openteam.crew import saved_teams
+from openteam.crew import groups
 from openteam.projects import folders as projects
 from openteam.system.callers import OWNER
 
@@ -13,7 +13,7 @@ BUILD = [{"harness": "codex", "part": "works"}, {"harness": "claude", "model": "
 
 
 def save(core, name="build", members=BUILD, way="review", **more):
-    return core.teams.save(WEB, name=name, members=members, way=way, **more)
+    return core.groups.save(WEB, name=name, members=members, way=way, **more)
 
 
 def start(core, team="build", ref="web:1", text="repair it", **more):
@@ -70,7 +70,7 @@ def test_a_saved_team_gets_no_rights_or_limits_of_its_own_and_only_from_the_page
     refused("bad_team", save, core, members=BUILD + [{"harness": "codex", "part": "works"}])     # one writes
     refused("invalid", save, core, limits={"minutes": 31})                     # never above the config
     refused("invalid", save, core, members=[{**BUILD[0], "write": True}, BUILD[1]])      # rights are not a part of a team
-    refused("not_allowed", core.teams.save, SLACK, name="x", members=BUILD)
+    refused("not_allowed", core.groups.save, SLACK, name="x", members=BUILD)
 
 
 # ---- the ways of working --------------------------------------------------------------------------------
@@ -152,7 +152,7 @@ def test_the_plan_waits_for_the_person(stage, repo, home):
     room, team = start(core, ref="web:2")
     question(core, team, "plan")
     run = core._latest(team)
-    run["flow"]["ask"]["at"] -= saved_teams.WAIT_S + 1
+    run["flow"]["ask"]["at"] -= groups.WAIT_S + 1
     core.db.update("runs", run["id"], flow=json.dumps(run["flow"]))
     ended(core, team, "cancelled")
     ended(core, room, "cancelled")

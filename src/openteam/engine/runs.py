@@ -41,7 +41,7 @@ class Runs:
         run_id = self.db.insert("runs", room=room, parent_run=parent_run, ask=redact(ask), mode=mode,
                                 rounds=ROUNDS.get(mode, 1), base_seq=0, seats=json.dumps(seats),
                                 policy=json.dumps(policy), state="queued", started=now, flow=json.dumps(flow) if flow else None,
-                                deadline=self.core.teams.deadline(flow) if flow else until or now + limits["minutes"] * 60, until=until, tree_before=json.dumps(before))
+                                deadline=self.core.groups.deadline(flow) if flow else until or now + limits["minutes"] * 60, until=until, tree_before=json.dumps(before))
         for text in notices:
             self.core._message(room, run_id, "openteam", "notice", text)
         base = self.core._message(room, run_id, sender, "ask", ask, seats, files=self.core.files.attach(files, room) if files else None)
@@ -49,7 +49,7 @@ class Runs:
         run = self.core._run(run_id)
         self.core._event("run", room, run_id, {"run": run_id, "state": "queued"})
         if flow:
-            self.core.teams.begin(run)
+            self.core.groups.begin(run)
         elif waits:
             self.core._run_state(run, "running")
         else:
@@ -107,7 +107,7 @@ class Runs:
             late = run["deadline"] < time.time()
             turns = self.db.all("SELECT * FROM turns WHERE run=? AND state!='interrupted' ORDER BY id", run_id)
             if run["flow"]:
-                return self.core.teams.step(run, turns, now_tree)
+                return self.core.groups.step(run, turns, now_tree)
             if run["mode"] == "deliberation" and self._next_round(run, turns, late):
                 return
             if not late and self._follow_up(run, turns):
@@ -185,7 +185,7 @@ class Runs:
             return
         void = [q["seq"] for q in self.core._open_questions(parent["id"]) if q.get("ref_run") == run["id"]]
         for seq in void:
-            self.core._message(parent["room"], parent["id"], "openteam", "notice", "The question is void: its room ended.",
+            self.core._message(parent["room"], parent["id"], "openteam", "notice", "The question is void: the work it came from has ended.",
                                reply_to=seq)
         if parent["state"] == "needs_input" and not (self.core.questions.next_question(parent, void[0]) if void else self.core._open_questions(parent["id"])):
             self.core._run_state(parent, "running")
@@ -222,4 +222,4 @@ class Runs:
                     self.core.turns.fail(turn if turn["id"] in at_work else {**turn, "tree": None}, "timeout", why, now_tree)
                 self.advance(row["id"], now_tree or None)
             self.core.work.halt(at_work)
-        self.core.teams.expire()
+        self.core.groups.expire()

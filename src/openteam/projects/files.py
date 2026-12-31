@@ -19,7 +19,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from ..system import config
-from ..system.callers import _text, refuse
+from ..system.callers import check_text, refuse
 from ..system.routes import Download, route
 
 MAX_FILE = 50_000_000
@@ -334,7 +334,7 @@ class Files:
         """The seat tool share_file."""
         self.core._allow(p, "seat", "lead")
         turn, room = self.core._turn(p), self.db.one("SELECT * FROM rooms WHERE id=?", p.room)
-        found = self.inside(room, _text(path, "path"))
+        found = self.inside(room, check_text(path, "path"))
         kept = found and self.show(turn, path=found, caption=str(caption)[:300] if caption else None)
         if not kept:
             raise refuse("not_shown", "Only a file inside the working folder can be shown: not a hidden or secret one, not empty, and at most "

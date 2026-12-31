@@ -19,11 +19,11 @@ import time
 from ..engine import lasting
 from ..projects import folders as projects
 from ..system import config
-from ..system.callers import _text, called, refuse
+from ..system.callers import check_text, called, refuse
 from . import used
 from .handout import SETTLED, Handout
 from .joining import Joining
-from .routines import _time as clock
+from .routines import shown_time as clock
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -263,7 +263,7 @@ class Tasks(Handout, Joining):
         extra = set(raw) - set(fields)
         if extra:
             raise refuse("invalid", f"Unknown field of a task: {', '.join(sorted(extra))}.", allowed=fields)
-        title = redact(_text(raw.get("title"), "title")).split("\n")[0][:120]
+        title = redact(check_text(raw.get("title"), "title")).split("\n")[0][:120]
         after = raw.get("after") or []
         if not isinstance(after, list) or not all(isinstance(n, int) and 0 < n < number for n in after):
             raise refuse("invalid", f"`after` of task {number} may name only tasks that stand before it.", next=f"The first task of this call has the number {number}." if not after else None)
@@ -352,7 +352,7 @@ class Tasks(Handout, Joining):
             else:
                 crew = {"id": None, "crew": None, "project": project}
                 kind, who, _ = ("crew", None, None) if not name or called(str(name).lower()) in ("crew", "lead") else self._for_whom(name, crew)
-                row = {"number": number, "title": redact(_text(title, "title")).split("\n")[0][:120], "text": redact(str(text or "").strip())[:20_000] or None, "kind": kind,
+                row = {"number": number, "title": redact(check_text(title, "title")).split("\n")[0][:120], "text": redact(str(text or "").strip())[:20_000] or None, "kind": kind,
                        "who": who, "seat": None, "after": "[]", "write": 0}
             ident = self.db.insert("tasks", **row, project=project, room=room and room["id"], run=active["id"] if room and active else None, state="open", told=1,
                                    by_who="human", created=time.time())

@@ -1,5 +1,6 @@
 """A core with a scheduler and an in-process stand-in for the CLIs, for tests."""
 import contextlib
+import http.client
 import json
 import re
 import subprocess
@@ -225,3 +226,80 @@ def lead_act(stage, seats, seen=None, **more):
             tools.core.record_refusal(tools.p, error)
             return f"refused {error.code}: {error.next}"
     return act
+
+
+class Client:
+    def __init__(self, port, token=None):
+        self.port, self.token = port, token
+
+    def call(self, method, path, body=None, **headers):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        if self.token:
+            headers.setdefault("Authorization", f"Bearer {self.token}")
+        if body is not None:
+            headers.setdefault("Content-Type", "application/json")
+        connection.request(method, path, json.dumps(body) if body is not None else None, headers)
+        reply = connection.getresponse()
+        data = reply.read()
+        connection.close()
+        kind = reply.getheader("Content-Type") or ""
+        return reply.status, json.loads(data) if "json" in kind and data else data, reply
+
+    def tool(self, name, _meta=None, **args):
+        _, body, _ = self.call("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                                "params": {"name": name, "arguments": args, "_meta": _meta or {}}})
+        return json.loads(body["result"]["content"][0]["text"])
+
+
+def ask(folder, *args):
+    return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True).stdout.strip()
+
+
+class Hub:
+    """What GitHub would be: a bare repository, and the state that the fake gh reads."""
+
+    def __init__(self, folder):
+        self.folder, self.bare = folder / "gh", folder / "hub" / "acme" / "shop.git"
+        self.folder.mkdir()
+        self.bare.mkdir(parents=True)
+        git(self.bare, "init", "-q", "--bare", "-b", "main")
+        self.set(repos={"acme/shop": {}})
+
+    def state(self):
+        return json.loads((self.folder / "state.json").read_text())
+
+    def set(self, **values):
+        file = self.folder / "state.json"
+        now = json.loads(file.read_text()) if file.exists() else {}
+        new = file.with_suffix(".new")
+        new.write_text(json.dumps({**now, **values}))
+        new.replace(file)
+
+    def shop(self, **values):
+        self.set(repos={"acme/shop": {**self.state()["repos"]["acme/shop"], **values}})
+
+    @property
+    def pulls(self):
+        return self.state()["repos"]["acme/shop"].get("pulls", {})
+
+    def pull(self, number, /, **values):
+        pulls = self.pulls
+        pulls[str(number)] = {**pulls.get(str(number), {}), **values}
+        self.shop(pulls=pulls)
+
+    def calls(self, *begin):
+        file = self.folder / "calls.jsonl"
+        lines = [json.loads(x) for x in file.read_text().splitlines()] if file.exists() else []
+        return [c for c in lines if c["args"][:len(begin)] == list(begin)]
+
+    def head(self, branch):
+        return ask(self.bare, "rev-parse", "--verify", "-q", f"refs/heads/{branch}")
+
+    def branches(self):
+        return ask(self.bare, "for-each-ref", "--format=%(refname:short)", "refs/heads").split()
+
+
+def connect(folder):
+    git(folder, "branch", "-M", "main")
+    git(folder, "remote", "add", "origin", "https://github.com/acme/shop.git")
+    git(folder, "push", "-q", "origin", "main")

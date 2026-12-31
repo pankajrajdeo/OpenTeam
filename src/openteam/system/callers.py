@@ -52,7 +52,7 @@ class Principal:
 OWNER = Principal("owner")
 
 
-def _int(value, name: str, low: int, high: int) -> int:
+def check_int(value, name: str, low: int, high: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
         raise Refused("invalid", f"{name} must be a whole number from {low} to {high}.")
     return value
@@ -63,7 +63,12 @@ def called(name):
     return "crew" if isinstance(name, str) and name.lower() == "team" else name
 
 
-def _text(value, name: str) -> str:
+def shown_name(seat: str, lead: str = "The lead") -> str:
+    """A member's name as a person reads it. `lead`: what the lead is called in this place."""
+    return lead if seat == "lead" else seat[:1].upper() + seat[1:]
+
+
+def check_text(value, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise Refused("invalid", f"{name} must be a text that is not empty.")
     if len(value) > MAX_TEXT:

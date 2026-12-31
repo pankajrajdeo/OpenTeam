@@ -18,7 +18,7 @@ export function figure(way) {
   return svg;
 }
 
-// Who does what, from the order of the names. The server deals the same parts: SavedTeams.unsaved.
+// Who does what, from the order of the names. The server deals the same parts: Groups.unsaved.
 export const parts = (way, n) => (way === 'relay' ? [...(n > 2 ? ['plans'] : []), 'works', ...Array(Math.max(0, n - (n > 2 ? 2 : 1))).fill('checks')]
   : way === 'review' ? ['works', ...Array(n - 1).fill('checks')] : Array(n).fill('checks'));
 export const inOrder = (members) => [...members].sort((a, b) => ['plans', 'works', 'checks'].indexOf(a.part) - ['plans', 'works', 'checks'].indexOf(b.part));

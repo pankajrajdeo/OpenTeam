@@ -1,3 +1,4 @@
+"""What each adapter gives its CLI and reads back from it: arguments, events, sessions and models."""
 import json
 
 import pytest

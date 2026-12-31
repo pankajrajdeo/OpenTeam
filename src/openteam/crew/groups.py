@@ -1,4 +1,4 @@
-"""Groups (inside: saved teams): who is in them, how they work together, and where the person is asked. (teams.py is Microsoft Teams.)
+"""Groups: who is in them, how they work together, and where the person is asked. (teams.py is Microsoft Teams.)
 
 A group carries no rights: what its working member may change is decided where the group is started. A room keeps a copy
 of the group it was made with. How far a run has come is in `runs.flow`, saved in the transaction that queues the next
@@ -15,7 +15,7 @@ import uuid
 from ..agents import tools as toolbox
 from ..engine import prompts
 from ..projects import folders as projects
-from ..system.callers import OWNER, _int, _text, refuse
+from ..system.callers import OWNER, check_int, check_text, refuse, shown_name
 from ..system.config import CHATS, load
 from ..system.redact import redact
 from ..system.routes import route
@@ -38,15 +38,11 @@ def word(text: str) -> str:
     return text.strip().rstrip(".!").strip().lower()
 
 
-def _title(name: str) -> str:
-    return name[:1].upper() + name[1:]
-
-
 def _files(names: list[str]) -> str:
     return f"{len(names)} {'file' if len(names) == 1 else 'files'}: {', '.join(names[:6])}{' and more' if len(names) > 6 else ''}"
 
 
-class SavedTeams:
+class Groups:
     def __init__(self, core):
         self.core, self.db = core, core.db
 
@@ -82,10 +78,10 @@ class SavedTeams:
 
     def save(self, p, *, name=None, about=None, members=None, way="parallel", rounds=2, ask_me=None, limits=None, was=None) -> dict:
         self.core._allow(p, "owner", "web")
-        name = _text(name, "name")
+        name = check_text(name, "name")
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_\-]{0,23}", name):
             raise refuse("bad_name", "A name has up to 24 letters, digits, - and _, and begins with a letter.", field="name")
-        about = redact(_text(about, "about")).split("\n")[0][:200] if about else None
+        about = redact(check_text(about, "about")).split("\n")[0][:200] if about else None
         if way not in WAYS:
             raise refuse("invalid", f"There is no way of working {way!r}.", allowed=WAYS)
         old = self.find(was) if was else None
@@ -97,11 +93,11 @@ class SavedTeams:
         if not all(isinstance(v, bool) for v in ask_me.values()):
             raise refuse("invalid", "`ask_me` has two switches, plan and result: each true or false.")
         most, limits = load()["limits"], self._object(limits, "limits", ("turns", "minutes"))
-        limits = {k: _int(v, k, 1, int(most[k])) for k, v in limits.items() if v is not None}
+        limits = {k: check_int(v, k, 1, int(most[k])) for k, v in limits.items() if v is not None}
         least = self._least(way, parts, bool(ask_me.get("plan")))
         if limits.get("turns", most["turns"]) < least:
             raise refuse("limit_turns", f"This group needs at least {least} turns, and its limit is {limits.get('turns', int(most['turns']))}.", field="turns")
-        spec = {"way": way, "rounds": _int(rounds, "rounds", 1, 3) if way == "review" else None, "members": members,
+        spec = {"way": way, "rounds": check_int(rounds, "rounds", 1, 3) if way == "review" else None, "members": members,
                 "ask_me": {"plan": bool(ask_me.get("plan")), "result": bool(ask_me.get("result")) and way != "share"},
                 "limits": {} if way == "share" else limits}
         with self.db.tx():
@@ -212,7 +208,7 @@ class SavedTeams:
         parts = first + [last] * (len(names) - len(first))
         members = self._members([{"member": n, "part": part} if self.core._member(n) else {"harness": n, "name": n, "part": part}
                                  for n, part in zip(names, parts)], "", None, way)
-        called = [_title(m.get("member") or m["name"]) for m in members]
+        called = [shown_name(m.get("member") or m["name"]) for m in members]
         spec = {"way": way, "rounds": 2 if way == "review" else None, "members": members, "ask_me": {"plan": False, "result": False}, "limits": {}}
         # The same members in the same way go on in their room, as a saved group does.
         return {"name": f"{', '.join(called[:-1])} and {called[-1]}", **spec, "version": hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:32]}
@@ -295,7 +291,7 @@ class SavedTeams:
             if not several:
                 return {"room": room, "seats": [s["name"] for s in seats],
                         "run": core._begin(room, p.sender, said, [s["name"] for s in seats], flow["way"], rules, before, notices=notices, files=rows, flow=flow)}
-            child = core._new_room(f"{_title(flow['team'])}: {title}", where["cwd"], project, origin, None, rules, seats, parent_room=top["id"], team=flow, **shared)
+            child = core._new_room(f"{shown_name(flow['team'])}: {title}", where["cwd"], project, origin, None, rules, seats, parent_room=top["id"], team=flow, **shared)
             parent = self._parent(p, top, text, rows, flow["team"], policy)
             run = core._begin(child, "lead", said, [s["name"] for s in seats], flow["way"], rules, before, parent_run=parent, notices=notices,
                               files=self._again(rows), flow=flow)
@@ -396,7 +392,7 @@ class SavedTeams:
                 self._save(run)
                 return self.core.runs.finish(run, state, f"{bad[0]}: {turn['error']}", now_tree)
             if phase == "plan" and flow["ask_me"]["plan"] and not any(t[0] == "plan" for t in flow["todo"]):
-                return self._ask(run, "plan", f"{_title(seats[0])} has written the plan. “Go” starts the work and “Stop” ends it. Anything else you "
+                return self._ask(run, "plan", f"{shown_name(seats[0])} has written the plan. “Go” starts the work and “Stop” ends it. Anything else you "
                                  "write changes the plan, and you see it again.", who=seats[0])
             if phase == "check":
                 self._judge(run, seats, last, bad)
@@ -440,7 +436,7 @@ class SavedTeams:
     @staticmethod
     def _next_words(todo: list) -> str:
         phase, seats = todo[0]
-        return f"{prompts.PHASES[phase]} by {' and '.join(map(_title, seats))}"
+        return f"{prompts.PHASES[phase]} by {' and '.join(map(shown_name, seats))}"
 
     def late(self, run: dict) -> bool:
         return run["deadline"] - self.grace() < time.time()
@@ -455,7 +451,7 @@ class SavedTeams:
         parts = [flow.get("cut")]
         if flow["open"]:
             tried = f" after {flow['repairs']} {'repair' if flow['repairs'] == 1 else 'repairs'}" if flow["repairs"] else ""
-            who = " and ".join(map(_title, dict.fromkeys(flow["open"])))
+            who = " and ".join(map(shown_name, dict.fromkeys(flow["open"])))
             parts.append(f"Not everything is settled{tried}: {who} still {'reports' if len(set(flow['open'])) == 1 else 'report'} problems.")
         if flow["unchecked"]:
             parts.append("The check was not completed.")
@@ -645,17 +641,17 @@ class SavedTeams:
         return flow and {"team": flow["team"], "way": flow["way"], "phase": (flow["now"] or [None])[0], "repairs": flow["repairs"], "rounds": flow["rounds"]}
 
 
-@route("GET", "/api/teams", "owner", "web")
+@route("GET", "/api/groups", "owner", "web")
 def _list(call):
-    return [{**team, "runs": call.core.teams.runs(team["name"])} for team in call.core.teams.listed()]
+    return [{**team, "runs": call.core.groups.runs(team["name"])} for team in call.core.groups.listed()]
 
 
-@route("POST", "/api/teams", "owner", "web", here=True)
+@route("POST", "/api/groups", "owner", "web", here=True)
 def _save(call):
     fields = ("name", "about", "members", "way", "rounds", "ask_me", "limits", "was")
-    return call.core.teams.save(call.p, **{k: call.args[k] for k in fields if k in call.args})
+    return call.core.groups.save(call.p, **{k: call.args[k] for k in fields if k in call.args})
 
 
-@route("POST", "/api/teams/([^/]+)/delete", "owner", "web", here=True)
+@route("POST", "/api/groups/([^/]+)/delete", "owner", "web", here=True)
 def _delete(call, name):
-    return call.core.teams.remove(call.p, name)
+    return call.core.groups.remove(call.p, name)

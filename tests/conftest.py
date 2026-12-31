@@ -2,12 +2,15 @@
 import os
 import socket
 import tempfile
+import threading
 from pathlib import Path
 
 import pytest
-from stage import Stage, git
+from stage import Client, Hub, Stage, configure, connect, git
 
 from openteam.agents.adapters import ADAPTERS
+from openteam.projects import folders as projects
+from openteam.server.http import Server
 
 for name in list(os.environ):
     if name.startswith(("OPENTEAM_", "FAKE_")):
@@ -47,3 +50,56 @@ def stage(home, tmp_path):
     made = Stage(home)
     yield made
     made.stop()
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    """The server inside the test, over a stage."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("OPENTEAM_HOME", str(home))
+    monkeypatch.delenv("OPENTEAM_PORT", raising=False)
+    (tmp_path / "repo").mkdir()
+    stage = Stage(home)
+    stage.repo = str((tmp_path / "repo").resolve())
+    stage.core.ensure_token_files()
+    server = Server(stage.core, 0)
+    stage.start()
+    server.scheduler = stage.scheduler
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    stage.port = server.server_port
+    stage.owner = Client(stage.port, (home / "token").read_text().strip())
+    stage.slack = Client(stage.port, (home / "slack-token").read_text().strip())
+    stage.teams = Client(stage.port, (home / "teams-token").read_text().strip())
+    yield stage
+    stage.stop()
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def hub(tmp_path, monkeypatch):
+    made = Hub(tmp_path)
+    settings = tmp_path / "gitconfig"
+    settings.write_text(f'[user]\n name = Sam\n email = sam@example.com\n[url "{tmp_path}/hub/"]\n insteadOf = https://github.com/\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+    monkeypatch.setenv("FAKE_GH", str(made.folder))
+    return made
+
+
+@pytest.fixture
+def ready(stage, home, repo, hub):
+    connect(repo)
+    configure(home, repo)
+    stage.hub, stage.edits = hub, {"a.py": "two\n"}
+
+    def act(seat, spec, tools):
+        if "text of a pull request" in spec.prompt.split("## Objective")[-1]:
+            return "Here it is.\n\n**Title: Say two instead of one**\n\nIt said one.\n\nChecked with `make test`."
+        for name, text in stage.edits.items() if spec.write else ():
+            file = projects.Path(spec.cwd) / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text)
+        return "Done"
+    stage.act = act
+    stage.start().core.grant("site", "web")
+    return stage

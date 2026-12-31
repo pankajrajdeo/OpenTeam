@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from ..agents import tools as toolbox
-from ..system.callers import Principal, Refused, _text
+from ..system.callers import Principal, Refused, check_text
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -16,8 +16,8 @@ class ToolAsks:
     def ask_for_tool(self, p: Principal, *, name=None, why=None) -> dict:
         """The seat tool: one question per conversation and tool."""
         self.core._allow(p, "seat", "lead")
-        name = " ".join(redact(_text(name, "name")).split())[:40]
-        why = " ".join(redact(_text(why, "why")).split())[:200]
+        name = " ".join(redact(check_text(name, "name")).split())[:40]
+        why = " ".join(redact(check_text(why, "why")).split())[:200]
         with self.db.tx():
             turn = self.core._turn(p)
             room = self.db.one("SELECT * FROM rooms WHERE id=?", turn["room"])

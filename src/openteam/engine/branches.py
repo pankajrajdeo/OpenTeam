@@ -17,8 +17,9 @@ from pathlib import Path
 from ..projects import folders, states
 from ..projects.links import REVIEW, strange
 from ..system import config
+from ..system.callers import shown_name
 from ..system.routes import route
-from .backs import clock, marks, name_of, refuse
+from .backs import clock, marks, refuse
 
 DONE_THERE = ("This is a branch of the conversation that you know, begun at this point. What you or others did there later is not known here. What was handed out, "
               "begun or sent there stays there: do not hand out the same tasks, start the same room or send the same thing again, unless the person asks for it here.")
@@ -149,8 +150,8 @@ class Branches:
         """The line at the beginning of a branch, for the person and for its members."""
         was = next((r for r in rooms if r["lead"]), point["room"])["name"]
         own = any(p["start"] for p in places.values())
-        copy = list(dict.fromkeys(name_of(seat) for (_, seat), m in moves.items() if m["move"] == "copy"))
-        fresh = {name_of(seat): m["why"] for (_, seat), m in moves.items() if m["move"] == "fresh"}
+        copy = list(dict.fromkeys(shown_name(seat) for (_, seat), m in moves.items() if m["move"] == "copy"))
+        fresh = {shown_name(seat): m["why"] for (_, seat), m in moves.items() if m["move"] == "fresh"}
         return " ".join(filter(None, [
             f"This is a branch of “{was}”, begun {point['words']}.".replace("'s ", "’s "),
             "It has a copy of the project of its own, with the files as they were then." if own and not why else f"It has a copy of the project of its own. {why}" if own else

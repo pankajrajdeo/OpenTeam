@@ -51,7 +51,7 @@ class A2A(Adapter):
     read_only_by = "tools removed"
     read_only = ("It is on another computer and gets only the text of your request and of this conversation. It can neither read nor change anything here. What is written to it "
                  "leaves this computer, and who runs it can keep it.")
-    reads = "is on another computer and sees only the words written to it, no files and no tools of the room"
+    reads = "is on another computer and sees only the words written to it, no files and none of OpenTeam's tools"
     session_ids = r"[A-Za-z0-9][\w.:\-]{0,199}(~[A-Za-z0-9][\w.:\-]{0,199})?"
     marks = False
     unconfined = "It sees no folder at all."

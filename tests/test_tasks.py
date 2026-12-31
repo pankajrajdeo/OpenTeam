@@ -265,7 +265,7 @@ def test_after_a_message_from_a_phone_the_crew_asks_before_each_change(stage, re
 def test_a_saved_team_with_one_task_list(stage, repo, home):
     configure(home, repo)
     stage.core.grant("site", "web", hours=1)
-    stage.core.teams.save(WEB, name="pair", way="share", ask_me={"plan": True}, members=[
+    stage.core.groups.save(WEB, name="pair", way="share", ask_me={"plan": True}, members=[
         {"name": "Kim", "harness": "claude", "part": "plans"}, {"name": "Ben", "harness": "codex", "part": "works"},
         {"name": "Eva", "harness": "codex", "part": "works"}, {"name": "Tom", "harness": "claude", "part": "checks"}])
     planned = []

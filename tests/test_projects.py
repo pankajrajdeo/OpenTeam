@@ -4,8 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from stage import WEB, Stage, git
-from test_server import site  # noqa: F401  the server inside the test
+from stage import WEB, git
 
 from openteam.crew import joining
 from openteam.projects import begin, folders as projects  # noqa: F401  the first adds routes
@@ -45,18 +44,11 @@ def repo(tmp_path, home):
     return folder.resolve()
 
 
-@pytest.fixture
-def stage(home):
-    made = Stage(home)
-    yield made
-    made.stop()
-
-
 def says(folder, *args):
     return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def ask(site, method, path, body=None):  # noqa: F811
+def ask(site, method, path, body=None):
     status, data, _ = site.owner.call(method, path, body)
     return data if status == 200 else data["error"]["code"]
 
@@ -103,7 +95,7 @@ def changes(stage, room, last=False):
 
 # ---- the list of projects ---------------------------------------------------------------------------
 
-def test_a_folder_added_on_the_page_is_a_project(site, tmp_path, user):  # noqa: F811
+def test_a_folder_added_on_the_page_is_a_project(site, tmp_path, user):
     (user / "work" / "paper").mkdir(parents=True)
     assert ask(site, "POST", "/api/projects", {"folder": "~/work/paper"}) == {"name": "paper", "folder": str(user / "work" / "paper")}
     assert config.load()["projects"]["paper"] == str(user / "work" / "paper")
@@ -115,7 +107,7 @@ def test_a_folder_added_on_the_page_is_a_project(site, tmp_path, user):  # noqa:
 
 # ---- separate copies --------------------------------------------------------------------------------
 
-def test_a_separate_copy_leaves_the_project_alone_and_the_whole_conversation_works_there(site, repo, home):  # noqa: F811
+def test_a_separate_copy_leaves_the_project_alone_and_the_whole_conversation_works_there(site, repo, home):
     git(repo, "branch", "other")
     listed = ask(site, "GET", "/api/projects/site/branches")
     assert listed["current"] == "main" == listed["usual"] and sorted(listed["branches"]) == ["main", "other"] and listed["changed"] == 0

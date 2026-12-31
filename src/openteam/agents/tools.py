@@ -14,7 +14,6 @@ import contextlib
 import json
 import os
 import re
-import signal
 import shlex
 import subprocess
 import sys
@@ -27,6 +26,7 @@ from pathlib import Path
 from .. import __version__
 from ..system import config
 from ..system.callers import refuse
+from ..system.processes import end_group
 from ..system.redact import redact
 from ..system.routes import route
 from . import foreign, signin
@@ -210,7 +210,7 @@ def _over_pipe(entry: dict) -> list[dict]:
     from .adapters import clean_env
     proc = subprocess.Popen([entry["command"], *entry["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             env={**{k: v for k, v in clean_env().items() if k in PASSED}, **entry["env"]}, cwd=config.home(), start_new_session=True)
-    late = threading.Timer(TRY_S, lambda: _end(proc))
+    late = threading.Timer(TRY_S, lambda: end_group(proc))
     late.start()
     try:
         def send(**message):
@@ -234,19 +234,12 @@ def _over_pipe(entry: dict) -> list[dict]:
                     return found[:MOST_TOOLS]
                 number += 1
                 send(id=number, method="tools/list", params={"cursor": page})
-        _end(proc)
+        end_group(proc)
         said = proc.stderr.read(4000).decode("utf-8", "replace").strip().splitlines()
         raise OSError(said[-1][:200] if said else "it ended without an answer")
     finally:
         late.cancel()
-        _end(proc)
-
-
-def _end(proc) -> None:
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass
+        end_group(proc)
 
 
 def _listed(message: dict) -> list[dict]:

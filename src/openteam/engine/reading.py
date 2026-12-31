@@ -15,7 +15,7 @@ from ..projects import records
 from ..projects.folders import blocked, macos_decides
 from ..projects.opening import OPEN
 from ..system import config
-from ..system.callers import Principal, Refused, _int
+from ..system.callers import Principal, Refused, check_int
 from ..system.config import CHATS
 from . import awake, interrupt, outcome, prompts
 from .db import ACTIVE
@@ -33,7 +33,7 @@ class Reading:
     def rooms(self, p: Principal, limit: int = 50, archived: bool = False) -> list[dict]:
         self.core._allow(p, "owner", "lead", "web", *CHATS)
         rows = self.core.shelf.listed(self.db.all("SELECT * FROM rooms ORDER BY updated DESC"), archived)
-        seen, most = [r for r in rows if self.core._visible(p, r) and r["id"] != p.room], _int(limit, "limit", 1, 500)
+        seen, most = [r for r in rows if self.core._visible(p, r) and r["id"] != p.room], check_int(limit, "limit", 1, 500)
         late = set()
         if p.scope == "web" and not archived and len(seen) > most:       # what waits or goes on is never too old for the list
             for group in self.core.yours.conversations():
@@ -60,7 +60,7 @@ class Reading:
                            **({"resume": self.core.adapters.resume_command(s["harness"], s["session_id"], room["cwd"], json.loads(s["session_key"] or "[0,0,null]")[2])}
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self.core._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
-                                               "started", "ended", "error", "until")}, "team": self.core.teams.shown(flow := json.loads(r["flow"] or "null")),
+                                               "started", "ended", "error", "until")}, "team": self.core.groups.shown(flow := json.loads(r["flow"] or "null")),
                           "two": comparing.of_run(self.core, r, flow),
                           "quiet": self._quiet(r, turns), "changed": r["id"] in changed, "answers": bool(json.loads(r["policy"]).get("answers")),
                           **({"did": outcome.of_run(self.core, r)} if r["id"] in told else {}),
@@ -166,10 +166,10 @@ class Reading:
             raise Refused("not_found", f"No room {room_id!r}.", 404)
         self.core._room(p, room_id)
         if seq is not None:
-            number = _int(seq, "seq", 1, 2**60)         # in a branch, what was said before it is known by its old number too
+            number = check_int(seq, "seq", 1, 2**60)         # in a branch, what was said before it is known by its old number too
             rows = self.core._messages("room=? AND seq=?", room_id, number) or self.core._messages("room=? AND copied=?", room_id, number)
         else:
-            rows = self.core._messages("room=? AND seq>?", room_id, _int(after, "after", 0, 2**60))
+            rows = self.core._messages("room=? AND seq>?", room_id, check_int(after, "after", 0, 2**60))
         if p.scope in ("seat", "lead"):
             gone = interrupt.withdrawn(self.core, room_id)
             rows = [m for m in rows if m["seq"] not in gone]
@@ -181,13 +181,13 @@ class Reading:
         if seq is not None:
             if not rows:
                 raise Refused("not_found", f"No entry {seq} that you can read.", 404)
-            offset = _int(offset, "offset", 0, 2**60)
+            offset = check_int(offset, "offset", 0, 2**60)
             text = rows[0]["text"]
             rows[0]["text"] = text[offset:offset + RESULT_CHARS]
             more = offset + RESULT_CHARS if len(text) > offset + RESULT_CHARS else None
             return {"entries": rows, "characters": len(text), "next_offset": more, "warning": prompts.UNTRUSTED}
         page, used = [], 0
-        for row in rows[:_int(limit, "limit", 1, 100)]:
+        for row in rows[:check_int(limit, "limit", 1, 100)]:
             if len(row["text"]) > prompts.ENTRY_CHARS:
                 row["characters"] = len(row["text"])
                 row["text"] = row["text"][:prompts.ENTRY_CHARS] + f" [cut; read it with seq={row['seq']}]"
@@ -269,7 +269,7 @@ class Reading:
                              for n, f in loaded["projects"].items()],
                 "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.core.adapters.subs(name), "tools": self.core.adapters.tools(name), **self.core.adapters.kind(name)}
                               for name, s in self.core._agents().items()},
-                "members": self.core.members(), "pictures": self.core.pictures.all(), "teams": self.core.teams.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
+                "members": self.core.members(), "pictures": self.core.pictures.all(), "teams": self.core.groups.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
                 "lead": self.core._setting("lead"), "leads": self.core.crew.usual_leads(), "keep_awake": self.core._setting("keep_awake", True) if awake.PROGRAM else None, "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
                 "limits": loaded["limits"], "opens": bool(OPEN) and p.scope == "web" and not p.device,
                 "needs_tools": p.scope == "web" and not p.device and projects.needs_apple_tools(), "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,

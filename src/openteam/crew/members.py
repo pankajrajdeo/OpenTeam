@@ -7,7 +7,7 @@ import time
 
 from ..agents import tools as toolbox
 from ..system import config
-from ..system.callers import NAMES, NOT_A_SEAT, OWNER, Principal, Refused, _text
+from ..system.callers import NAMES, NOT_A_SEAT, OWNER, Principal, Refused, check_text
 from ..system.config import CHATS
 from ..system.redact import redact
 from .skills import Skills
@@ -40,7 +40,7 @@ class Crew:
 
     def is_free(self, name: str, member=None, team=None) -> bool:
         """Is no other member and no other group called so?"""
-        return name.lower() not in {m["name"].lower() for m in self.members() if m["name"] != member} | {t.lower() for t in self.core.teams.names() if t != team}
+        return name.lower() not in {m["name"].lower() for m in self.members() if m["name"] != member} | {t.lower() for t in self.core.groups.names() if t != team}
 
     def agent_gone(self, name: str) -> None:
         """The person took an agent away, see agents/added.py."""
@@ -53,7 +53,7 @@ class Crew:
                     sub=None, web=False, was=None) -> dict:
         """Add a named member, or change the one that `was` names."""
         self.core._allow(p, "owner", "web")
-        seat = {"name": _text(name, "name"), "harness": harness, "model": model, "effort": effort, "role": role, "account": account, "sub": sub}
+        seat = {"name": check_text(name, "name"), "harness": harness, "model": model, "effort": effort, "role": role, "account": account, "sub": sub}
         skills, tools = Skills.check(skills) if skills else [], toolbox.check(tools) if tools else []
         with self.db.tx():
             old = self._member(was) if was else None
@@ -69,7 +69,7 @@ class Crew:
                       "sub": json.dumps(seat["sub"]) if seat["sub"] else None}
             if old:
                 self.db.run(f"UPDATE members SET {', '.join(f'{k}=?' for k in values)} WHERE name=?", *values.values(), old["name"])
-                self.core.teams.renamed(old["name"], values["name"])
+                self.core.groups.renamed(old["name"], values["name"])
                 self.core.tasks.renamed(old["name"], values["name"])
                 self.core.pictures.moved(old["name"], values["name"])
                 if self.core._setting("lead") == old["name"]:
@@ -191,7 +191,7 @@ class Crew:
             if seat["name"].lower() in taken | NOT_A_SEAT:
                 raise Refused("bad_name", f"The seat name {seat['name']!r} is taken or reserved.")
             if seat["role"] is not None:
-                seat["role"] = redact(_text(seat["role"], "role"))[:2000]
+                seat["role"] = redact(check_text(seat["role"], "role"))[:2000]
             seat["write"], seat["web"] = bool(seat["write"]), bool(seat["web"])
             seat["tools"] = toolbox.check(seat["tools"]) if seat["tools"] and "tools" in raw else seat["tools"]
             seat["skills"] = Skills.check(seat["skills"]) if seat["skills"] and not saved else seat["skills"]

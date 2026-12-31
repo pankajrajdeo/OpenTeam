@@ -126,7 +126,7 @@ def of_run(core, run: dict, flow: dict | None) -> dict | None:
 def expects(core, turn: dict) -> dict | None:
     """What this turn is to hand in beside its answer: {"claims"} or {"mine", "theirs", "other"}; None where nobody lays two answers side by side."""
     run = core._run(turn["run"])
-    names, phase = pair(run, run["flow"]), core.teams.phase(run, turn["seat"])
+    names, phase = pair(run, run["flow"]), core.groups.phase(run, turn["seat"])
     if not names or run["policy"]["door"] != "web" or phase not in ("open", "settle"):
         return None
     other = next(n for n in names if n != turn["seat"])

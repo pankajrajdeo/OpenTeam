@@ -268,7 +268,7 @@ def test_everything_else_is_refused_to_a_phone(site, monkeypatch):
     with pytest.raises(Refused):
         core.set_access(Principal("web", device=1), room, "write")
     for path in ("/api/projects", "/api/choose-folder", "/api/members", "/api/crew", f"/api/conversations/{room}/delete", "/api/session",
-                 "/api/memory", "/api/pulls/1/ready", "/api/teams", "/api/remote", "/api/remote/code", "/api/remote/devices/1/revoke",
+                 "/api/memory", "/api/pulls/1/ready", "/api/groups", "/api/remote", "/api/remote/code", "/api/remote/devices/1/revoke",
                  "/api/apple-tools", "/api/a-route-added-later"):
         assert code_of(phone.call("POST", path, {})) == "only_here", path
     assert code_of(phone.call("GET", "/api/remote")) == "only_here"

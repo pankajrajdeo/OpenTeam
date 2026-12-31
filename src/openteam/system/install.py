@@ -419,7 +419,7 @@ def uninstall(folders: dict | None = None, dry: bool = False) -> int:
     if not dry:
         shutil.rmtree(venv(), ignore_errors=True)
         (config.home() / "install.json").unlink(missing_ok=True)
-    print(f"Rooms, settings and logs are kept in {config.home()}; delete that folder to remove them.")
+    print(f"Conversations, settings and logs are kept in {config.home()}; delete that folder to remove them.")
     return 0
 
 

@@ -4,8 +4,7 @@ import os
 import struct
 from pathlib import Path
 
-from stage import SLACK, WEB, until
-from test_server import Client, site  # noqa: F401, F811  the server inside the test
+from stage import SLACK, WEB, Client, until
 
 from openteam.system.callers import OWNER, Refused
 
@@ -102,7 +101,7 @@ def test_deleting_a_conversation_deletes_its_files_and_no_others(stage, repo, ho
 
 # ---- who may fetch ----------------------------------------------------------------------------------
 
-def test_the_page_fetches_files_and_a_seat_or_a_chat_app_does_not_fetch_those_of_others(site):  # noqa: F811
+def test_the_page_fetches_files_and_a_seat_or_a_chat_app_does_not_fetch_those_of_others(site):
     core = site.core
     picture, page = upload(core, "shot.png", PNG), upload(core, "x.html", b"<script>alert(1)</script>")
     loose = upload(core, "loose.txt")

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ..agents import adapters
 from ..system import config
-from ..system.callers import _text
+from ..system.callers import check_text
 from ..system.processes import kill_group, start_time
 from ..system.redact import redact
 from ..system.routes import route
@@ -81,7 +81,7 @@ class ProjectChecks:
     def propose(self, p, *, name=None, command=None) -> dict:
         """The tool propose_check. It only makes a suggestion that the person sees; it runs and saves nothing."""
         self.core._allow(p, "seat", "lead")
-        name, command = " ".join(_text(name, "name").split())[:40], _command(redact(_text(command, "command")))
+        name, command = " ".join(check_text(name, "name").split())[:40], _command(redact(check_text(command, "command")))
         turn = self.core._turn(p)
         room = self.db.one("SELECT * FROM rooms WHERE id=?", turn["room"])
         project = self.core._project(room)

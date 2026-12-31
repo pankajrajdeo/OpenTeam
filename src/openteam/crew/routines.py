@@ -18,7 +18,7 @@ from ..engine.db import ACTIVE
 from ..engine import prompts
 from ..projects import folders as projects
 from ..system import config
-from ..system.callers import Principal, Refused, _int, _text, called, refuse
+from ..system.callers import Principal, Refused, called, check_int, check_text, refuse, shown_name
 from ..system.redact import redact
 from ..system.routes import route
 from . import goals, looks, standing
@@ -168,7 +168,7 @@ class Routines:
 
     def targets(self) -> list[str]:
         """Who a routine can be for, apart from the team."""
-        return [m["name"] for m in self.core.members()] + self.core.teams.names() + [n for n, s in self.core._agents().items() if s["ok"]]
+        return [m["name"] for m in self.core.members()] + self.core.groups.names() + [n for n, s in self.core._agents().items() if s["ok"]]
 
     def _get(self, ident) -> dict:
         row = self.db.one("SELECT * FROM routines WHERE id=?", ident)
@@ -239,8 +239,8 @@ class Routines:
              look=None, until=None, post=None, web=True) -> dict:
         """A new routine, or a change of the one `id`. Only the person makes them, on the page."""
         self.core._allow(p, "web")
-        name = redact(_text(name, "name")).split("\n")[0].strip()[:60]
-        text = redact(_text(text, "text"))
+        name = redact(check_text(name, "name")).split("\n")[0].strip()[:60]
+        text = redact(check_text(text, "text"))
         to = None if called(to) in (None, "", "crew") else str(to)
         if to and to.lower() not in {t.lower() for t in self.targets()}:
             raise refuse("invalid", f"There is no member {to!r}.", allowed=self.targets(), field="to")
@@ -528,8 +528,8 @@ class Routines:
     def check_back(self, p, *, in_minutes=None, note=None) -> dict:
         """The seat tool: once, later, go on with this conversation."""
         self.core._allow(p, "seat", "lead")
-        minutes = _int(in_minutes, "in_minutes", 5, 1440)
-        note = redact(_text(note, "note"))[:1000]
+        minutes = check_int(in_minutes, "in_minutes", 5, 1440)
+        note = redact(check_text(note, "note"))[:1000]
         turn = self.core._turn(p)
         with self.db.tx():
             run = self.core._run(turn["run"])
@@ -538,7 +538,7 @@ class Routines:
             waiting = [c for c in self.checks(family)]
             same = next((c for c in waiting if (c["room"], c["seat"], c["note"]) == (turn["room"], turn["seat"], note)), None)
             if same:
-                return {"set": True, "at": _time(same["at"]), "next": "That was set already. Finish your turn."}
+                return {"set": True, "at": shown_time(same["at"]), "next": "That was set already. Finish your turn."}
             done = self.db.value("SELECT count(*) FROM checks WHERE state IN ('done','open') AND about IS NULL AND created>? "
                                  f"AND room IN ({','.join('?' * len(family))})", person_spoke(self.core, family), *family)
             if done >= IN_A_ROW:
@@ -553,8 +553,8 @@ class Routines:
                            write=int(bool(seat["write"] and run["policy"]["write"])), ask=int(bool(run["policy"].get("ask"))),
                            state="open", created=time.time())      # compared with the messages' times
             self.core._message(turn["room"], turn["run"], "openteam", "notice",
-                               f"{_who(turn['seat'])} will look at this again at {_time(at)}: {note}", ["human"], turn=turn["id"])
-        return {"set": True, "at": _time(at), "next": "Finish your turn. You are woken then, with your note."}
+                               f"{shown_name(turn['seat'], 'The team')} will look at this again at {shown_time(at)}: {note}", ["human"], turn=turn["id"])
+        return {"set": True, "at": shown_time(at), "next": "Finish your turn. You are woken then, with your note."}
 
     def checks(self, rooms=None) -> list[dict]:
         rows = self.db.all("SELECT c.id, c.room, c.seat, c.note, c.at, r.name FROM checks c JOIN rooms r ON r.id=c.room "
@@ -569,7 +569,7 @@ class Routines:
                 raise refuse("not_found", "This check-back is done or cancelled already.", 404)
             self.db.update("checks", ident, state="cancelled")
             self.core._message(row["room"], None, "openteam", "notice",
-                               f"The check at {_time(row['at'])} by {_who(row['seat'])} was cancelled.", ["human"])
+                               f"The check at {shown_time(row['at'])} by {shown_name(row['seat'], 'The team')} was cancelled.", ["human"])
         return {"cancelled": ident}
 
     def _check(self, row: dict, now: float) -> None:
@@ -598,14 +598,10 @@ class Routines:
                 self.core.pull_watch.gave_up(json.loads(row["about"]))
                 return self.core._message(row["room"], None, "openteam", "notice", f"{row['note']}: nobody goes on with it by itself any more, because {why}.", ["human"])
             self.core._message(row["room"], None, "openteam", "notice",
-                               f"The check at {_time(row['at'])} by {_who(row['seat'])} was not made: {why}.", ["human"])
+                               f"The check at {shown_time(row['at'])} by {shown_name(row['seat'], 'The team')} was not made: {why}.", ["human"])
 
 
-def _who(seat: str) -> str:
-    return "The team" if seat == "lead" else seat[:1].upper() + seat[1:]
-
-
-def _time(at: float) -> str:
+def shown_time(at: float) -> str:
     when = datetime.fromtimestamp(at)
     return when.strftime("%H:%M" if when.date() == date.today() else "%H:%M on %d %B")
 

@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ..engine.approvals import guarded
-from ..system.callers import _text
+from ..system.callers import check_text, shown_name
 from ..system.redact import redact
 from ..system.routes import route
 from . import folders as projects, github
@@ -93,7 +93,7 @@ class Pulls:
         if saved and heads.get(branch) == head and open_now:
             raise refuse("nothing", f"GitHub has everything already, in pull request #{open_now['number']}.", 409)
         top = projects.git(cwd, "rev-parse", "--show-toplevel").stdout.strip()
-        files, found, unread = self._look(top, start, head, tree, not saved)
+        files, found, unread = self._look(top, start, head, tree)
         checks = self.core.checks.of_room(p, ident)
         return {"head": head, "tree": tree, "branch": branch, "base": base, "bases": sorted(heads.keys() - {branch}, key=lambda b: (b != default, b))[:200],
                 "repo": repo.full, "public": about.get("private") is False, "address": address if github.parse(address) != repo else None, "login": who,
@@ -131,7 +131,7 @@ class Pulls:
         listed = projects.git(cwd, "log", "--format=%h %s", "-n", "50", f"{target}..HEAD").stdout.splitlines()
         return [*(["What is not committed yet, as one commit with the title below"] if open_files else []), *(redact(x)[:200] for x in listed)]
 
-    def _look(self, top: str, start: str, head: str, tree: str, open_files: bool) -> tuple[list[dict], list[dict], set[str]]:
+    def _look(self, top: str, start: str, head: str, tree: str) -> tuple[list[dict], list[dict], set[str]]:
         """(the files, where something looks like a key, the files that could not be looked through)."""
         quiet = ("--no-ext-diff", "--no-textconv", "--no-renames", "--no-color")
         shown = projects.git(top, "diff", *quiet, start, tree, timeout=120).stdout
@@ -187,7 +187,7 @@ class Pulls:
                 did.setdefault(who, "")
         if not did:
             return ""
-        names = {who: ("the team" if who[0] == "lead" else who[0][:1].upper() + who[0][1:]) + (f" ({who[1]})" if who[1] else "") for who in did}
+        names = {who: shown_name(who[0], "the team") + (f" ({who[1]})" if who[1] else "") for who in did}
         parts = [" and ".join(names[w] for w in did if did[w] == part) + f" {part or 'took part'}" for part in ("built", "checked", "") if part in did.values()]
         return "Made with OpenTeam: " + ", ".join(parts)
 
@@ -254,7 +254,7 @@ class Pulls:
         self.core._allow(p, "web")
         if p.device:
             raise refuse("only_here", "Pull requests are opened on the computer that OpenTeam runs on.", 403)
-        title = " ".join(_text(title or (pull and "More work on this"), "The title").split())
+        title = " ".join(check_text(title or (pull and "More work on this"), "The title").split())
         text = str(text or "").strip()
         if len(title) > TITLE or len(text) > TEXT:
             raise refuse("too_long", f"The title may have {TITLE} characters and the text {TEXT}.")

@@ -1,9 +1,8 @@
 """What the team remembers about a project: a member saves by itself, and where text of others was involved it waits for the person's yes."""
 
 import pytest
-from stage import SLACK, WEB, Stage, configure
+from stage import SLACK, WEB, Client, configure
 from test_approvals import refused
-from test_server import Client, site  # noqa: F401  the server inside the test
 
 from openteam.crew import memory
 from openteam.system import config
@@ -18,13 +17,6 @@ def home(tmp_path, monkeypatch):
     (tmp_path / "home" / "config.toml").write_text(
         "[projects]\n" + "".join(f'{name} = "{tmp_path / name}"\n' for name in ("paper", "tool", "everywhere")))
     return tmp_path / "home"
-
-
-@pytest.fixture
-def stage(home):
-    made = Stage(home)
-    yield made
-    made.stop()
 
 
 def ask(stage, project=None, save=()):

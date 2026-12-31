@@ -12,7 +12,6 @@ import os
 import re
 import shlex
 import shutil
-import signal
 import subprocess
 import threading
 import time
@@ -22,6 +21,7 @@ from pathlib import Path
 
 from ..system import config
 from ..system.callers import refuse
+from ..system.processes import end_group
 from ..system.routes import route
 from .adapters import newer
 from .share import Share
@@ -574,7 +574,7 @@ class Accounts:
 
     def _follow(self, flow, entry, argv, paste, code, made, check) -> None:
         proc, seen = flow["proc"], ""
-        timer = threading.Timer(FLOW_S, self._end, (proc,))
+        timer = threading.Timer(FLOW_S, end_group, (proc,))
         timer.daemon = True
         timer.start()
         try:
@@ -588,7 +588,7 @@ class Accounts:
                 flow["paste"] = paste and bool(re.search(r"paste .{0,40}code|code here", text, re.I))
             proc.wait(timeout=30)
         except (OSError, subprocess.SubprocessError):
-            self._end(proc)
+            end_group(proc)
         finally:
             timer.cancel()
         harness, name = flow["harness"], flow["name"]
@@ -613,13 +613,6 @@ class Accounts:
         proc.stdin.close()
         proc.stdout.close()
 
-    @staticmethod
-    def _end(proc) -> None:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
-
     def progress(self) -> dict:
         flow = self.flow
         if not flow:
@@ -632,7 +625,7 @@ class Accounts:
         if not flow or flow["state"] != "waiting" or not flow["paste"]:
             raise refuse("idle", "No login is waiting for a code.", 409)
         flow["terminal"], flow["paste"] = True, False
-        self._end(flow["proc"])
+        end_group(flow["proc"])
         return self.progress()
 
     def _in_terminal(self, flow, entry, argv) -> bool:
@@ -658,7 +651,7 @@ class Accounts:
         flow = self.flow
         if flow and flow["state"] == "waiting":
             flow["state"] = "cancelled"
-            self._end(flow["proc"])
+            end_group(flow["proc"])
         return self.progress()
 
     def use_found(self, args: dict) -> dict:

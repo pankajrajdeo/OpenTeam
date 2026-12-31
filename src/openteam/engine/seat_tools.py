@@ -5,7 +5,7 @@ import json
 import re
 
 from ..crew import comparing, findings as notes
-from ..system.callers import Principal, Refused, _text
+from ..system.callers import Principal, Refused, check_text
 from ..system.redact import redact
 from .runs import DEPTH
 
@@ -25,7 +25,7 @@ class SeatTools:
 
     def message_teammate(self, p: Principal, *, to=None, text=None) -> dict:
         self.core._allow(p, "seat")
-        text = _text(text, "text")
+        text = check_text(text, "text")
         turn = self.core._turn(p)
         others = [s["name"] for s in self.core._seats(p.room) if s["name"] != p.seat]
         elsewhere = self.core.peers.of(p.room)
@@ -77,7 +77,7 @@ class SeatTools:
 
     def ask_user(self, p: Principal, *, question=None, options=None) -> dict:
         self.core._allow(p, "seat", "lead")
-        question = _text(question, "question")
+        question = check_text(question, "question")
         options = [redact(str(o).strip())[:200] for o in options or () if str(o).strip()][:6]
         with self.db.tx():
             turn = self.core._turn(p)
@@ -89,10 +89,10 @@ class SeatTools:
 
     def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None, points=None, settled=None, goal=None, claims=None, compare=None) -> dict:
         self.core._allow(p, "seat", "lead")
-        answer, summary = _unwrap(_text(answer, "answer"), summary)
+        answer, summary = _unwrap(check_text(answer, "answer"), summary)
         turn = self.core._turn(p)
         handed = comparing.handed_in(self.core, turn, claims, compare)
-        if self.core.teams.checking(turn):               # reads files, so before the transaction
+        if self.core.groups.checking(turn):               # reads files, so before the transaction
             if points:
                 if findings == "none":
                     raise Refused("invalid", "`points` go with `findings` \"some\".")
@@ -101,7 +101,7 @@ class SeatTools:
                 handed["settled"] = notes.settled(self.core, turn, settled)
         with self.db.tx():
             turn = self.core._turn(p)
-            if self.core.teams.checking(turn) and findings not in ("none", "some"):
+            if self.core.groups.checking(turn) and findings not in ("none", "some"):
                 raise Refused("findings_needed", "Say whether you found problems that must be repaired.", allowed=("none", "some"),
                               next="Call submit_result again with your whole answer and `findings`.")
             self.db.update("turns", turn["id"], submitted=json.dumps({

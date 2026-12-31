@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ..engine import prompts
 from ..system import config
-from ..system.callers import _text
+from ..system.callers import check_text, shown_name
 from ..system.routes import route
 from . import folders as projects, github
 from .pulls import _secret, _sections, told
@@ -76,7 +76,7 @@ class Links:
         self.core._allow(p, "web")
         if self.core._seen(p, request_id):
             return self.core._once(p, request_id, dict)
-        text, seen = _text(text, "text"), self.shown.get(str(link))
+        text, seen = check_text(text, "text"), self.shown.get(str(link))
         if not seen:
             raise refuse("link_gone", "What was read from GitHub is too old by now.", 409, next="Paste the address again.")
         repo, data, patch = seen["repo"], seen["data"], ""
@@ -146,7 +146,7 @@ class Links:
         lines = self._lines(room, row)
         found = [{**f, "inside": self._inside(f, lines)} for f in self._findings(room)]
         names = self.db.all("SELECT DISTINCT seat FROM turns WHERE room=? AND state='done'", room["id"])
-        made = " and ".join("the team" if n["seat"] == "lead" else n["seat"][:1].upper() + n["seat"][1:] for n in names)
+        made = " and ".join(shown_name(n["seat"], "the team") for n in names)
         return {"number": row["number"], "repo": row["repo"], "login": who, "head": row["head"], "current": now["headRefOid"] == row["head"], "open": now["state"] == "OPEN",
                 "findings": found, "text": f"Read with OpenTeam by {made}." if made else ""}
 

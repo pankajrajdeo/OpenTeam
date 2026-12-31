@@ -42,7 +42,7 @@ class Questions:
     def _ask(self, run: dict, sender: str, text: str, turn=None, ref_run=None, copy_of=None, options=None) -> int:
         """Questions are put to the person one at a time, so that a plain reply can only mean the oldest."""
         waiting, who = self._open_questions(run["id"]), "OpenTeam" if sender == "openteam" else sender
-        self.core.teams.pause(run)
+        self.core.groups.pause(run)
         seq = self.core._message(run["room"], run["id"], sender, "question", text, ["human"], turn=turn, ref_run=ref_run,
                                  reply_to=copy_of, options=options)
         self.core._run_state(run, "needs_input", {"question": redact(text)})
@@ -84,8 +84,8 @@ class Questions:
         cut_off = None if copy else self.core.lasting.asked(question)
         if cut_off:
             self.core.lasting.answered(cut_off, text, seq)
-        elif not copy and self.core.teams.asked(run, question["seq"]):
-            self.core.teams.answered(run, text, seq)
+        elif not copy and self.core.groups.asked(run, question["seq"]):
+            self.core.groups.answered(run, text, seq)
         elif not copy and self.core.tasks.asked(run, question["seq"]):
             self.core.tasks.answered(run, text, seq)
         elif not copy and question["seq"] in self.held:
@@ -94,6 +94,6 @@ class Questions:
         elif not copy:
             self.core._queue(run, question["sender"], "inbox", [seq])
         more = self.next_question(run, question["seq"])
-        self.core._run_state(run, "needs_input" if more else "running", deadline=(run["deadline"] if more else self.core.teams.resume(run)) if run["flow"]
+        self.core._run_state(run, "needs_input" if more else "running", deadline=(run["deadline"] if more else self.core.groups.resume(run)) if run["flow"]
                              else self.core.lasting.deadline(run))
         self.core.advance(run["id"])

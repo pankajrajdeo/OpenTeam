@@ -108,7 +108,7 @@ def _forward(message: dict, params: dict, local: dict | None) -> dict:
             end = end or time.monotonic() + RETRY_S
             if time.monotonic() + pause > end:
                 return _problem(message, "daemon_away", f"The OpenTeam daemon does not answer: {error}",
-                                "Run `openteam doctor`. Rooms are saved; nothing is lost.")
+                                "Run `openteam doctor`. Conversations are saved; nothing is lost.")
             time.sleep(pause)
             pause = min(pause * 1.6, 3)
 

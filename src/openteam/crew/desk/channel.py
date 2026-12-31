@@ -54,7 +54,7 @@ class Channel:
             if question:
                 self.follow_up(listener, question, user, who, text)
             elif not (listener["trigger"] == "mention" and not mentioned) and (thread == msg or mentioned):
-                self.new(listener, channel, msg, thread, user, who, text)
+                self.new(listener, channel, thread, user, who, text)
         return True
 
     def find(self, agent, channel, ref) -> dict | None:
@@ -69,7 +69,7 @@ class Channel:
             return "The limit of questions for one day is reached."
         return ""
 
-    def new(self, agent, channel, msg, root, user, who, text):
+    def new(self, agent, channel, root, user, who, text):
         if CHATTER.fullmatch(text):
             return
         why, text = self.over_limit(agent, user), redact(text)

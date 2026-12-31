@@ -49,7 +49,7 @@ class Posts:
         door = door or home or next((d for d in CHATS if config.chat_is_on(d)), CHATS[0])
         if home and home != door:
             if self.core._chat(room):
-                raise Refused("shared_elsewhere", f"This room is in {config.app_name(home)}, and a room can be in one chat app only.", 409,
+                raise Refused("shared_elsewhere", f"This conversation is in {config.app_name(home)}, and a conversation can be in one chat app only.", 409,
                               next=None if room["origin"] == home else f"First run `openteam share {room['id']} --off`.")
             self.db.update("rooms", room["id"], origin_ref=None)      # its old thread stays behind
             self.db.run("UPDATE deliveries SET state='failed', error='The room moved.' WHERE room=? AND state='pending'", room["id"])

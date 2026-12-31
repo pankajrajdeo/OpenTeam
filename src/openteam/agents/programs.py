@@ -6,14 +6,13 @@ and that is looked up here. The script is fetched whole before a line of it runs
 from __future__ import annotations
 
 import logging
-import os
-import signal
 import subprocess
 import tempfile
 import threading
 from pathlib import Path
 
 from ..system.callers import refuse
+from ..system.processes import end_group
 from ..system.routes import route
 from . import adapters
 
@@ -85,7 +84,7 @@ class Programs:
         try:
             said, _ = proc.communicate(timeout=seconds)
         except subprocess.TimeoutExpired:
-            self._end(proc)
+            end_group(proc)
             return 1, "It took too long."
         lines = [line.strip() for line in said.splitlines() if line.strip()]
         return proc.returncode, lines[-1][:300] if lines else ""
@@ -98,13 +97,6 @@ class Programs:
             for problem in install.register([(adapter.name, None)]):
                 log.warning("a new program was not told about OpenTeam: %s", problem)
 
-    @staticmethod
-    def _end(proc) -> None:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
-
     def progress(self) -> dict:
         return dict(self.now or {"state": "none"})
 
@@ -113,7 +105,7 @@ class Programs:
             if self.now and self.now["state"] == "working":
                 self.now["state"] = "cancelled"
                 if self.proc and self.proc.poll() is None:
-                    self._end(self.proc)
+                    end_group(self.proc)
         return self.progress()
 
 

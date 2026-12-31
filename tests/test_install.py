@@ -1,3 +1,4 @@
+"""Installing, the login item and the app: what is written and run, with a temporary HOME and stand-ins."""
 import json
 import os
 import plistlib

@@ -14,7 +14,7 @@ import time
 from datetime import datetime, timezone
 
 from ..system import config
-from ..system.callers import Principal, Refused, _text
+from ..system.callers import Principal, Refused, check_text
 from ..system.routes import route
 from . import folders as projects, github
 from .pulls import _secret, told
@@ -167,7 +167,7 @@ class GitHubIn:
             raise Refused("only_here", "An answer is sent to GitHub from the computer that OpenTeam runs on.", 403)
         if not request_id:
             raise Refused("invalid", "`request_id` is missing.")
-        text = _text(text, "text")
+        text = check_text(text, "text")
         if len(text) > TEXT:
             raise refuse("too_long", f"A comment may have {TEXT} characters here.")
         if kind := _secret(text):

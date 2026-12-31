@@ -4,8 +4,7 @@ import os
 import time
 
 import pytest
-from stage import WEB, configure, refused, until
-from test_server import Client, site  # noqa: F401
+from stage import WEB, Client, configure, refused, until
 
 from openteam.system import config
 from openteam.system.callers import Principal
@@ -82,7 +81,7 @@ def test_a_check_that_hangs_is_stopped_with_its_children(ready, tmp_path):
     assert ready.core.checks.of_room(WEB, room)["checks"][0]["last"]["state"] == "stopped"
 
 
-def test_only_saved_commands_run_and_only_for_the_person_at_this_computer(site, tmp_path):  # noqa: F811
+def test_only_saved_commands_run_and_only_for_the_person_at_this_computer(site, tmp_path):
     configure(tmp_path / "home", tmp_path / "repo")
     site.core.checks.save("site", "", [{"name": "Tests", "command": "true"}])
     room = site.core.say_in_thread(WEB, origin_ref="web:x", text="Hello", to=["codex"], project="site")["room"]

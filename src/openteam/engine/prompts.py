@@ -132,7 +132,7 @@ def _inbox(messages: list[dict], attached: dict) -> str:
     return "\n\n".join(parts)
 
 
-# A group works in phases (saved_teams.py). The words name what comes next, for the person.
+# A group works in phases (groups.py). The words name what comes next, for the person.
 PHASES = {"plan": "the plan", "work": "the work", "repair": "the repair", "check": "the check", "open": "the answers", "settle": "the checking round"}
 CHECKED = ("Hand it in with `submit_result` and its field `findings`: \"some\" if anything must be repaired, else \"none\". \"none\" is a normal "
            "outcome; do not look for something to say.")

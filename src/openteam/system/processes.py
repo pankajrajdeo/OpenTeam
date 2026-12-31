@@ -26,6 +26,14 @@ def _group_alive(pgid: int) -> bool:
         return False
 
 
+def end_group(proc: subprocess.Popen) -> None:
+    """KILL the group of a process at once."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 def kill_group(pgid: int, proc: subprocess.Popen | None = None) -> None:
     """TERM the whole group, wait, then KILL what is left."""
     for sig in (signal.SIGTERM, signal.SIGKILL):

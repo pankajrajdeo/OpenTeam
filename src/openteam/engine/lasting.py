@@ -13,10 +13,10 @@ import json
 import re
 import time
 
-from ..crew.routines import _time, person_spoke
+from ..crew.routines import person_spoke, shown_time
 from ..projects import folders as projects
 from ..system import config
-from ..system.callers import Refused
+from ..system.callers import Refused, shown_name
 from ..system.config import CHATS
 from ..system.routes import route
 from .acts import sends_out
@@ -35,10 +35,6 @@ OPTIONS = ["Go on", "Stop"]
 NOTE = ("You were interrupted: OpenTeam stopped while you were at work, and some of the work is done already. Look at what is there first, and go on from it. "
         "Do not repeat anything that has an effect outside this folder (a push, a message, a deployment) without checking whether it happened. "
         "What waited for a yes then was not done; ask for it again if it is still needed.")
-
-
-def called(seat: str) -> str:
-    return "The lead" if seat == "lead" else seat[:1].upper() + seat[1:]
 
 
 def _in_text(name: str) -> str:
@@ -116,7 +112,7 @@ class Lasting:
     def cut_off(self, turn: dict, now_tree: dict | None) -> None:
         """In a separate copy it goes on by itself, at most GOES_ON times. Anywhere else, and when something may or may not have
         gone out of this computer, the person decides. The caller holds the transaction."""
-        core, name, unsure = self.core, called(turn["seat"]), self._unsure(turn)
+        core, name, unsure = self.core, shown_name(turn["seat"]), self._unsure(turn)
         room = self.db.one("SELECT * FROM main.rooms WHERE id=?", turn["room"])
         if projects.is_copy(room["cwd"]) and turn["attempt"] <= GOES_ON and not unsure:
             self._again(turn, turn["attempt"] + 1, NOTE)
@@ -127,7 +123,7 @@ class Lasting:
 
     def pause(self, turn: dict, error: str, now_tree: dict | None) -> bool:
         """A turn of lasting work failed for a reason that passes: it goes on after a while. False when it is no such failure, or was that too often."""
-        run, name = self.core._run(turn["run"]), called(turn["seat"])
+        run, name = self.core._run(turn["run"]), shown_name(turn["seat"])
         if not run["until"] or turn["waits"] >= len(PAUSES) or not PASSES.search(error):
             return False
         room, unsure = self.db.one("SELECT * FROM main.rooms WHERE id=?", turn["room"]), self._unsure(turn) if turn["tree"] else []
@@ -136,7 +132,7 @@ class Lasting:
             return True
         at = time.time() + PAUSES[turn["waits"]]
         self._again(turn, turn["attempt"], NOTE.replace("OpenTeam stopped while you were at work", "the service of your model could not be reached"), not_before=at, waits=turn["waits"] + 1)
-        self.core._message(turn["room"], turn["run"], "openteam", "notice", f"{name} could not go on: {error.rstrip('.')}. The work goes on by itself at {_time(at)}.", ["human"])
+        self.core._message(turn["room"], turn["run"], "openteam", "notice", f"{name} could not go on: {error.rstrip('.')}. The work goes on by itself at {shown_time(at)}.", ["human"])
         return True
 
     # ---- a limit that is used up
@@ -148,8 +144,8 @@ class Lasting:
 
     def say_full(self, run: dict, seat: dict, known: float | None, at: float, turn: int | None = None) -> None:
         name = self.core.accounts.called(seat["harness"], seat.get("account"))
-        text = f"Paused: the limit of {name} is used up until {_time(at)}. The work goes on by itself then." if known else \
-            f"Paused: the limit of {name} is used up, and it does not say until when. The work is tried again at {_time(at)}."
+        text = f"Paused: the limit of {name} is used up until {shown_time(at)}. The work goes on by itself then." if known else \
+            f"Paused: the limit of {name} is used up, and it does not say until when. The work is tried again at {shown_time(at)}."
         self.core._message(run["room"], run["id"], "openteam", "notice", text, turn=turn)
         self.core._deliver(run["room"], run["id"], "notice", text)
 
@@ -175,7 +171,7 @@ class Lasting:
             return False
         unsure = self._unsure(turn) if turn["tree"] else []
         if unsure:
-            self._ask(turn, room, error, f"The limit of {core.accounts.called(*self._login(turn))} was used up while {_in_text(called(turn['seat']))} was changing files.", unsure, now_tree)
+            self._ask(turn, room, error, f"The limit of {core.accounts.called(*self._login(turn))} was used up while {_in_text(shown_name(turn['seat']))} was changing files.", unsure, now_tree)
             return True
         harness, account = self._login(turn)
         known, at = self.again_at({"harness": harness, "account": account})
@@ -269,7 +265,7 @@ class Lasting:
     def _ask(self, turn: dict, room: dict, error: str, text: str, unsure: list[str], now_tree: dict | None) -> None:
         self.core._turn_state(turn["id"], "lost", error=error)
         doubt = f" It is not known whether this still happened: {'; '.join(f'`{u}`' for u in unsure)}. Look before you choose." if unsure else ""
-        self.core._ask(self.core._run(turn["run"]), "openteam", f"{text} {self._changes(room['cwd'], turn, now_tree)}{doubt} Shall {_in_text(called(turn['seat']))} go on from there?",
+        self.core._ask(self.core._run(turn["run"]), "openteam", f"{text} {self._changes(room['cwd'], turn, now_tree)}{doubt} Shall {_in_text(shown_name(turn['seat']))} go on from there?",
                        turn=turn["id"], options=OPTIONS)
 
     def in_vain(self, room_id: str) -> str | None:

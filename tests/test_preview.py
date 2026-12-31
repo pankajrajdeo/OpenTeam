@@ -5,8 +5,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from stage import Stage
-from test_server import Client
+from stage import Client, Stage
 
 from openteam.projects import opening, preview
 from openteam.server.http import WEB, Server

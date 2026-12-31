@@ -11,7 +11,7 @@ import json
 
 from ..projects.folders import tree
 from ..system import config
-from ..system.callers import Refused
+from ..system.callers import Refused, shown_name
 from ..system.routes import route
 
 TAKEN_BACK = "Taken back before anyone read it."
@@ -53,9 +53,8 @@ def _replace(core, run: dict, old: dict, seq: int, stop: list[int]) -> None:
     core.db.run("UPDATE files SET turn=? WHERE turn=?", new, old["id"])  # what it showed goes with its next answer
     core._turn_state(new, "queued")
     core.db.update("runs", run["id"], deadline=core.lasting.deadline(run))
-    name = old["seat"]
     core._message(run["room"], run["id"], "openteam", "notice",
-                  f"{'The lead' if name == 'lead' else name[:1].upper() + name[1:]} was stopped to read this. "
+                  f"{shown_name(old['seat'])} was stopped to read this. "
                   "The step it was on may be half done.", ["human"], turn=old["id"])
 
 
@@ -66,8 +65,7 @@ def withdrawn(core, room: str) -> set[int]:
 
 
 def _already(seat: str):
-    name = "The lead" if seat == "lead" else seat[:1].upper() + seat[1:]
-    return Refused("too_late", f"{name} has read this already.", 409)
+    return Refused("too_late", f"{shown_name(seat)} has read this already.", 409)
 
 
 def _waiting(core, p, seq: int):

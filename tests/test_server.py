@@ -1,71 +1,23 @@
 """HTTP, MCP, and the real daemon and bridge as processes, with the fake CLIs."""
-import http.client
 import json
 import os
 import signal
 import socket
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
 import pytest
-from stage import Stage, git, until
+from stage import Client, git, until
 
 from openteam.agents import fence
-from openteam.server.http import WEB, Server
+from openteam.server import mcp
+from openteam.server.http import WEB
 from openteam.system.callers import OWNER
 from openteam.system.redact import redact
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-class Client:
-    def __init__(self, port, token=None):
-        self.port, self.token = port, token
-
-    def call(self, method, path, body=None, **headers):
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
-        if self.token:
-            headers.setdefault("Authorization", f"Bearer {self.token}")
-        if body is not None:
-            headers.setdefault("Content-Type", "application/json")
-        connection.request(method, path, json.dumps(body) if body is not None else None, headers)
-        reply = connection.getresponse()
-        data = reply.read()
-        connection.close()
-        kind = reply.getheader("Content-Type") or ""
-        return reply.status, json.loads(data) if "json" in kind and data else data, reply
-
-    def tool(self, name, _meta=None, **args):
-        _, body, _ = self.call("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                                "params": {"name": name, "arguments": args, "_meta": _meta or {}}})
-        return json.loads(body["result"]["content"][0]["text"])
-
-
-@pytest.fixture
-def site(tmp_path, monkeypatch):
-    """The server inside the test, over a stage."""
-    home = tmp_path / "home"
-    monkeypatch.setenv("OPENTEAM_HOME", str(home))
-    monkeypatch.delenv("OPENTEAM_PORT", raising=False)
-    (tmp_path / "repo").mkdir()
-    stage = Stage(home)
-    stage.repo = str((tmp_path / "repo").resolve())
-    stage.core.ensure_token_files()
-    server = Server(stage.core, 0)
-    stage.start()
-    server.scheduler = stage.scheduler
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    stage.port = server.server_port
-    stage.owner = Client(stage.port, (home / "token").read_text().strip())
-    stage.slack = Client(stage.port, (home / "slack-token").read_text().strip())
-    stage.teams = Client(stage.port, (home / "teams-token").read_text().strip())
-    yield stage
-    stage.stop()
-    server.shutdown()
-    server.server_close()
 
 
 SEATS = [{"harness": "claude", "name": "a"}]
@@ -367,3 +319,25 @@ def test_bridge_outlives_the_daemon(daemon):
         assert len(daemon.client.tool("list_teams")) == 1
     finally:
         bridge.close()
+
+
+# ---- what faces outward: the MCP revision without a handshake
+
+META = {mcp.META + "protocolVersion": mcp.MODERN, mcp.META + "clientCapabilities": {}}
+
+
+def test_requests_without_a_handshake_over_http(site):
+    def ask(method, headers=None, meta=META, **params):
+        message = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {**params, "_meta": meta}}
+        sent = {**mcp.mirrored(message), **(headers or {})}
+        status, body, _ = site.owner.call("POST", "/mcp", message, **sent)
+        return status, body.get("result") or body["error"]
+
+    assert ask("server/discover")[1]["supportedVersions"] == [mcp.MODERN]
+    status, listed = ask("tools/list")
+    assert (status, listed["resultType"], listed["cacheScope"]) == (200, "complete", "private")
+    assert ask("tools/call", name="list_teams", arguments={})[1]["resultType"] == "complete"
+    for given, status, code in ((ask("tools/list", {"Mcp-Method": "tools/call"}), 400, -32020),
+                                (ask("tools/list", meta={**META, mcp.META + "protocolVersion": "2099-01-01"}), 400, -32022),
+                                (ask("tools/list", meta={mcp.META + "protocolVersion": mcp.MODERN}), 400, -32602)):
+        assert (given[0], given[1]["code"]) == (status, code)
