@@ -15,6 +15,8 @@ import subprocess
 import threading
 import time
 import uuid
+from contextlib import contextmanager
+from pathlib import Path
 
 from ...system import config
 from .antigravity import Antigravity
@@ -68,15 +70,105 @@ def about(harness: str) -> Adapter:
     return ADAPTERS.get(harness) or Gone(harness)
 
 
-_available: tuple[float, dict] = (float("-inf"), {})        # the clock starts at 0 with the computer, so 0 would look like just now
+FRESH_S = 60      # so long an answer counts before the program is asked again
+_known: dict[str, dict] = {}      # what each program last said to --version. `asked`: in this process
+_home: Path | None = None
+_looks: dict[str, threading.Event] = {}      # those that are being asked
+_lock = threading.Lock()
+_quick = threading.local()
+
+
+@contextmanager
+def at_once():
+    """For what the page reads: inside, `available` waits for no program. It says what is known and asks meanwhile."""
+    before = getattr(_quick, "on", False)
+    _quick.on = True
+    try:
+        yield
+    finally:
+        _quick.on = before
 
 
 def available(refresh: bool = False) -> dict:
-    """Which CLIs are installed and answer. Sign-in is checked by `openteam doctor`, not here."""
-    global _available
-    if refresh or time.monotonic() - _available[0] >= 60:
-        _available = (time.monotonic(), {name: _present(a) for name, a in ADAPTERS.built_in.items()})
-    return {**_available[1], **{name: _present(a) for name, a in _now().items()}}       # for these no program is started
+    """Which CLIs are installed and answer. Sign-in is checked by `openteam doctor`, not here.
+
+    Each is asked in a thread of its own, and the last answer is kept, also for the next start. Whoever is about to start work
+    waits for a program of which nothing good is known. `refresh`: ask all of them anew and wait."""
+    _recall()
+    out, pending = {}, []
+    for name, adapter in ADAPTERS.built_in.items():
+        path = adapter.binary()
+        if not path:      # seen without starting anything, so a program that is gone is never "ready"
+            out[name] = {"path": None, "version": None, "ok": False, "reason": f"`{adapter.program}` was not found"}
+            continue
+        last = _known.get(name)
+        if refresh or not last or last["path"] != path or not last["asked"] or time.time() - last["at"] >= FRESH_S:
+            done = _look(name, adapter, refresh)
+            if refresh or not last or last["path"] != path or last["reason"]:
+                pending.append((name, done))
+        out[name] = path
+    if not getattr(_quick, "on", False):
+        for _, done in pending:
+            done.wait()
+    for name, path in list(out.items()):
+        if not isinstance(path, str):
+            continue
+        last = _known.get(name)
+        if not last or last["path"] != path:
+            out[name] = {"path": path, "version": None, "ok": False, "reason": None, "looking": True}
+            continue
+        out[name] = {"path": path, "version": last["version"], "ok": last["reason"] is None, "reason": last["reason"],
+                     **({"age": max(0, int(time.time() - last["at"]))} if name in _looks else {})}      # old, and being asked again
+    return {**out, **{name: _present(a) for name, a in _now().items()}}       # for these no program is started
+
+
+def _look(name: str, adapter: Adapter, anew: bool) -> threading.Event:
+    with _lock:
+        if name in _looks and not anew:
+            return _looks[name]
+        done = _looks[name] = threading.Event()
+
+    def ask():
+        found = None
+        try:
+            found = adapter.present()
+        finally:
+            with _lock:
+                if found:
+                    _known[name] = {"path": found[0], "version": found[1], "reason": found[2], "at": time.time(), "asked": True}
+                    _keep()
+                if _looks.get(name) is done:
+                    del _looks[name]
+            done.set()
+
+    threading.Thread(target=ask, daemon=True, name=f"look-{name}").start()
+    return done
+
+
+def _recall() -> None:
+    """The answers of the last run, read once."""
+    global _home
+    with _lock:
+        if _home == config.home():
+            return
+        _home = config.home()
+        _known.clear()
+        try:
+            for name, last in json.loads((_home / "programs.json").read_text()).items():
+                _known[name] = {"path": str(last["path"]), "version": last["version"], "reason": last["reason"],
+                                "at": float(last["at"]), "asked": False}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+
+
+def _keep() -> None:
+    """Best effort: without the file the next start asks and waits for the answers."""
+    try:
+        temp = _home / f".programs.{uuid.uuid4().hex}"
+        temp.write_text(json.dumps({n: {k: v for k, v in last.items() if k != "asked"} for n, last in _known.items()}))
+        os.replace(temp, _home / "programs.json")
+    except OSError:
+        pass
 
 
 def _present(adapter: Adapter) -> dict:

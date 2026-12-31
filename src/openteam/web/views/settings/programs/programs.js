@@ -82,9 +82,11 @@ function builtIn([name, s]) {
     });
   const about = s.off
     ? state('stopped', 'Switched off')
-    : s.ok
-      ? `Version ${s.version ?? 'unknown'}`
-      : state('failed', s.reason ?? 'Not found on this computer');
+    : s.looking
+      ? state('doing', 'Looking for it…')
+      : s.ok
+        ? `Version ${s.version ?? 'unknown'}`
+        : state('failed', s.reason ?? 'Not found on this computer');
   return row({
     front: face(name),
     title: label(name),

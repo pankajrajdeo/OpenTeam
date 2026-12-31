@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from pathlib import Path
 
 from .. import __version__
+from ..agents import adapters
 from ..agents import tools as toolbox
 from ..crew import comparing
 from ..crew.members import SEAT_FIELDS
@@ -17,11 +19,13 @@ from ..projects.opening import can_open
 from ..system import config
 from ..system.callers import Principal, Refused, check_int
 from ..system.config import CHATS
+from ..system.routes import route
 from . import awake, interrupt, outcome, prompts
 from .db import ACTIVE
 from .posts import gist
 
 RESULT_CHARS = 20_000     # one answer in team_result; the rest is read with read_transcript
+log = logging.getLogger("openteam")
 TOLD = 40                 # the last turns of a room, whose work is told with what it did
 WAIT_S = 45               # clients give up on a call after 60
 
@@ -258,7 +262,21 @@ class Reading:
         return out
 
     def state(self, p: Principal) -> dict:
+        """What the page reads first, and often. It waits for no program: one that has not answered yet is `looking`."""
         self.core._allow(p, "owner", "web", *CHATS)
+        with adapters.at_once():
+            return self._state(p)
+
+    def page_ready(self, p: Principal, ms) -> dict:
+        """How long the page of this computer took until one could write, for the log and `openteam doctor`."""
+        self.core._allow(p, "web")
+        ms = check_int(ms, "ms", 0, 3_600_000)
+        log.info("page ready in %s ms", ms)
+        with self.db.tx():
+            self.core._set("page_ready_ms", ms)
+        return {}
+
+    def _state(self, p: Principal) -> dict:
         day = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
         loaded = config.load()
         own = config.saved_projects()
@@ -268,13 +286,13 @@ class Reading:
                               "organization": (self.core.organizations.of_project(n) or {}).get("name"),
                               "blocked": (reason := blocked(str(Path(str(f)).expanduser().resolve()), 0.5)), "allow": macos_decides(reason)}
                              for n, f in loaded["projects"].items()],
-                "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.core.adapters.subs(name), "tools": self.core.adapters.tools(name), **self.core.adapters.kind(name)}
+                "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason", "looking", "age") if k in s}, "found": bool(s["path"]), "off": bool(s.get("off")), "subs": self.core.adapters.subs(name), "tools": self.core.adapters.tools(name), **self.core.adapters.kind(name)}
                               for name, s in self.core._agents().items()},
                 "members": self.core.members(), "pictures": self.core.pictures.all(), "teams": self.core.groups.listed(), "organizations": self.core.organizations.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
                 "lead": self.core._setting("lead"), "leads": self.core.crew.usual_leads(), "keep_awake": self.core._setting("keep_awake", True) if awake.PROGRAM else None, "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
                 "limits": loaded["limits"], "paused": self.core._setting("paused"), "opens": p.scope == "web" and not p.device and can_open(), "home": config.shown_home() if p.scope == "web" and not p.device else None,
                 "needs_tools": p.scope == "web" and not p.device and projects.needs_apple_tools(), "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,
-                "approvals": len(self.core.approvals.pending()), **self.core.yours.decisions(),
+                "approvals": len(self.core.approvals.pending()), **self.core.yours.decisions(), "page_ready_ms": self.core._setting("page_ready_ms"),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM main.runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM main.turns WHERE started>?", day))}}
 
@@ -327,3 +345,8 @@ class Reading:
                 if left <= 0 or self.core.closing:
                     return [], after
                 self.db.changed.wait(left)
+
+
+@route("POST", "/api/page-ready", "web", here=True)
+def _page_ready(call):
+    return call.core.reading.page_ready(call.p, call.args.get("ms"))

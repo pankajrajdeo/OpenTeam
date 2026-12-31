@@ -86,7 +86,8 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | Route | Who | Does |
 |---|---|---|
 | `POST /api/session` `{code}` | none | One-time code from `openteam open` for a cookie; it ends 30 days after its last use (`/api/state` renews, at most daily) |
-| `GET /api/state` | O W C | Version, scope, projects, harnesses, members, lead, limits, usage, teams |
+| `GET /api/state` | O W C | Version, scope, projects, harnesses, members, lead, limits, usage, teams, `page_ready_ms`. It waits for no program: a harness has `looking` (not answered yet) or `age` (seconds; the answer is old and being asked again). Same for `/api/usage` and `/api/logins` |
+| `POST /api/page-ready` `{ms}` | W here | How long the page took until it could be used; the daemon log says "page ready in N ms" and `openteam doctor` reads it |
 | `GET /api/models?harness=` | O L W C | Model catalogue |
 | `GET /api/rooms?limit=&archived=1` | O L W C | Room summaries |
 | `GET /api/rooms/ID` | O W C | Room, seats, runs, turns, messages, children, steps, approvals (each has `until`; unanswered by then it is not done) |
@@ -456,3 +457,5 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - **MCP:** `/mcp` and `openteam stdio` serve both kinds of client. One that starts with `initialize` gets revisions up to 2025-11-25. A 2026-07-28 request needs no handshake, carries the version and `clientCapabilities` in `params._meta`, supports `server/discover`, `tools/list`, `tools/call`; results have `resultType`, lists `ttlMs: 0` and `cacheScope: private`; HTTP headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` must repeat the body.
 - **File viewer** (`preview.py`): data, never HTML. `kind`: `table`, `text`, `code`, `markdown`, `document`, `slides`, `image`, `pdf`, `none`. `masked` means secrets were removed, `held` means not sent as a file. Hidden files, `files.SECRET` names and links out of the folder are refused. PDF is the one download without CSP `sandbox`, framed by the page only. Mermaid, SVG and HTML previews run in a sandboxed `<iframe>` with no origin and `connect-src 'none'`; text arrives by `postMessage`. `vendor/` is the only third-party JavaScript, pinned in `vendor/README.md`.
 - `opening.py` opens only documents, tables and pictures checked by ending and first bytes, never a file that names its own program. A text by its bytes can go to the text editor (`open -t`), but no HTML, RTF or Word file, which TextEdit draws. Anything else is only shown in Finder.
+
+- `adapters.available()` asks each program in a thread of its own and keeps the last answer in `programs.json` in the home folder. Inside `adapters.at_once()` (what the page reads) it returns what is known and asks in the background; elsewhere it waits only for a program of which nothing good is known. The daemon asks all at start. A program whose binary is gone is never ready, because the path is looked up on every call without starting anything.

@@ -5,7 +5,7 @@ import { linkButton } from '../../parts/button.js';
 import { app } from '../../app/state.js';
 import { store } from '../../app/store.js';
 import { addProject } from '../project/add.js';
-import { connects, known, look } from './first.js';
+import { answered, connects, look } from './first.js';
 import { choose } from './compose.js';
 
 const BEGAN = 'openteam.began';
@@ -22,10 +22,7 @@ const step = (done, words, at) =>
 export function firstSteps() {
   if (app.rooms?.length || app.archived?.length) store.set(BEGAN, '1');
   if (store.get(BEGAN) || !app.me || !app.rooms || !app.archived) return null;
-  if (!known()) {
-    look();
-    return null;
-  }
+  look(); // whether an AI is signed in: the first step is ticked when it is known
   const phone = !!app.me.device; // signing in and choosing a folder happen on the computer
   const words = ['Sign in to an agent', 'Choose a folder', 'Say what your team should do'];
   return h(
@@ -35,7 +32,7 @@ export function firstSteps() {
     h(
       'ol',
       { 'aria-labelledby': 'to-begin' },
-      step(!connects(), words[0], !phone && h('a', { href: '#settings=programs' }, words[0])),
+      step(answered() && !connects(), words[0], !phone && h('a', { href: '#settings=programs' }, words[0])),
       step(
         !!app.me.projects.length,
         words[1],

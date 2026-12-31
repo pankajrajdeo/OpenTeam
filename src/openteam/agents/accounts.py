@@ -23,6 +23,7 @@ from ..system import config
 from ..system.callers import refuse
 from ..system.processes import end_group
 from ..system.routes import route
+from . import adapters
 from .adapters import newer
 from .share import Share
 
@@ -710,12 +711,14 @@ class Accounts:
 
 @route("GET", "/api/usage", "owner", "web")
 def _usage(call):
-    return call.core.accounts.overview()
+    with adapters.at_once():      # the page reads this while it starts
+        return call.core.accounts.overview()
 
 
 @route("GET", "/api/logins", "web", here=True)
 def _logins(call):
-    return call.core.accounts.details()
+    with adapters.at_once():      # who is signed in is asked without waiting for --version
+        return call.core.accounts.details()
 
 
 @route("GET", "/api/logins/flow", "web", here=True)

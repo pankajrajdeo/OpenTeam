@@ -5,6 +5,7 @@ import { label, list } from '../../../parts/words.js';
 import { app, mayLead, named, ready } from '../../../app/state.js';
 import { hooks } from '../../../app/hooks.js';
 import { signedOut } from '../../settings/programs/install.js';
+import { asking } from '../first.js';
 import { addressed, mine } from '../compose.js';
 import { people } from '../talk.js';
 import { address } from './choosers.js';
@@ -27,6 +28,7 @@ export function couple(names = []) {
 }
 
 export function lacks() {
+  if (asking().length) return 'Still looking for your AI programs. Try again in a moment.';
   const here = [...new Set(everyone().map((p) => p.harness))];
   return `A second opinion needs two different AI programs. ${here.length ? `Only ${list(here.map(label))} is ready here.` : 'None is ready here.'}`;
 }

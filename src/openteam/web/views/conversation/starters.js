@@ -9,15 +9,22 @@ import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { announce } from '../notices.js';
 import { talks } from '../talks.js';
-import { logins } from '../settings/limits.js';
-import { STARTERS, able, isFirst, known } from './first.js';
+import { STARTERS, able, answered, isFirst, settled } from './first.js';
 
 let undone = false; // taken back on this page: the next task does not make it again
-export const startersDue = () => isFirst() && !undone && !talks().length && !app.archived?.length && able().length > 0;
+export const startersDue = () =>
+  isFirst() && !undone && !talks().length && !app.archived?.length && (able().length > 0 || !answered());
 
-export async function makeStarters() {
+let made = null; // a first task and its message may both ask while the programs are still being asked
+export const makeStarters = () =>
+  (made ??= make().finally(() => {
+    made = null;
+  }));
+
+async function make() {
   const names = [];
-  if (!known()) await logins.load(); // whether each is signed in
+  await settled(); // whether each answers and is signed in
+  if (!isFirst()) return names;
   for (const harness of able())
     names.push(
       (await api('/api/members', { name: STARTERS[harness][0], harness, role: STARTERS[harness][1] })).name ??

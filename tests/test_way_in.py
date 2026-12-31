@@ -98,7 +98,6 @@ def page(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     there = home / ".local" / "bin" / "agy"
     monkeypatch.setattr(type(adapters.ADAPTERS["antigravity"]), "binary", lambda self: str(there) if there.exists() else None)
-    monkeypatch.setattr(adapters, "_available", (float("-inf"), {}))
     answer = tmp_path / "answer"
     answer.write_text(INSTALLER.format(program="agy"))
     monkeypatch.setattr(programs, "CURL", str(program(tmp_path / "curl", f'echo "$*" >> "{tmp_path}/asked"\nwhile [ "$1" != -o ]; do shift; done\ncp "{answer}" "$2"\n')))
@@ -114,7 +113,6 @@ def page(tmp_path, monkeypatch):
     core.programs.cancel()
     until(lambda: core.accounts.reader is None)
     monkeypatch.undo()
-    adapters._available = (float("-inf"), {})
 
 
 def test_a_missing_program_is_installed_and_the_usual_login_signed_in_from_the_page(page):
@@ -135,6 +133,8 @@ def test_a_missing_program_is_installed_and_the_usual_login_signed_in_from_the_p
     flow = ask("GET", "/api/logins/flow")
     assert flow["state"] == "done" and flow["url"] == "https://accounts.example/sign-in"
     assert usual()["identity"]["signed_in"] is True and not config.saved_accounts(), "the program keeps its own login"
+    ask("POST", "/api/page-ready", ms=640)
+    assert core.reading.state(Principal("web"))["page_ready_ms"] == 640, "`openteam doctor` says how long the page took"
 
 
 def test_what_is_no_installer_is_never_run(page):
@@ -143,3 +143,22 @@ def test_what_is_no_installer_is_never_run(page):
     ask("POST", "/api/programs/install", harness="antigravity")
     until(lambda: ask("GET", "/api/programs/flow")["state"] != "working")
     assert "did not answer with an installer" in ask("GET", "/api/programs/flow")["message"]
+
+
+def test_the_page_waits_for_no_program_and_a_gone_one_is_never_ready(home, tmp_path, monkeypatch):
+    home.mkdir()
+    slow = program(tmp_path / "slow", "sleep 1; echo 2.0.0")
+    monkeypatch.setattr(type(adapters.ADAPTERS["claude"]), "binary", lambda self: str(slow) if slow.exists() else None)
+    with adapters.at_once():
+        first = adapters.available()["claude"]
+    assert first["looking"] and not first["ok"], "nothing is known yet, and nobody waits for it"
+    assert adapters.available()["claude"]["version"] == "2.0.0", "who starts work waits for the answer"
+
+    monkeypatch.setattr(adapters, "_home", None)      # OpenTeam starts again
+    with adapters.at_once():
+        again = adapters.available()["claude"]
+    assert again["ok"] and "age" in again, "the last answer, marked as old while the new one is out"
+    adapters.available()                              # waits for nothing good that is known
+    slow.unlink()
+    with adapters.at_once():
+        assert not adapters.available()["claude"]["ok"]

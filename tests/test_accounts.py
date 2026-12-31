@@ -28,7 +28,6 @@ def core(tmp_path, monkeypatch):
     for name in list(os.environ):
         if name.startswith(("ANTHROPIC_", "AWS_", "CLAUDE_", "CODEX_HOME")):
             monkeypatch.delenv(name)
-    monkeypatch.setattr(adapters, "_available", (float("-inf"), {}))
     monkeypatch.setattr(accounts, "TERMINAL", ("sh", "-c", 'echo good | sh "$0"'))      # a person who types the code
     core = Core(DB(tmp_path / "home" / "openteam.db"))
     core.tmp = tmp_path

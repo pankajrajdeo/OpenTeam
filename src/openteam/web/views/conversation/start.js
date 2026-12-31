@@ -27,7 +27,8 @@ function fresh() {
 // with :has() no longer counts because a view was hidden.
 export function drawStart() {
   drawWords();
-  $('main').classList.toggle('connects', !app.id && connects()); // nobody could read a message yet
+  // Nobody could read a message yet. One that is written already stays in sight.
+  $('main').classList.toggle('connects', !app.id && connects() && !$('text').value.trim());
   $('main').classList.toggle('begins', !$('scroll').hidden && !!$('status').querySelector('.lead-in.new'));
 }
 

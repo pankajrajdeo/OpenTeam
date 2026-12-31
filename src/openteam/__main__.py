@@ -135,6 +135,9 @@ def doctor(args):
 
     failed = install.doctor()
     try:
+        took = get("/api/state").get("page_ready_ms")
+        if took is not None:
+            print(f"ok   the page took {took / 1000:.1f} s to be ready the last time it was opened here")
         refused = install.refused(get("/api/usage")["harnesses"])
     except Failed:
         return failed      # `install.doctor` has said that the daemon does not answer

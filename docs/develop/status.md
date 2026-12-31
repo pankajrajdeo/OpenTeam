@@ -21,6 +21,7 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 
 ## Not tested yet
 
+- The first minute was measured with stand-in programs (answering at once, and after 5 s or 20 s), not with the real CLIs, and not on a real phone. A real program that is slow to start was not tried.
 - Slack, Microsoft Teams and Telegram in a real workspace.
 - OAuth sign-ins of connected services, real GitHub pull requests, copying a project from GitHub.
 - Have it checked with real agents was tried once on this Mac: Codex found a planted fault in Claude Code's change, Claude Code one in Codex's, Antigravity settled the repair. Not tried: the automatic check of shared work, a check that runs into a used-up limit, paid API logins. Codex's read-only sandbox could not start pytest (no temporary folder), so its checks rest on what it reads and on `python -c`.

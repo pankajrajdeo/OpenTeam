@@ -374,7 +374,10 @@ export function drawList() {
 
 export function drawFoot() {
   const crew = [...named().map((m) => m.name), ...ready().filter((n) => !named().some((m) => m.harness === n))];
-  $('settings-word').textContent = crew.length || !app.me ? 'Settings' : 'Sign in to an agent';
+  $('settings-word').textContent =
+    crew.length || !app.me || Object.values(app.me.harnesses).some((s) => s.looking)
+      ? 'Settings'
+      : 'Sign in to an agent';
   drawGauge();
 }
 

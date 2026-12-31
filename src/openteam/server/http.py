@@ -19,7 +19,7 @@ from socketserver import TCPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import __version__
-from ..agents import accounts, added, bring, signin  # noqa: F401
+from ..agents import accounts, adapters, added, bring, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
 from ..crew import desk, groups, memory, orders, organizations, proposals, recall, review, routines, skills, tasks  # noqa: F401
 from ..engine import approvals, awake, steps, toolasks, waiting  # noqa: F401
@@ -384,6 +384,8 @@ def main() -> int:
         return 1
     core = open_core()
     added.carried_over(core)
+    with adapters.at_once():
+        adapters.available()      # asks each program now, so that the answers are in when the page is opened
     core.ensure_token_files()
     try:
         trust.use()
