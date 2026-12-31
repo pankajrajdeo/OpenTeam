@@ -196,7 +196,7 @@ class Turns:
         timeout_s = max(5.0, left_s if run["until"] else min(still_s, left_s))
         asker = self.core._run(run["parent_run"])["room"] if run["parent_run"] else room["id"]
         opened = bool(seat["web"]) or self.core._web(room["id"]) if room["id"] in self.core.family(asker) else self.core._web(asker)   # a lead may have gone on with the room of another conversation
-        web = run["policy"]["door"] not in CHATS and self.core.adapters.reads_web(seat["harness"], write) and opened
+        web = run["policy"]["door"] not in CHATS and self.core.adapters.reads_web(seat["harness"], write) and opened and run["policy"].get("web") is not False
         tools, withheld = toolbox.of_seat(json.loads(seat["tools"] or "[]"), write=write, asks=asks, lasts=min(timeout_s, 3600)) if self.core.adapters.tools(seat["harness"]) else ({}, {})
         skills, sub = self.core.skills.of_seat(seat, room), json.loads(seat["sub"] or "null")
         given = rules(room["cwd"], self.core.adapters.own_rules(seat["harness"])) if self.core._project(room) or run["policy"]["door"] == "owner" else None

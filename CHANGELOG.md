@@ -6,12 +6,12 @@ What changes for somebody who updates. Versions before 1.0 may change anything, 
 
 The first public version.
 
-- Second opinion: with one press two members of different programs answer the same question on their own and check each other. Both answers stand side by side, with what they agree on and where they differ below them, also on the phone and in the exported file. When a check cannot be read as a list, it is shown as text.
-- The first screen asks for one thing: an AI to connect where none is ready, otherwise a first task in plain words. The first task makes the team from the programs you have, and "Undo" takes that back. "Getting started" is gone.
 - On macOS Claude Code runs commands in its own sandbox: a member that works without asking runs the tests without a question, and one that only reads can run them to check the work of others.
-- "Do this again" on a finished conversation opens a new routine filled in from it, never with more access than it had. An empty Routines page offers ready ones.
+- "Do this again" on a finished conversation opens a new routine filled in from it, never with more access than it had. An empty Routines page offers ready ones. A routine now says whether it may read the web (Advanced in its form).
 - "Your phone" is four steps with a tick each, which check themselves again; the one that does not hold says what to do.
 - On a Mac without Apple's command line tools, the page and the install line offer to install them, and the page notices when they are there.
+- Second opinion: with one press two members of different programs answer the same question on their own and check each other. Both answers stand side by side, with what they agree on and where they differ below them, also on the phone and in the exported file. When a check cannot be read as a list, it is shown as text.
+- The first screen asks for one thing: an AI to connect where none is ready, otherwise a first task in plain words. The first task makes the team from the programs you have, and "Undo" takes that back. "Getting started" is gone.
 - What the team learns about a project is remembered by itself, for members of every program, and you can undo each piece. It waits for your yes where words of others were involved, such as a web page or a colleague's message. Longer notes are plain Markdown files that you can read and edit.
 - Everybody has a face: 103 ready-made pictures to choose from, or one of your own, for each member, the Team lead and yourself.
 - Other agents can join the team: OpenCode, Gemini CLI, Pi and more from a list, any program that speaks ACP, and any agent behind an address that speaks A2A, such as one on LangSmith. OpenCode and a local LangGraph server were tried with real turns, the others were not yet.

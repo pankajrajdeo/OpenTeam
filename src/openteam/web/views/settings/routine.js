@@ -2,12 +2,13 @@
 import { h } from '../../parts/element.js';
 import { label } from '../../parts/words.js';
 import { submit } from '../../parts/button.js';
-import { choices, segments } from '../../parts/choice.js';
+import { choices, segments, toggle } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form } from '../../parts/field.js';
 import { app, named, ready } from '../../app/state.js';
 import { branches } from '../project/projects.js';
 import { api } from '../../app/server.js';
+import { line } from './page.js';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const OFTEN = [['minutes', 'Every few minutes'], ['hours', 'Every few hours'], ['day', 'Every day'], ['weekdays', 'Monday to Friday'], ['week', 'Every week'], ['once', 'Once']];
@@ -42,8 +43,8 @@ export const READY = [
 // What is in `routine` fills the form: a saved routine (with its id), a ready one, or a conversation to be done again.
 // `done` gets the routine once it is saved.
 export function editRoutine(routine, done) {
-  const r = { when: { every: 'weekdays', at: '09:00' }, access: 'read', place: 'folder', project: app.me.projects[0]?.name, ...routine };
-  const now = { access: r.access, place: r.place, same: r.same ? '1' : '', look: r.look?.kind ?? '', ends: r.until ? 'goal' : '' };
+  const r = { when: { every: 'weekdays', at: '09:00' }, access: 'read', place: 'folder', web: true, project: app.me.projects[0]?.name, ...routine };
+  const now = { access: r.access, place: r.place, same: r.same ? '1' : '', look: r.look?.kind ?? '', ends: r.until ? 'goal' : '', web: r.web };
   const people = [...new Set([...named().map((m) => m.name), ...ready(), ...(r.to ? [r.to] : [])])];
   const project = select('project', r.project, [['', 'No project'], ...app.me.projects.map((p) => [p.name, p.name])]);
   const every = select('every', r.when.every, OFTEN);
@@ -80,6 +81,7 @@ export function editRoutine(routine, done) {
   const looks = h('fieldset', { class: 'stacked' }, h('legend', {}, 'At each time'), choices('At each time', LOOKS, now.look, change('look')), Object.values(own));
   const inProject = h('div', { class: 'stacked' }, group('What it may do', segments('What it may do', [['read', 'Read only'], ['ask', 'Ask before changes']], now.access, change('access'))));
   const where = group('Where it works', segments('Where it works', [['folder', 'Project folder'], ['copy', 'Separate copy']], now.place, change('place')));
+  const web = toggle('Read the web', now.web, () => { now.web = !now.web; web.setAttribute('aria-checked', String(now.web)); });
   const talk = group('Conversation', segments('Conversation', [['', 'A new one each time'], ['1', 'Always the same']], now.same, change('same')));
 
   function draw() {
@@ -108,7 +110,7 @@ export function editRoutine(routine, done) {
   every.addEventListener('change', draw);
   project.addEventListener('change', () => { draw(); offer(); lookUp(); });
 
-  const more = h('details', { open: !!(now.look || now.ends || now.same || now.place === 'copy') }, h('summary', {}, 'Advanced'), h('div', { class: 'stacked' }, looks, lasting, where, talk));
+  const more = h('details', { open: !!(now.look || now.ends || now.same || now.place === 'copy' || !now.web) }, h('summary', {}, 'Advanced'), h('div', { class: 'stacked' }, looks, lasting, where, talk, line('Read the web', '', web)));
   const lookUp = () => { const name = project.value; if (name && !git.has(name)) branches(name).then((found) => { git.set(name, found.git); draw(); }, () => {}); };
   draw();
   lookUp();
@@ -125,7 +127,7 @@ export function editRoutine(routine, done) {
     const kind = get('every');
     const look = get('project') ? now.look : '';
     await api('/api/routines', {
-      id: r.id, name: get('name'), text: get('text'), to: get('to') || null, project: get('project') || null, access: now.access, place: now.place, same: !!now.same, post: get('post') || null,
+      id: r.id, name: get('name'), text: get('text'), to: get('to') || null, project: get('project') || null, access: now.access, place: now.place, web: now.web, same: !!now.same, post: get('post') || null,
       when: ['hours', 'minutes'].includes(kind) ? { every: kind, [kind]: Number(get(kind)) } : { every: kind, at: get('at'), ...(kind === 'week' && { day: Number(get('day')) }), ...(kind === 'once' && { date: get('date') }) },
       look: look ? { kind: look, ...(look === 'files' ? { paths: get('paths').split('\n') } : look === 'git' ? { ref: get('ref') } : { run: get('run') }) } : null,
       until: now.ends ? { done_when: get('done_when'), most: Number(get('most')) } : null,

@@ -108,7 +108,8 @@ class Proposals:
             room = self.db.one("SELECT * FROM main.rooms WHERE id=?", row["room"])
             now = room and self.core._policy(door, row["project"], room["access"] or self.core._usual_access(door, row["project"]))
             out.update(access="ask" if data["access"] == "ask" and now and now["write"] else "read",
-                       place="copy" if row["project"] and room and projects.is_copy(room["cwd"]) else "folder")
+                       place="copy" if row["project"] and room and projects.is_copy(room["cwd"]) else "folder",
+                       web=self.core._web(row["room"]))
         else:
             there = skills.find().get(data["name"])
             out["there"] = there and there["from"]
@@ -123,7 +124,7 @@ class Proposals:
                 raise refuse("not_found", "This proposal is not here any more.", 404)
             one = self._seen(row)
             if keep and row["kind"] == "routine":
-                self.core.routines.save(Principal("web"), **{k: one[k] for k in ("name", "text", "to", "project", "access", "place", "same", "when")})
+                self.core.routines.save(Principal("web"), **{k: one[k] for k in ("name", "text", "to", "project", "access", "place", "same", "when", "web")})
             elif keep:
                 found = skill_sources.written(one["text"])
                 skills.keep(found.skills[""], {**found.source, "by": row["by"]})

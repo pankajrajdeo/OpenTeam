@@ -123,7 +123,7 @@ function standing(r) {
 function routine(r) {
   const waits = needsYou(r);
   const stays = WAITS.includes(r.paused) || r.paused === 'done';      // only a decision or a change moves it on
-  const about = [[often(r.when), looksAt(r.look)].filter(Boolean).join(', '), [r.to ? label(r.to) : 'The team', r.project && `in ${r.project}`, r.project && (r.access === 'ask' ? 'Ask before changes' : 'Read only')].filter(Boolean).join(', ')];
+  const about = [[often(r.when), looksAt(r.look)].filter(Boolean).join(', '), [r.to ? label(r.to) : 'The team', r.project && `in ${r.project}`, r.project && (r.access === 'ask' ? 'Ask before changes' : 'Read only'), !r.web && 'does not read the web'].filter(Boolean).join(', ')];
   const more = iconButton('more', `More for ${r.name}`, () => pick(more, `More for ${r.name}`, [
     !stays && { title: 'Run now', act: () => send(r, 'run') },
     !stays && (r.paused ? { title: 'Go on', act: () => send(r, 'resume') } : r.next && { title: 'Pause', act: () => send(r, 'pause') }),
@@ -146,7 +146,7 @@ const cancelCheck = (c, after) => plainButton('Cancel', async (e) => {
 const fields = (p) => [h('dl', { class: 'facts' }, [
   ['When', often(p.when)], ['Who does it', p.to ? label(p.to) : 'The team'], ['Project', p.project ?? 'No project'],
   ['What it may do', p.access === 'ask' ? 'Ask before changes' : 'Read only'], ['Where it works', !p.project ? 'In no folder' : p.place === 'copy' ? 'In a separate copy' : 'In the project folder'],
-  ['Conversation', p.same ? 'Always the same' : 'A new one each time'],
+  ['Conversation', p.same ? 'Always the same' : 'A new one each time'], ...(p.web ? [] : [['The web', 'Not read']]),
 ].map(([name, value]) => [h('dt', {}, name), h('dd', { dir: 'auto' }, value)])), h('div', { class: 'quoted', tabindex: '0', role: 'region', 'aria-label': `What to do: ${p.name}` }, h('p', { class: 'told', dir: 'auto' }, visible(p.text)))];
 
 // On an empty page: some to choose from. A press opens the form, filled in.

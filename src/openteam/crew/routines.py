@@ -193,7 +193,7 @@ class Routines:
                 if one["room"] and not self.db.one("SELECT 1 FROM rooms WHERE id=?", one["room"]):
                     one["room"] = None
             out.append({"id": row["id"], "name": row["name"], "text": row["text"], "to": row["target"], "project": row["project"],
-                        "access": row["access"], "place": row["place"], "same": bool(row["same"]), "when": json.loads(row["schedule"]),
+                        "access": row["access"], "place": row["place"], "web": bool(row["web"]), "same": bool(row["same"]), "when": json.loads(row["schedule"]),
                         "next": row["next"], "paused": row["paused"], "note": row["note"], "history": history,
                         "post": row["post"], "look": row["look"] and json.loads(row["look"]), "until": row["until"] and json.loads(row["until"]), "allowed": standing.of(row)})
             if row["paused"] == "reached":
@@ -234,10 +234,10 @@ class Routines:
             name, number = f"{base} {number}", number + 1
         return {"name": name, "text": (own or first["text"])[:20000], "to": who if who and who.lower() in {t.lower() for t in self.targets()} else None,
                 "project": project, "access": "ask" if project and may != "read" else "read",
-                "place": "copy" if project and projects.is_copy(room["cwd"]) else "folder"}
+                "place": "copy" if project and projects.is_copy(room["cwd"]) else "folder", "web": self.core._web(room["id"])}
 
     def save(self, p, *, id=None, name=None, text=None, to=None, project=None, access=None, place=None, same=False, when=None,
-             look=None, until=None, post=None) -> dict:
+             look=None, until=None, post=None, web=True) -> dict:
         """A new routine, or a change of the one `id`. Only the person makes them, on the page."""
         self.core._allow(p, "web")
         name = redact(_text(name, "name")).split("\n")[0].strip()[:60]
@@ -279,7 +279,7 @@ class Routines:
             raise refuse("invalid", "Something that runs once does not look first. Choose how often.", field="every")
         values = {"name": name, "text": text, "target": to, "project": project, "access": access, "place": place, "same": int(bool(same)),
                   "schedule": json.dumps(schedule), "look": json.dumps(look) if look else None,
-                  "until": json.dumps(until) if until else None, "post": post}
+                  "until": json.dumps(until) if until else None, "post": post, "web": int(web is not False)}
         with self.db.tx():
             taken = self.db.one("SELECT id FROM routines WHERE name=? COLLATE NOCASE", name)
             if taken and taken["id"] != id:
@@ -294,7 +294,7 @@ class Routines:
                     values["seen"] = None       # the next look only remembers how it is
                 if any(old[k] != values[k] for k in ("project", "place")):
                     values["allowed"] = None    # the same command does something else in another folder
-                if any(old[k] != values[k] for k in ("target", "project", "place", "same", "post")):
+                if any(old[k] != values[k] for k in ("target", "project", "place", "same", "post", "web")):
                     values["room"] = None       # another conversation from now on
                 # Taking the goal away frees it, and another end takes a finished one up again.
                 reopened = until and old["paused"] == "done" and any(json.loads(old["until"])[k] != until[k] for k in ("done_when", "most"))
@@ -446,6 +446,8 @@ class Routines:
             text, marks["goal"] = goals.prompt(text, until), row["id"]
         if row["post"] and any(x["id"] == row["post"] for x in self.core.posts.places()):
             marks["post"] = row["post"]
+        if not row["web"]:
+            marks["web"] = False      # held by each turn, whoever does it and whatever the member may do otherwise
         if told:
             text += "\n\n" + prompts.frame("What changed since the last look", told, FOUND)
         try:
@@ -454,7 +456,7 @@ class Routines:
             with self.by_itself(**marks):
                 done = self.core.say_in_thread(web, origin_ref=ref, text=text, to=[row["target"]] if row["target"] else None,
                                                project=row["project"], access=row["access"] if row["project"] else None,
-                                               place={"branch": None} if row["place"] == "copy" else None,
+                                               place={"branch": None} if row["place"] == "copy" else None, web=bool(row["web"]),
                                                request_id=f"routine:{row['id']}:{entry}:{int(due)}")
         except Exception as error:
             if not isinstance(error, Refused):
@@ -623,7 +625,7 @@ def _again(call, room_id: str):
 
 @route("POST", r"/api/routines", "web", here=True)
 def _save(call):
-    keys = ("id", "name", "text", "to", "project", "access", "place", "same", "when", "look", "until", "post")
+    keys = ("id", "name", "text", "to", "project", "access", "place", "same", "when", "look", "until", "post", "web")
     return call.core.routines.save(call.p, **{k: call.args.get(k) for k in keys})
 
 
