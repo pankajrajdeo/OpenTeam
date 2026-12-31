@@ -1,11 +1,11 @@
 // Signing in to a tool server. The person does it on the page of the service, in another tab, and this dialog waits for it.
-import { h } from '../../../parts/element.js';
+import { h, icon } from '../../../parts/element.js';
 import { button, copyButton, submit } from '../../../parts/button.js';
 import { field, form } from '../../../parts/field.js';
 import { state } from '../../../parts/state.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { api } from '../../../app/server.js';
-import { attempt, changed, known, show } from './data.js';
+import { attempt, changed, known, markOf, nameOf, show } from './data.js';
 
 const safe = (url) => /^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url);
 
@@ -26,32 +26,35 @@ export function clientFields(now, { steps, scope: asked, url } = {}) {
   };
 }
 
-function ownClient(tool, why) {
+function ownClient(tool, why, then) {
   const fields = clientFields(tool);
-  dialog(`Sign in to ${tool.name}`, form(async () => {
+  dialog(headOf(tool), form(async () => {
     const client = fields.value();
     await api('/api/tools', { name: tool.name, was: tool.name, about: tool.about, free: tool.free, headers: Object.fromEntries(tool.keys.map((k) => [k, ''])), client });
     await changed();
-    signIn(known(tool.name) ?? tool);
+    signIn(known(tool.name) ?? tool, then);
   }, h('p', {}, why), ...fields.box, h('div', { class: 'acts' }, cancel(), submit('Save and sign in'))));
 }
 
-export async function signIn(tool) {
+const headOf = (tool) => [markOf(tool), `Sign in to ${nameOf(tool)}`];
+
+// `then` gets its name when the sign-in is done; else its page is shown.
+export async function signIn(tool, then = show) {
   const box = h('div', { class: 'stacked' }, h('p', { role: 'status' }, state('doing', 'Asking the service how to sign in')), h('div', { class: 'acts' }, cancel()));
-  dialog(`Sign in to ${tool.name}`, box);
-  const stop = (message) => box.replaceChildren(h('p', { class: 'error', role: 'alert' }, message), h('div', { class: 'acts' }, button('Close', close), button('Try again', () => signIn(tool))));
+  dialog(headOf(tool), box);
+  const stop = (message) => box.replaceChildren(h('p', { class: 'error', role: 'alert' }, message), h('div', { class: 'acts' }, button('Close', close), button('Try again', () => signIn(tool, then))));
   const here = () => box.isConnected && box.closest('dialog').open;
   let way;
   try { way = await api(`/api/tools/${tool.name}/signin`, {}); } catch (error) {
     if (!here()) return;
-    if (error.code === 'own_client') ownClient(tool, error.message); else stop(error.message);
+    if (error.code === 'own_client') ownClient(tool, error.message, then); else stop(error.message);
     return;
   }
   if (!here()) return;
   if (!safe(way.open)) { stop('The service gave an address for the sign-in that is not safe to open. OpenTeam did not open it.'); return; }
   const wait = h('p', { class: 'quiet small', role: 'status' });
-  const go = h('a', { class: 'b main', href: way.open, target: '_blank', rel: 'noopener noreferrer', onclick: () => { wait.replaceChildren(state('doing', 'Waiting for you to finish there')); } }, 'Go to the sign-in');
-  box.replaceChildren(h('p', {}, 'You sign in on the page of the service, at ', h('strong', {}, way.at), '. Go on only if that is the service you expect. OpenTeam does not see your password.'), wait, h('div', { class: 'acts' }, cancel(), go));
+  const go = h('a', { class: 'b main', href: way.open, target: '_blank', rel: 'noopener noreferrer', onclick: () => { wait.replaceChildren(state('doing', 'Waiting for you to finish there')); } }, [`Continue to ${way.at}`, icon('right', 's')]);
+  box.replaceChildren(h('p', {}, 'You sign in on the service’s own page and come back here. OpenTeam does not see your password. Go on only if ', h('strong', {}, way.at), ' is the page you expect.'), wait, h('div', { class: 'acts' }, cancel(), go));
   go.focus();
   while (here()) {
     await new Promise((done) => { setTimeout(done, 1500); });
@@ -60,7 +63,7 @@ export async function signIn(tool) {
     if (now?.find((t) => t.name === tool.name)?.signed !== 'in') continue;
     wait.replaceChildren(state('doing', 'Signed in. Asking what it can do'));
     await attempt(tool.name);
-    if (here()) { close(); show(tool.name); }
+    if (here()) { close(); then(tool.name); }
     return;
   }
 }

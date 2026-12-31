@@ -69,6 +69,7 @@ class Reading:
                 "seats": [s["name"] for s in self.core._seats(room["id"])],
                 "busy": [t["seat"] for t in self.db.all("SELECT DISTINCT seat FROM turns WHERE room=? AND state='running'", room["id"])], "parent_room": room["parent_room"], "ref": self.core.conversations.ref(room),
                 "harnesses": {s["name"]: s["harness"] for s in self.core._seats(room["id"])},
+                "models": {s["name"]: [s["model"], s["effort"]] for s in self.core._seats(room["id"])},
                 "in_chat": self.core._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
                 "archived": room["archived"], "pinned": room["pinned"],
                 "access": room["access"], "web": bool(room["web"]), "tasks": self.core.tasks.count(room["id"]), "pull": self.core.pull_watch.brief(room["id"]),

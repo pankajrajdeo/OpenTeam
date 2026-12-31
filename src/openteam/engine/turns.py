@@ -210,9 +210,9 @@ class Turns:
                 "usage_before": (copy["usage"] if copy else json.loads(before_usage).get("cumulative") if before_usage else None)}
 
     def _session_key(self, room: dict, seat: dict, login: str | None) -> str:
-        """A session belongs to the folder of the login it was made under."""
+        """A session belongs to the folder of the login it was made under. Its model may change: each program goes on with another one."""
         entry = (config.load()["accounts"].get(seat["harness"]) or {}).get(login) if login else None
-        return json.dumps([seat["harness"], seat["model"], login, entry, room["cwd"], *([True] if seat["sub"] and self.core.adapters.subs(seat["harness"])["fixed"] else [])])
+        return json.dumps([seat["harness"], login, entry, room["cwd"], *([True] if seat["sub"] and self.core.adapters.subs(seat["harness"])["fixed"] else [])])
 
     def _broken_write(self, run_id: int, seat: str) -> str | None:
         """How a write turn of this seat ended badly in this run. Only a new request may write again."""

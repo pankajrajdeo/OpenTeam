@@ -1,11 +1,12 @@
-// The settings: the menu of four groups, the search over all of them, and the page that is open. The pages are in map.js.
+// The settings, and Team, Routines and Tools, which are drawn in the same way: the menu of four groups or the tabs, the search over all of them, and the page that is open. The pages are in map.js.
 import { $, h } from '../../parts/element.js';
 import { bones, failed } from '../../parts/notice.js';
 import { count } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { found, stands } from './finds.js';
-import { GROUPS, PAGES } from './map.js';
+import { tabs } from '../../parts/tabs.js';
+import { GROUPS, PAGES, PLACES } from './map.js';
 import { address, dropUndo, forgetWrongs, painter, place, repaint, undone } from './page.js';
 
 const body = $('settings-body');
@@ -14,12 +15,28 @@ const ready = {};                    // id: the module of a page that was opened
 let open = { key: '' };              // { key, id, me }: what is shown
 let drawn = false;                   // the first view after loading does not take the focus
 
-const at = () => { const now = place(); return PAGES[now.page] ? now : { page: 'crew', of: null, do: null }; };
+const at = () => { const now = place(); return PAGES[now.page] ? now : { page: 'usage', of: null, do: null }; };
+const placeOf = (now) => PLACES[PAGES[now.page].group];
 export const sectionName = () => { const now = at(); return ready[now.page]?.title?.(now) ?? PAGES[now.page].title; };
+// The place in the list that is open, or null in the settings.
+export const placeId = () => (app.view === 'settings' && placeOf(at()) ? PAGES[at().page].group : null);
+export const placeName = () => placeOf(at())?.title ?? 'Settings';
 const groups = () => GROUPS.filter((g) => !(g.here && app.me?.device));
 const nameOf = (g) => (app.me?.device && g.away) || g.title;
 
+function drawTabs(now) {
+  const mine = placeOf(now);
+  const box = $('settings-tabs');
+  $('settings').firstElementChild.classList.toggle('placed', !!mine);
+  box.hidden = !mine || mine.tabs.length < 2;
+  const sign = box.hidden ? '' : now.page;
+  if (box.dataset.sign === sign) return;
+  box.dataset.sign = sign;
+  box.replaceChildren(sign ? tabs(`Parts of ${mine.title}`, mine.tabs.map((id) => ({ id, words: PAGES[id].title })), now.page, (id) => { location.hash = address(id); }, 'settings-body') : '');
+}
+
 function drawMenu(now) {
+  drawTabs(now);
   const nav = $('settings-nav');
   const sign = groups().map(nameOf).join();
   if (nav.dataset.sign !== sign) {
@@ -107,7 +124,7 @@ function endFind() {
 function paintFound() {
   const words = find.value.trim();
   const all = found(words);
-  const by = groups().map((g) => [g, all.filter((f) => PAGES[f.page].group === g.id)]).filter(([, own]) => own.length);
+  const by = [...Object.entries(PLACES).map(([id, p]) => ({ id, ...p })).filter((p) => !(p.here && app.me?.device)), ...groups()].map((g) => [g, all.filter((f) => PAGES[f.page].group === g.id)]).filter(([, own]) => own.length);
   repaint(body, [
     h('h2', { tabindex: '-1', role: 'status' }, all.length ? `${count(all.length, 'setting')} for “${words}”` : `No setting for “${words}”`),
     all.length ? by.map(([g, own]) => h('section', { class: 'hits' }, h('h3', {}, nameOf(g)), h('ul', { class: 'rows' }, own.map((f) => stands(f, endFind)))))

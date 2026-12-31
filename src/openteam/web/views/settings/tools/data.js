@@ -22,6 +22,15 @@ const GOOGLE = (api) => [
   'Under Data Access, add the scopes that stand below.',
 ];
 
+// The groups in which the page shows them.
+export const KINDS = [
+  ['plan', 'Projects and tickets', ['atlassian', 'linear', 'asana', 'monday', 'clickup']],
+  ['write', 'Messages, documents and files', ['slack', 'gmail', 'calendar', 'drive', 'notion', 'box', 'dropbox']],
+  ['code', 'Code and data', ['github', 'gitlab', 'sentry', 'supabase', 'neon', 'cloudflare', 'huggingface', 'playwright']],
+  ['sell', 'Customers and payments', ['hubspot', 'intercom', 'close', 'attio', 'stripe', 'paypal']],
+  ['count', 'Use of your product', ['posthog', 'mixpanel', 'amplitude']],
+];
+
 const google = (...names) => names.map((n) => `https://www.googleapis.com/auth/${n}`).join(' ');
 
 export const SERVICES = [
@@ -45,7 +54,7 @@ export const SERVICES = [
   // https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server
   own('ClickUp', 'Tasks and documents', 'https://mcp.clickup.com/mcp', 'tickets to-do planning'),
   // https://docs.slack.dev/ai/slack-mcp-server/ and https://docs.slack.dev/authentication/using-pkce
-  own('Slack', 'Messages and channels of a workspace', 'https://mcp.slack.com/mcp', 'chat search', { how: 'app', scope: 'search:read.public search:read.private search:read.mpim search:read.im search:read.files search:read.users channels:history groups:history mpim:history im:history channels:read groups:read users:read chat:write', steps: [
+  own('Slack', 'Messages and channels', 'https://mcp.slack.com/mcp', 'chat search', { how: 'app', scope: 'search:read.public search:read.private search:read.mpim search:read.im search:read.files search:read.users channels:history groups:history mpim:history im:history channels:read groups:read users:read chat:write', steps: [
     'At api.slack.com/apps, create an app for your own workspace. It may stay unlisted only as an internal app.', 'Turn on MCP and PKCE for the app. Under OAuth & Permissions, add the user token scopes that stand below. Leave out what members should not do, here and there.',
     `There as well: ${BACK}`, 'Copy the client ID and the secret from Basic Information here.'] }),
   // https://developers.google.com/workspace/guides/configure-mcp-servers
@@ -91,9 +100,8 @@ export const SERVICES = [
   own('Hugging Face', 'Models, data sets and papers', 'https://huggingface.co/mcp', 'research machine learning', { name: 'huggingface' }),
   // https://playwright.dev/docs/getting-started-mcp
   own('Playwright', 'A browser that members can steer', undefined, 'web test screenshot', { how: 'local', command: 'npx -y @playwright/mcp@latest' }),
-].map((s) => ({ name: s.title.toLowerCase(), ...s }));
+].map((s) => ({ name: s.title.toLowerCase(), ...s })).map((s) => ({ ...s, kind: KINDS.find(([, , names]) => names.includes(s.name))[0] }));
 
-export const HOW = { browser: 'Signs in in the browser', app: 'Needs your own app there', key: 'Needs a key', local: 'Runs on this computer' };
 // Every word typed has to be found somewhere: in the name, in what it is, or in the further words.
 export const matching = (words) => {
   const asked = words.toLowerCase().split(/\s+/).filter(Boolean);
@@ -103,7 +111,9 @@ export const matching = (words) => {
 export const serviceFor = (name) => SERVICES.find((s) => [s.name, s.title.toLowerCase()].includes(name.toLowerCase())) ?? matching(name)[0];
 
 // The mark of the service behind a tool server, known by its address or its name.
-export const markOf = (tool) => brand((SERVICES.find((s) => s.url && s.url === tool.url) ?? SERVICES.find((s) => s.name === tool.name))?.name);
+const serviceOf = (tool) => SERVICES.find((s) => s.url && s.url === tool.url) ?? SERVICES.find((s) => s.name === tool.name);
+export const markOf = (tool) => brand(serviceOf(tool)?.name);
+export const nameOf = (tool) => tool.title ?? serviceOf(tool)?.title ?? tool.name;
 
 export const tools = { all: null, error: null };
 export const known = (name) => tools.all?.find((t) => t.name === name);

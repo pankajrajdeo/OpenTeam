@@ -62,7 +62,7 @@ kbd { color: var(--quiet); font: 500 var(--t12)/1 var(--sans); }
 .menu { position: fixed; inset: auto; min-width: 220px; max-width: min(380px, calc(100vw - 16px)); max-height: min(440px, calc(100dvh - 24px)); margin: 0; padding: var(--s4); overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: var(--r-out); background: var(--raised); color: inherit; box-shadow: var(--float), 0 0 0 1px light-dark(transparent, var(--line)); transform-origin: var(--from, top left); transition: opacity var(--quick) var(--ease), transform var(--quick) var(--ease); }
 @starting-style { .menu:popover-open { opacity: 0; transform: scale(.97); } }
 .menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--control); padding: var(--s4) var(--s8); border: 0; border-radius: var(--r-in); background: none; text-align: start; line-height: 1.4; cursor: pointer; outline-offset: -2px; }
-.menu > button > span:not(.face) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.menu > button > span:not(.face, .official) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .menu > button > svg { color: var(--quiet); } .menu > button.bad { color: var(--bad); } .menu > button.bad > svg { color: inherit; }
 .menu > button:disabled { color: var(--quiet); cursor: default; }
 .menu kbd { color: var(--quiet); font: inherit; font-size: var(--t12); }

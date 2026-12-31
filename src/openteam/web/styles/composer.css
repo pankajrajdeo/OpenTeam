@@ -48,7 +48,7 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .ground { display: flex; gap: var(--s4); padding: 2px var(--s4) 0; }
 .ground button { position: relative; display: flex; min-width: 0; min-height: 28px; align-items: center; padding: 0 var(--s4) 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--quiet); font-size: var(--t13); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .ground button::after { content: ""; position: absolute; inset: -2px 0 -6px; } .ground button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
-.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .on-web { margin-inline-start: 10px; } .ground button > svg { opacity: .75; } #place { flex: none; max-width: 40%; } #access { flex: none; }
+.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .on-web { margin-inline-start: 10px; } .ground button > svg { opacity: .75; } #place { flex: none; max-width: 40%; } #access { flex: none; } #model { margin-left: auto; } #model .effort { opacity: .8; }
 @media (max-width: 480px) { .ground { gap: 0; } .ground .on-web .cut { display: none; } }
 
 /* Under the first conversations: what one can ask. */

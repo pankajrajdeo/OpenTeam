@@ -1,4 +1,4 @@
-// Settings > Crew: who works here, what their accounts have left, and the way to what they share.
+// Team > Members: who works here, with which program and model, and who leads.
 import { h, icon } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
 import { brand } from '../../parts/brand.js';
@@ -9,15 +9,14 @@ import { count, label, list } from '../../parts/words.js';
 import { app, named } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
-import { accountLines, allAccounts } from './accounts.js';
-import { readUsage } from './limits.js';
+import { engineWords, readModels } from './fields.js';
 import { editMember } from './member.js';
 import { act, address, line, only, part, wrongAt } from './page.js';
 
 export const live = true;
 
 export function enter(at) {
-  readUsage();
+  readModels();
   if (app.me.device || (!at.of && !at.do)) return undefined;
   if (at.of === 'lead') { const el = document.getElementById('lead'); el?.scrollIntoView({ block: 'center' }); el?.focus(); } else {
     const member = named().find((m) => m.name === at.of);
@@ -28,7 +27,7 @@ export function enter(at) {
 
 function member(m) {
   const with_ = app.me.harnesses[m.harness];
-  return row({ front: face(m.name), title: label(m.name), about: [h('span', {}, brand(m.harness, 'in'), [label(m.harness), m.model, m.effort && `${m.effort} effort`].filter(Boolean).join(', ')), m.role ? h('span', { dir: 'auto' }, m.role) : '', with_?.ok ? '' : state('failed', with_?.off ? `${label(m.harness)} is switched off` : `${label(m.harness)} is not ready`)],
+  return row({ front: face(m.name), title: label(m.name), about: [h('span', {}, brand(m.harness, 'in'), engineWords(m)), m.role ? h('span', { dir: 'auto' }, m.role) : '', with_?.ok ? '' : state('failed', with_?.off ? `${label(m.harness)} is switched off` : `${label(m.harness)} is not ready`)],
     end: app.me.device ? '' : button('Change', () => editMember(m), { class: 'plain low', 'aria-label': `Change ${label(m.name)}` }) });
 }
 
@@ -42,18 +41,6 @@ function lead() {
 
 const names = (all, none) => (all.length > 4 ? `${all.slice(0, 3).join(', ')} and ${all.length - 3} more` : all.length ? list(all) : none);
 
-function shared() {
-  const { teams = [], projects, tools = [], proposals, proposed, check_proposals: checks = [], device } = app.me;
-  const to = (page, title, about, waits) => row({ href: address(page), title, about: [h('span', {}, about), waits ? state('yours', waits) : ''], end: icon('right', 's') });
-  return rows(
-    to('teams', 'Teams', names(teams.map((t) => label(t.name)), 'Members who work together the same way each time')),
-    to('projects', 'Projects', names(projects.map((p) => p.name), 'The folders the crew may work in'), checks?.length ? `${count(checks.length, 'check')} to decide` : ''),
-    device ? '' : to('tools', 'Tools', names(tools.map((t) => t.name), 'Other services the members can use')),
-    device ? '' : to('skills', 'Skills', 'Instructions for one kind of work', proposed?.skill ? `${count(proposed.skill, 'skill')} to add, or not` : ''),
-    to('memory', 'Memory', 'What every member knows when it begins', proposals ? `${count(proposals, 'thing')} to remember, or not` : ''),
-  );
-}
-
 export function draw() {
   const crew = named();
   const here = !app.me.device;
@@ -62,7 +49,5 @@ export function draw() {
       here ? '' : only('The crew is changed'),
       crew.length ? rows(crew.map(member)) : h('p', { class: 'quiet' }, `${names(Object.keys(app.me.harnesses).filter((n) => app.me.harnesses[n].ok).map(label), 'No program')} can work as ${Object.values(app.me.harnesses).filter((s) => s.ok).length === 1 ? 'it is' : 'they are'}. A member adds a name, a model and what it is good at. You can have as many as you want.`),
       here ? lead() : ''),
-    part('Accounts', allAccounts(), accountLines()),
-    part('Shared by the crew', null, shared()),
   ];
 }

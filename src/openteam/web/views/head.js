@@ -7,13 +7,13 @@ import { hooks } from '../app/hooks.js';
 import { api } from '../app/server.js';
 import { CHAT, active, leadRoom, projectRoom, rooms } from './conversation/talk.js';
 import { fail } from './conversation/compose.js';
-import { sectionName } from './settings/settings.js';
+import { placeId, placeName, sectionName } from './settings/settings.js';
 import { nameField, rename, talkMenu } from './talk-actions.js';
 import { isOpen, talkOf, talks, waitsForYou } from './talks.js';
 
 /* ---------- where one is ---------- */
 
-const nameOf = () => ({ settings: 'Settings', project: app.project, work: 'At work', talk: straight(leadRoom()?.room.name) || talks().find(isOpen)?.name || 'Conversation' }[app.view] ?? 'New conversation');
+const nameOf = () => ({ settings: app.view === 'settings' && placeName(), project: app.project, work: 'At work', talk: straight(leadRoom()?.room.name) || talks().find(isOpen)?.name || 'Conversation' }[app.view] ?? 'New conversation');
 
 // The work that runs here by itself; what a team does for it ends with it.
 export const running = () => rooms().filter((r) => { const run = active(r); return run && !(run.parent_run && rooms().some((x) => active(x)?.id === run.parent_run)); });
@@ -34,7 +34,7 @@ export function drawHead() {
   if ($('about').textContent !== about.map((x) => x.textContent ?? x).join('')) $('about').replaceChildren(...about);
   $('panel-open').hidden = $('more').hidden = !talk;
   const waiting = talks().filter(waitsForYou).length;
-  const page = app.view === 'settings' ? `${sectionName()} · Settings` : app.view === 'list' ? '' : name;
+  const page = app.view === 'settings' ? placeId() ? sectionName() : `${sectionName()} · Settings` : app.view === 'list' ? '' : name;
   document.title = `${waiting ? `(${waiting}) ` : ''}${page ? `${page} · ` : ''}OpenTeam`;
 }
 

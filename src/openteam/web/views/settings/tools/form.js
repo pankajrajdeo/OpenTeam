@@ -5,7 +5,7 @@ import { field, form, wrong } from '../../../parts/field.js';
 import { state } from '../../../parts/state.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { api } from '../../../app/server.js';
-import { changed, known, markOf, show } from './data.js';
+import { changed, known, markOf, nameOf, show } from './data.js';
 import { clientFields, signIn } from './signin.js';
 
 // tool: the one that is changed. from: what the form begins with, { name, url | command, about, keys, key, veiled, source }; with
@@ -91,11 +91,11 @@ export function edit(tool, from = {}) {
     if (!el.isConnected || !el.closest('dialog').open) return;       // the person has closed it meanwhile
     close();
     // Opened from somewhere else (a member asked for it): the person stays there.
-    if (from.then) from.then(saved.name); else show(saved.name);
-    if (saved.state === 'sign_in' || (saved.offers && ['browser', 'app'].includes(from.how))) signIn(saved);
+    if (saved.state === 'sign_in' || (saved.offers && ['browser', 'app'].includes(from.how))) signIn(saved, from.then);
+    else (from.then ?? show)(saved.name);
   }, field('Name', name, tool ? '' : 'Members see the tools under this name.'), field('What it is for (optional)', about),
   h('fieldset', {}, h('legend', {}, 'Where it is'), h('div', { class: 'stacked' }, h('div', {}, h('div', { class: 'seg' }, h('label', {}, far, 'At an address'), h('label', {}, near, 'On this computer'))), places)),
   h('fieldset', {}, h('legend', {}, tool?.gh || from.gh ? 'Sign-in' : 'Keys'), h('div', { class: 'stacked' }, ghBox, byKey)), own, wait,
   h('div', { class: 'acts' }, cancel(), submit('Try and save')));
-  dialog(tool ? `Change ${tool.name}` : from.title ? [markOf(from), `Connect ${from.title}`] : 'Add a tool server', el);
+  dialog(tool ? [markOf(tool), `Change ${nameOf(tool)}`] : from.title ? [markOf(from), `Connect ${from.title}`] : 'Custom connector', el);
 }

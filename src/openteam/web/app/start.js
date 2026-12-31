@@ -29,7 +29,7 @@ import { dropDictation } from '../voice/dictate.js';
 import { jumpTo } from '../views/search.js';
 import { drawProject } from '../views/project/project.js';
 import { drawAtWork } from '../views/at-work.js';
-import { drawSettings } from '../views/settings/settings.js';
+import { drawSettings, placeId } from '../views/settings/settings.js';
 import '../views/settings/limits.js';
 import '../views/settings/alerts.js';
 import { drawChecks } from '../views/settings/routines.js';
@@ -153,7 +153,8 @@ function route(first = false) {
   if (first) app.find = $('find').value = to.find; else keepFind(app.find);
   const other = first || to.id !== from.id;
   if (!first && from.view === 'list' && to.view !== 'list') cameFromList();
-  if (to.view === 'settings') $('settings-link').setAttribute('aria-current', 'page'); else $('settings-link').removeAttribute('aria-current');
+  const spot = placeId() ?? (to.view === 'settings' ? 'settings' : '');
+  for (const a of document.querySelectorAll('#places a[data-place], #settings-link')) if ((a.dataset.place ?? 'settings') === spot) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   if (other) {
     const known = to.id && rooms().some((r) => r.room.id === to.id);       // another room of the conversation that is open
     if (!known) {

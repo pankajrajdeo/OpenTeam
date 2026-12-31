@@ -5,6 +5,7 @@ import { branches, branchesNow } from '../../project/projects.js';
 import { choice, setting } from '../compose.js';
 import { linked } from '../links.js';
 import { ACCESS } from './choosers.js';
+import { drawModel } from './model.js';
 
 let asked = '';      // the conversation and the project whose branch was looked up
 
@@ -46,4 +47,5 @@ export function drawGround() {
   if (at) put('branch', 'Branch', [at.slice(0, 2)], at[2]);
   const [words, sign] = name ? ACCESS[access] : ['Only talks', 'say'];
   put('access', 'What the crew may do', [[sign, words], ...(web ? [['web', 'Web']] : [])], `${words}${web ? ', reads the web' : ''}`);
+  drawModel();
 }

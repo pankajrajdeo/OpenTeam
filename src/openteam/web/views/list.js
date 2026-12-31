@@ -113,6 +113,7 @@ export function drawList() {
   const spot = $('list-note');
   if (spot.dataset.sign !== String(said?.textContent)) { spot.dataset.sign = String(said?.textContent); spot.replaceChildren(said ?? ''); }
   $('list').setAttribute('aria-busy', String(!app.rooms && !app.roomsError));
+  $('places').hidden = !plain || app.shelf;
   drawFound(row);
   drawChoosing();
   $('older').hidden = !plain || app.shelf || (app.rooms?.length ?? 0) < app.limit || app.limit >= 500;
@@ -126,7 +127,7 @@ export function drawList() {
 
 export function drawFoot() {
   const crew = [...named().map((m) => m.name), ...ready().filter((n) => !named().some((m) => m.harness === n))];
-  $('crew-word').textContent = crew.length || !app.me ? 'Settings' : 'Set up the crew';
+  $('crew-word').textContent = crew.length || !app.me ? 'Settings' : 'Sign in to an agent';
 }
 
 $('older').addEventListener('click', () => { app.limit = 500; readRooms().then(drawList); });

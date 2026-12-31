@@ -57,7 +57,7 @@ export function setting() {
 }
 
 // A lead that was chosen before and is no longer there.
-const leadNow = () => (typeof choice.lead === 'string' && app.me && ![...named().map((m) => m.name), ...ready()].includes(choice.lead) ? null : choice.lead);
+export const leadNow = () => (typeof choice.lead === 'string' && app.me && ![...named().map((m) => m.name), ...ready()].includes(choice.lead) ? null : choice.lead);
 
 /* ---------- files that go with the message ---------- */
 

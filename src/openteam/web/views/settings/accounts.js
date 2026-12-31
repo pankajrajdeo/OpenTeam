@@ -111,7 +111,7 @@ function used() {
 export function draw() {
   const agents = usage.data?.harnesses ?? [];
   return [
-    backTo('crew', 'Crew'), titled('Accounts and usage'),
+    titled('Accounts and usage'),
     h('p', { class: 'quiet' }, 'What each program is signed in with. A member can have an account of its own; it is chosen where the member is changed.'),
     app.me.device ? only('Accounts are changed') : logins.error ? notYet(logins) : '',
     notYet(usage, 'Reading the accounts') ?? [agents.map(agentPart), used()],

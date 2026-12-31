@@ -37,7 +37,7 @@ export function draw() {
   const { projects, device } = app.me;
   const add = () => mainButton('Add project', () => addProject());
   return [
-    backTo('crew', 'Crew'), titled('Projects', device || !projects.length ? '' : add()), device ? only('Projects are added') : '',
+    titled('Projects', device || !projects.length ? '' : add()), device ? only('Projects are added') : '',
     projects.length ? [h('p', { class: 'quiet' }, 'The folders the crew may work in. In each conversation you choose one, and every member works only there.'), rows(projects.map(project))]
       : empty('No project yet', 'A project is a folder on this computer. Without one the crew answers, but reads no files.', device ? '' : add()),
   ];

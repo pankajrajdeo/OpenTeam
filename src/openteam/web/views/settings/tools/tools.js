@@ -1,26 +1,26 @@
 // Settings > Tools: tool servers (MCP) of the person, which members can be given. Only on the computer that OpenTeam runs on.
 import { h } from '../../../parts/element.js';
 import { count } from '../../../parts/words.js';
-import { button, mainButton } from '../../../parts/button.js';
+import { button } from '../../../parts/button.js';
 import { row, rows } from '../../../parts/row.js';
-import { bones, empty, failed } from '../../../parts/notice.js';
+import { bones, failed } from '../../../parts/notice.js';
 import { pick } from '../../../parts/menu.js';
 import { app } from '../../../app/state.js';
-import { address, backTo, only, titled } from '../page.js';
+import { address, only, part, titled } from '../page.js';
 import { having } from '../giving.js';
-import { attempt, load, markOf, tools } from './data.js';
+import { attempt, load, markOf, nameOf, tools } from './data.js';
 import { edit } from './form.js';
 import { foundPage, lookElsewhere } from './found.js';
 import { health } from './health.js';
-import { services } from './services.js';
+import { gallery } from './services.js';
 import { paintServer } from './server.js';
 import { signIn } from './signin.js';
 
-const add = (e) => pick(e.currentTarget, 'Add a tool server', [
-  { title: 'Bring in from other programs', about: 'Claude Code, Codex and others on this computer', act: lookElsewhere },
+// What is not in the list of services: an address or a command of one's own, a pasted configuration, or what another program has.
+const custom = (e) => pick(e.currentTarget, 'Custom connector', [
+  { title: 'Enter an address or a command', about: 'Any tool server (MCP), also one of your own', act: () => edit(null) },
   { title: 'Paste a configuration', about: 'From the instructions of the tool server', act: () => { location.hash = address('tools', { do: 'paste' }); } },
-  { title: 'Enter an address or a command', act: () => edit(null) },
-  { title: 'Connect a service', about: 'Jira, GitHub, Google and others', act: () => services() },
+  { title: 'Bring in from other programs', about: 'Claude Code, Codex and others on this computer', act: lookElsewhere },
 ]);
 
 function line(t) {
@@ -28,7 +28,7 @@ function line(t) {
   const off = t.tools.filter((x) => x.use === 'off').length;
   const go = t.state === 'sign_in' ? button('Sign in', () => signIn(t), { 'aria-label': `Sign in to ${t.name}` })
     : t.state === 'works' ? '' : button(t.state ? 'Try again' : 'Try', async () => { go.disabled = true; go.textContent = 'Trying'; await attempt(t.name); }, { 'aria-label': `Try ${t.name}` });
-  return row({ front: markOf(t), title: h('a', { class: 'open', href: address('tools', { of: t.name }), 'data-of': t.name }, t.name),
+  return row({ front: markOf(t), title: h('a', { class: 'open', href: address('tools', { of: t.name }), 'data-of': t.name }, nameOf(t)),
     about: [t.about ? h('span', {}, t.about) : '', h('span', {}, health(t), t.tools.length ? ` · ${count(t.tools.length, 'tool')}${off ? `, ${off} off` : ''}` : '', ` · ${who.length ? who.join(', ') : 'No member has it'}`)], end: go });
 }
 
@@ -39,11 +39,11 @@ export function draw(at) {
   if (app.me.device) return [titled('Tools'), only('Tool servers are added and changed')];
   if (['bring', 'paste'].includes(at.do)) return [foundPage(at.do)];
   if (at.of && tools.all) { const box = h('div', {}); paintServer(box, at.of); return [...box.childNodes]; }
-  const start = () => mainButton('Add', add, { 'aria-label': 'Add a tool server', 'aria-haspopup': 'menu' });
+  const other = button('Custom connector', custom, { 'aria-haspopup': 'menu' });
   return [
-    at.of ? backTo('tools', 'Tools') : backTo('crew', 'Crew'), titled(at.of ?? 'Tools', tools.all && !at.of ? start() : ''),
-    tools.error ? failed(tools.error, load) : !tools.all ? bones('Loading the tool servers') : [
-      h('p', { class: 'quiet' }, 'Tool servers (MCP) let members use other services, such as an issue tracker or a database. Add one here, then give it to the members who need it.'),
-      tools.all.length ? rows(tools.all.map(line)) : empty('No tool server yet', 'If you use some in Claude Code or Codex already, you can take them over with their keys.', button('Bring in from other programs', lookElsewhere))],
+    h('div', { class: 'sechead' }, h('p', { class: 'quiet' }, 'The services your team can work with. A member uses only what you give it, and asks before it changes something there.'), other),
+    tools.error ? failed(tools.error, load) : !tools.all ? bones('Loading the tools') : [
+      tools.all.length ? part('Connected', '', rows(tools.all.map(line))) : '',
+      gallery(() => edit(null))],
   ];
 }

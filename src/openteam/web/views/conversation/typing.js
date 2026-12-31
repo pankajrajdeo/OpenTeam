@@ -3,6 +3,7 @@ import { $ } from '../../parts/element.js';
 import { app } from '../../app/state.js';
 import { dictate, dropDictation, endDictation } from '../../voice/dictate.js';
 import { attach, pressSend, send, typed } from './compose.js';
+import { pickModel } from './composer/model.js';
 import { pickAccess, pickBranch, pickMore, pickPlace } from './composer/choosers.js';
 import { listKey, shutList, suggest } from './composer/lists.js';
 import { intoTiles } from './composer/tiles.js';
@@ -40,6 +41,7 @@ $('plus').addEventListener('click', pickMore);
 $('place').addEventListener('click', () => pickPlace($('place')));
 $('branch').addEventListener('click', () => pickBranch($('branch')));
 $('access').addEventListener('click', () => pickAccess($('access')));
+$('model').addEventListener('click', () => pickModel($('model')));
 $('file').addEventListener('change', (e) => { attach([...e.target.files]); e.target.value = ''; text.focus(); });
 text.addEventListener('paste', (e) => {
   const brought = [...e.clipboardData?.files ?? []];

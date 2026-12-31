@@ -185,6 +185,19 @@ class Conversations:
                 self.db.update("rooms", one, web=int(on))
         return {"web": on}
 
+    def set_model(self, p: Principal, room_id: str, seat, model, effort) -> dict:
+        """The model and effort of one seat from its next turn on, in this room only. It keeps what it knows."""
+        self.core._allow(p, "owner", "web")
+        room = self.core._room(p, room_id)
+        found = next((s for s in self.core._seats(room["id"]) if s["name"] == seat), None)
+        if not found:
+            raise Refused("unknown_seat", f"Nobody here is called {seat!r}.", 404)
+        model, effort = model or None, effort or None
+        self.core.adapters.validate(found["harness"], model, effort)
+        self.db.run("UPDATE seats SET model=?, effort=? WHERE room=? AND name=?", model, effort, room["id"], seat)
+        self.core._event("room", room["id"], None, {"room": room["id"], "name": room["name"], "state": "model"})
+        return {"model": model, "effort": effort}
+
     def set_access(self, p: Principal, room_id: str, access) -> dict:
         """What the crew may do from now on in the conversation of this room. Work that is under way loses rights at once and gains none."""
         self.core._allow(p, "owner", "web")

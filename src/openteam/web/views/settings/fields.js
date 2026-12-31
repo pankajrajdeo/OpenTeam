@@ -5,9 +5,10 @@ import { label } from '../../parts/words.js';
 import { field, search } from '../../parts/field.js';
 import { app, ready } from '../../app/state.js';
 import { api } from '../../app/server.js';
+import { hooks } from '../../app/hooks.js';
 import { usage } from './limits.js';
 
-const known = new Map();     // what an agent offers, kept while the page is open
+export const known = new Map();     // what an agent offers, kept while the page is open
 
 export async function models(harness) {
   if (!known.has(harness)) {
@@ -18,7 +19,14 @@ export async function models(harness) {
   return known.get(harness);
 }
 
-const big = (word) => word[0].toUpperCase() + word.slice(1);
+export const big = (word) => word[0].toUpperCase() + word.slice(1);
+export const nameOf = (harness, id) => known.get(harness)?.find((m) => m.id === id)?.name ?? id;
+export const engineWords = ({ harness, model, effort }) => [label(harness), model ? nameOf(harness, model) : 'its usual model', effort && `${effort} effort`].filter(Boolean).join(', ');
+// The names of the models, for rows and for the message box; drawn again when they are there.
+let reading;
+export function readModels() {
+  reading ??= Promise.all(ready().filter((n) => !known.has(n)).map(models)).then((all) => { if (all.length) hooks.redraw(); }).finally(() => { reading = null; });
+}
 const inWords = (m) => (m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id);
 const options = (list) => list.map(([v, words]) => h('option', { value: v }, words));
 

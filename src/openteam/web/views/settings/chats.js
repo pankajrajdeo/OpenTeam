@@ -24,7 +24,7 @@ function phone() {
   const { data } = remote;
   const n = data?.devices.length ?? 0;
   const now = !data ? '' : !data.on ? state('next', n ? 'Off' : 'Not set up') : n ? state('done', `${count(n, 'phone')} paired`) : state('next', 'On, no phone yet');
-  return way(address('phone'), 'Your phone', 'This page, over your own private network', now, h('span', { class: 'brand' }, icon('phone')));
+  return way(address('phone'), 'Your phone', 'This page, over your own private network', now, h('span', { class: 'official' }, icon('phone')));
 }
 
 export function draw(at) {

@@ -2,7 +2,7 @@
 import { h, icon } from './element.js';
 
 function entry(i, shut) {
-  if (i.heading) return h('h3', {}, i.heading);
+  if (i.heading) return h('h3', { role: 'none' }, i.heading);
   if (i.line) return h('hr');
   const one = i.checked === undefined;
   return h('button', { type: 'button', role: one ? 'menuitem' : 'menuitemradio', 'aria-checked': one ? null : String(!!i.checked), class: i.bad ? 'bad' : null,

@@ -1,6 +1,9 @@
 /* The settings: the frame with its search, and what all pages share. A page has no boxes: titles, rows and lines between them. */
 .set { display: grid; grid-template-columns: 200px minmax(0, 720px); gap: var(--s24) var(--s48); max-width: 1016px; margin: 0 auto; padding: var(--s16) var(--s24) var(--s48); }
 .set > .with-i { grid-column: 1 / -1; }
+/* a place of its own (Team, Routines, Tools): tabs instead of the search and the menu */
+.set.placed { grid-template-columns: minmax(0, 880px); row-gap: var(--s16); max-width: 928px; } .placed > :is(.with-i, nav) { display: none; }
+.settings-tabs { border-bottom: 1px solid var(--line); } .settings-tabs .tabs { margin-left: -10px; }
 .set > nav { position: sticky; top: var(--s16); align-self: start; }
 #settings-nav { display: grid; gap: 2px; }
 #settings-nav a { display: flex; align-items: center; min-height: var(--control); padding: 6px var(--s12); border-radius: var(--r-in); color: inherit; line-height: 1.35; text-decoration: none; outline-offset: -2px; }

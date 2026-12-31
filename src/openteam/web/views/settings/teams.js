@@ -67,7 +67,7 @@ export function draw(at) {
   }
   const add = () => mainButton('New team', () => go('teams', { do: 'new' }));
   return [
-    backTo('crew', 'Crew'), titled('Teams', device || !teams.length ? '' : add()),
+    titled('Teams', device || !teams.length ? '' : add()),
     device ? only('Teams are changed') : '',
     teams.length ? [h('p', { class: 'quiet' }, 'Write @ and the name of a team to give it a task. The crew can call on teams too.'), rows(teams.map(line))]
       : empty('No team yet', 'A team is a few members who work together the same way each time: one builds and the others review, or all answer alone and compare.', device ? '' : add()),

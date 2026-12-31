@@ -1,5 +1,10 @@
+/* the services: a tile for each, with its mark */
+.services > .sechead > .with-i { flex: 0 1 240px; } .gallery { display: grid; gap: var(--s24); margin-top: var(--s16) !important; } .gallery h3 { color: var(--quiet); font-size: var(--t13); font-weight: 500; }
+.tiles-of { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: var(--s8); }
+.service { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s12); min-height: 64px; padding: 10px var(--s12); border: 1px solid var(--line); border-radius: var(--r); background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.service b { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; } .service small { display: block; overflow: hidden; color: var(--quiet); font-size: var(--t13); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; } .service > svg:last-child { color: var(--quiet); }
 /* Tools and skills: what was found somewhere, who may use what, the text of a skill. Routines and memory: the few things of their own. */
-.clientsteps { display: grid; gap: var(--s4); padding-left: 20px; list-style: decimal; } .services .what > small { display: block; } .find-service { margin-top: var(--s16); gap: var(--s16); } .find-service input { width: 100%; }
+.clientsteps { display: grid; gap: var(--s4); padding-left: 20px; list-style: decimal; }
 .findbar input { width: 100%; } .nothing { padding: var(--s24) 0; color: var(--quiet); }
 .facts.terms { grid-template-columns: 152px minmax(0, 1fr); font-size: var(--t13); } .facts.terms dt { color: inherit; font-weight: 500; } .facts.terms dd { color: var(--quiet); }
 .tickrow { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: 0 var(--s8); min-height: var(--control); cursor: pointer; } .tickrow small { overflow: hidden; color: var(--quiet); font-size: var(--t13); text-overflow: ellipsis; white-space: nowrap; }
@@ -17,7 +22,7 @@
 .history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s12); }
 .gone-new { display: grid; gap: 2px; width: 100%; } .gone-new li { padding: var(--s4) var(--s12); overflow-wrap: anywhere; } .gone-new .plus { border-radius: 4px; background: var(--good-tint); color: inherit; } .gone-new .minus { border-radius: 4px; background: var(--bad-tint); color: inherit; text-decoration: line-through; }
 
-@media (max-width: 560px) { .uses > li, .facts.terms { grid-template-columns: minmax(0, 1fr); } .finds > li { grid-template-columns: auto minmax(0, 1fr); } .finds > li > .linkish { grid-column: 2; justify-self: start; } }
+@media (max-width: 560px) { .sechead:has(> .quiet) { flex-wrap: wrap; } .sechead > .quiet { flex: 1 1 100%; } .uses > li, .facts.terms { grid-template-columns: minmax(0, 1fr); } .finds > li { grid-template-columns: auto minmax(0, 1fr); } .finds > li > .linkish { grid-column: 2; justify-self: start; } }
 @media (pointer: coarse) { .tickrow { min-height: 44px; } }
-@media (hover: hover) and (pointer: fine) { .tickrow:hover span { text-decoration: underline; text-underline-offset: 3px; } }
+@media (hover: hover) and (pointer: fine) { .service:hover { background: var(--hover); } .tickrow:hover span { text-decoration: underline; text-underline-offset: 3px; } }
 @media (forced-colors: active) { .skill-text { border: 1px solid; } }

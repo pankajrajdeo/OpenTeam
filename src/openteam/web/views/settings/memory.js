@@ -156,7 +156,7 @@ export function draw() {
     about && found.text && { title: 'Let a member shorten it now', about: 'You see the proposal before anything changes', act: tidy },
   ]), { title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }) : '';
   return [
-    backTo('crew', 'Crew'), titled('Memory', more),
+    titled('Memory', more),
     h('p', { class: 'quiet' }, 'What every member knows when it begins. Members can propose something; you decide. In a conversation you can also write “remember: …”.'),
     h('div', { class: 'f narrow' }, h('label', { for: 'memory-about' }, 'About'), from), wrongAt('memory'),
     notYet(memory, 'Reading the memory') ?? [

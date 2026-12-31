@@ -61,7 +61,7 @@ export function draw(at) {
   if (app.me.device) return [titled('Skills'), only('Skills are added and given to members'), proposed()];
   if (at.do === 'read' || (at.of && skills.all)) { const box = h('div', {}); if (at.do === 'read') paintReading(box); else paintSkill(box, at.of); return [...box.childNodes]; }
   return [
-    at.of ? backTo('skills', 'Skills') : backTo('crew', 'Crew'), titled(at.of ?? 'Skills', skills.all && !at.of ? mainButton('Add', add, { 'aria-label': 'Add a skill', 'aria-haspopup': 'menu' }) : ''),
+    at.of ? backTo('skills', 'Skills') : '', titled(at.of ?? 'Skills', skills.all && !at.of ? mainButton('Add', add, { 'aria-label': 'Add a skill', 'aria-haspopup': 'menu' }) : ''),
     skills.error ? failed(skills.error, load) : !skills.all ? bones('Looking for skills', 5) : [
       h('p', { class: 'quiet' }, 'A skill is a folder of instructions for one kind of work, such as how you review a change. A member with a skill reads it when the work calls for it.'),
       proposed(),

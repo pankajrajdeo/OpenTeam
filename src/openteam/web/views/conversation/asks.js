@@ -23,10 +23,11 @@ async function reply(ask, choice) {
 
 // The form of the service that is meant, or an empty one. What it is called there is kept for "Give it".
 async function connect(ask) {
-  const [{ serviceFor, load }, { edit }] = await Promise.all([import('../settings/tools/data.js'), import('../settings/tools/form.js')]);
+  const [{ serviceFor, load }, { edit }, { connect: lead }] = await Promise.all([import('../settings/tools/data.js'), import('../settings/tools/form.js'), import('../settings/tools/services.js')]);
   await load();
   const service = serviceFor(ask.name);
-  edit(null, { ...(service ?? { name: ask.name.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) }), then: (name) => { connected.set(ask.id, name); hooks.refresh(); } });
+  const then = (name) => { connected.set(ask.id, name); hooks.refresh(); };
+  if (service) lead({ ...service, then }); else edit(null, { name: ask.name.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24), then });
 }
 
 function toolCard(ask) {

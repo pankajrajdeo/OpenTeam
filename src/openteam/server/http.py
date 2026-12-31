@@ -306,6 +306,9 @@ class Handler(BaseHTTPRequestHandler):
         found = re.fullmatch(r"/api/conversations/([^/]+)/web", path)
         if found:
             return self._send(200, core.set_web(p, unquote(found.group(1)), body.get("on")))
+        found = re.fullmatch(r"/api/rooms/([^/]+)/model", path)
+        if found:
+            return self._send(200, core.conversations.set_model(p, unquote(found.group(1)), body.get("seat"), body.get("model"), body.get("effort")))
         found = re.fullmatch(r"/api/conversations/([^/]+)/(rename|delete)", path)
         if found and found.group(2) == "rename":
             return self._send(200, core.rename(p, unquote(found.group(1)), body.get("name")))

@@ -61,7 +61,6 @@ export function drawAtWork() {
   // The line in the list that leads here: only while something goes on.
   const n = talks().filter((t) => ['running', 'queued'].includes(t.state) || waitsForYou(t)).length + forYou().length;
   const link = $('going');
-  link.hidden = !n && app.view !== 'work';
   if (link.dataset.n !== String(n)) { link.dataset.n = String(n); link.replaceChildren(n ? ring() : icon('clock'), 'At work', n ? h('span', { class: 'count' }, String(n)) : ''); }
   view.hidden ? link.removeAttribute('aria-current') : link.setAttribute('aria-current', 'page');
   if (view.hidden) return;
