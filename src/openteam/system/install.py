@@ -310,6 +310,8 @@ def install(folders: dict | None = None, dry: bool = False, now: bool = False) -
             ensure_sdk(name, dry)
             load_job(chat_job(name), dry)  # restart it on the new copy
     problems = register(found, dry)
+    from . import app          # it builds on this module
+    app.refresh(dry)
     if not dry:
         saved = _record()
         config.write_private(config.home() / "install.json", json.dumps({
@@ -330,6 +332,8 @@ def uninstall(folders: dict | None = None, dry: bool = False) -> int:
     for name in config.CHATS:
         unload_job(chat_job(name), dry)
     unload_job(DAEMON, dry)
+    from . import app
+    app.remove(dry)
     for harness, folder in targets(folders):
         adapter, env, label = _client(harness, folder)
         _say(dry, f"remove the bridge from {label}")
@@ -398,6 +402,8 @@ def _signed_in(harness: str, folder: str | None):
     try:
         done = _run([adapter.binary(), *adapter.login_check], env, timeout=40)
         good = adapter.signed_in(done.returncode, done.stdout)
+    except subprocess.TimeoutExpired:
+        return None, f"{label}: the check of its sign-in took too long, so nothing is known", adapter.login_help(folder)
     except (OSError, subprocess.SubprocessError):
         good = False
     return good, f"{label} is signed in" if good else f"{label}: sign-in check failed", adapter.login_help(folder)
@@ -476,6 +482,8 @@ def checks():
         for done in jobs:
             yield done.result()
     yield _github()
+    from . import app
+    yield from app.check()
     for name in config.CHATS:
         yield from _chat_checks(name)
 

@@ -28,7 +28,7 @@ openteam = "openteam.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-openteam = ["web/**/*", "engine/instructions/*.md"]
+openteam = ["web/**/*", "engine/instructions/*.md", "system/macapp/*.swift"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

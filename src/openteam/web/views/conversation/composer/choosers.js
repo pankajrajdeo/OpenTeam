@@ -173,7 +173,7 @@ export function pickAccess(button) {
   pick(button, 'What the crew may do', [
     { heading: 'What the crew may do' },
     { title: 'Only read', about: 'Reads the project and changes nothing.', icon: 'eye', checked: access === 'read', act: () => setAccess('read') },
-    { title: 'Ask first', about: asks.length ? `${list(asks.map(label))} ${asks.length > 1 ? 'wait' : 'waits'} for your yes before each change and command. Others only read.` : 'No program on this computer can wait for a yes.', icon: 'asks', off: !asks.length, checked: access === 'ask', act: () => setAccess('ask') },
+    { title: 'Ask first', about: asks.length ? `${list(asks.map(label))} ${asks.length > 1 ? 'wait' : 'waits'} for your yes before each change, and before each command that does more than look. Others only read.` : 'No program on this computer can wait for a yes.', icon: 'asks', off: !asks.length, checked: access === 'ask', act: () => setAccess('ask') },
     project.write ? { title: `Change files without asking${project.until ? `, until ${clock.format(project.until * 1000)}` : ''}`, about: 'Codex works without asking, in its sandbox. Claude changes files of the project without asking, and asks before commands.', icon: 'edit', checked: access === 'write', act: () => setAccess('write') }
       : app.me?.device ? null : { title: 'Change files without asking…', about: 'For some hours. Claude still asks before it runs a command.', icon: 'edit', act: () => allowChanges(project.name, () => setAccess('write')) },
     project.write && project.until && !app.me?.device ? { title: 'End that permission now', icon: 'close', act: () => endChanges(project.name) } : null,

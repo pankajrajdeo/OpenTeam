@@ -27,6 +27,7 @@ log = logging.getLogger("openteam")
 # Where a turn belongs: the project it takes a place of, and the conversation.
 PLACE = "coalesce(r.project, r.cwd) project, coalesce(r.parent_room, r.id) talk"
 ATTEMPTS = 2              # for read-only turns
+FULL = "The limit of this account is used up. Wait until it has room again, or choose another account or model for this member. "
 INTERRUPTED = ("An earlier attempt at this turn was interrupted and its outcome is unknown. Some of the work may "
                "already be done: check before you repeat anything.")
 
@@ -320,8 +321,9 @@ class Turns:
             if status == "session_lost":
                 if turn["session_id"] or self.db.value("SELECT copy_of FROM seats WHERE room=? AND name=?", turn["room"], turn["seat"]):
                     self._lose_session(turn, error)
-                    self.core._turn_state(turn_id, "queued", session_id=None, tree=None)
-                    return
+                    if not result.began:
+                        self.core._turn_state(turn_id, "queued", session_id=None, tree=None)
+                        return
                 status = "failed"
             self.db.run("UPDATE seats SET copy_of=NULL WHERE room=? AND name=? AND session_id IS NOT NULL", turn["room"], turn["seat"])     # it has its copy now
             if status == "done" and not submitted and not result.text.strip():
@@ -339,7 +341,7 @@ class Turns:
                 return
             else:
                 state = status if status in ("timeout", "cancelled") else "failed"
-                self.fail(turn, state, f"{status}: {error}" if status in ("quota", "auth") else error, now_tree)
+                self.fail(turn, state, f"{status}: {FULL if status == 'quota' else ''}{error}" if status in ("quota", "auth") else error, now_tree)
             self.core.advance(turn["run"], now_tree)
 
     def _commit(self, turn: dict, answer: dict, denied=()) -> None:
@@ -360,7 +362,7 @@ class Turns:
         run, whole = self.core._run(turn["run"]), answer["answer"]
         if turn["round"] < run["rounds"] or len(whole) > SPOKEN_CHARS:  # the checked answer follows, or it is too long
             whole = gist({"text": whole, "summary": answer["summary"]}) + "\n\n(shortened)"
-        if not self.core._messages("turn=? AND kind='question'", turn["id"]):  # one that asked has nothing to report yet
+        if not any(q["turn"] == turn["id"] for q in self.core._open_questions(run["id"])):  # one that asked has nothing to report yet
             self.core._speak(room, run, turn["seat"], whole, to[0] if to else None)
         if answer.get("findings"):
             notes.record(self.core, turn, answer)

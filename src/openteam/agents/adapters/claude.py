@@ -24,7 +24,8 @@ class ClaudeParser(Parser):
 
     def __init__(self, spec):
         super().__init__(spec)
-        self.duplex = spec.write and spec.ask
+        self.asks = spec.write and spec.ask
+        self.duplex = bool(self.asks or spec.tools)      # a tool server may have a question
         self.calls: dict[str, str] = {}   # the kind of each call to a tool
         self.refused: set[str] = set()
         self.block: dict = {}
@@ -67,8 +68,10 @@ class ClaudeParser(Parser):
         elif kind == "control_request":
             self.permission(str(event.get("request_id")), event.get("request") or {})
         elif kind == "rate_limit_event":
+            info = event.get("rate_limit_info") or {}
+            self.limited = info.get("status") == "rejected" and not info.get("isUsingOverage")
             self.on_limits(event)
-        elif kind == "result":
+        elif kind == "result" and (event.get("origin") or {}).get("kind") != "task-notification":    # that one answers a notice, not the prompt
             self.result(event)
 
     def helper(self, what, event):
@@ -163,8 +166,16 @@ class ClaudeParser(Parser):
     def permission(self, ident, request):
         def answer(body):
             self.send({"type": "control_response", "response": {"subtype": "success", "request_id": ident, "response": body}})
+        if request.get("subtype") == "elicitation":
+            server = str(request.get("mcp_server_name"))
+            self.asked_by(server, {"message": request.get("message"), "mode": request.get("mode"), "schema": request.get("requested_schema")},
+                          lambda content: answer({"action": "decline"} if content is None else {"action": "accept", "content": content}), self.tell)
+            return
         if request.get("subtype") != "can_use_tool":
             self.send({"type": "control_response", "response": {"subtype": "error", "request_id": ident, "error": "not supported"}})
+            return
+        if not self.asks:
+            answer({"behavior": "deny", "message": "This is not allowed here."})
             return
         name, given, call = str(request.get("tool_name")), request.get("input") or {}, str(request.get("tool_use_id"))
         kind, title, detail = acts.describe(self.spec.cwd, name, given)
@@ -177,6 +188,9 @@ class ClaudeParser(Parser):
         if by:
             detail["by"] = by
         if kind == "command":
+            if acts.only_looks(self.spec.cwd, str(given.get("command") or "")):
+                answer({"behavior": "allow", "updatedInput": given})
+                return
             detail["why"], title = given.get("description") or "", detail["command"]
         elif path:
             detail["outside"] = guarded(self.spec.cwd, str(path))
@@ -193,6 +207,10 @@ class ClaudeParser(Parser):
                 answer({"behavior": "deny", "message": decision["message"] or "The person said no to this."})
         self.ask(reply, kind, title, detail, key=call, wide=kind != "edit" or not detail.get("outside"), edit=kind == "command")
 
+    def tell(self, words):
+        """Something for the agent while it works. It reads it with the result of its call."""
+        self.send({"type": "user", "session_id": "", "parent_tool_use_id": None, "message": {"role": "user", "content": f"From OpenTeam: {words}"}})
+
     def result(self, event):
         self.finished = True
         for denial in event.get("permission_denials") or []:
@@ -206,7 +224,7 @@ class ClaudeParser(Parser):
                 self.status = "session_lost"
             elif code in (401, 403):
                 self.status = "auth"
-            elif code == 429:
+            elif code == 429 and "not your usage limit" not in self.error:
                 self.status = "quota"
             else:
                 self.status = classify(self.error)
@@ -301,11 +319,13 @@ class Claude(Adapter):
         return env
 
     @staticmethod
-    def settings(entry) -> list[str]:
-        """The sign-in commands of a cloud login. Turns read no settings file, so they go on the command line; no secret is in them."""
+    def settings(entry, asks=False) -> list[str]:
+        """The sign-in commands of a cloud login. Turns read no settings file, so they go on the command line; no secret is in them.
+
+        With `asks` every command needs a yes. By itself the CLI runs what it takes for reading, `xargs head` too, and that reads any file."""
         wanted = {"bedrock": (("refresh", "awsAuthRefresh"), ("export", "awsCredentialExport")),
                   "vertex": (("refresh", "gcpAuthRefresh"),)}.get(entry.get("kind"), ())
-        found = {name: entry[key] for key, name in wanted if entry.get(key)}
+        found = {name: entry[key] for key, name in wanted if entry.get(key)} | ({"permissions": {"ask": ["Bash"]}} if asks else {})
         return ["--settings", json.dumps(found)] if found else []
 
     def limits(self, entry):
@@ -342,7 +362,7 @@ class Claude(Adapter):
         try:
             data = json.loads(out[out.index("{"):out.rindex("}") + 1])
         except ValueError:
-            return {"signed_in": None if code == 0 else False}
+            return {"signed_in": False if code else None}
         how = {"claude.ai": "Claude subscription", "console": "Anthropic Console", "api_key": "API key"}.get(data.get("authMethod"))
         return {"signed_in": bool(data.get("loggedIn")), "how": how or data.get("authMethod"), "email": data.get("email"),
                 "org": data.get("orgName"), "plan": data.get("subscriptionType")}
@@ -417,9 +437,12 @@ class Claude(Adapter):
         # makes an unknown session id produce a result line, not only stderr
         env["CLAUDE_CODE_STARTUP_FAILURE_RESULTS"] = "1"
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"      # it is the person's own, and is written unseen
+        env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"  # a command or sub-agent that runs on would end with the turn, and its news with it
+        env["CLAUDE_CODE_NO_MODEL_FALLBACK"] = "1"        # another model than the chosen one is never taken unasked
+        if spec.write and spec.ask:
+            env["CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR"] = "1"   # each command starts in the folder: acts.only_looks counts on it
         if spec.sub:
-            env.update(CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION="40", CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=str(spec.sub["depth"]), CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=str(spec.sub["at_once"]),
-                       CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1")   # one that runs on would be lost with the end of the turn
+            env.update(CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION="40", CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=str(spec.sub["depth"]), CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=str(spec.sub["at_once"]))
             if spec.sub["model"] != "any":   # goes before what a call or a type names
                 env.update(CLAUDE_CODE_SUBAGENT_MODEL=self.helper_model(spec), CLAUDE_CODE_SUBAGENT_MODEL_FORCE="1")
         return env
@@ -459,7 +482,7 @@ class Claude(Adapter):
         argv += ["--strict-mcp-config", "--mcp-config", given,
                  "--setting-sources", "", "--disable-slash-commands"]
         entry = account_entry(self.name, spec.account)
-        argv += self.settings(entry)
+        argv += self.settings(entry, asks)
         # Bedrock has no web search; a page that is named can still be opened.
         web = (",WebFetch" if entry.get("kind") == "bedrock" else ",WebFetch,WebSearch") if spec.web else ""
         agent, shut = "", ["mcp__openteam", *(rule for name, entry in spec.tools.items() for rule in self.tool_names(name, entry["off"]))]
@@ -471,9 +494,8 @@ class Claude(Adapter):
             argv += ["--forward-subagent-text", "--agents", json.dumps({"helper": kind})]
             shut += [f"Agent({name})" for name in self.OTHER_TYPES]
         if spec.write:
-            # Asked for: a change, a command that is more than looking, and anything outside the folder.
-            argv += [*(["--input-format", "stream-json", "--permission-prompt-tool", "stdio", "--permission-mode", "default"] if asks
-                       else ["--permission-mode", "bypassPermissions"]),
+            # Asked for: a change, a command (see permission() for those that only look), and anything outside the folder.
+            argv += [*(["--permission-prompt-tool", "stdio", "--permission-mode", "default"] if asks else ["--permission-mode", "bypassPermissions"]),
                      "--tools", "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit" + web + agent,
                      "--allowedTools", f"mcp__{SERVER}" + allowed]
         else:
@@ -488,8 +510,9 @@ class Claude(Adapter):
             argv += ["--resume", spec.session_id]
         elif spec.copy_of:         # --resume-session-at is not in its help
             argv += ["--resume", spec.copy_of["session"], "--resume-session-at", spec.copy_of["mark"], "--fork-session"]
-        if not asks:
+        if not (asks or spec.tools):
             return argv, spec.prompt.encode(), self.env(spec)
+        argv += ["--input-format", "stream-json"]
         begin = {"type": "control_request", "request_id": "begin", "request": {"subtype": "initialize", "hooks": None}}
         message = {"type": "user", "session_id": "", "parent_tool_use_id": None, "message": {"role": "user", "content": spec.prompt}}
         return argv, f"{json.dumps(begin)}\n{json.dumps(message)}\n".encode(), self.env(spec)

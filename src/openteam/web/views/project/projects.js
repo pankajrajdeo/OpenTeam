@@ -26,7 +26,7 @@ export function allowChanges(project, done = () => {}) {
     close();
     await hooks.reload();
     done();
-  }, h('p', {}, 'Codex may then change files and run commands in this folder without asking you, because a sandbox keeps it there. Claude changes files of the project without asking, and asks you before each command. Agents that can do neither only read.'),
+  }, h('p', {}, 'Codex may then change files and run commands in this folder without asking you, because a sandbox keeps it there. Claude changes files of the project without asking, and asks you before each command that does more than look. Agents that can do neither only read.'),
   h('p', {}, 'It counts for conversations on this page in which you choose “Changes allowed”, and ends by itself.'),
   h('label', { class: 'f' }, 'For how long', hours),
   h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Allow changes'))));

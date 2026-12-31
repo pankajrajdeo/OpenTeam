@@ -33,11 +33,17 @@ At most one at a time in a folder, only when it was asked for, and always in a f
 | | Can write and run | Options |
 |---|---|---|
 | Claude Code | **Anything that you can**: it has a shell without a sandbox | `--permission-mode bypassPermissions --tools Bash,Read,Edit,Write,Glob,Grep,NotebookEdit` |
-| Codex | In the working folder and the temporary folders; no network from its shell | `--sandbox workspace-write` |
+| Codex | In the working folder and the temporary folders; no network from its shell, also where your own Codex settings open more | `--sandbox workspace-write` |
 | Antigravity | **Anything that you can** | `--mode accept-edits`, rule `allow: command(*)` |
 | GitHub Copilot (experimental) | **Anything that you can** | `--allow-tool=shell,write,room` |
 
 For work from a chat app or the page, changes without a question need a grant that was made on the computer: `openteam grant --project NAME --write`, or the switch on the page there. Codex then works in its sandbox. Claude Code has none, so it changes files of the project by itself and asks before each command and anything else; in a chat app it does so only where you can decide from there. The others stay read-only. With **Ask me first**, every change and command waits for your yes, and a member that cannot ask stays read-only.
+
+What runs without your yes there, because it only looks:
+
+- **Claude Code**: `ls`, `pwd`, `cat`, `head`, `tail`, `wc`, and `git status`, `diff`, `log` and `show`, each alone, with a few known options, without any sign that means something to a shell, and only with paths inside the folder after links are followed. Git only where the repository's own settings and hooks start no program, no other repository lies inside it, and the folder is the whole repository. Everything else asks (`--settings` with the rule `ask: Bash`). Claude Code by itself would run more without asking: `echo ../x | xargs head` read a file outside the folder.
+- **Codex**: commands in its read-only sandbox. **They can read every file that you can read.**
+- What stands in the folder can be read without a question by both, also a file with keys.
 
 **Rights only shrink while work is under way.**
 
@@ -69,6 +75,8 @@ An agent, or whoever made a repository, can write programs into its `.git/config
 - You decide for each tool: it asks first, it only looks things up (used without asking, also where a member may only read), or it is off and is not offered. What the server says about its own tools is shown as a hint and changes nothing by itself. A tool that the server adds later asks first.
 - The page shows the names of keys, never their values, and cuts what looks like a key out of an address or a command. Keys that you bring in from another program or paste are taken over on this computer; the other program's files are read only when you ask for it, and never changed.
 - A client ID and secret of your own are kept like other keys.
+- A server that needs to know something in the middle of a call (Claude Code and Codex) gets your answer when it is one simple question: yes or no, a choice, or one field. It is shown as a question of the member, names the server, and can be answered wherever other questions can, also from a chat app that shows the conversation. A longer form, a password or key, and a link are refused, and the agent is told why. OpenTeam never opens a link for a server.
+- **Not protected:** the words of such a question come from the server. What looks like a password is found by its name, so a server that calls it something else can still ask for it.
 - A program gets the keys you gave it and a few variables of the system: the home folder, the search path, the user, the language, the time zone, the folder for temporary files, certificates and the proxy. It gets neither the login of the agent nor the token of its turn.
 - **Not protected:** the program runs as you and can read your files, those of OpenTeam included. Its file can be replaced by whoever may write there, without a new question. A key written into the arguments is visible to every program on the computer and to clients of OpenTeam: put it into the field for keys.
 
@@ -90,7 +98,7 @@ A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in
 
 ## The rest of the program
 
-- A login for a company cloud that was given a key keeps it in `~/.openteam/logins/claude/NAME/keys.json`, readable by you alone. It is given to Claude Code in the environment of its turns, so an agent that may run commands can read it, and Codex in read-only mode can read the file. A profile with single sign-on leaves no key to read. Variables that decide who is asked and who pays (`ANTHROPIC_*`, `AWS_*`, `CLAUDE_CODE_USE_*`) are not passed on from OpenTeam's own environment unless the login asks for them.
+- A login for a company cloud that was given a key keeps it in `~/.openteam/logins/claude/NAME/keys.json`, readable by you alone. It is given to Claude Code in the environment of its turns, so an agent that may run commands can read it, and Codex in read-only mode can read the file. A profile with single sign-on leaves no key to read. Variables that decide who is asked and who pays (`ANTHROPIC_*`, `AWS_*`, `CLAUDE_CODE_USE_*`) are not passed on from OpenTeam's own environment unless the login asks for them. API keys of OpenAI and Google (`OPENAI_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`) do not reach Codex and Antigravity either, unless they stand under `[env]` in `config.toml`.
 - The daemon listens on 127.0.0.1 only. Every request about your rooms needs a token. The tokens are in `~/.openteam`, readable by you alone. **Every program that runs as you can read them.**
 - An agent gets a token that works only during its turn and only for its seat. It is in the environment, or for Antigravity in a file that only you can read and that is removed after the turn. It is never in the arguments, and neither is the prompt.
 - Agents do not see your own MCP servers, and cannot start teams. Only a lead can, within its limits.
@@ -103,7 +111,8 @@ A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in
 - A review is posted only when you press its button on this computer: the words in the dialog, once, as a comment, for the commit that was read.
 - When an agent asks to run a command that is known to send something out, the question on the page says so. A script can hide it, so a missing hint does not mean that nothing leaves.
 - Phone access is off until you switch it on. It adds one listener on 127.0.0.1:8791 that is meant to be reached only through `tailscale serve`; see [docs/PHONE.md](docs/PHONE.md) for what it checks and what a phone may not do. A program that runs as you can send that listener the same headers as Tailscale does, and can read your token files anyway.
-- The cookie of the web page is valid for 30 days. Cookies do not know ports, so your browser also sends it to other servers on 127.0.0.1.
+- The Mac app (`openteam app install`) is built from the sources on your computer and signed only ad hoc. It has the rights of the page: it gets a one-time link from `openteam open`, keeps no token in a file of its own or in its arguments, and never writes the link to a log. Its window stores the sign-in cookie the way a browser does and deletes it when you quit; after a crash it stays until it ends. Only addresses of OpenTeam load in the window. Like any program that runs as you, another one could change the app on disk.
+- The cookie of the web page is valid for 30 days after its last use. Cookies do not know ports, so your browser also sends it to other servers on 127.0.0.1.
 - **Decide from here** (off by default, switched on on the computer) lets the linked person allow single actions with a button in a chat app. Whoever takes over that chat account can then do the same. The button is offered only when the whole action is shown.
 - Files that the person sends to a bot are fetched only from the app's own hosts; files that agents share are posted into the chat and stored there.
 - Slack: the computer connects out, and only the one linked person can give work. What the agents answer is stored by Slack.

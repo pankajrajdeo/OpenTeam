@@ -27,7 +27,7 @@ The back end is `src/openteam/`, one package for each concern. `engine/core.py` 
 | `crew/` | How members and people work together: `members.py` (the named members, and the check of seats), `tasks.py` (shared work), `peers.py` (messages between tasks), `terminal.py` (a task in the person's own terminal), `progress.py`, `used.py`, `proposals.py` (routines and skills a member proposes), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `standing.py` (what a routine may run without asking), `memory.py`, `recall.py`, `skills.py`, `skill_sources.py`, `giving.py`, `desk/` (channel agents) |
 | `projects/` | `folders.py` (git, separate copies, the state of a folder, changes), `checks.py`, `pulls.py`, `pullwatch.py`, `links.py`, `github.py`, `files.py`, `preview.py`, `search.py` |
 | `agents/` | `adapters/` (one file for each CLI: everything the rest knows about it; `base.py` is the contract, `__init__.py` the list), `accounts.py`, `tools.py`, `signin.py`, `bring.py` and `foreign.py` (tool servers) |
-| `system/` | `callers.py` (who calls, and `Refused`), `config.py`, `routes.py`, `redact.py`, `install.py`, `watch.py` |
+| `system/` | `callers.py` (who calls, and `Refused`), `config.py`, `routes.py`, `redact.py`, `install.py`, `app.py` (the Mac app, with its Swift in `macapp/`), `watch.py` |
 
 The front end is `src/openteam/web/`:
 

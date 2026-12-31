@@ -18,6 +18,6 @@ export const tone = (name) => {
 
 // `person`: somebody of the team who is not a program.
 export function face(name, size = '', person = false) {
-  const kind = name === 'human' ? 'me' : person ? 'person' : ['lead', 'crew'].includes(name) ? 'crew' : `m${tone(name)}`;
+  const kind = name === 'human' ? 'me' : person ? 'person' : ['lead', 'crew', 'openteam'].includes(name) ? 'crew' : `m${tone(name)}`;
   return h('span', { class: `face ${kind} ${size}`.trim(), 'aria-hidden': 'true' }, kind === 'me' ? icon('agent') : kind === 'crew' ? icon('crew') : [...label(name)][0]);
 }

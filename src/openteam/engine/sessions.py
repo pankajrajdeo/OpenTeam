@@ -34,6 +34,12 @@ class Sessions:
                 self.db.run("DELETE FROM tokens WHERE scope=?", scope)
                 self.db.insert("tokens", hash=_hash(token), scope=scope)
 
+    def renew(self, token: str) -> bool:
+        """A sign-in of the page counts its 30 days from the last use. Written at most once a day."""
+        later = time.time() + WEB_SESSION_S
+        return bool(self.db.run("UPDATE tokens SET expires=? WHERE hash=? AND scope='web' AND expires BETWEEN ? AND ?",
+                                later, _hash(token), time.time(), later - 86400).rowcount)
+
     def principal(self, token: str, via: str = "api") -> Principal | None:
         row = self.db.one("SELECT * FROM tokens WHERE hash=? AND scope!='login'", _hash(token)) if token else None
         if not row or (row["expires"] and row["expires"] < time.time()):

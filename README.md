@@ -1,5 +1,7 @@
 # OpenTeam
 
+**Build your human and AI team with the subscriptions you already have.**
+
 In OpenTeam, people and coding agents work together as a team on a project. The agents are the ones already installed on your computer: Claude Code, Codex and Antigravity. You write to the crew in one conversation; they share the work, ask you when something is yours to decide, and answer under their own names, with their disagreements kept.
 
 ![A conversation about a shop: who works on which task, one task that waits for you, and a member running the tests](docs/page.png)
@@ -17,18 +19,29 @@ OpenTeam is an independent project. It is not affiliated with or endorsed by Ant
 
 ## Install
 
-You need macOS and at least one of `claude`, `codex` and `agy`, signed in. Two different ones make a better team than two copies of one. With [uv](https://docs.astral.sh/uv/getting-started/installation/):
+You need a Mac and at least one of Claude Code, Codex and Antigravity, signed in with your own plan. Two different ones make a better team than two copies of one. Paste this into Terminal:
 
 ```sh
-uv tool install git+https://github.com/OWNER/openteam
-openteam install --dry-run    # shows what would change
-openteam install
-openteam open                 # the page, signed in
+curl -LsSf https://raw.githubusercontent.com/OWNER/openteam/main/install.sh | sh
 ```
 
-`pipx install` with the same address works too, with Python 3.11 or later. OpenTeam is not on PyPI yet.
+It installs OpenTeam, builds the [Mac app](docs/MAC-APP.md) on your computer and opens it. It needs no administrator password. The app needs Apple's command line tools (`xcode-select --install`); without them the same page opens in your browser. [Read the script](install.sh) first if you like, or run it with `--dry-run`.
 
-`openteam install` makes a private copy in `~/.openteam`, starts it now and at every login, and registers the MCP server `openteam` with each agent it finds, through the agent's own `mcp add` command. To update, run `uv tool upgrade openteam` and `openteam install` again.
+<details>
+<summary>Step by step, with uv or pipx</summary>
+
+```sh
+uv tool install git+https://github.com/OWNER/openteam    # or: pipx install git+https://...
+openteam install --dry-run    # shows what would change
+openteam install
+openteam app install          # the Mac app; or `openteam open` for the page in your browser
+```
+
+pipx needs Python 3.11 or later. OpenTeam is not on PyPI yet.
+
+</details>
+
+OpenTeam keeps a private copy of itself in `~/.openteam`, starts at every login, and registers the MCP server `openteam` with each agent it finds, through the agent's own `mcp add` command. To update, run the same line again.
 
 > **macOS folder permission.** The first time OpenTeam needs a folder such as Desktop, Documents or Downloads, macOS asks whether `openteamd` may read it. Click **Allow**, or switch the folder on for openteamd in System Settings > Privacy & Security > Files and Folders. Until then nothing can work there, and `openteam doctor` names the blocked project folders.
 
@@ -59,6 +72,8 @@ Under **Settings** you set up the crew:
 - **Accounts** show your limits, and hold more logins if you have them, also [Claude through AWS Bedrock](docs/ACCOUNTS.md#claude-through-aws-bedrock) (not yet tried against AWS).
 
 The page also works [on your phone](docs/PHONE.md), over your own private network.
+
+In the [Mac app](docs/MAC-APP.md) it is always signed in, and you hear when something waits for you, also with the window closed.
 
 ## From an agent
 
@@ -143,6 +158,7 @@ What it does not protect against:
 | `openteam doctor` | Check everything and say how to fix it |
 | `openteam status` | The daemon and recent rooms |
 | `openteam open` | The web page, signed in |
+| `openteam app install`, `remove` | The [Mac app](docs/MAC-APP.md), built on your computer |
 | `openteam tail [ROOM]` | Follow one room, or everything new |
 | `openteam team list`, `team run NAME "TASK"` | Your saved teams; give one a task (`--project NAME`, `--access read\|ask\|write`, read only unless you say more) |
 | `openteam export ROOM` | A room as Markdown, or `--json` |
