@@ -58,9 +58,6 @@ def test_a_routine_starts_a_conversation_of_its_own_each_time(stage, repo, home)
     assert [h["state"] for h in second["history"]] == ["done", "done"]
     rooms = {h["room"] for h in second["history"]}
     assert len(rooms) == 2 and first["next"] == at(2026, 3, 3, 9, 0)
-    room = stage.core.room(WEB, second["history"][0]["room"])
-    assert room["room"]["name"] == "Morning check"
-    assert any("Started by the routine" in m["text"] for m in room["messages"])
     assert not any(spec.write for _, spec in stage.turns)
     found = run_due(stage, clock, at(2026, 3, 7, 10, 0))          # days away: the last 09:00 was an hour ago, so it runs once
     assert len(found["history"]) == 3 and found["next"] == at(2026, 3, 8, 9, 0)

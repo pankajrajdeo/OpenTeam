@@ -6,23 +6,6 @@ from stage import SLACK, WEB, configure, lead_act, refused, until
 from openteam.system.callers import OWNER
 
 
-def test_a_shared_room_keeps_to_the_rights_of_the_chat(stage, repo, home):
-    core = stage.start().core
-    room = stage.team(repo, {"name": "w", "harness": "codex", "write": True}, share=True)["room"]
-    stage.finish(room)
-    refused("project_required", core.say, SLACK, room, text="go on")      # outside a project a chat cannot continue
-    post = core.deliveries(SLACK)[0]
-    core.settle(SLACK, post["id"], "sent", "D1:7.0")
-    assert core.thread(SLACK, "D1:7.0")["rooms"][0]["id"] == room and core.room(OWNER, room)["room"]["origin"] == "mcp"
-    configure(home, repo)
-    said = core.say(SLACK, room, text="change it")                          # no grant for slack
-    stage.finish(room)
-    assert "read-only in this run" in said["notices"][0] and stage.turns[-1][1].write is False
-    core.share_room(OWNER, room, False)
-    refused("not_found", core.room, SLACK, room)
-    refused("not_allowed", core.share_room, SLACK, room)
-
-
 def test_a_message_from_a_door_without_a_grant_makes_the_active_run_read_only(stage, repo, home):
     """Every door that takes part counts."""
     configure(home, repo)
@@ -59,6 +42,7 @@ def test_a_conversation_on_the_page_keeps_its_rooms_private_until_shared(stage, 
     refused("not_found", core.room, SLACK, direct)
     refused("not_found", core.say_in_thread, SLACK, origin_ref="web:1", text="mine now")
     core.share_room(OWNER, first)
+    refused("not_allowed", core.share_room, SLACK, first)
     refused("not_found", core.room, SLACK, child)                            # sharing the lead does not show its private teams
     assert core.room(SLACK, first)["children"] == []
     assert set(core.forget(WEB, child)["deleted"]) == {first, direct, child} and core.rooms(WEB) == []

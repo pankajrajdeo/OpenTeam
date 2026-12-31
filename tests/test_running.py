@@ -1,7 +1,7 @@
 """Running a team and going on with it: rounds, hand-offs, questions, sessions."""
 import re
 
-from stage import AGENT, SLACK, WEB, configure, history, refused, until
+from stage import AGENT, SLACK, configure, history, refused, until
 
 from openteam.agents.adapters import TurnResult
 from openteam.system.callers import OWNER

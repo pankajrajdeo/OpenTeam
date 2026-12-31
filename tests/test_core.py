@@ -32,8 +32,6 @@ def test_nothing_is_thrown_away_that_is_at_work_or_pinned(stage, repo):
     assert core.prune(1) == 0                                    # pinned ones stay
     assert core.shelf.put(WEB, room, archived=True)["archived"]
     assert core.rooms(WEB) == [] and [r["id"] for r in core.rooms(WEB, archived=True)] == [room]
-    saved = core.shelf.export(WEB, room)
-    assert all(m["text"] in saved["text"] for m in core.room(WEB, room)["messages"])
     core.db.update("rooms", room, updated=time.time() - 3 * 86400)
     assert core.prune(1) == 1 and core.rooms(OWNER) == [] and core.db.value("SELECT count(*) FROM messages") == 0
 

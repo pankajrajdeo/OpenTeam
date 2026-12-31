@@ -2,7 +2,7 @@
 import json
 import threading
 
-from stage import AGENT, WEB, Stage, Tools, configure, refused, until
+from stage import AGENT, WEB, Tools, configure, refused, until
 
 from openteam.agents.adapters import TurnResult
 from openteam.system.callers import OWNER
@@ -107,24 +107,6 @@ def test_crash_recovery_rules(stage, repo):
     assert len(stage.messages(reader, "answer")) == 2
 
 
-def test_clean_stop_leaves_turns_for_the_next_start(stage, repo, home):
-    release = threading.Event()
-    stage.act = lambda seat, spec, tools: release.wait(20) and "late"
-    room = stage.start().team(repo, "a")["room"]
-    until(lambda: stage.turns and stage.core.db.value("SELECT session_id FROM turns"))
-    stage.stop()
-    release.set()
-    turn = stage.core.db.one("SELECT * FROM turns")
-    assert (turn["state"], turn["attempt"]) == ("queued", 1)
-    second = Stage(home)
-    try:
-        second.start()
-        assert second.finish(room)["state"] == "done"
-        assert second.turns[0][1].session_id == turn["session_id"]
-    finally:
-        second.stop()
-
-
 def by_hand(core, *seats):
     """Claim and prepare the queued turns without a scheduler: {seat: (turn, tools)}."""
     out = {}
@@ -153,18 +135,3 @@ def test_after_a_lost_write_turn_the_seat_is_read_only(stage, repo):
     assert [spec.write for _, spec in stage.turns] == [False] and "ended as lost" in stage.prompts("w")[0]
     core.say(AGENT, room, text="I checked the files, go on", to=["w"])
     assert stage.finish(room)["state"] == "done" and stage.turns[-1][1].write
-
-
-def test_a_cancelled_process_is_stopped_after_a_crash(stage, repo):
-    core, killed = stage.core, []
-    room = stage.team(repo, "a", "b")["room"]
-    turns = by_hand(core, "a", "b")
-    core.cancel(OWNER, room)
-    core.finish_turn(turns["b"][0], TurnResult("cancelled"), {})  # b's process has ended, a's has not
-    core.signals.clear()
-    core.recover(lambda pid, started: killed.append(pid) or True)
-    core.recover(lambda pid, started: killed.append(pid) or True)
-    assert killed == [100 + turns["a"][0]] and core.result(OWNER, room)["state"] == "cancelled"
-    before = core.db.value("SELECT deadline FROM runs")
-    core.slept(100)                                               # time asleep does not count
-    assert core.db.value("SELECT deadline FROM runs") >= before

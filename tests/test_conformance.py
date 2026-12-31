@@ -14,7 +14,6 @@ from openteam.agents.adapters import TurnSpec, acp
 from openteam.engine import runner
 from openteam.system import config, processes
 
-FAKES = Path(__file__).parent / "fakes"
 SID = "11111111-2222-3333-4444-555555555555"
 URL = "http://127.0.0.1:1/mcp"
 

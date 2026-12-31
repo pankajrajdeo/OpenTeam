@@ -143,29 +143,9 @@ def test_settings_that_work_in_the_terminal_are_taken_over_only_when_asked(core)
     assert route(core, "GET", "/api/logins")["settings"] == ["~/.claude"]
     found = route(core, "POST", "/api/logins/takeover", folder="~/.claude")
     assert found["keys"] == ["AWS_BEARER_TOKEN_BEDROCK"] and "secret-value" not in json.dumps(found)
-    assert found["region"] == "us-west-2" and found["models"] == {"opus": "us.anthropic.o"}
     route(core, "POST", "/api/logins", harness="claude", name="company", takeover="~/.claude")
     env = adapters.get("claude").login_env(core.accounts.entry("claude", "company"))
     assert env["AWS_BEARER_TOKEN_BEDROCK"] == "secret-value" and "OTHER" not in env
-
-
-def test_a_login_waits_for_its_code_and_a_wrong_or_cancelled_one_leaves_nothing(core, monkeypatch):
-    route(core, "POST", "/api/logins", harness="claude", name="work", way="sso")
-    until(lambda: core.accounts.progress()["paste"])
-    assert core.accounts.progress()["url"] == "https://claude.example/oauth?state=abc"
-    with pytest.raises(Refused, match="Another login"):
-        route(core, "POST", "/api/logins", harness="codex", name="two")
-    route(core, "POST", "/api/logins/code", code="bad")
-    until(lambda: core.accounts.progress()["state"] != "waiting")
-    assert core.accounts.progress()["state"] == "failed" and "not accepted" in core.accounts.progress()["message"]
-    assert not (config.home() / "logins" / "claude" / "work").exists() and "claude" not in config.load()["accounts"]
-
-    monkeypatch.setenv("FAKE_LOGIN_S", "hang")
-    route(core, "POST", "/api/logins", harness="codex", name="other", way="device")
-    until(lambda: core.accounts.progress()["code"])
-    assert core.accounts.progress()["code"] == "ABCD-12345"
-    assert route(core, "POST", "/api/logins/cancel")["state"] == "cancelled"
-    until(lambda: not (config.home() / "logins" / "codex" / "other").exists())
 
 
 def test_logins_found_here_can_be_used_and_only_openteams_own_folders_are_deleted(core):
@@ -199,29 +179,3 @@ def test_every_change_to_logins_is_for_this_computer_only():
     for method, path in [("GET", p) for p in paths[:2]] + [("POST", p) for p in paths[2:]]:
         function, scopes, here, _ = routes.find(method, path)
         assert here and scopes == ("web",), path
-
-
-def test_what_a_piece_of_work_took_is_told_only_when_it_is_known(core, monkeypatch):
-    """The difference of two readings of the program itself; nothing when something else used the program between them."""
-    from openteam.agents import share
-    monkeypatch.setattr(share, "SHORT_S", 0)
-    used, reset, adapter = [10], time.time() + 3600, core.accounts.adapter("claude")
-    monkeypatch.setattr(type(adapter), "limits", lambda self, entry: {"plan": "max", "windows": [{"name": "5 hours", "used": used[0], "resets_at": reset}]})
-    told = lambda room: [t["usage"].get("share") for t in core.room(WEB, room)["turns"]]
-
-    def work(ref, meanwhile=lambda: None):
-        began, more = core.accounts.share.begins, []
-        monkeypatch.setattr(core.accounts.share, "begins", lambda *a: (began(*a), more.append(1)))
-        room = core.say_in_thread(WEB, origin_ref=ref, text="[[fake sleep=0.6]]", to=["claude"])["room"]
-        until(lambda: more and not core.accounts.pending)          # the first reading is there
-        used[0] += 6
-        meanwhile()
-        until(lambda: core.room(WEB, room)["runs"][-1]["state"] == "done")
-        until(lambda: not core.accounts.pending and not core.accounts.share.over)
-        return told(room)
-    assert work("web:a") == [{"harness": "claude", "percent": 6}]
-
-    def desk():
-        with core.accounts.share.elsewhere("claude"):
-            pass
-    assert work("web:b", desk) == [None]

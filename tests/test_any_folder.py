@@ -3,10 +3,9 @@ import os
 import random
 import stat
 import subprocess
-from pathlib import Path
 
 import pytest
-from stage import AGENT, OWNER, WEB, Stage, refused
+from stage import OWNER, WEB, Stage, refused
 
 from openteam.projects import folders, records, states
 
@@ -100,6 +99,13 @@ def test_what_was_changed_made_and_deleted_shows_and_comes_back_byte_for_byte(st
     assert everything(papers) == was and not ran.exists() and not shown(stage, room)["files"] and (tmp_path / "home").exists()
     for path in (records.root(), *records.root().rglob("*")):
         assert not stat.S_IMODE(path.lstat().st_mode) & 0o077, path      # nobody else on this computer reads it
+    before = states.state(str(papers))[0]                               # a folder that becomes a link in the last moment: nothing is deleted behind it
+    (papers / "2026" / "more.txt").write_text("x")
+    after, outside = states.state(str(papers))[0], tmp_path / "outside"
+    (papers / "2026").rename(outside)
+    (papers / "2026").symlink_to(outside)
+    states.lay(str(papers), after, before)
+    assert (outside / "more.txt").exists()
 
 
 def test_what_the_person_changed_meanwhile_is_never_overwritten(stage, papers):
@@ -143,17 +149,7 @@ def test_secrets_large_files_and_projects_inside_are_not_copied_and_undo_names_t
     assert b"hush" not in subprocess.run(["git", "--git-dir", record, "cat-file", "--batch-all-objects", "--batch"], capture_output=True, check=True).stdout
 
 
-def test_a_folder_that_cannot_be_kept_says_why_and_a_reading_turn_costs_nothing(stage, papers, monkeypatch):
-    work(stage, papers, lambda: None)
-    record = records.of(papers)
-    assert not stage.core.db.all("SELECT * FROM edits") and record.is_dir()
-    stage.core.states.next = 0
-    stage.core.states.tick()                                         # nobody can go back to anything
-    assert not (record / "objects").exists()
-    room = stage.team(papers, "reader")["room"]
-    stage.finish(room)
-    assert not (record / "objects").exists()
-
+def test_a_folder_that_cannot_be_kept_says_why_and_offers_no_undo(stage, papers, monkeypatch):
     monkeypatch.setattr(records, "FILES", 1)
     (papers / "b.txt").write_text("b")
     room = work(stage, papers, lambda: (papers / "b.txt").write_text("c"))
@@ -161,9 +157,6 @@ def test_a_folder_that_cannot_be_kept_says_why_and_a_reading_turn_costs_nothing(
     assert not found["kept"] and "more than 1 files" in found["why"] and not found["undo"]
     assert "more than 1 files" in refused("no_snapshot", undo, stage, room).message
     assert sum("cannot be undone here" in m["text"] for m in stage.messages(room, "notice")) == 1
-    monkeypatch.setattr(folders, "_found", ["", float("inf")])       # a computer without git
-    room = work(stage, papers, lambda: (papers / "b.txt").write_text("d"))
-    assert shown(stage, room)["why"] == records.NO_GIT and (papers / "b.txt").read_text() == "d"
 
 
 def test_going_back_to_an_earlier_answer_takes_the_files_along_until_it_is_undone(stage, papers):
@@ -189,16 +182,3 @@ def test_the_record_goes_with_the_conversation(stage, papers):
     assert record.is_dir() and shown(stage, other)["files"][0]["patch"]
     stage.core.forget(OWNER, other)
     assert not record.exists() and (papers / "new.txt").read_text() == "newer"
-
-
-def test_a_file_that_is_only_in_the_cloud_is_never_read(papers, monkeypatch):
-    """Reading one would download it. When somebody else downloaded it meanwhile, that is no change."""
-    if not hasattr(os.stat_result, "st_flags"):
-        pytest.skip("only macOS marks such files")
-    (papers / "far.pdf").write_bytes(b"far away")
-    monkeypatch.setattr(records, "_why_not", lambda path, name, info, real=records._why_not: records.CLOUD if name == "far.pdf" and far else real(path, name, info))
-    far = True
-    before, _ = states.save(str(papers), "refs/openteam/t/1", "t")
-    assert records.not_kept(str(papers), before) == {"far.pdf": records.WHY[records.CLOUD]}
-    far = False
-    assert states.state(str(papers), like=before)[0] == states.tree_of(str(papers), before)

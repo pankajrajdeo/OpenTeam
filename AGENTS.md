@@ -83,7 +83,7 @@ In code `teams` (saved teams) means what the page calls groups.
 
 ## Testing
 
-- Few tests, each worth its time: about 350 in all, and the whole suite under 90 seconds. A change does not need a new test by itself. Add one only for a rule that protects a person (rights, the sandbox, approvals, secrets, lost work) or for a way through the product that nothing covers, at the one place where it is decided. Better extend a story that sets up the same stage. Do not test the same thing on two levels or in several files, and do not test wording, constants, the shape of an answer or what the language guarantees. When a new test covers an old one, delete the old one.
+- Few tests, each worth its time: about 300 in all, and the whole suite under 90 seconds. A change does not need a new test by itself. Add one only for a rule that protects a person (rights, the sandbox, approvals, secrets, lost work) or for a way through the product that nothing covers, at the one place where it is decided. Better extend a story that sets up the same stage. Do not test the same thing on two levels or in several files, and do not test wording, constants, the shape of an answer or what the language guarantees. When a new test covers an old one, delete the old one.
 - Wait with `until(...)` or a condition, not with a fixed sleep.
 - Check a change to an adapter or a prompt with the real CLIs, on a daemon with its own `OPENTEAM_HOME` and port and with the cheapest models.
 

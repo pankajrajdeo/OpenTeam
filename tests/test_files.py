@@ -4,7 +4,6 @@ import os
 import struct
 from pathlib import Path
 
-import pytest
 from stage import SLACK, WEB, until
 from test_server import Client, site  # noqa: F401, F811  the server inside the test
 
@@ -19,12 +18,6 @@ def upload(core, name, data=b"hello"):
 
 def stored(core, ident):
     return core.files.path(core.db.one("SELECT * FROM files WHERE id=?", ident))
-
-
-def refused(code, call, *args, **kwargs):
-    with pytest.raises(Refused) as caught:
-        call(*args, **kwargs)
-    assert caught.value.code == code, caught.value.message
 
 
 # ---- uploads ----------------------------------------------------------------------------------------

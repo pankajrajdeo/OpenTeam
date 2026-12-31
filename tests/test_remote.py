@@ -279,19 +279,6 @@ def test_everything_else_is_refused_to_a_phone(site, monkeypatch):
     assert routes.find("POST", "/api/apple-tools")[1:3] == (("web",), True)
 
 
-def test_the_setup_names_the_first_step_that_does_not_hold(tailscale, monkeypatch):
-    seen = lambda: remote.status()["step"]
-    monkeypatch.setenv("OPENTEAM_TAILSCALE_BIN", str(tailscale.folder / "missing"))
-    assert seen() == 0
-    monkeypatch.setenv("OPENTEAM_TAILSCALE_BIN", str(tailscale.bin))
-    tailscale.set(status={"BackendState": "NeedsLogin"})
-    assert seen() == 1
-    tailscale.set(status={"BackendState": "Running", "Self": {"DNSName": NAME + "."}})
-    assert seen() == 2
-    tailscale.set(status={"BackendState": "Running", "Self": {"DNSName": NAME + "."}, "CertDomains": [NAME]})
-    assert seen() == 3
-
-
 # ---- tailscale ---------------------------------------------------------------------------------------------------
 
 def test_serve_entry_is_only_ever_its_own(tailscale):

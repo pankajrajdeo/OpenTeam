@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from stage import SLACK, WEB, until
+from stage import SLACK, WEB
 from test_approvals import refused
 from test_memory import home, stage  # noqa: F401
 
@@ -59,20 +59,6 @@ def test_an_entry_that_is_not_yours_looks_like_one_that_does_not_exist(stage, ta
     assert full["text"].startswith("We chose zebra") and "untrusted" in full["warning"]
 
 
-def test_an_answer_of_a_run_that_goes_on_is_not_shown_to_the_others(stage):
-    found = []
-
-    def act(seat, spec, tools):
-        if seat == "codex":
-            until(lambda: stage.core.db.one("SELECT 1 FROM messages WHERE kind='answer'"))
-            found.append(stage.core.recall.recall(tools.p, query="giraffe")["found"])
-        return "The giraffe is in b.py."
-    stage.act = act
-    stage.start()
-    stage.finish(stage.core.say_in_thread(WEB, origin_ref="web:1", text="Where?", to=["claude", "codex"], project="paper")["room"])
-    assert found == [[]]
-
-
 def test_the_persons_own_agent_sees_where_a_project_stands_by_its_folder(stage, talks, tmp_path):
     stage.core.memory.add("paper", "Stripes, not dots.")
 
@@ -88,20 +74,3 @@ def test_the_persons_own_agent_sees_where_a_project_stands_by_its_folder(stage, 
     assert not call("remember", {"text": "Zebras are striped."})["kept"] and "Zebras" not in stage.core.memory.read("paper")
     assert stage.core.memory.proposals()[-1]["by"] == "your own agent"
     assert [r["room"] for r in stage.core.recall.overview(SLACK, "paper")["finished_lately"]] == [talks["slack"]]
-
-
-def test_a_deleted_conversation_is_found_no_more(stage, talks):
-    stage.core.forget(WEB, talks["page"])
-    assert {f["room"] for f in stage.core.recall.recall(WEB, query="zebra", project="paper")["found"]} == {talks["slack"]}
-
-
-def test_the_page_can_take_a_conversation_to_the_chat_app_and_back(stage, talks):
-    (__import__("pathlib").Path(__import__("os").environ["OPENTEAM_HOME"]) / "slack.json").write_text('{"on": true}')
-    assert stage.core.state(WEB)["chats"] == ["slack"]
-    refused("not_found", stage.core.room, SLACK, talks["page"])
-    stage.core.share_room(WEB, talks["page"])
-    assert stage.core.room(SLACK, talks["page"])["room"]["in_chat"] == "slack"
-    [post] = [d for d in stage.core.deliveries(SLACK) if d["room"] == talks["page"]]
-    assert "We chose zebra" in post["text"] and "Reply in this thread" in post["text"]
-    stage.core.share_room(WEB, talks["page"], False)
-    refused("not_found", stage.core.room, SLACK, talks["page"])

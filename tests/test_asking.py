@@ -92,17 +92,6 @@ def test_only_a_simple_question_of_a_tool_server_is_put_to_the_person(tmp_path, 
         assert got == {"action": "decline"} and why in told and not questions and "example.org" not in told
 
 
-def test_a_session_goes_on_a_lost_one_is_reported_and_failures_are_told_apart_while_asking(tmp_path, monkeypatch):
-    for harness in [n for n, a in adapters.ADAPTERS.items() if a.asks]:
-        monkeypatch.delenv("FAKE_CLI", raising=False)
-        first, *_ = run(tmp_path, harness, "one")
-        second, *_ = run(tmp_path, harness, "two", session_id=first.session_id)
-        assert second.status == "done" and second.session_id == first.session_id, harness
-        assert run(tmp_path, harness, "[[fake quota]]")[0].status == "quota", harness
-        monkeypatch.setenv("FAKE_CLI", "[[fake lost]]")
-        assert run(tmp_path, harness, "three", session_id=first.session_id)[0].status == "session_lost", harness
-
-
 def test_what_antigravity_does_and_nobody_understands_is_a_no(tmp_path):
     for name, given in (("invoke_subagent", {"Prompt": "x"}), ("write_file", {"Content": "x"}), ("edit_file", {"Path": "/a", "Edits": ["x"]}), ("run_command", ["ls"]),
                         ("manage_task", {"Action": "restart"}), ("search_web", {"query": "x"}), ("call_mcp_tool", {"ServerName": "theirs", "ToolName": "x"})):

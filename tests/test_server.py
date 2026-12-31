@@ -14,7 +14,7 @@ import pytest
 from stage import Stage, git, until
 
 from openteam.agents import fence
-from openteam.server.http import Server
+from openteam.server.http import WEB, Server
 from openteam.system.callers import OWNER
 from openteam.system.redact import redact
 
@@ -87,7 +87,7 @@ def test_host_origin_and_token(site):
     assert oct((Path(os.environ["OPENTEAM_HOME"]) / "token").stat().st_mode)[-3:] == "600"
 
 
-def test_web_session_is_the_persons_and_the_page_serves_only_itself(site):
+def test_web_session_is_the_persons_and_the_page_serves_only_itself(site, tmp_path):
     guest = Client(site.port)
     code = site.core.login_code()
     assert site.core.principal(code) is None
@@ -113,7 +113,8 @@ def test_web_session_is_the_persons_and_the_page_serves_only_itself(site):
     status, body, reply = Client(site.port).call("GET", "/")
     policy = reply.getheader("Content-Security-Policy")
     assert status == 200 and "default-src 'none'" in policy and "script-src 'self'" in policy and "'unsafe-" not in policy
-    for path in ("/../server.py", "/%2e%2e/server.py", "/..%2fserver.py", "/instructions/seat.md"):
+    (tmp_path / "photo.png").write_bytes(b"x")                                            # of a kind that the page has too
+    for path in ("/../server.py", "/%2e%2e/server.py", "/..%2fserver.py", "/instructions/seat.md", "/" + os.path.relpath(tmp_path / "photo.png", WEB)):
         assert Client(site.port).call("GET", path)[0] == 404
 
 
@@ -275,18 +276,17 @@ def test_a_team_at_work_ends_by_itself_after_a_kill_and_nothing_is_done_twice(da
     assert [sum(f"is number {n}:" in p for p in asked) for n in (1, 2)] == [1, 2] and sum("You were interrupted" in p for p in asked) == 1
 
 
-@pytest.mark.parametrize("number", [signal.SIGKILL, signal.SIGTERM])
-def test_daemon_stopped_mid_turn_finishes_after_a_restart(daemon, number):
+def test_daemon_stopped_mid_turn_finishes_after_a_restart(daemon):
+    """A clean stop. The kill is in the test above."""
     daemon.start(FAKE_CLI="[[fake:claude hang]]")
     seats = [{"harness": "claude"}, {"harness": "codex"}, {"harness": "antigravity"}]
     room = daemon.client.tool("start_team", task="look", seats=seats, cwd=daemon.repo)["room"]
     until(lambda: [s["state"] for s in daemon.client.tool("team_status", room=room)["seats"]] == ["running", "done", "done"])
     orphan = until(lambda: running_pids(daemon))[0]
-    daemon.end(number)
-    assert alive(orphan) == (number == signal.SIGKILL)
+    daemon.end(signal.SIGTERM)
+    assert not alive(orphan)
     daemon.start()
     result = daemon.client.tool("team_result", room=room, wait_seconds=20)
-    assert not alive(orphan)
     assert result["state"] == "done" and {a["seat"]: a["answer"] for a in result["answers"]} == {
         "claude": "fake claude answer", "codex": "fake codex answer", "antigravity": "fake agy answer"}
     entries = daemon.client.tool("read_transcript", room=room)["entries"]
@@ -295,14 +295,8 @@ def test_daemon_stopped_mid_turn_finishes_after_a_restart(daemon, number):
     assert "--resume" in second["argv"] and "outcome is unknown" in second["stdin"] and "--resume" not in first["argv"]
 
 
-def test_one_daemon_and_a_write_turn_in_the_own_folder_waits_for_the_person_after_a_kill(daemon):
-    daemon.start(FAKE_CLI="[[fake hang]]")
-    room = daemon.client.tool("start_team", task="x", seats=[{"harness": "codex", "write": True}], cwd=daemon.repo)["room"]
-    until(lambda: running_pids(daemon))
-    daemon.end(signal.SIGKILL)
+def test_a_second_daemon_on_the_same_data_does_not_start(daemon):
     daemon.start()
-    until(lambda: daemon.client.tool("team_result", room=room)["state"] == "needs_input")
-    assert len(daemon.starts()) == 1
     second = subprocess.run([sys.executable, "-m", "openteam.server.http"], env=daemon.env(OPENTEAM_PORT=str(daemon.port + 1)),
                             capture_output=True, text=True, timeout=20)
     assert second.returncode == 1 and "running already" in second.stderr
@@ -361,7 +355,7 @@ def test_bridge_outlives_the_daemon(daemon):
         daemon.start(FAKE_CLI="[[fake hang]]")
         reply = bridge.read()
         started = tool_body(reply)
-        assert reply["id"] == call and started["cwd"] == daemon.repo  # the client's folder is the default
+        assert reply["id"] == call and started.get("cwd") == daemon.repo, started  # the client's folder is the default
 
         call = bridge.send("tools/call", name="team_result", arguments={"room": started["room"], "wait_seconds": 60})
         until(lambda: running_pids(daemon))

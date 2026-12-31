@@ -4,13 +4,12 @@ import os
 import time
 
 import pytest
-from stage import SLACK, WEB, configure, refused, until
+from stage import WEB, configure, refused, until
 from test_server import Client, site  # noqa: F401
 
 from openteam.system import config
-from openteam.system.callers import OWNER, Principal
+from openteam.system.callers import Principal
 
-SEAT = Principal("seat", room="r", seat="a", turn=1)
 PHONE = Principal("web", device=1)
 
 
@@ -118,15 +117,3 @@ def test_a_member_proposes_and_the_person_saves(ready):
     refused("not_saved", ready.core.checks.run, WEB, room)
     assert ready.core.state(WEB)["check_proposals"] == ["site"]
     assert save(ready, ("Tests", "make test"))["proposals"] == []             # what is saved is not proposed any more
-
-
-def test_a_crash_leaves_no_result_that_looks_real(ready):
-    save(ready, ("Tests", "true"))
-    room = talk(ready)
-    ready.core.db.insert("check_runs", room=room, kind="check", name="Tests", command="true", tree="x", state="running", started=time.time())
-    ready.core.checks.recover(lambda pid, at: False)
-    assert ready.core.checks.of_room(WEB, room)["checks"][0]["last"]["state"] == "lost"
-    ready.core.delete_room(room)
-    assert ready.core.db.all("SELECT * FROM check_runs") == []
-    refused("not_allowed", ready.core.checks.run, OWNER, room)
-    refused("not_allowed", ready.core.checks.run, SLACK, room)

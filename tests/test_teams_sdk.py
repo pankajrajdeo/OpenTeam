@@ -1,6 +1,5 @@
 """teams.py with Microsoft's real SDK against a stand-in for its service on this computer: the socket is a real one, and
 the HTTP requests and the sign-in stop at their last step. Runs where `microsoft-teams-apps` is installed."""
-import inspect
 import json
 import os
 import queue
@@ -13,14 +12,10 @@ import time
 import pytest
 
 pytest.importorskip("microsoft_teams.apps")
-import fake_teams
 import httpx2
 import jwt
 from fake_api import FakeApi
 from fake_teams import APP, CHAT, SERVICE, TENANT, USER
-from microsoft_teams.apps import App
-from microsoft_teams.apps.socket_mode.negotiate import NegotiateError
-from stage import until
 from test_teams import link_up
 from websockets.sync.server import serve
 
@@ -34,7 +29,6 @@ class Service:
 
     def __init__(self):
         self.negotiated, self.posts, self.sockets, self.answers, self.number = [], [], [], queue.Queue(), 1000
-        self.refuse = None
         self.server = serve(self.talk, "127.0.0.1", 0)
         self.port = self.server.socket.getsockname()[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -71,8 +65,6 @@ class Service:
         if request.url.host.endswith(".botapi.skype.com"):
             assert request.url.path == "/v3/websockets/connect"
             self.negotiated.append(request.url.host.partition(".")[0])
-            if self.refuse:
-                return httpx2.Response(self.refuse, request=request)
             return httpx2.Response(200, request=request, json={"url": f"ws://127.0.0.1:{self.port}/", "accessToken": "t", "expiresIn": 3600})
         assert request.url.host == "smba.example"
         self.posts.append((request.method, request.url.path, body))
@@ -97,29 +89,13 @@ def service(tmp_path, monkeypatch):
 
     class SignIn:
         def __init__(self, client_id, **options):
-            self.secret = options["client_credential"]
+            pass
 
         def acquire_token_for_client(self, scopes, **more):
-            if self.secret == "wrong":
-                return {"error": "invalid_client", "error_description": "AADSTS7000215: ..."}
             return {"access_token": jwt.encode({"appid": APP, "exp": int(time.time()) + 3600}, "k" * 32), "expires_in": 3600}
     monkeypatch.setattr("microsoft_teams.apps.token_manager.ConfidentialClientApplication", SignIn)
     yield service
     service.server.shutdown()
-
-
-def connect(heard=print, secret="s"):
-    return teams.Connection(teams._sdk(), APP, TENANT, secret, heard)
-
-
-def test_the_stand_in_has_the_same_signatures():
-    for name in ("send", "reply", "start", "stop", "on_message", "on_conversation_update"):
-        mine, real = inspect.signature(getattr(fake_teams._App, name)).parameters, inspect.signature(getattr(App, name)).parameters
-        if name == "reply":                # overloaded; the form with three values is used, and tested below
-            assert {"service_url"} <= set(real)
-        else:
-            assert set(mine) - {"self", "handler"} <= set(real)
-    assert inspect.signature(NegotiateError).parameters["status_code"]
 
 
 def test_a_conversation(service, monkeypatch):
@@ -129,7 +105,7 @@ def test_a_conversation(service, monkeypatch):
     monkeypatch.setattr(teams, "EDIT_EVERY", 0)
     link_up()
     bot = teams.Bot()
-    bot.connection = connect(bot.inbox.put)
+    bot.connection = teams.Connection(teams._sdk(), APP, TENANT, "s", bot.inbox.put)
     try:
         assert bot.connection.up.wait(20), bot.connection.problem
         assert sorted(service.negotiated) == ["amer", "apac", "emea"]
@@ -158,19 +134,6 @@ def test_a_conversation(service, monkeypatch):
         bot.connection.stop()
         api.close()
     assert bot.connection.over.is_set() and not bot.connection.thread.is_alive()
-
-
-def test_it_comes_back_after_the_socket_closes_and_says_why_it_was_refused(service):
-    link = connect()
-    try:
-        assert link.up.wait(20)
-        service.sockets[0].close()
-        until(lambda: len(service.sockets) == 4 and link.up.is_set())
-    finally:
-        link.stop()
-    service.refuse = 403                       # final: the SDK gives up at once (a wrong secret takes it 20 seconds)
-    bad = connect()
-    assert bad.over.wait(40) and "refused socket mode" in bad.problem
 
 
 def test_the_sdk_loads_no_env_file_of_the_folder(tmp_path):

@@ -1,6 +1,5 @@
 """From the install line to the first answer: nobody is turned away. Every program, installer and `curl` here is a stand-in."""
 import os
-import plistlib
 import pty
 import re
 import subprocess
@@ -9,11 +8,10 @@ from pathlib import Path
 import pytest
 from stage import until
 
-from openteam.__main__ import parser
 from openteam.agents import adapters, programs
 from openteam.engine.core import Core
 from openteam.engine.db import DB
-from openteam.system import config, install, routes
+from openteam.system import config, routes
 from openteam.system.callers import Principal, Refused
 
 SCRIPT = Path(__file__).parent.parent / "install.sh"
@@ -145,35 +143,3 @@ def test_what_is_no_installer_is_never_run(page):
     ask("POST", "/api/programs/install", harness="antigravity")
     until(lambda: ask("GET", "/api/programs/flow")["state"] != "working")
     assert "did not answer with an installer" in ask("GET", "/api/programs/flow")["message"]
-
-
-def test_the_daemon_is_called_openteam_and_the_older_name_goes(tmp_path, monkeypatch):
-    launchctl = program(tmp_path / "launchctl", f'echo "$*" >> "{tmp_path}/launchctl.log"\n')
-    monkeypatch.setenv("HOME", str(tmp_path / "user"))
-    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "user" / ".openteam"))
-    monkeypatch.setenv("OPENTEAM_PORT", "18933")
-    monkeypatch.setenv("OPENTEAM_LAUNCHCTL", str(launchctl))
-    monkeypatch.setattr(install, "blocked_projects", lambda wait=0: [])
-    install.older_python().parent.mkdir(parents=True)
-    install.older_python().write_text("as it was")
-    assert install.install() == 0
-    run = plistlib.loads(install.plist_path(install.DAEMON).read_bytes())["ProgramArguments"][0]
-    assert Path(run).name == "OpenTeam" and not install.older_python().exists() and install.script().read_text().startswith("#!")
-    # it is this file that runs, and not a program of Python's own that it starts: macOS asks in the name of what runs
-    told = subprocess.run([run, "-c", "import os, subprocess, sys; print(sys.prefix); print(subprocess.run(['ps', '-o', 'comm=', '-p', str(os.getpid())], "
-                                      "capture_output=True, text=True).stdout.strip())"], capture_output=True, text=True).stdout.splitlines()
-    assert Path(told[0]).resolve() == install.venv().resolve() and Path(told[1]).name in ("OpenTeam", "python")      # "python": a build that cannot be copied
-    # the button of the Mac app starts it again as it was set up
-    was = install.plist_path(install.DAEMON).read_bytes()
-    monkeypatch.setattr(install, "health", iter([None, None, {}]).__next__)
-    assert install.start() == 0 and install.plist_path(install.DAEMON).read_bytes() == was
-    assert (tmp_path / "launchctl.log").read_text().count("bootstrap") == 2
-
-
-def test_help_names_the_few_commands_and_the_long_one_all(capsys):
-    said = []
-    for word in ("--help", "--help-all"):
-        with pytest.raises(SystemExit):
-            parser().parse_args([word])
-        said.append(capsys.readouterr().out)
-    assert "doctor" in said[0] and "grant" not in said[0] and all(w in said[1] for w in ("doctor", "grant", "desk", "telegram", "prune"))

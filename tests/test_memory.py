@@ -7,7 +7,6 @@ from test_server import Client, site  # noqa: F401  the server inside the test
 
 from openteam.crew import memory
 from openteam.system import config
-from openteam.system.callers import OWNER, Refused
 
 
 @pytest.fixture
@@ -125,17 +124,6 @@ def test_where_others_had_a_part_it_waits_and_no_agent_can_say_yes_or_change_the
 
 def lines(stage, project="paper"):
     return [memory.bare(x) for x in stage.core.memory.read(project).splitlines()]
-
-
-def test_a_session_that_goes_on_is_told_only_what_changed(stage):
-    stage.core.memory.add("paper", "Prices are floats.")
-    assert "Prices are floats." in say(stage, "claude", "One.")[1]
-    second = say(stage, "claude", "Two.")[1]
-    assert "Prices are floats." not in second and "What the team remembers" not in second
-    stage.core.memory.add("paper", "Prices are kept in cents.", replaces="Prices are floats.")
-    third = say(stage, "claude", "Three.")[1]
-    assert "changed since your last turn" in third and "\n+ Prices are kept in cents." in third and "\n- Prices are floats." in third and "### paper" not in third
-    assert "Prices are kept in cents." in say(stage, "claude", "Anew.", "web:2")[1]
 
 
 def test_the_personal_memory_stays_out_of_a_channel_that_others_read(stage):

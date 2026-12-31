@@ -15,16 +15,7 @@ SECRET = "sk-ant-" + "a1B2" * 10
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
-    yield from make_world(tmp_path, monkeypatch, True)
-
-
-@pytest.fixture
-def flat(tmp_path, monkeypatch):
-    yield from make_world(tmp_path, monkeypatch, False)
-
-
-def make_world(tmp_path, monkeypatch, threads):
-    fake, api = FakeTeams(threads), FakeApi("teams")
+    fake, api = FakeTeams(True), FakeApi("teams")
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path))
     monkeypatch.setenv("OPENTEAM_URL", api.url)
     monkeypatch.delenv("OPENTEAM_TOKEN", raising=False)
@@ -83,18 +74,6 @@ def test_what_an_agent_writes_hides_no_link_and_loads_no_picture():
     # where Teams may see text and we saw code, a link still cannot hide its target
     assert "](" not in one("a ` b\nc ` [x](https://evil.example) ` d") and "](" not in one("```\n[x](//evil.example)\n```")
     assert "\n[x]:" not in one("```\n[x]: https://evil.example\n```")
-
-
-def test_a_chat_without_threads_is_one_conversation(flat):
-    fake, api, bot = flat
-    send(fake, bot, "first task")
-    send(fake, bot, "also the docs folder")
-    assert len(api.rooms) == 1
-    old = next(m.id for m in fake.messages if m.bot)
-    send(fake, bot, "docs: is it complete?")
-    assert len(api.rooms) == 2 and api.bodies("/thread")[-1]["project"] == "docs"
-    send(fake, bot, "and the first one?", quote=old)
-    assert api.bodies("/thread")[-1]["origin_ref"] == api.rooms["r1"]["origin_ref"]
 
 
 # ---- who may speak
@@ -196,10 +175,8 @@ def test_run_reconnects_reports_and_stops(world, monkeypatch):
         until(lambda: teams.link_status()["problem"] is None)
         fake.push(fake.write("a task"))
         until(lambda: api.bodies("/thread"))
-        fake.drop()                                                   # the SDK itself brings this one back
-        until(lambda: teams.link_status()["problem"])
         starts = fake.starts
-        fake.drop(terminal=True)                                      # and gives this one up
+        fake.drop(terminal=True)                                      # the SDK gives this one up
         until(lambda: fake.starts > starts and teams.link_status()["problem"] is None)
         teams.off()
         until(lambda: fake.apps[-1].ended.is_set())

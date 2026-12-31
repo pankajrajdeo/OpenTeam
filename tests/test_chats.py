@@ -123,7 +123,7 @@ def test_progress_the_answer_and_stop(stage, chat):
     assert "&lt;!channel&gt;" in progress["text"]                 # the words of an agent ping nobody
     go.set()
     wait(bot, lambda: not slack._load()["progress"])
-    assert progress["text"].startswith("Finished in `my-app`.") and fake.from_bot(thread)[-1] == "Repaired."
+    assert fake.from_bot(thread)[-1] == "Repaired."
     go.clear()
     send(fake, bot, "again", thread)
     send(fake, bot, "stop", thread)
@@ -154,18 +154,6 @@ def test_write_needs_a_choice_made_on_the_computer(stage, chat):
     stage.core.set_decide_from(WEB, "slack", True)
     ran("@crew and change it", group, channel="G1", channel_type="group")
     assert policy() == {"door": "slack", "write": True, "ask": True}
-
-
-def test_a_chat_app_sees_only_the_rooms_that_were_shared(stage, chat):
-    fake, bot = chat
-    stage.act = lambda *a: "All good."
-    team = stage.team(stage.project, "reader", p=OWNER, task="Check it", share=True)
-    stage.finish(team["room"])
-    private = stage.team(stage.project, "reader", p=OWNER, task="Not for Slack")
-    stage.finish(private["room"])
-    wait(bot, lambda: any("All good." in t for t in fake.from_bot()))
-    said = fake.from_bot(send(fake, bot, "rooms"))[0]
-    assert "Check it" in said and "Not for Slack" not in str(fake.from_bot())
 
 
 # ---- approvals

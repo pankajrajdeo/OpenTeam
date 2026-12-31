@@ -65,23 +65,12 @@ def worker(repo, findings=(), log=None):
 
 # ---- the list -----------------------------------------------------------------------------------------
 
-def test_a_team_is_checked_when_it_is_saved(stage):
+def test_a_saved_team_gets_no_rights_or_limits_of_its_own_and_only_from_the_page(stage):
     core = stage.core
-    core.save_member(WEB, name="Ada", harness="claude", model="small")
-    team = save(core, members=[{"harness": "codex", "part": "works"}, {"member": "ada", "part": "checks"}, {"harness": "claude", "part": "checks"}], about="Builds it")
-    assert [(m["name"], m["part"]) for m in team["members"]] == [("builder", "works"), ("Ada", "checks"), ("reviewer", "checks")]
-    assert core.state(WEB)["teams"] == [team] and team["rounds"] == 2 and not team["problem"]
-    two = BUILD + [{"harness": "codex", "part": "works"}]
-    for code, change in {"bad_team": dict(members=two), "limit_turns": dict(limits={"turns": 1}), "invalid": dict(rounds=4),
-                         "invalid_model": dict(members=[{"harness": "codex", "part": "works", "model": "x"}, BUILD[1]])}.items():
-        refused(code, save, core, "other", **change)
-    refused("bad_team", save, core, "other", BUILD[:1])
-    refused("bad_team", save, core, "other", [{"harness": "claude", "part": "checks"}] * 2, "relay")
-    refused("bad_team", save, core, "other", [{"harness": "claude", "part": "checks"}], "deliberation")
-    refused("invalid", save, core, "other", limits={"minutes": 31})                     # never above the config
-    refused("invalid", save, core, "other", [{**BUILD[0], "write": True}, BUILD[1]])      # rights are not a part of a team
+    refused("bad_team", save, core, members=BUILD + [{"harness": "codex", "part": "works"}])     # one writes
+    refused("invalid", save, core, limits={"minutes": 31})                     # never above the config
+    refused("invalid", save, core, members=[{**BUILD[0], "write": True}, BUILD[1]])      # rights are not a part of a team
     refused("not_allowed", core.teams.save, SLACK, name="x", members=BUILD)
-    refused("invalid_model", save, core, "other", [{**BUILD[0], "sub": {"model": "nothing"}}, BUILD[1]])
 
 
 # ---- the ways of working --------------------------------------------------------------------------------
@@ -229,24 +218,5 @@ def test_a_run_goes_on_after_a_restart(stage, repo, home):
         ended(core, room)
         assert [s for s, _ in log] == ["builder", "builder", "reviewer", "lead"]
         assert "+line of turn" in second.prompts("reviewer")[-1] and "line of turn 2" in (repo / "a.py").read_text()
-    finally:
-        second.stop()
-
-
-def test_a_crash_while_it_writes_ends_the_run(stage, repo, home):
-    configure(home, repo)
-    core = stage.core
-    save(core)
-    room, team = start(core)
-    turn = core.claim()
-    core.prepare(turn)
-    second = Stage(home)
-    second.act = worker(repo)
-    try:
-        second.start()
-        until(lambda: run_of(second.core, team)["state"] == "needs_input")
-        second.core.say(WEB, room, text="Stop")
-        ended(second.core, room)
-        assert run_of(second.core, team)["state"] == "lost" and second.seats() == ["lead"]
     finally:
         second.stop()

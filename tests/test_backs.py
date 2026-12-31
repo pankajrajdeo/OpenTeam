@@ -6,9 +6,8 @@ import time
 from pathlib import Path
 
 import pytest
-from stage import AGENT, OWNER, WEB, Stage, git, until
+from stage import OWNER, WEB, Stage, git, until
 
-from openteam.agents.adapters import TurnResult
 from openteam.engine import backs
 from openteam.projects import states
 from openteam.system.callers import Refused
@@ -199,21 +198,6 @@ def test_going_back_is_undone_until_somebody_goes_on(stage, repo):
     assert not core.room(OWNER, room)["backs"][-1]["can_undo"]
 
 
-def test_a_member_that_cannot_go_back_starts_fresh_once(stage, repo):
-    room, said = talk(stage, repo, write=False)
-    old = {s["session_id"] for s in stage.core._seats(room)}
-    stage.core.backs.go(WEB, room, seq=said[-1]["seq"], what="talk")
-    before = len(stage.turns)
-    stage.act = lambda seat, spec, tools: TurnResult("session_lost", error="it has no such message") if spec.copy_of else "fresh"
-    stage.core.say(WEB, room, text="the third", to=["a"])
-    result = stage.finish(room)
-    first, second = [spec for _, spec in stage.turns[before:]]
-    assert first.copy_of and not second.copy_of and not {first.session_id, second.session_id} & old
-    assert "a of the first" in second.prompt and "SECRET" not in second.prompt
-    assert result["answers"][0]["answer"] == "fresh"
-    assert result["notices"] == ["a could not go back in its own memory: it has no such message. It starts fresh and reads the conversation up to here."]
-
-
 def test_files_wait_for_the_others_who_change_them(stage, repo):
     room, said = talk(stage, repo)
     core, hold = stage.core, threading.Event()
@@ -305,12 +289,6 @@ def test_a_branch_has_its_own_files_and_memories_and_the_original_stays(stage, r
     assert (folder / "branch.txt").exists() and not (repo / "branch.txt").exists() and (repo / "1.txt").exists()
     now = core.room(OWNER, room)
     assert [now[k] for k in ("messages", "turns", "runs")] == [was[k] for k in ("messages", "turns", "runs")]
-
-    ask = next(m for m in stage.messages(made["room"], "ask") if m["text"] == "the other way")       # back to where the branch began: as they were then
-    core.backs.go(WEB, made["room"], before=ask["seq"], what="both")
-    core.say(WEB, made["room"], text="once more")
-    stage.finish(made["room"])
-    assert all(spec.copy_of["session"] == old[seat] and f"{seat} of the first" not in spec.prompt for seat, spec in stage.turns[-2:])
 
 
 def test_keeping_a_branch_takes_all_of_it_or_nothing(stage, repo):

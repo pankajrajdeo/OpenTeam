@@ -172,7 +172,7 @@ def test_a_used_up_limit_pauses_a_conversation_and_it_goes_on_once_as_the_same_m
 
 
 def test_the_person_ends_the_waiting_for_a_limit(stage, repo, home):
-    """With "Stop", by putting the conversation away, with a new message, or with another program instead."""
+    """With "Stop", with a new message, or with another program instead."""
     core = stage.core
     stage.act = lambda seat, spec, tools: used_up(stage, "codex", 3600) if seat == "codex" else "done"
     configure(home, repo)
@@ -183,7 +183,7 @@ def test_the_person_ends_the_waiting_for_a_limit(stage, repo, home):
 
     def states(room):
         return [r["state"] for r in core.room(OWNER, room)["runs"]]
-    for n, end in enumerate((lambda room: core.cancel(WEB, room), lambda room: core.shelf.put(WEB, room, archived=True), lambda room: ask(2, "claude", text="something else"))):
+    for n, end in enumerate((lambda room: core.cancel(WEB, room), lambda room: ask(1, "claude", text="something else"))):
         room = ask(n, "codex")
         waiting(stage, room)
         end(room)

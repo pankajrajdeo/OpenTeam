@@ -98,9 +98,8 @@ def test_where_a_request_may_go():
             remote.checked(url)
 
 
-@pytest.mark.parametrize("old", [False, True])
-def test_an_agent_by_its_address(core, server, tmp_path, old):
-    far = server(old=old, key="s3cret")
+def test_an_agent_by_its_address(core, server, tmp_path):
+    far = server(key="s3cret")
     page(core, "POST", "/api/agents", kind="url", label="Far", url=far.url, header="X-Api-Key", secret="s3cret")
     assert page(core, "POST", "/api/agents/far/check")["ok"]
     first, _ = turn("far", cwd=tmp_path)

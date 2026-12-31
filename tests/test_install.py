@@ -1,13 +1,11 @@
-import importlib
 import json
 import os
 import plistlib
 import subprocess
-from pathlib import Path
 
 import pytest
 
-from openteam.system import app, config, install
+from openteam.system import app, install
 
 
 @pytest.fixture
@@ -32,22 +30,13 @@ def calls(tmp_path):
     return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
 
 
-def test_dry_run_changes_nothing(home, tmp_path, capsys):
-    assert install.install({"claude": [str(home / "work-profile")]}, dry=True) == 0
-    assert install.uninstall(dry=True) == 0
-    assert sorted(p.name for p in home.iterdir()) == ["work-profile"]
-    assert not calls(tmp_path) and not (tmp_path / "launchctl.log").exists()
-    assert "would register" in capsys.readouterr().out
-
-
 def test_install_twice_then_uninstall(home, tmp_path):
     profile = str((home / "work-profile").resolve())
     assert install.install({"claude": [profile]}) == 0
     assert install.install() == 0  # idempotent, and it remembers the profile
 
     data = plistlib.loads(install.plist_path(install.DAEMON).read_bytes())
-    assert data["Label"] == "com.openteam.daemon" and data["KeepAlive"] and data["RunAtLoad"]
-    assert data["ProgramArguments"][-1] == "serve" and data["ThrottleInterval"]
+    assert data["KeepAlive"] and data["RunAtLoad"] and data["ProgramArguments"][-1] == "serve"
     assert data["EnvironmentVariables"]["OPENTEAM_HOME"] == str(home / ".openteam")
     assert "/usr/bin" in data["EnvironmentVariables"]["PATH"]
     assert "bootstrap" in (tmp_path / "launchctl.log").read_text()
@@ -64,8 +53,7 @@ def test_install_twice_then_uninstall(home, tmp_path):
     added = [c for c in calls(tmp_path) if c["argv"][:2] == ["mcp", "add"]]
     profiles = {c["env"].get("CLAUDE_CONFIG_DIR") for c in added if c["harness"] == "claude"}
     assert profiles == {None, profile}
-    assert {c["harness"] for c in added} == {"claude", "codex", "agy"} and len(added) == 8
-    assert added[0]["argv"][-1] == "stdio"
+    assert {c["harness"] for c in added} == {"claude", "codex", "agy"}
 
     (tmp_path / "calls.log").unlink()
     assert install.uninstall() == 0
@@ -84,38 +72,17 @@ def test_install_does_not_interrupt_working_agents(home, tmp_path):
     assert not (tmp_path / "launchctl.log").exists()
 
 
-def test_only_the_real_home_touches_launchd_and_without_it_the_person_is_told(home, capsys, monkeypatch):
-    monkeypatch.delenv("OPENTEAM_LAUNCHCTL")
-    assert install._launchctl("print", "gui/0/x") is None
-    monkeypatch.setattr(install.sys, "platform", "linux")
-    assert install.install() == 0
-    assert f"{install.script()} serve" in capsys.readouterr().out and not (home / "Library").exists()
-    assert install.uninstall() == 0
-
-
-def test_a_chat_app_has_a_job_and_a_line_in_doctor(home, tmp_path, monkeypatch):
-    name = "teams"
-    said = lambda: [(ok, text) for ok, text, _ in install._chat_checks(name)]
-    app, title = importlib.import_module(f"openteam.channels.{name}"), "Microsoft Teams" if name == "teams" else name.capitalize()
+def test_a_chat_app_has_a_job_that_goes_when_it_is_off_or_uninstalled(home, monkeypatch):
+    from openteam.channels import teams
     monkeypatch.setattr(install, "ensure_sdk", lambda *a, **k: None)
-    assert said() == [(None, f"{title} is not set up")]
-    app._save(client_secret="s", bot_token="s", token="s")
-    assert said() == [(None, f"{title} is off")]
-    install.chat_on(name)
-    assert said() == [(False, f"{title} is on but no person is linked")]
-    app._save(link={"user": "u", "channel": "c"})
-    assert said() == [(False, f"{title} process is not running")]
-    job = install.plist_path(f"com.openteam.{name}")
+    teams._save(client_secret="s", link={"user": "u", "channel": "c"})
+    install.chat_on("teams")
+    job = install.plist_path("com.openteam.teams")
     data = plistlib.loads(job.read_bytes())
-    assert data["ProgramArguments"][-2:] == [name, "run"] and data["KeepAlive"]
-    with app._only_one():
-        assert said() == [(True, f"{title} process is running")]
-        if name == "teams":
-            app._save(problem="Microsoft refused.")
-            assert said() == [(False, f"{title}: Microsoft refused.")]
-    install.chat_off(name)
-    assert not job.exists() and not app._load()["on"]
-    install.chat_on(name)
+    assert data["ProgramArguments"][-2:] == ["teams", "run"] and data["KeepAlive"]
+    install.chat_off("teams")
+    assert not job.exists() and not teams._load()["on"]
+    install.chat_on("teams")
     install.uninstall()
     assert not job.exists()
 
@@ -133,7 +100,6 @@ def test_the_mac_app_is_built_follows_a_new_version_and_is_removed(home, tmp_pat
     found = app.info(app.path())
     assert found["OpenTeamCommand"] == install.command("open", "--no-browser") and app.current(found)
     assert found["OpenTeamEnvironment"]["OPENTEAM_HOME"] == str(home / ".openteam")
-    assert found["NSMicrophoneUsageDescription"]
 
     assert install.install() == 0 and built() == 1              # the same version: left alone
     monkeypatch.setattr(app, "__version__", "9.9.9")

@@ -4,7 +4,6 @@ from pathlib import Path
 from stage import WEB, configure, until
 
 from openteam.agents.adapters import TurnResult
-from openteam.engine.outcome import check_in
 from openteam.system.callers import OWNER
 
 
@@ -35,8 +34,6 @@ def test_what_was_done_comes_from_the_record_and_not_from_the_member(stage, repo
     found = did(2, "write the report")
     assert found["files"] == {"made": 1, "changed": 1, "deleted": 0} and found["made"] == [{"name": "report.html", "path": "report.html"}] and found["own"]
     assert [(c["name"], c["state"]) for c in found["checks"]] == [("pytest", "passed"), ("make test", "unknown")]
-    assert [check_in(c) for c in ("uv run python -m pytest tests -n 4 && git push", "npm run lint; true", "echo pytest", "pytest --help", "cat <<E\npytest\nE")] == [
-        ("pytest", True), ("npm run lint", False), None, None, None]
 
 
 def test_one_number_for_what_waits_and_one_stop_for_what_runs(stage, repo, home):
@@ -68,7 +65,6 @@ def test_one_number_for_what_waits_and_one_stop_for_what_runs(stage, repo, home)
         found = core.recall.at_work(WEB)
         return found["waits"], found["works"], {r["room"]: r["news"] for r in found["at_work"] if r.get("news")}
     assert stands() == (1, 2, {good: "done", bad: "failed"})
-    assert {bad} <= {r["id"] for r in core.rooms(WEB, 1)}
     core.yours.looked(WEB, bad)
     assert stands() == (0, 2, {good: "done"})
     core.shelf.put(WEB, good, archived=True)

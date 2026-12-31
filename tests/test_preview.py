@@ -1,5 +1,4 @@
 """Files on the page: what a preview shows, and what is never shown."""
-import json
 import threading
 import urllib.parse
 import zipfile
@@ -15,7 +14,6 @@ from openteam.system import routes
 from openteam.system.callers import Principal, Refused
 
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x02\x00\x00\x00\x03\x08\x02\x00\x00\x00\x00\x00\x00\x00")
-MAIN = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
 R = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
 RELS = 'xmlns="http://schemas.openxmlformats.org/package/2006/relationships"'
 
@@ -60,18 +58,6 @@ def test_a_word_document_becomes_blocks_and_its_pictures_can_be_fetched(tmp_path
             preview.part(path, "d.docx", name)
 
 
-def test_a_notebook_shows_cells_formulas_and_outputs(tmp_path):
-    import base64
-    path = tmp_path / "n.ipynb"
-    path.write_text(json.dumps({"cells": [{"cell_type": "markdown", "source": ["# A $x$"]}, {"cell_type": "code", "source": "1/0", "outputs": [
-        {"output_type": "error", "traceback": ["\x1b[31mBoom\x1b[0m"]},
-        {"output_type": "display_data", "data": {"image/png": base64.b64encode(PNG).decode(), "text/html": "<script>"}},
-        {"output_type": "execute_result", "data": {"text/latex": "$$x$$"}}]}]}))
-    blocks = preview.view(path, "n.ipynb", {})["blocks"]
-    assert [b["t"] for b in blocks] == ["md", "code", "out", "img", "math"] and blocks[2]["text"] == "Boom"
-    assert preview.part(path, "n.ipynb", blocks[3]["part"])[0] == PNG and "<script>" not in json.dumps(blocks)
-
-
 def test_hostile_and_damaged_files_are_refused_quietly(tmp_path, monkeypatch):
     bomb = package(tmp_path / "b.xlsx", {"xl/workbook.xml": " " * 3_000_000})
     monkeypatch.setattr(preview, "PART", 1_000_000)
@@ -80,10 +66,6 @@ def test_hostile_and_damaged_files_are_refused_quietly(tmp_path, monkeypatch):
     for encoding in ("utf-8", "utf-16"):
         path = package(tmp_path / "e.docx", {"word/document.xml": entity.encode(encoding)})
         assert preview.view(path, "e.docx", {})["kind"] == "none"
-    (tmp_path / "x.docx").write_bytes(b"PK\x03\x04 not a zip")
-    assert preview.view(tmp_path / "x.docx", "x.docx", {})["kind"] == "none"
-    (tmp_path / "x.bin").write_bytes(b"\0\1\2" * 100)
-    assert preview.view(tmp_path / "x.bin", "x.bin", {})["kind"] == "none"
 
 
 @pytest.fixture
@@ -117,15 +99,9 @@ def site(tmp_path, monkeypatch):
     server.server_close()
 
 
-def test_a_file_of_the_folder_opens_by_relative_absolute_and_bare_name(site):
-    for name in ("src/price.py", str(site.repo / "src" / "price.py"), "price.py"):
-        status, body, _ = site.get(name, preview=1)
-        assert status == 200 and body["kind"] == "code" and body["path"] == "src/price.py" and body["language"] == "python"
-    status, data, reply = site.get("src/price.py", download="")
-    assert data == b"a = 1\nb = 2\n" and reply.getheader("Content-Disposition").startswith("attachment")
-
-
 def test_nothing_hidden_secret_or_outside_is_shown(site):
+    status, body, _ = site.get(str(site.repo / "src" / "price.py"), preview=1)
+    assert status == 200 and body["path"] == "src/price.py"
     refused = (".env", ".git/config", "server.pem", "way-out", "plain.txt", "../outside.txt", str(site.repo.parent / "outside.txt"),
                "src/../../outside.txt", "/etc/hosts", "")
     for name in refused:
