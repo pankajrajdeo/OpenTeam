@@ -163,7 +163,8 @@ class Daemon:
 
     def end(self, number):
         self.process.send_signal(number)
-        self.process.wait(20)
+        code = self.process.wait(20)
+        assert number == signal.SIGKILL or code == 0, (self.home / "logs" / "daemon.log").read_text()[-6000:]
 
     def starts(self):
         """Every start of a fake CLI so far."""

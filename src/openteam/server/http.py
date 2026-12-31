@@ -1,6 +1,7 @@
 """HTTP on 127.0.0.1: /mcp, /api, /health and the web page. Thin: every rule is in core.py."""
 from __future__ import annotations
 
+import faulthandler
 import fcntl
 import hashlib
 import json
@@ -37,6 +38,7 @@ TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".s
          ".png": "image/png", ".webp": "image/webp", ".webmanifest": "application/manifest+json"}
 MAX_BODY = 2_000_000
 PING_S = 15
+LEAVE_S = 17           # macOS kills after 20 s what was told to stop
 # 'wasm-unsafe-eval' lets the speech engine start; it does not let text run as script.
 POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; "
           "font-src 'self'; manifest-src 'self'; frame-src 'self' blob:; "
@@ -400,6 +402,9 @@ def main() -> int:
     log.info("openteam %s listens on http://127.0.0.1:%s", __version__, server.server_port)
     stop.wait()
     log.info("stopping")
+    # What hangs must not keep it here. The log then says where every thread was, and the next start puts the rest in order.
+    stuck = open(home / "logs" / "daemon.log", "a")
+    faulthandler.dump_traceback_later(LEAVE_S, exit=True, file=stuck)
     phone.stop()
     server.scheduler.stop()
     desk.of(core).stop()

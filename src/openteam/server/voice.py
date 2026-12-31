@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -19,6 +20,9 @@ from ..system.callers import Refused
 ENGINE = "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/web/"
 MODELS = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/"
 # name: (SHA-256, bytes). The threaded builds are for browsers that share memory, the others for the rest.
+# The engine and the pack with English also hang at the first release of OpenTeam, in case their makers take them away.
+SPARE = "https://github.com/pankajrajdeo/OpenTeam/releases/download/v0.1.0/"
+SPARED = "en-es-it-pt"
 COMMON = {
     "silero_vad.onnx.gz": ("4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13", 1936861),
     "tinyasr-mt-relaxed.wasm": ("a129bb4e1eb5beabd3bdf544fc0491c7d3231d2f01aad5d1273eeb960dc4923f", 935138),
@@ -70,6 +74,7 @@ PACKS = {  # by the languages they know
 
 PAUSES = (1, 2, 4, 8, 15)            # seconds before another try, as long as nothing comes
 CURL_NO_RESUME = (33, 36)            # the server cannot go on in the middle
+GONE = re.compile(r"error: (401|403|404|410)\b")  # Hugging Face says 401 when there is no such place any more
 
 
 def folder() -> Path:
@@ -135,7 +140,8 @@ class Voice:
             folder().mkdir(parents=True, exist_ok=True, mode=0o700)
             for name, (digest, size) in files.items():
                 if not (folder() / name).is_file():
-                    _download((ENGINE if name.endswith(".wasm") else MODELS) + name, folder() / name, digest, size)
+                    places = [ENGINE if name.endswith(".wasm") else MODELS, *([SPARE] if name in COMMON or name == _model(SPARED).name else [])]
+                    _download([place + name for place in places], folder() / name, digest, size)
         except (OSError, RuntimeError) as problem:
             error = str(problem)
         with self._lock:
@@ -165,7 +171,17 @@ def _size(path: Path) -> int:
         return 0
 
 
-def _download(url: str, target: Path, digest: str, size: int) -> None:
+def _download(places: list[str], target: Path, digest: str, size: int) -> None:
+    problem = None
+    for url in places:
+        try:
+            return _fetch(url, target, digest, size)
+        except RuntimeError as error:
+            problem = problem or error
+    raise problem
+
+
+def _fetch(url: str, target: Path, digest: str, size: int) -> None:
     """With curl, which trusts the certificates of the system; Python often has none of its own. What a broken connection
     left is kept, and the next try goes on from there, also after a restart."""
     curl = shutil.which("curl") or "/usr/bin/curl"
@@ -178,6 +194,8 @@ def _download(url: str, target: Path, digest: str, size: int) -> None:
                                    "--max-filesize", str(size), "--continue-at", "-", "--output", str(part), url],
                                   capture_output=True, text=True)
             problem = f"The speech model could not be downloaded: {done.stderr.strip()[-200:] or 'curl failed'}" if done.returncode else ""
+            if GONE.search(done.stderr):
+                raise RuntimeError(problem)
             if done.returncode in CURL_NO_RESUME:
                 part.unlink(missing_ok=True)
         if not problem:
