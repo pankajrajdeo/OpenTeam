@@ -10,35 +10,16 @@ import { ring, state } from '../parts/state.js';
 import { app } from '../app/state.js';
 import { api } from '../app/server.js';
 import { hooks } from '../app/hooks.js';
-import { goingRow, goingSign, waitsForPerson } from './tasks/going.js';
+import { goingRow, goingSign } from './tasks/going.js';
 import { say, sayBad } from './said.js';
-import { forYou, waitingPart } from './waiting.js';
 import { talks, waitsForYou } from './talks.js';
-import { decisions } from './yours.js';
-
-let found = null;
-let problem = null;
-let reading = false;
-let again = false;
+import { inTalks, pending } from './yours.js';
+import { drawCards } from './cards.js';
+import { readAtWork } from '../app/load.js';
 
 async function read() {
-  if (reading) {
-    again = true;
-    return;
-  }
-  reading = true;
-  try {
-    found = (await api('/api/at-work')).at_work;
-    problem = null;
-  } catch (error) {
-    problem = error;
-  }
-  reading = false;
-  if (app.view === 'work') draw();
-  if (again) {
-    again = false;
-    setTimeout(read, 400);
-  }
+  await readAtWork();
+  hooks.redraw();
 }
 
 const stop = (el, r) =>
@@ -65,82 +46,92 @@ const stopAll = () =>
       h(
         'p',
         {},
-        `The work in ${count(found.filter((r) => r.active).length, 'conversation')} ends now, also where it waits for you or for a limit.`,
+        `The work in ${count(app.atWork.at_work.filter((r) => r.active).length, 'conversation')} ends now, also where it waits for you or for a limit.`,
       ),
       h('p', { class: 'quiet' }, 'What is done already stays. Routines start again at their next time.'),
       h('div', { class: 'acts' }, cancel(), submit('Stop everything')),
     ),
   );
 
-function section(title, all = null) {
+function section(title) {
   const rows = h('ul', { class: 'rows' });
-  const box = h('section', {}, h('div', { class: 'with-end' }, h('h2', {}, title), all ?? ''), rows);
-  box.update = (list, more = []) =>
-    keyed(rows, [
-      ...list.map((r) => ({ key: r.room, sign: goingSign(r), make: () => goingRow(r, { where: true, stop }) })),
-      ...more.map((d) => ({
-        key: d.key,
-        sign: d.title,
-        make: () =>
-          h(
-            'li',
-            { class: 'going' },
-            icon('todo'),
-            h(
-              'div',
-              { class: 'what' },
-              h('a', { class: 'name', href: d.href }, d.title),
-              h('div', { class: 'stands' }, state('yours', d.from)),
-            ),
-          ),
-      })),
-    ]);
+  const number = h('span', { class: 'count' });
+  const head = h('div', { class: 'with-end' }, h('h2', {}, title, ' ', number));
+  const box = h('section', {}, head, rows);
+  // The button comes and goes without the section being made anew: what is typed in a card stays.
+  let all = null;
+  box.withStop = (on) => {
+    if (on && !all) head.append((all = button('Stop everything', stopAll, { class: 'low' })));
+    else if (!on && all) {
+      all.remove();
+      all = null;
+    }
+  };
+  box.number = (n) => {
+    number.textContent = n || '';
+  };
+  box.update = (list) =>
+    keyed(
+      rows,
+      list.map((r) => ({ key: r.room, sign: goingSign(r), make: () => goingRow(r, { where: true, stop }) })),
+    );
   return box;
+}
+
+// What waits stands above as cards. Here are the conversations that go on, or that are new: one that only waits is its card.
+function rows(found, items) {
+  const carded = new Set(items.flatMap((i) => [i.talk, i.room]));
+  const out = { runs: [], news: [] };
+  for (const r of found)
+    if (r.news) {
+      if (!items.some((i) => i.kind === 'failed' && i.talk === r.room)) out.news.push(r);
+    } else if (!carded.has(r.room) || (r.busy?.length ?? 0) > (r.approvals ?? 0)) out.runs.push(r); // one that waits for a yes is busy
+  return out;
 }
 
 function draw() {
   const box = $('at-work-body');
-  const kinds = { yours: [], runs: [], news: [] };
-  for (const r of found ?? []) kinds[r.news ? 'news' : waitsForPerson(r) ? 'yours' : 'runs'].push(r);
+  const found = app.atWork?.at_work;
+  const problem = app.atWorkError;
+  const items = app.atWork?.items ?? [];
+  const mine = pending();
+  const kinds = rows(found ?? [], inTalks());
   const held = box.contains(document.activeElement);
   const parts = [];
-  const asked = forYou();
-  if (asked.length) parts.push({ key: 'asked', sign: '', make: () => waitingPart() });
   if (problem) parts.push({ key: 'problem', sign: problem.message, make: () => failed(problem, read) });
   if (!found && !problem) parts.push({ key: 'bones', sign: '', make: () => bones('Looking at what goes on', 5) });
-  const mine = decisions();
   const several = (found ?? []).filter((r) => r.active).length > 1;
-  if (found && !found.length && !asked.length && !mine.length)
+  if (found && !found.length && !mine.length)
     parts.push({
       key: 'empty',
       sign: '',
       make: () =>
         empty(
-          'Nobody is at work',
+          'Nothing waits for you',
           'What your team does shows here, from every project at once. It goes on when you close this page.',
           h('a', { class: 'b', href: '#new' }, 'New conversation'),
         ),
     });
+  else if (found && !mine.length)
+    parts.push({ key: 'none', sign: '', make: () => h('p', { class: 'quiet' }, 'Nothing waits for you.') });
   const places = [
-    ['yours', 'Waits for people'],
+    ['yours', 'Waits for you'],
     ['runs', 'Works on its own'],
-  ].filter(([key]) => kinds[key].length || (key === 'yours' && found && mine.length));
-  for (const [key, title] of places) {
-    const last = several && key === places.at(-1)[0];
-    parts.push({
-      key,
-      sign: String(last),
-      make: () => section(title, last ? button('Stop everything', stopAll, { class: 'low' }) : null),
-    });
-  }
+  ].filter(([key]) => (key === 'yours' ? mine.length : kinds.runs.length));
+  for (const [key, title] of places) parts.push({ key, sign: '', make: () => section(title) });
   if (kinds.news.length) parts.push({ key: 'news', sign: '', make: () => section('Not looked at yet') });
   keyed(box, parts);
-  box.kept.get('asked')?.el.update(asked);
-  box.kept.get('yours')?.el.update(kinds.yours, mine);
+  for (const [key] of places) box.kept.get(key).el.withStop(several && key === places.at(-1)[0]);
+  const yours = box.kept.get('yours')?.el;
+  if (yours) {
+    yours.number(mine.length); // the number at the left of the page, in the Dock and on the phone
+    drawCards(yours.querySelector('ul'), items);
+  }
   for (const key of ['runs', 'news']) box.kept.get(key)?.el.update(kinds[key]);
   if (held && !box.contains(document.activeElement)) $('title').focus(); // the row with "Stop" is gone
 }
 
+let shown = false;
 export function drawAtWork() {
   const view = $('at-work');
   view.hidden = app.view !== 'work';
@@ -152,7 +143,9 @@ export function drawAtWork() {
     link.replaceChildren(n ? ring() : icon('clock'), 'At work', n ? h('span', { class: 'count' }, String(n)) : '');
   }
   view.hidden ? link.removeAttribute('aria-current') : link.setAttribute('aria-current', 'page');
+  const came = !view.hidden && !shown;
+  shown = !view.hidden;
   if (view.hidden) return;
   draw();
-  read();
+  if (came && app.atWork) read();
 }

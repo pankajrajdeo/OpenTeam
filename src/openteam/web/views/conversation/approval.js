@@ -83,11 +83,12 @@ function whole(a, yes, problem) {
   return box;
 }
 
-export function approvalCard(a, many) {
+// Under "Waits for you" the card stands with others: `place` says where the work is, `title` names the heading, and `leave()` takes the card
+// away at once and gives { done, back } for when the server has answered.
+export function approvalCard(a, many, { place = homeOf(a.room)?.room, title = 'asks-title', leave = null } = {}) {
   const { detail } = a;
   const early = unread();
   const problem = h('p', { class: 'error', role: 'alert', hidden: true });
-  const place = homeOf(a.room)?.room;
   const here = !app.me?.device;
 
   /* what may be changed before it is allowed */
@@ -144,6 +145,7 @@ export function approvalCard(a, many) {
     going = true;
     card.setAttribute('aria-busy', 'true');
     problem.hidden = true;
+    const gone = leave?.();
     try {
       await api(
         `/api/approvals/${a.id}`,
@@ -159,9 +161,13 @@ export function approvalCard(a, many) {
       if (room)
         room.approvals = room.approvals.map((x) => (x.id === a.id ? { ...x, state: allow ? 'allowed' : 'denied' } : x));
       announce(allow ? 'Allowed.' : 'Not allowed.');
-      hooks.refresh();
-      hooks.redraw();
+      if (gone) await gone.done();
+      else {
+        hooks.refresh();
+        hooks.redraw();
+      }
     } catch (error) {
+      gone?.back();
       problem.textContent = error.message;
       problem.hidden = false;
       problem.scrollIntoView({ block: 'nearest' });
@@ -204,7 +210,11 @@ export function approvalCard(a, many) {
   const wants = `${label(a.seat)} ${WANTS[a.kind] ?? WANTS.tool}`;
   const subject = h('span', { class: 'mono' }, visible(a.title));
   const says = () => [`${label(a.seat)} says: “`, h('bdi', {}, reason), '”'];
-  const touches = `${detail.touches ?? UNKNOWN}${a.kind === 'edit' && !detail.outside && place?.project ? ` in ${place.project}` : ''}.`;
+  const touches = `${detail.touches ?? UNKNOWN}${a.kind === 'edit' && !detail.outside && place?.project && !leave ? ` in ${place.project}` : ''}.`;
+  // Under "Waits for you" (`leave`) the project stands over the card, so it is not said again.
+  const where = place?.project
+    ? [leave ? '' : place.project, place.copy ? 'a separate copy' : place.branch, detail.folder].filter(Boolean)
+    : [];
   const folded = !!detail.fold && !!shown; // the server says which command may wait out of sight
 
   const more = !(folded || edit || task || every)
@@ -255,25 +265,19 @@ export function approvalCard(a, many) {
     h(
       'p',
       { class: 'quiet small' },
-      place?.project
-        ? `In ${[place.project, place.copy ? 'a separate copy' : place.branch, detail.folder].filter(Boolean).join(', ')}. `
-        : '',
+      where.length ? `In ${where.join(', ')}. ` : '',
       `Asked ${since(a.at)}. Without an answer by ${clock.format(a.until * 1000)} it is not done.`,
     ),
     problem,
   );
   const card = h(
     'section',
-    { class: 'yours-card decides', 'aria-labelledby': 'asks-title' },
+    { class: 'yours-card decides', 'aria-labelledby': title },
     h(
       'header',
       {},
       icon('hand'),
-      h(
-        'h2',
-        { id: 'asks-title', tabindex: '-1' },
-        headed ? says() : [wants, a.kind === 'command' ? '' : [' ', subject]],
-      ),
+      h('h2', { id: title, tabindex: '-1' }, headed ? says() : [wants, a.kind === 'command' ? '' : [' ', subject]]),
       h('span', { class: 'small num' }, many > 1 ? `1 of ${many}` : ''),
     ),
     inner,

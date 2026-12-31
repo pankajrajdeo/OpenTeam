@@ -105,7 +105,7 @@ export const enter = () => {
 };
 
 // The whole of a proposed one, as it would be written. Once it is kept, its page says who has it.
-const inFull = (p) => [
+export const inFull = (p) => [
   h('p', { dir: 'auto' }, p.about),
   h(
     'pre',

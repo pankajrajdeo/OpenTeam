@@ -43,6 +43,13 @@ export const readWaiting = newest(
     app.waiting = items ?? app.waiting;
   },
 );
+export const readAtWork = newest(
+  () => api('/api/at-work'),
+  (found, error) => {
+    app.atWork = found ?? app.atWork;
+    app.atWorkError = error;
+  },
+);
 export const readArchived = newest(
   () => api('/api/rooms?archived=1&limit=500'),
   (rooms, error) => {

@@ -10,7 +10,7 @@ import { api } from './server.js';
 import { app, named } from './state.js';
 import { hooks } from './hooks.js';
 import { backToList, cameFromList, here, keepFind, takeOut } from './address.js';
-import { readArchived, readRooms, readState, readTalk, readWaiting } from './load.js';
+import { readArchived, readAtWork, readRooms, readState, readTalk, readWaiting } from './load.js';
 import { connect, hush, listen } from './live.js';
 import { drawFoot, drawList } from '../views/list.js';
 import { drawHead, underline } from '../views/head.js';
@@ -65,7 +65,7 @@ function draw() {
 }
 
 async function loadState() {
-  await Promise.all([readState(), readWaiting()]);
+  await Promise.all([readState(), readWaiting(), readAtWork()]);
   if (app.me) {
     document.body.classList.toggle('on-phone', !!app.me.device);
     entitle(app.me.harnesses);
@@ -85,7 +85,7 @@ function refresh(delay = 0) {
     return;
   }
   due = setTimeout(async () => {
-    await Promise.all([readRooms(), readTalk(), readWaiting(), app.shelf ? readArchived() : null]);
+    await Promise.all([readRooms(), readTalk(), readWaiting(), readAtWork(), app.shelf ? readArchived() : null]);
     due = null;
     draw();
     if (again) {
@@ -129,7 +129,7 @@ const live = {
       }
       if (what === 'ask') {
         draw();
-        readRooms().then(drawList);
+        Promise.all([readRooms(), readAtWork()]).then(draw);
         return;
       }
       if (type !== 'approval' && !rooms().some((r) => r.room.id === data?.room)) return;
@@ -266,9 +266,12 @@ async function start() {
   $('find-key').textContent = /Mac|iP/.test(navigator.platform) ? '⌘\u202fK' : 'Ctrl K';
   route(true);
   await Promise.all([loadState(), readRooms(), readArchived()]);
-  // Nothing is in the list yet: on a small screen, where the list is a page of its own, the first task is what one comes for.
-  if (small.matches && app.view === 'list' && app.me && app.rooms && !app.rooms.length && !app.archived?.length)
-    location.replace('#new');
+  // On a small screen, where the list is a page of its own: what waits for the person is what one comes for, and with nothing
+  // in the list yet, the first task.
+  if (small.matches && app.view === 'list' && app.me) {
+    if (app.atWork?.waits) location.replace('#work');
+    else if (app.rooms && !app.rooms.length && !app.archived?.length) location.replace('#new');
+  }
   draw();
   if ($('gate').hidden) listen(live);
 }

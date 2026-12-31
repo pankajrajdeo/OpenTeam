@@ -6,6 +6,9 @@ export const app = {
   roomsError: null,
   limit: 100,
   waiting: [],
+  atWork: null, // GET /api/at-work: what goes on, and `items`, what waits for the person
+  atWorkError: null,
+  answered: new Set(), // keys of items that were just answered here: gone at once, back if the server refuses
   archived: null,
   archivedError: null,
   talk: null,

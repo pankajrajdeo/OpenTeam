@@ -223,7 +223,8 @@ class Recall:
             news = self.core.yours.news(room) if room["id"] in new and run["state"] not in ACTIVE and not people else None
             if run["state"] in ACTIVE or people or news:
                 out.append({**self._stands(room, run), "project": self.core._project(room), "active": run["state"] in ACTIVE, "people": people, **({"news": news} if news else {})})
-        return {"at_work": out, **self.core.yours.counts()}
+        items, works = self.core.yours.items(p)
+        return {"at_work": out, "items": items, "waits": len(items), "works": works}
 
 
 @route("GET", "/api/at-work", "owner", "web")
