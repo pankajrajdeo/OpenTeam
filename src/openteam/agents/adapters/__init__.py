@@ -123,7 +123,7 @@ def validate(harness: str, model: str | None, effort: str | None) -> None:
     if not model:
         return
     listed = {m["id"]: m for m in list_models(harness)}
-    if model not in listed and not re.fullmatch(r"arn:[A-Za-z0-9._:/\[\]\-]+|[A-Za-z0-9][A-Za-z0-9._:@\[\]\-]*", model):   # a Bedrock ARN has a /
+    if model not in listed and not re.fullmatch(adapter.model_ids, model):
         raise Invalid("invalid_model", f"{model!r} is not a model id")
     model, effort = adapter.split_model(model, effort, listed)
     entry = listed.get(model)

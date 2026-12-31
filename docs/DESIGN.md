@@ -104,7 +104,8 @@ Seats never block on each other, so there is no deadlock. `message_teammate` que
 |---|---|---|
 | Claude Code | tools limited to Read, Glob, Grep; no shell; reads confined to the folder | edit and shell tools |
 | Codex | OS sandbox `read-only`; apps, plugins, web search and user config off | OS sandbox `workspace-write` |
-| GitHub Copilot (experimental, from its documentation) | tools limited to view, grep, glob; no shell; deny rules on top; its own settings folder. Not started in a project that brings language servers | edit and shell tools |
+| Added agents on this computer (ACP) | a sandbox of the operating system around the process (`agents/fence.py`): writes only its own folders. Not started without one | the same, and the working folder without its guarded files |
+| Added agents elsewhere (A2A) | gets only text | never |
 | Antigravity | only `read_file`, allowed in the folder only; mode `accept-edits` with deny rules for writing, shell and URLs, because the default mode reads anywhere, and a hook that refuses every other tool. Not started, for reading or writing, in a project whose `.agents` folder holds hooks, MCP servers, plugins or agents, because the CLI would run them unasked | explicit edit mode; when it asks first, `agy acp` with rules to ask for everything |
 
 - Read-only is the default. At most one write seat per room, always in an explicit folder.

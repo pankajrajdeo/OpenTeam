@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from stage import Stage, git, until
 
+from openteam.agents import fence
 from openteam.engine.sessions import _hash
 from openteam.engine.db import DB
 from openteam.server.http import Server
@@ -410,11 +411,14 @@ def test_a_write_turn_in_the_own_folder_waits_for_the_person_after_a_kill(daemon
     assert len(daemon.starts()) == 1
 
 
+@pytest.mark.skipif(bool(fence.missing()), reason="no sandbox here")
 def test_seats_use_their_tools_through_the_real_cli_path(daemon):
-    daemon.start()
+    (daemon.home / "agents.json").write_text('{"copilot": {"kind": "known"}}')
+    (daemon.home.parent / "person").mkdir()
+    daemon.start(HOME=str(daemon.home.parent / "person"))
     task = ('[[fake:claude tool=submit_result {"answer": "by tool", "summary": "s"}]]'
             '[[fake:codex tool=start_team {"task": "x"}]][[fake:agy tool=submit_result {"answer": "by agy"}]]'
-            '[[fake:copilot tool=submit_result {"answer": "by copilot"}]]')
+            '[[fake:copilot tool=submit_result {"answer": "by copilot"}]]')      # it speaks ACP, inside the sandbox
     seats = [{"harness": "claude"}, {"harness": "codex"}, {"harness": "antigravity"}, {"harness": "copilot"}]
     result = daemon.client.tool("start_team", task=task, seats=seats, cwd=daemon.repo, wait_seconds=20)
     assert [a["answer"] for a in result["answers"]] == ["by tool", "fake codex answer", "by agy", "by copilot"]

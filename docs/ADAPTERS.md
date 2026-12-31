@@ -2,6 +2,8 @@
 
 A coding agent is one file in [`src/openteam/agents/adapters/`](../src/openteam/agents/adapters/) and one name in its `__init__.py`. The file holds one class; `base.py` is what every class is made of. Nothing else in OpenTeam knows its name: the tool schema, `install`, `doctor`, the command line, Slack and the rules in the core all ask the class. You also write a fake of the CLI, so that the tests cost nothing.
 
+**An agent that speaks the Agent Client Protocol (ACP) or A2A needs no file of its own.** See [Agents that a person adds](#agents-that-a-person-adds) first: a line in `known.py`, or nothing at all. The rest of this page is for an agent that is worth more than that.
+
 There are no adapters from config files or plugins. An adapter decides what a program may do on somebody's computer, so it is read in a pull request.
 
 ## Can this CLI be added?
@@ -34,6 +36,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 | `name`, `label`, `aliases`, `icon` | What seats call it, the product's name, other names in chat, an emoji for Slack |
 | `program`, `fallbacks`, `needs` | The command, folders to look in, other programs it needs |
 | `tested` | The newest version that somebody really tried. `doctor` says when the installed one is newer |
+| `kind`, `registers`, `outside` | `cli` is built in, `acp` and `url` were added by the person; whether `openteam install` can tell it about OpenTeam; whether it is on another computer, and so gets the words of a request and nothing else |
 | `experimental` | Why it cannot be relied on yet. Use this in place of `tested` until step 7 is done |
 | `efforts`, `models()`, `split_model()`, `takes_unlisted()` | What a seat may ask for |
 | `resume`, `session_ids` | Whether it can resume, and what a whole session id looks like. Another id is never given to the CLI |
@@ -84,31 +87,40 @@ Tried with 1.6.7 on macOS, 2026-12-30. Turns that only read, and those of an age
 - Its token counts are of one prompt and do not hold the cached part in `inputTokens`.
 - `--sandbox` keeps commands from the network, but they wrote into a folder outside the project (under `/private/tmp`), and the file tools are not in it. It was not tried on Linux.
 
-## GitHub Copilot CLI: what its documentation says
+## Agents that a person adds
 
-This adapter was written on 2026-12-30 from the documentation of version 1.0.129. Nobody has run it with the real CLI yet, so it is `experimental`.
+Two protocols are what the field has agreed on. MCP is not one of them: it gives an agent tools, and does not start or steer an agent.
 
-| Needed | Documented | Where |
+| | For | Class | Where it runs |
+|---|---|---|---|
+| [Agent Client Protocol](https://agentclientprotocol.com), version 1 | A coding agent on this computer | `acp.py`, one class for all | A process inside the fence (`agents/fence.py`) |
+| [A2A](https://a2a-protocol.org), version 1.0, and 0.3 where the agent has only that | An agent behind an address, such as one of LangSmith or LangGraph | `a2a.py`, with `agents/remote.py` | Somewhere else |
+
+`known.py` names those that are offered by name. A line in it needs the command, the maker's own line for installing it, the folders it writes to, and how to sign in. Read them on the maker's page and in the [registry of the protocol](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json), and put the date there. `tested` is only for a version that did real turns inside the fence. OpenTeam never installs one.
+
+### What the protocol does not promise
+
+- **It does not make an agent ask.** The specification says that an agent *may* ask for permission. OpenCode wrote files and ran commands without a question until its own settings told it to ask. So the fence holds in every turn, and an agent works under "Ask me first" only when `known.py` says how to make it ask (`asking`) and somebody saw that it does. If a tool then runs without a yes, the turn is ended and says so.
+- **What it says of a step is only what it says.** The input can be missing, a list, or come later than the question. `AcpParser.known` puts together what was told of one call. What is not told is refused, not guessed.
+- We choose only `allow_once` and `reject_once`, by the kind and not by the name. An unknown request gets an error, so nobody waits for ever.
+- `session/resume` and `session/load` are both optional. With neither, no session id is kept, and the member is told the conversation again.
+- The model, effort and mode are options of a session (older agents: `models` and `modes`). The value is compared with the reply before the prompt is sent.
+
+### What was seen, on macOS 26.6, on 2026-12-30
+
+| Agent | Version | Inside the fence |
 |---|---|---|
-| Headless, prompt on stdin | "Pipe a prompt to the `copilot` command". "Piped input is ignored if you also provide a prompt with the `-p` or `--prompt` option." | [Running it programmatically](https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically) |
-| Readable output | `--output-format=FORMAT`: "`json` (outputs JSONL: one JSON object per line)" | [Command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) |
-| Its events | "Include session start, resume, and model-change events in `-p --output-format json` output". "Prompt mode with --output-format json emits a final result record with an exit status even when a run fails early". The fields are those of the session events | [Changelog](https://github.com/github/copilot-cli/blob/main/changelog.md), [session events](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/streaming-events) |
-| Failure is visible | "The CLI exits after completion, with a nonzero status if the run is interrupted or the model returns a completely empty final response." | [Programmatic reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) |
-| Resume | `--resume[=VALUE]`: "Optionally specify a session ID, ID prefix, or session name." OpenTeam gives only whole ids | Command reference |
-| MCP server for one run | `--additional-mcp-config=JSON`: "Add an MCP server for this session only." `headers`: "HTTP headers. Supports variable expansion." | Command reference |
-| Tools removed | "`--available-tools` disables all tools other than those you specify." "If a tool is not in the available set, the AI model won't be able to use it at all, even if you specify it with the `--allow-tool` option." | [Allowing tools](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/allowing-tools) |
-| And refused | "Deny rules always take precedence over allow rules, even when `--allow-all` is set" | Allowing tools |
-| Names of MCP tools | "a server named `my-server` produces tool names like `my-server-fetch`" | Command reference |
-| Reading stays in the folder | "By default, file access is limited to the current working directory and its subdirectories, and the system temporary directory." `--disallow-temp-dir` takes the last one away. "Without any permission options, requests that need approval are denied" | Command and programmatic reference |
-| The user's servers are hidden | "`COPILOT_HOME` replaces the entire `~/.copilot` path." Project hooks and MCP servers need a trusted folder, and a new home trusts none | [Configuration folder](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) |
+| OpenCode | 1.19.6 and 2.7.0 | Real turns with a free model: reading, changing files, going on, asking with a yes and a no, stopping, the tools of the room |
+| Gemini CLI, Pi, Qwen Code, Kimi Code, Grok Build, Droid | 0.74.1, `pi-acp` 0.0.36, 0.35.1, 2.9.1, 1.0.122, 1.42.0 | It starts and says that it needs a sign-in. No turn, because there was no account |
+| Deep Agents | `deepagents-acp` 0.1.48 | It starts and opens a session. No turn, because there was no key |
+| Cline | 3.0.77 | **It does not start.** Its start reads the keychain, which is closed. It is shown, with the reason |
+| GitHub Copilot | 1.0.129 | Its program did not run on that computer at all |
+| Cursor, goose, Mistral Vibe | | Not tried |
+| A LangGraph server (`langgraph dev`) | `langgraph-api` 0.20.7 | A2A 1.0: a talk over several turns, a question in the middle (`interrupt`) and its answer, a failure, stopping. LangSmith's cloud with a key was not tried, and A2A 0.3 only with the stand-in |
 
-To find out with the real CLI, before `experimental` can go:
+OpenCode in detail:
 
-- that the MCP tools are kept when `--available-tools` names them as `room-...`;
-- that `${OPENTEAM_TOKEN}` is replaced in a server given with `--additional-mcp-config`;
-- that a read outside the folder is refused without a terminal, and that the tool list also holds on a resumed session;
-- the fields of the lines that are really printed, above all `result`, `session.start` and `assistant.usage`, whether the input count includes the cached part, and the text for an unknown session;
-- whether a sign-in made with the user's own folder also counts with another `COPILOT_HOME`. If not, `COPILOT_HOME=~/.openteam/copilot copilot login` signs the seats in;
-- whether the language servers of a project (`.github/lsp.json`) start in a folder that is not trusted. The documentation does not say, so `refuses()` says no to such projects.
-
-It has no documented command that lists its models or tells whether you are signed in. So `list_models` shows no models for it, any model id is passed on, and `doctor` cannot check the sign-in.
+- `OPENCODE_DISABLE_PROJECT_CONFIG=1` keeps an `opencode.json` of the project out. Then it does not read `AGENTS.md` either, so the member gets the rules from us.
+- Version 1 reads `OPENCODE_PERMISSION`, version 2 the `permission` in `OPENCODE_CONFIG_CONTENT`. Both won over a settings file that allowed everything. Its tool `execute` ran a script without a question, so it is refused in turns that ask.
+- After a no it ends the turn without an answer. It is then told what was not done and asked to go on.
+- `opencode service` is a server in the background that runs commands for whoever has its password, and the password lies in OpenCode's own folder. It is outside of our fence. This is why the fence closes the servers that run on this computer.

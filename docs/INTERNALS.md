@@ -29,6 +29,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `engine/scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `engine/prompts.py`, `engine/instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
 | `agents/adapters/` | One file per harness (Antigravity has a second, `antigravity_asks.py`, for turns that ask): argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
+| `agents/added.py`, `agents/fence.py`, `agents/remote.py` | Agents that the person added (see there): the routes, the sandbox around those on this computer, the program that talks to one on another |
 | `agents/tools.py`, `agents/signin.py`, `agents/foreign.py`, `agents/bring.py` | Tool servers of the person (see Tool servers and skills) |
 | `crew/skills.py`, `crew/skill_sources.py`, `crew/giving.py` | Skills, where new ones come from, and who has what |
 | `engine/runner.py` | One turn: streaming, timeout, cancel, orphan cleanup |
@@ -164,6 +165,27 @@ The web page is the files in `web/`, served without sign-in: `app/` (`start.js` 
 **Approvals.** `detail.hidden` says that something was cut or removed as a secret. The original is in `Approvals.originals` while it waits, never in the database; `GET /api/approvals/ID/original` (this computer only) gives each text as `[[piece, is it a secret], ...]`. Only the page on this computer may then allow it. `key` is a hash.
 
 **git.** Everything runs through `projects.git`, which starts no program that the repository names (`_without_programs`), and `projects.add`. Do not call git in another way. A tool server that is a command is started through `tools.start`, which passes only `PASSED` and its own keys.
+
+## Agents that a person adds
+
+`adapters.ADAPTERS` is a live view: `built_in`, and those in `~/.openteam/agents.json` (mode 600), which only `agents/added.py` writes. `adapters.get` refuses a name that is not there; `adapters.about` also answers for one that was taken away, so that its old conversations can be read.
+
+All routes are for the page on this computer only (`here=True`), because adding an agent makes a command run.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/agents` | `{known: [{id, label, about, site, install, command, installed, added, ok, reason, version, note, env}], own: [{id, label, kind: "command"\|"url", command\|url, ok, reason, version, header, env}]}`. `install` is the maker's line or null, `command` one line of text, `note` how far it was tried or null, `env` the names of its variables. Nothing is started for this: `version` is what it said when it was last used |
+| `POST /api/agents` `{id, env?}` | Add a known one, or set its variables (`env: {NAME: value}`). Answers with its entry |
+| `POST /api/agents` `{kind: "command", label, command: [..], env?, was?}` | Add an own one, or change the one named `was`. An `env` value that is left empty stays, for exactly the same command |
+| `POST /api/agents` `{kind: "url", label, url, header?, secret?, was?}` | The same for one behind an address. An empty `secret` stays, for the same origin and header |
+| `POST /api/agents/ID/check` | Starts it once and asks nothing of a model; up to 45 s. `{ok, reason, label, models: [{id, name, efforts}], can: {asks, resumes, images}, sign_in}`. `sign_in` is a sentence or null. The models are kept: only this fills them for `GET /api/models` |
+| `POST /api/agents/ID/delete` | `{deleted}`. `in_use` (409) with the names while a member works with it |
+
+Errors have `field`: `label`, `command`, `env`, `url`, `header` or `secret`. A secret never comes back. `harnesses[ID]` in `GET /api/state` has `label` and `kind` (`cli`, `acp`, `url`).
+
+An `outside` agent (`kind` `url`) neither leads nor writes, and `prompts._outside` writes its prompt: no folder, rules, memory, files or tools. Once it knows the talk it gets only what is new, because an answer to its question has to be all there is. Its session id is the `contextId`, with `~TASK` while a task waits for an answer.
+
+**Context.** `usage.context` of a turn is `{used, size}`: how much of what the model can hold is taken. `context` in a room's summary is `{MEMBER: {used, size}}`, the latest of its present session. Both are absent where the program does not tell it.
 
 ## Tool servers and skills
 

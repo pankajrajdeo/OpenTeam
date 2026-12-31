@@ -106,7 +106,7 @@ The agents work in your agent's folder and is read-only unless a seat is given `
 
 Because a seat may be given `write`, some agents ask you before they start or continue a room. In Codex you can approve this for good, which `codex exec` needs because it cannot ask: put `default_tools_approval_mode = "approve"` under `[mcp_servers.openteam]` in its `config.toml`.
 
-GitHub Copilot can join as an [experiment](docs/ADAPTERS.md#github-copilot-cli-what-its-documentation-says): that part was written from its documentation and never tried with the real program.
+**Other agents can join too.** On this computer: OpenCode, Gemini CLI, GitHub Copilot, Cursor, goose, Pi, Deep Agents, Qwen Code, Kimi Code, Grok, Droid, Mistral Vibe, or any command that speaks the [Agent Client Protocol](https://agentclientprotocol.com). Somewhere else: an agent of LangSmith or LangGraph, or any other that speaks [A2A](https://a2a-protocol.org), by its address. Those on this computer run in a sandbox. Only OpenCode and a LangGraph server were tried in real work so far; [the list](docs/ADAPTERS.md#agents-that-a-person-adds) says what was seen of the others, and [SECURITY.md](SECURITY.md#agents-that-you-add) what the sandbox does not protect.
 
 ## Slack, Microsoft Teams and Telegram
 

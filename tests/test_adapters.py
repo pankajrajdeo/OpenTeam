@@ -97,32 +97,6 @@ def test_available():
     assert all(v["ok"] and v["version"] == "9.9.9" for v in found.values()), found
 
 
-def options(argv):
-    return dict(a.split("=", 1) for a in argv if a.startswith("--") and "=" in a)
-
-
-@pytest.mark.parametrize("session", [None, SID])
-def test_copilot_read_only(tmp_path, session):
-    argv, _, env = build(tmp_path, "copilot", session_id=session)
-    given = options(argv)
-    tools = given["--available-tools"].split(",")
-    assert {t for t in tools if not t.startswith("room-")} == {"view", "grep", "rg", "glob"}
-    assert {"room-submit_result", "room-read_room", "room-start_team"} <= set(tools)
-    assert given["--deny-tool"] == "shell,write,memory,url" and given["--allow-tool"] == "room"
-    assert not [a for a in argv if a.startswith(("--allow-all", "--yolo", "--trust", "--add-dir"))] and "--disallow-temp-dir" in argv
-    server = json.loads(given["--additional-mcp-config"])["mcpServers"]["room"]
-    assert server["url"] == URL and server["headers"] == {"Authorization": "Bearer ${OPENTEAM_TOKEN}"}
-    assert given.get("--resume") == session
-    assert env["COPILOT_HOME"] == str(tmp_path / "home" / "copilot")  # nothing of the user's own settings
-
-
-def test_copilot_cannot_be_opened_from_the_config(tmp_path):
-    (tmp_path / "home").mkdir()
-    (tmp_path / "home" / "config.toml").write_text('[env]\nCOPILOT_ALLOW_ALL = "true"\nCOPILOT_GITHUB_TOKEN = "t"\n')
-    env = build(tmp_path, "copilot")[2]
-    assert "COPILOT_ALLOW_ALL" not in env and env["COPILOT_GITHUB_TOKEN"] == "t"
-
-
 def test_newer_versions():
     assert adapters.newer("2.1.312", "2.1.311") and adapters.newer("2.10.0", "2.9.9") and adapters.newer("1.0.0-rc.1", "0.180.0")
     assert not adapters.newer("2.1.311", "2.1.311") and not adapters.newer("2.1.99", "2.1.311") and not adapters.newer(None, "1.0")

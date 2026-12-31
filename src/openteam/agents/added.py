@@ -35,7 +35,8 @@ def _known(name: str, saved: dict) -> dict:
     known, adapter = KNOWN[name], adapters.made(name, {"kind": "known"})
     path, version, reason = adapter.present()
     return {"id": name, "label": known.label, "about": known.about, "site": known.site, "install": known.install, "command": shlex.join(known.command),
-            "installed": bool(path), "added": name in saved, "ok": reason is None, "reason": reason, "version": version, "note": adapter.experimental or None}
+            "installed": bool(path), "added": name in saved, "ok": reason is None, "reason": reason, "version": version, "note": adapter.experimental or None,
+            "env": sorted((saved.get(name) or {}).get("env") or {})}
 
 
 def _own(name: str, entry: dict) -> dict:
@@ -77,12 +78,15 @@ def _command(args: dict, had: dict) -> dict:
     words = args.get("command")
     if not isinstance(words, list) or not 0 < len(words) <= 60 or any(not isinstance(w, str) or not w or re.search(r"[\x00\r\n]", w) or len(w) > 2000 for w in words):
         raise refuse("invalid", "Give the command that starts the agent.", field="command")
-    env = _pairs(args.get("env"), "env", r"[A-Za-z_][A-Za-z0-9_]{0,80}")
-    if words == had.get("command"):        # a value that is left empty stays as it was, for exactly the same command only
-        env = {key: value or (had.get("env") or {}).get(key, "") for key, value in env.items()}
+    return {"command": words, "env": _env(args, had if words == had.get("command") else {})}
+
+
+def _env(args: dict, had: dict) -> dict:
+    """The variables that the person gives it. A value that is left empty stays as it was, for exactly the same command only."""
+    env = {key: value or (had.get("env") or {}).get(key, "") for key, value in _pairs(args.get("env"), "env", r"[A-Za-z_][A-Za-z0-9_]{0,80}").items()}
     if not all(env.values()):
         raise refuse("invalid", f"Give the value of {next(k for k, v in env.items() if not v)}.", field="env")
-    return {"command": words, "env": env}
+    return env
 
 
 def _address(args: dict, had: dict) -> dict:
@@ -122,7 +126,8 @@ def _save(call):
             raise refuse("not_found", f"OpenTeam knows no agent {name!r}.", 404)
         if name not in saved and not call.core.crew.is_free(name):
             raise refuse("bad_name", f"A member or group is called {name}, and {KNOWN[name].label} needs that name. Rename it first.", 409)
-        _write(saved := {**saved, name: {"kind": "known"}})
+        env = _env(args, saved.get(name) or {}) if "env" in args else (saved.get(name) or {}).get("env")
+        _write(saved := {**saved, name: {"kind": "known", **({"env": env} if env else {})}})
         return shown(name, saved)
     was, kind = args.get("was"), args.get("kind")
     had = saved.get(was) if was else {}

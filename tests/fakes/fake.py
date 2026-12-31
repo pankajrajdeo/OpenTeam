@@ -1,5 +1,5 @@
-"""Scriptable stand-in for the claude, codex, agy and copilot binaries. Behaves like them on the wire; copilot only as
-its documentation describes it, because its real output was never captured.
+"""Scriptable stand-in for the claude, codex and agy binaries. Behaves like them on the wire. acp.py stands in for the agents that
+speak the Agent Client Protocol, and copilot is one of them.
 
 Directives are written anywhere in the prompt, or in the variable FAKE_CLI (every harness):
 
@@ -11,7 +11,6 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake lost]]                 on a resume: the session is unknown
     [[fake archived]]             codex app-server, on a resume: the thread is in the archive (only in FAKE_CLI)
     [[fake box=TYPE]]             codex app-server: the sandbox that it says it took (only in FAKE_CLI)
-    [[fake forgot]]               copilot, on a resume: a new session under the old id
     [[fake same]]                 on a copy of a session: work on in the old one
     [[fake empty]]                an empty answer
     [[fake deny=Bash]]            report a denied tool
@@ -21,7 +20,7 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake call=SERVER]]          codex: ask to use a tool server of the person
     [[fake elicit={json}]]        a question of the tool server "tracker"; the answer is what it got back, and what the agent was told (claude and codex)
     [[fake subs]]                 start a sub-agent that starts one itself, if the turn may (claude and codex)
-    [[fake do=COMMAND]]           run a command, after asking when the turn asks (may repeat; not copilot)
+    [[fake do=COMMAND]]           run a command, after asking when the turn asks (may repeat)
     [[fake edit=PATH]]            the same for writing "new" into a file
     [[fake use=NAME {json}]]      agy acp: ask to use this tool; the answer is what it was told after a no
     [[fake unasked]]              agy acp: do them without asking
@@ -50,7 +49,6 @@ MODELS = {
     "claude": [("haiku", []), ("opus", ["low", "medium", "high"])],
     "codex": [("gpt-6-luna", ["low", "medium", "high"])],
     "agy": [("gemini-4-hydrogen", ["low", "high"])],
-    "copilot": [],
 }
 
 
@@ -681,46 +679,6 @@ def agy(argv):
         "usage": {"input_tokens": 100 * count, "cache_read_tokens": 40 * count, "output_tokens": 5 * count}})
 
 
-def copilot(argv):
-    if "-p" in argv or "--prompt" in argv:
-        sys.exit("the prompt belongs on stdin")
-    given = dict(a.split("=", 1) for a in argv if a.startswith("--") and "=" in a)
-    prompt = sys.stdin.read()
-    log("copilot", prompt)
-    server = json.loads(given.get("--additional-mcp-config", "{}")).get("mcpServers", {}).get("room", {})
-    token = os.path.expandvars(server.get("headers", {}).get("Authorization", "")).removeprefix("Bearer ")
-    resumed = given.get("--resume")
-    session, found, answer, work = act("copilot", prompt, resumed, server.get("url"), token)
-
-    def event(kind, **data):
-        emit(type=kind, id=str(uuid.uuid4()), timestamp="2026-01-01T00:00:00Z", parentId=None, data=data)
-
-    def end(code):
-        emit(type="result", timestamp="2026-01-01T00:00:00Z", sessionId=session, exitCode=code)
-        sys.exit(code)
-    if resumed and "lost" in found:
-        sys.exit(f"Error: No session found matching '{resumed}'")
-    if resumed and "forgot" not in found:
-        event("session.resume", resumeTime="2026-01-01T00:00:00Z", eventCount=4)
-    else:
-        event("session.start", sessionId=session, version=1, producer="copilot-agent", copilotVersion="9.9.9")
-    if server:
-        event("session.mcp_servers_loaded", servers=[{"name": "room", "status": "failed" if "nomcp" in found else "connected"}])
-    event("assistant.turn_start", turnId="0")
-    work()
-    if fail(found):
-        event("session.error", errorType="quota" if "quota" in found else "authentication" if "auth" in found else "query", message=fail(found))
-        end(1)
-    if "deny" in found:
-        event("permission.requested", requestId="p1", permissionRequest={"kind": found["deny"]})
-        event("permission.completed", requestId="p1", result={"kind": "denied-by-rules"})
-    event("assistant.message", messageId="m0", content="Let me look.", toolRequests=[{"toolCallId": "t", "name": "view"}])
-    event("assistant.usage", model="fake-copilot", inputTokens=60, cacheReadTokens=30, outputTokens=2)
-    event("assistant.message", messageId="m1", content=answer)
-    event("assistant.usage", model="fake-copilot", inputTokens=40, cacheReadTokens=10, outputTokens=3)
-    end(0)
-
-
 def main(harness):
     argv = sys.argv[1:]
     if argv == ["--version"]:
@@ -728,4 +686,4 @@ def main(harness):
     elif argv[:1] == ["mcp"]:
         log(harness, "")
     else:
-        {"claude": claude, "codex": codex, "agy": agy, "copilot": copilot}[harness](argv)
+        {"claude": claude, "codex": codex, "agy": agy}[harness](argv)

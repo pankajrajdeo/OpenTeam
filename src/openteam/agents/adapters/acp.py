@@ -44,6 +44,11 @@ LOOK_S = 45             # for a session without a prompt, which shows the models
 MANY = 30               # so many models are asked one by one for their efforts
 
 
+def here(texts) -> set[int]:
+    """The ports of the servers on this computer that these texts name."""
+    return {int(port) for text in texts for port in re.findall(r"//(?:[^/@\s]*@)?(?:localhost|127\.0\.0\.1|\[::1\]):(\d+)", str(text))}
+
+
 def options(result: dict) -> dict[str, dict]:
     """What can be set in a session: {category: {"id", "now", "values": [(value, name)], "how"}}. `how` is the method that sets it."""
     found = {}
@@ -284,7 +289,8 @@ class AcpParser(Parser):
             return
         kind, title, detail = self.described(call)
         state = "running" if not ended else "denied" if ident in self.refused else "done" if status == "completed" else "failed"
-        self.step(ident, kind, title, state, **detail, **(self.outcome(call) if ended else {}))
+        end = self.outcome(call) if ended else {}
+        self.step(ident, kind, title, "failed" if end.get("exit") and state == "done" else state, **detail, **end)
 
     @staticmethod
     def ours(call) -> bool:
@@ -322,7 +328,7 @@ class AcpParser(Parser):
     def described(self, call) -> tuple[str, str, dict]:
         """(kind, title, details) for the person, from the input where it is told, else from the title."""
         kind, cwd, title = KINDS.get(call.get("kind"), "tool"), self.spec.cwd, redact(str(call.get("title") or call.get("name") or "a tool"))
-        paths = [acts.short(cwd, p) for p in self.paths(call)]
+        paths = list(dict.fromkeys(acts.short(cwd, p) for p in self.paths(call)))
         if kind == "command":
             command = self.command(call)
             return kind, command or title, {"command": command} if command else {}
@@ -366,7 +372,9 @@ class AcpParser(Parser):
             answer(False)
 
         found = self.judged(call) if self.begun and offered.get("allow_once") and params.get("sessionId") == self.session_id else UNCLEAR
-        if found is YES:
+        if call.get("status") in ("completed", "failed"):      # it is over already: another no has ended it
+            answer(False)
+        elif found is YES:
             answer(True)
         elif isinstance(found, str):
             refuse(self.described(call)[1], found)
@@ -439,24 +447,27 @@ class Acp(Adapter):
     kind = "acp"
     registers = False
     read_only_by = "sandbox"
-    read_only = ("The operating system lets it write only into its own folders and a temporary one, and keeps the logins of other programs from it. It can read "
-                 "your other files and run commands. Its network is open, because it needs its model, so it can reach the web also where you did not allow it.")
+    read_only = ("The operating system lets it write only into its own folders and a temporary one. It reads the project and the programs and settings on this "
+                 "computer, but not your other documents and projects and not the logins of other programs. It can run commands. Its network is open, because it needs "
+                 "its model: it can reach the web also where you did not allow it, and could send there what it reads.")
     reads = "can read files and run commands, and the operating system keeps it from writing"
     web = "always"
-    writes_confined = True
+    writes_confined = sys.platform == "darwin"   # what holds on Linux was not tried
+    model_ids = r"\w[\w.:@/+,()\[\] \-]{0,199}"
     session_ids = r"[A-Za-z0-9][\w.:\-]{0,199}"
     marks = False
     fallbacks = ("~/.opencode/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.volta/bin", "~/.cargo/bin", "~/.kimi-code/bin", "~/.grok/bin", "~/.factory/bin")
     no_limits = "It does not tell its limits."
 
-    def __init__(self, name: str, known):
-        self.name, self.known, self.label = name, known, known.label
+    def __init__(self, name: str, known, given: dict | None = None):
+        """`given` are the variables that the person set for it."""
+        self.name, self.known, self.label, self.given = name, known, known.label, {str(k): str(v) for k, v in (given or {}).items()}
         self.program = known.command[0]
         self.tested = known.tested
         self.experimental = "" if known.tested else (f"only its start was tried (version {known.started}), without an account" if known.started
                                                     else "it was not tried by the makers of OpenTeam")
         self.asks = known.asking is not None
-        self.own_rules, self.login = known.rules, known.sign_in
+        self.login = known.sign_in
         self.parser = lambda spec: AcpParser(spec, self)
 
     @property
@@ -484,7 +495,7 @@ class Acp(Adapter):
     def present(self):
         """Nothing is started for this: what it said of itself when it was last used is its version."""
         path = self.binary()
-        reason = fence.missing() if path else f"`{self.program}` was not found"
+        reason = self.refuses("") if path else f"`{self.program}` was not found"
         return path, seen(self.name).get("version"), reason
 
     def folders(self) -> list[str]:
@@ -505,7 +516,7 @@ class Acp(Adapter):
             raise Invalid("unknown_account", f"{self.label} has no separate accounts")
         env = {key: os.environ[key] for key in PASSED if os.environ.get(key)}
         env.update({key: str(value) for key, value in config.load()["env"].items()})
-        env.update({**self.known.env, **(self.known.asking or {} if spec.ask else {}), "OPENTEAM_CHILD": "openteam"})
+        env.update({**self.known.env, **(self.known.asking or {} if spec.ask else {}), **self.given, "OPENTEAM_CHILD": "openteam"})
         found = self.binary()
         if found:
             env["PATH"] = os.pathsep.join(dict.fromkeys([str(Path(found).parent), *filter(None, env.get("PATH", "").split(os.pathsep)), "/usr/local/bin", "/usr/bin", "/bin"]))
@@ -517,9 +528,9 @@ class Acp(Adapter):
         for folder in self.folders():
             if Path(folder).parent.is_dir() and self.known.site:       # it could not make its own folder: the one above it is closed
                 Path(folder).mkdir(exist_ok=True, mode=0o700)
-        env = {**self.env(spec), "TMPDIR": str(temp)}
+        env = {**self.env(spec), "TMPDIR": str(temp), "TMPPREFIX": str(temp / "zsh")}
         argv = [self.binary() or self.program, *self.known.command[1:]]
-        return fence.around(argv, cwd=spec.cwd, write=spec.write, own=self.folders(), temp=str(temp), reads=[*spec.reads, *self.code()], keychain=self.known.keychain), env
+        return fence.around(argv, cwd=spec.cwd, write=spec.write, own=self.folders(), temp=str(temp), reads=[*spec.reads, *self.code()], ports=here([spec.mcp_url, *env.values()])), env
 
     def code(self) -> list[str]:
         """Where the program itself lies, in case that is a closed place."""
@@ -527,7 +538,7 @@ class Acp(Adapter):
         return [str(Path(found).resolve().parent)] if found and Path(found).resolve().parent != Path.home() else []
 
     def refuses(self, cwd):
-        return fence.missing()
+        return fence.missing() or (f"{self.label} does not start inside the sandbox of a Mac: {self.known.mac}." if self.known.mac and sys.platform == "darwin" else None)
 
     def build(self, spec, rundir):
         argv, env = self.fenced(spec, rundir)

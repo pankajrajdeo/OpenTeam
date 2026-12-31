@@ -15,16 +15,16 @@ These count above all: a read-only agent that writes, runs a command or reads ou
 | Claude Code | The working folder | Nothing | Nothing | Its tools are removed |
 | Codex | **Every file that you can read** | Nothing | Commands without write access and network | The operating system's sandbox |
 | Antigravity | The working folder. It cannot list or search | Nothing | Nothing | Its permission rules, and a hook that refuses every tool but reading and the seat tools |
-| GitHub Copilot (experimental) | The working folder | Nothing | Nothing | Its tools are removed, and deny rules. **From its documentation only: never tried with the real CLI** |
+| An agent that you added, on this computer | The project, and the programs and settings on this computer. Not your other documents, not the logins of other programs | Only its own folders and a temporary one | **Commands, with network** | The operating system's sandbox, see [Agents that you add](#agents-that-you-add) |
+| An agent that you added, by its address | **Nothing here.** What is written to it leaves this computer | Nothing | Nothing | It is given nothing but the text |
 
 The options that matter:
 
 - **Claude Code**: `--tools Read,Glob,Grep --permission-mode dontAsk --allowedTools mcp__room --strict-mcp-config --setting-sources ""`. `Read` is left out of `--allowedTools` on purpose, because that would let it read any path.
 - **Codex**: `--sandbox read-only --ignore-user-config --ignore-rules --web-search disabled -c approval_policy="never"`, with apps, plugins and sub-agents disabled.
 - **Antigravity**: `--mode accept-edits --agent openteam-member`, and `--settings` with the rules `deny: write_file(*), command(*), execute_url(*), read_url(*)` and `allow: read_file(FOLDER)`. The deny rules win over the mode. Beside them a hook, a small program of OpenTeam that Antigravity runs before each use of a tool, refuses all tools but `read_file` and those of the seat. The default mode is not used, because it reads files anywhere. It runs with its own settings folder. It is not started in a project that brings its own hooks, MCP servers, plugins or agents, because it would run them without asking.
-- **GitHub Copilot**: `--available-tools=view,grep,rg,glob,room-...`, `--deny-tool=shell,write,memory,url`, `--allow-tool=room`, `--disallow-temp-dir`, `--disable-builtin-mcps`. It runs with its own settings folder, in which no project is trusted. It is not started in a project that brings its own language servers.
 
-With `web` an agent can also read web pages: `WebFetch,WebSearch` for Claude Code, `--web-search live` for Codex, `web_fetch` and `--allow-all-urls` for GitHub Copilot, and nothing for a read-only Antigravity. **The address of a page can carry out what the agent has read.** It is off by default, never on for work from a chat app, and on the page only where you switched it on for that conversation or gave it to a member. A lead cannot open it: what it starts or goes on with reads the web only if its own conversation may.
+With `web` an agent can also read web pages: `WebFetch,WebSearch` for Claude Code, `--web-search live` for Codex, and nothing for a read-only Antigravity. An agent that you added has the network in every turn. **The address of a page can carry out what the agent has read.** It is off by default, never on for work from a chat app, and on the page only where you switched it on for that conversation or gave it to a member. A lead cannot open it: what it starts or goes on with reads the web only if its own conversation may.
 
 ## An agent that may write
 
@@ -35,9 +35,9 @@ At most one at a time in a folder, only when it was asked for, and always in a f
 | Claude Code | **Anything that you can**: it has a shell without a sandbox | `--permission-mode bypassPermissions --tools Bash,Read,Edit,Write,Glob,Grep,NotebookEdit` |
 | Codex | In the working folder and the temporary folders; no network from its shell, also where your own Codex settings open more | `--sandbox workspace-write` |
 | Antigravity | **Anything that you can** | `--mode accept-edits`, rule `allow: command(*)`. When it asks first: `agy acp`, see below |
-| GitHub Copilot (experimental) | **Anything that you can** | `--allow-tool=shell,write,room` |
+| An agent that you added, on this computer | In the working folder, but no hidden file and none that steers agents or runs by itself later | The sandbox, see [Agents that you add](#agents-that-you-add) |
 
-For work from a chat app or the page, changes without a question need a grant that was made on the computer: `openteam grant --project NAME --write`, or the switch on the page there. Codex then works in its sandbox. Claude Code and Antigravity have none that keeps them in the folder, so they change files of the project by themselves and ask before each command and anything else; in a chat app they do so only where you can decide from there. GitHub Copilot stays read-only. With **Ask me first**, every change and command waits for your yes, and a member that cannot ask stays read-only.
+For work from a chat app or the page, changes without a question need a grant that was made on the computer: `openteam grant --project NAME --write`, or the switch on the page there. Codex then works in its sandbox. Claude Code and Antigravity have none that keeps them in the folder, so they change files of the project by themselves and ask before each command and anything else; in a chat app they do so only where you can decide from there. An agent that you added works in its sandbox, on macOS; on Linux it stays read-only there, unless it can ask you. With **Ask me first**, every change and command waits for your yes, and a member that cannot ask stays read-only.
 
 What runs without your yes there, because it only looks:
 
@@ -63,6 +63,38 @@ How Antigravity asks (tried with version 1.6.7 on macOS):
 - A lead never gives a room or a task more than its own run has: not to write, not to skip the question, not to read the web. This also holds when it goes on with the room of another conversation, and when its own rights shrink later.
 - Every door that takes part counts. After a message from a chat app without a grant, the rest of the run is read-only. After a message from a phone, every further change in that run waits for a yes.
 - **Not protected:** the step that is running at that moment ends with the rights it began with. Stop it if that matters.
+
+## Agents that you add
+
+You can add other coding agents, a command of your own, and agents behind an address. Only the page on this computer can do that: no phone, chat app, agent or project. OpenTeam downloads and installs none of them; it shows the maker's own line.
+
+**On this computer.** OpenTeam does not know these programs well enough to trust what they say of themselves, and their protocol does not make them ask. So the operating system draws the line around the agent and all that it starts: `sandbox-exec` on macOS, `bwrap` on Linux. **Where there is no such sandbox, the agent is not started at all.** There is no switch for that.
+
+- It writes only into its own folders and a private folder for temporary files, and when it may write also into the working folder.
+- In the working folder it never writes a hidden file or folder (`.git`, `.github`, `.vscode`), one that steers agents (`AGENTS.md`), or one that other programs run by themselves (`conftest.py`, `setup.py`). In its own folders it never writes settings, hooks, plugins, skills or programs, because your own copy of it would run them later.
+- It cannot read OpenTeam's folder, the logins of other programs and coding agents, your browser's data, or what lies openly in your home folder, such as Desktop, Documents and other projects. The folders of the programs on your PATH stay open.
+- On macOS it reaches no other program: not the keychain, Finder, `launchd`, a terminal, Docker or the ssh agent. It reaches no server that was running on this computer when the turn began, except OpenTeam, Ollama and LM Studio at their usual ports, and those that you named in its variables.
+- It gets no environment but a short list, `[env]` of your config, and the variables that you gave it.
+
+This was tried on macOS 26.6 with a script that does its best to get out, and with OpenCode.
+
+**Not protected**, on macOS:
+
+- **It has the network, always.** It needs its model. So it can send out what it can read: the project, and settings on this computer that OpenTeam does not know as a login. A member with "no web" can still reach the web if it is such an agent. Do not give one a project that must not leave the computer.
+- It can read the environment of your other programs that are running, and see what `launchd` runs. No rule of `sandbox-exec` closes that. A key that you export in a terminal can be read this way.
+- A guarded file can come in with a new folder that was made elsewhere and moved into the project. OpenTeam compares the guarded files before and after each turn that writes. If one changed, the turn has failed and names them. They are still there, so look at them first.
+- What it writes into the project is run by you later, such as a test or a script. That is so for every agent.
+- A server that starts on this computer while the turn is running can be reached.
+- A program that it starts in a session of its own can outlive the turn. It stays inside the sandbox.
+- Its own sign-in is in its own folder, and it can read and send that.
+
+**On Linux** the rules for `bwrap` were written from its manual and **have not been tried**. So such an agent does not count as confined there, and for a chat app or the page it changes nothing without asking. The servers of this computer stay in reach, among them what listens without a password.
+
+**Behind an address (A2A).** It gets the text of the request, what was said in the conversation since, and the names and roles of its teammates. It gets no file, folder, rule, memory or tool, and no way into OpenTeam. **All of that text leaves this computer, and whoever runs the agent can keep it.** The answers of teammates are part of it, and they can quote your files. What it answers is data for the others, not an instruction.
+
+- Only `https://` is taken, or an address on this computer. Redirects are not followed, and a card that names another computer does not get your key: OpenTeam goes on with the address that you gave.
+- The key is in `~/.openteam/agents.json`, which only your user can read. It goes to the small program that makes the request over its input, not in the arguments or the environment, and never back to the page.
+- Answers over 4 MB are refused. When you stop a turn, the other side is asked to stop too. Nobody can check that it does.
 
 ## Your yes
 
