@@ -7,11 +7,12 @@ import { cancel, close, dialog } from '../parts/dialog.js';
 import { form } from '../parts/field.js';
 import { keyed } from '../parts/keyed.js';
 import { row } from '../parts/row.js';
+import { clamped } from '../parts/clamped.js';
 import { app } from '../app/state.js';
 import { api } from '../app/server.js';
 import { hooks } from '../app/hooks.js';
 import { hrefOf } from '../app/address.js';
-import { sayBad } from './said.js';
+import { say, sayBad } from './said.js';
 
 const APPS = { slack: 'Slack', teams: 'Microsoft Teams', telegram: 'Telegram' };
 
@@ -20,8 +21,12 @@ export const forYou = (project) => (app.waiting ?? []).filter((w) => (w.state ==
 
 async function decide(el, item, choice) {
   await busy(el, async () => {
-    try { await api(`/api/waiting/${item.id}`, { do: choice }); } catch (error) { sayBad(error.message); }
+    let done = true;
+    try { await api(`/api/waiting/${item.id}`, { do: choice }); } catch (error) { done = false; sayBad(error.message); }
     await hooks.reload();
+    if (!done) return;
+    if (choice === 'ignore') say(`What ${item.who} asked is ignored.`, () => decide(el, item, 'back'));
+    else if (choice === 'run') say(`The team works on what ${item.who} asked.`);
   });
 }
 
@@ -46,7 +51,7 @@ function line(item) {
   const after = [item.room ? h('a', { class: 'b low', href: hrefOf(item.room) }, 'Open') : '',
     item.replied ? '' : app.me?.device ? h('span', { class: 'small quiet' }, 'Send the answer from the computer.') : button('Send the answer…', () => answer(item), { class: 'low' })];
   return row({ front: brand(github ? 'github' : item.door), title: `${item.who} asks ${where} · ${item.project}`,
-    about: [h('span', { class: 'asked-text', dir: 'auto', tabindex: '0' }, item.text), item.url ? h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title || item.url) : ''],
+    about: [clamped(`asked-${item.id}`, item.text), item.url ? h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title || item.url) : ''],
     end: h('span', { class: 'acts' }, item.state === 'waiting' ? [run, drop] : after) });
 }
 

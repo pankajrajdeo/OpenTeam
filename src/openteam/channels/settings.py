@@ -220,7 +220,8 @@ def _channels(core) -> dict:
     except SystemExit as error:
         problem = str(error)
     except Exception as error:
-        problem = f"Slack did not list the channels ({slack._reason(error)[:100]}). Try again in a minute."
+        problem = ("Slack does not accept the sign-in any more. Disconnect it and connect it again." if slack._reason(error) in slack.BROKEN
+                   else f"Slack did not list the channels ({slack._reason(error)[:100]}). Try again in a minute.")
     chosen, access = saved.get("channels", {}), saved.get("access", {})
     return {"problem": problem, "projects": list(config.load()["projects"]),
             "channels": [{"id": ident, "name": found.get(ident, ident), "gone": not problem and ident not in found,

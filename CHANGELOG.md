@@ -19,6 +19,9 @@ The first public version.
 - When a limit is used up in the middle of work, the conversation pauses and says until when. It goes on by itself then, once, also after a restart, and earlier when the program says that there is room again. You can let another program go on instead, or end it. OpenTeam never changes to another login of the same maker by itself.
 - Under finished work stands what was done, from OpenTeam's own record: the files made and changed, "Open" for the result, and which checks ran, or that nothing was checked. Where it is known, also how much of the five hours it took.
 - "Waits for you" also holds work that failed and that you have not looked at yet; finished work has a dot until you open it. The number is the same in the list, on the Dock and on the phone. At work has "Stop everything".
+- "Ignore" on a request of others and "Do not keep it" have "Undo". A message written in a conversation that was deleted elsewhere is refused, and what you typed stays.
+- On a phone and on a short screen the folder and what the team may do stay in words, a card that waits for you shows its answers, and says "More below" where there is more to read.
+- The page keeps its own files in the browser until one changes, so it opens faster on a phone.
 - `openteam` alone sets everything up after one yes, or opens the page.
 - Nobody needs a coding program beforehand: the install line and the page ask which subscription you have and run the installer of its maker after your yes. "Sign in" on the page starts the program's own sign-in.
 - macOS now asks for folders in the name of OpenTeam instead of `openteamd`. After the update it asks once more.

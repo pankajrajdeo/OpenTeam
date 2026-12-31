@@ -208,8 +208,8 @@ function access() {
     { heading: 'How far may your team go?' },
     { title: 'Read only', about: 'Reads the project and changes nothing', icon: 'eye', checked: now === 'read', act: () => setAccess('read') },
     { title: 'Ask before changes', about: !asks.length ? 'No program on this computer can wait for a yes' : `Each change and command waits for your yes${cannot.length ? `. ${list(cannot.map(label))} only ${cannot.length > 1 ? 'read' : 'reads'}` : ''}`, icon: 'asks', off: !asks.length, checked: now === 'ask', act: () => setAccess('ask') },
-    project.write ? { title: 'Work without asking', about: `${until ? `Until ${until}. ` : ''}Commands run in a sandbox or ask first`, icon: 'edit', far: true, checked: now === 'write', act: () => setAccess('write') }
-      : app.me?.device ? null : { title: 'Work without asking…', about: 'For some hours. Commands run in a sandbox or ask first', icon: 'edit', far: true, act: () => allowChanges(project.name, () => setAccess('write')) },
+    project.write ? { title: 'Work without asking', about: `${until ? `Until ${until}. ` : ''}Commands stay inside the project or ask first`, icon: 'edit', far: true, checked: now === 'write', act: () => setAccess('write') }
+      : app.me?.device ? null : { title: 'Work without asking…', about: 'For some hours. Commands stay inside the project or ask first', icon: 'edit', far: true, act: () => allowChanges(project.name, () => setAccess('write')) },
     project.write && project.until && !app.me?.device ? { title: 'End that permission now', icon: 'close', act: () => endChanges(project.name) } : null,
     { line: true }, web(), ...advanced(),
   ];

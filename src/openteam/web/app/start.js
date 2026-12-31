@@ -2,6 +2,7 @@
 // through parts/text.js, never as HTML.
 import { $ } from '../parts/element.js';
 import { button } from '../parts/button.js';
+import { leave } from '../parts/dialog.js';
 import { alsoPrograms, lineUp, setPictures } from '../parts/face.js';
 import { slide } from '../parts/move.js';
 import { entitle, running } from '../parts/words.js';
@@ -150,7 +151,7 @@ function route(first = false) {
   const to = here();
   const from = { ...app };
   const moved = ['id', 'view', 'page', 'project'].some((x) => to[x] !== from[x]);
-  if (moved) { dropDictation(); $('mentions').hidden = true; }
+  if (moved) { leave(); dropDictation(); $('mentions').hidden = true; }
   Object.assign(app, { view: to.view, id: to.id, page: to.page, project: to.project, jump: to.jump, shelf: to.shelf });
   if (document.body.dataset.view !== to.view) { if (small.matches) slide(() => { document.body.dataset.view = to.view; }); else document.body.dataset.view = to.view; }
   if (to.view === 'new') $('new-talk').setAttribute('aria-current', 'page'); else $('new-talk').removeAttribute('aria-current');

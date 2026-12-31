@@ -23,7 +23,9 @@ export function form(send, ...content) {
     problem.hidden = true;
     for (const x of el.querySelectorAll('[aria-invalid]')) { x.removeAttribute('aria-invalid'); x.removeAttribute('aria-errormessage'); }
   };
-  el.addEventListener('input', () => { if (!problem.hidden) clear(); });
+  el.addEventListener('input', (e) => { e.target.setCustomValidity?.(''); if (!problem.hidden) clear(); });
+  // The field says itself what it takes; the browser would only say that it does not fit.
+  el.addEventListener('invalid', (e) => { if (e.target.validity.patternMismatch && e.target.title) e.target.setCustomValidity(e.target.title); }, true);
   el.addEventListener('submit', (e) => {
     e.preventDefault();
     const button = e.submitter ?? el.querySelector('[type=submit]');

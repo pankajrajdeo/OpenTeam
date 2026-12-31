@@ -2,7 +2,7 @@
 .services > .sechead > .with-i { flex: 0 1 240px; } .gallery { display: grid; gap: var(--s24); margin-top: var(--s16) !important; } .gallery h3 { color: var(--quiet); font-size: var(--t13); font-weight: 500; }
 .tiles-of { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: var(--s8); }
 .service { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s12); min-height: 64px; padding: 10px var(--s12); border: 1px solid var(--line); border-radius: var(--r); background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.service b { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; } .service small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--quiet); font-size: var(--t13); line-height: 1.4; overflow-wrap: anywhere; } .service > svg:last-child { color: var(--quiet); }
+.service b { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; } .service small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; color: var(--quiet); font-size: var(--t13); line-height: 1.4; overflow-wrap: anywhere; } .service > svg:last-child { color: var(--quiet); }
 /* Tools and skills: what was found somewhere, who may use what, the text of a skill. Routines and memory: the few things of their own. */
 .clientsteps { display: grid; gap: var(--s4); padding-left: 20px; list-style: decimal; }
 .findbar input { width: 100%; } .nothing { padding: var(--s24) 0; color: var(--quiet); }

@@ -90,8 +90,12 @@ function proposal(p) {
     !p.rewrite && p.replaces ? h('p', { class: 'quiet small' }, 'Instead of: ', h('s', {}, p.replaces.replace(/^- /, ''))) : '',
     !p.rewrite && p.why ? h('p', { class: 'quiet small' }, `Why: ${p.why}`) : '',
     h('p', { class: 'quiet small' }, `${from}. `, p.room ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : ''),
-    h('div', { class: 'acts' }, button(p.rewrite ? 'Use the shorter one' : 'Remember it', () => send(key, `/api/memory/${p.id}`, { keep: true, text: p.rewrite ? undefined : text.value }), { 'aria-label': `${p.rewrite ? 'Use the shorter one' : 'Remember it'}: ${p.text.slice(0, 60)}` }),
-      plainButton('Do not keep it', () => send(key, `/api/memory/${p.id}`, { keep: false }), { 'aria-label': `Do not keep it: ${p.text.slice(0, 60)}` })), wrongAt(key));
+    h('div', { class: 'acts' }, button('Do not keep it', () => refuse(key, p), { 'aria-label': `Do not keep it: ${p.text.slice(0, 60)}` }),
+      button(p.rewrite ? 'Use the shorter one' : 'Remember it', () => send(key, `/api/memory/${p.id}`, { keep: true, text: p.rewrite ? undefined : text.value }), { class: 'main', 'aria-label': `${p.rewrite ? 'Use the shorter one' : 'Remember it'}: ${p.text.slice(0, 60)}` })), wrongAt(key));
+}
+
+async function refuse(key, p) {
+  if (await send(key, `/api/memory/${p.id}`, { keep: false })) undo('It is not kept.', async () => { await api(`/api/memory/${p.id}`, { back: true }); await read(); });
 }
 
 async function takeOut(row) {

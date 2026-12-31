@@ -55,20 +55,23 @@ export function drawGround() {
   fit();
 }
 
-// Where the row is too narrow for all of it, the words give way to their signs, the least needed first. The name and the tooltip stay.
-// A word is never cut to a letter or two.
-const LESS = ['#model .effort', '#branch', '#model', '#place', '#access', '#second'];
+// Where the row is too narrow for all of it, words give way to their signs, the least needed first. In which folder the team works and what
+// it may do there always stay in words: a long name of a folder is cut, and what still does not fit goes to a second line.
+const LESS = ['#model .effort', '#second', '#branch', '#model', '#access .on-web'];
 let fitted = '';
 function fit() {
   const row = $('ground');
   const now = [row.clientWidth, ...[...row.children].map((el) => `${el.hidden}${el.textContent}`)].join('|');
   if (now === fitted || !row.clientWidth) return;
   fitted = now;
+  row.classList.remove('tight', 'wraps');
   for (const selector of LESS) row.querySelector(selector)?.classList.remove('tiny');
   for (const selector of LESS) {
     if (row.scrollWidth <= row.clientWidth) break;
     row.querySelector(selector)?.classList.add('tiny');
   }
+  row.classList.toggle('tight', row.scrollWidth > row.clientWidth);
+  row.classList.toggle('wraps', row.scrollWidth > row.clientWidth);
 }
 new ResizeObserver(() => fit()).observe($('ground'));
 document.fonts?.ready.then(() => { fitted = ''; fit(); });

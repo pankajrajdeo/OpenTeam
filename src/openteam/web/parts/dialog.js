@@ -36,5 +36,7 @@ export function dialog(heading, ...content) {
   return box;
 }
 export const close = () => box?.close();
+// Somewhere else was opened behind it: it goes, unless something is written in it.
+export const leave = () => { if (box?.open && !written()) close(); };
 export const cancel = () => plainButton('Cancel', close);
 export const dialogOpen = () => !!box?.open;

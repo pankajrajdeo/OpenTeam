@@ -8,9 +8,9 @@ const one = matchMedia('(max-width: 860px)');          // one column: a view tak
 const SLIDE = { duration: 300, easing: 'cubic-bezier(.32, .72, 0, 1)', id: 'move', fill: 'backwards' };
 const GROW = { duration: 220, easing: 'cubic-bezier(.23, 1, .32, 1)', id: 'move' };
 
-// Only what follows a press moves, not what is drawn when the page is loaded. A phone may show its own movement for "back".
+// Only what follows a press moves, not what a key does and not what is drawn when the page is loaded. A phone may show its own movement for "back".
 let pressed = -1e9;
-for (const kind of ['click', 'keydown']) addEventListener(kind, () => { pressed = performance.now(); }, true);
+addEventListener('click', () => { pressed = performance.now(); }, true);
 addEventListener('popstate', (e) => { pressed = e.hasUAVisualTransition ? -1e9 : performance.now(); }, true);
 const asked = () => performance.now() - pressed < 700;
 
@@ -52,7 +52,7 @@ export function slide(change, after = () => {}) {
     Object.assign(el.style, { left: `${was.left}px`, width: `${was.width}px` });
     el.classList.add('leaving');
     el.inert = true;
-    const going = el.animate([{ transform: 'none' }, { transform: `translateX(${out < 0 ? -was.right : innerWidth - was.left}px)` }], { ...SLIDE, fill: 'both' });
+    const going = el.animate([{ transform: 'none' }, { transform: `translateX(${out < 0 ? -was.right : innerWidth - was.left}px)` }], { ...SLIDE, duration: 220, fill: 'both' });
     going.onfinish = () => { going.cancel(); stay(el); if (el === panel) after(); };
     if (el === panel) leaves = el;
   }

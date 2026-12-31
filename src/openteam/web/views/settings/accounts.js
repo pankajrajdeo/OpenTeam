@@ -49,8 +49,8 @@ function row(agent, login) {
     canAgain && (here.several || who?.signed_in === false) && { title: 'Sign in again', act: again },
     login.account && !own.from_config && { title: 'Remove…', bad: true, act: () => removeLogin(here, own) },
   ].filter(Boolean) : [];
-  const more = choices.length ? iconButton('more', `More for ${login.name} of ${agent.label}`, () => pick(more, `More for ${login.name}`, choices), { class: 'low', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'More' }) : '';
-  const hit = reached(login, agent.label);
+  const more = choices.length ? iconButton('more', `More for ${login.name} of ${label(agent.name)}`, () => pick(more, `More for ${login.name}`, choices), { class: 'low', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'More' }) : '';
+  const hit = reached(login, label(agent.name));
   return h('li', { class: 'acc' },
     h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', {}, login.name, login.default && agent.logins.length > 1 ? h('span', { class: 'badge' }, 'Your team uses it') : ''), about ? h('small', {}, about) : ''),
       h('span', { class: 'acts' }, who?.signed_in === false ? [state('yours', 'Not signed in'), canAgain ? button('Sign in', again, { class: 'low', 'aria-label': `Sign in to ${login.name}` }) : ''] : '', more)),
@@ -64,24 +64,24 @@ function row(agent, login) {
 
 const newAccount = (agent) => {
   const { organizations } = full(agent);
-  const el = button('New account', () => (organizations ? pick(el, `New account of ${agent.label}`, [
+  const el = button('New account', () => (organizations ? pick(el, `New account of ${label(agent.name)}`, [
     { title: 'Another account', act: () => addLogin(full(agent)) },
     { title: 'Another organization', about: 'Of the account you have', act: () => addLogin(full(agent), true) },
-  ]) : addLogin(full(agent))), { class: 'low', 'aria-label': `New account of ${agent.label}`, 'aria-haspopup': organizations ? 'menu' : null });
+  ]) : addLogin(full(agent))), { class: 'low', 'aria-label': `New account of ${label(agent.name)}`, 'aria-haspopup': organizations ? 'menu' : null });
   return el;
 };
 
 function agentPart(agent) {
   const here = full(agent);
   const read = agent.logins.map((l) => l.limits?.at).filter(Boolean).at(0);
-  return part([brand(agent.name), agent.label], here?.several ? newAccount(agent) : null,
+  return part([brand(agent.name), label(agent.name)], here?.several ? newAccount(agent) : null,
     agent.ok ? '' : h('p', { class: 'quiet' }, agent.reason ?? 'It is not ready on this computer.'),
     h('ul', { class: 'rows' }, agent.logins.map((l) => row(agent, l))),
     here?.found.length ? h('details', { 'data-key': `found ${agent.name}`, class: 'more' }, h('summary', {}, `${count(here.found.length, 'other account')} found on this computer`),
       h('ul', { class: 'rows' }, here.found.map((f) => h('li', {}, h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', {}, f.name), h('small', { class: 'mono' }, f.folder)),
         button('Use it here', () => act(`${agent.name} found`, () => post('/api/logins/use', { harness: agent.name, folder: f.folder }), changed), { class: 'low', 'aria-label': `Use the account ${f.name}` }))))), wrongAt(`${agent.name} found`)) : '',
     here && !here.several && here.by_hand.length ? h('details', { 'data-key': `hand ${agent.name}`, class: 'more' }, h('summary', {}, 'Use another account'),
-      h('p', { class: 'quiet' }, `${agent.label} holds one Google account at a time. To change it, run these in a terminal, one after the other, while nothing is running. They stop what runs in ${agent.label}.`),
+      h('p', { class: 'quiet' }, `${label(agent.name)} holds one Google account at a time. To change it, run these in a terminal, one after the other, while nothing is running. They stop what runs in ${label(agent.name)}.`),
       here.by_hand.map((c) => h('div', { class: 'copyline' }, h('code', { class: 'copied' }, c), copyButton(c)))) : '',
     read ? h('p', { class: 'quiet small' }, `Read ${onOrAt(read)}`) : '');
 }
@@ -105,7 +105,7 @@ function used() {
     })), h('div', { class: 'axis quiet small', 'aria-hidden': 'true' }, h('span', {}, day(days[0])), readout, h('span', {}, day(days.at(-1))))),
     members.length ? h('div', { class: 'table', tabindex: '0', role: 'region', 'aria-label': 'Used by each member' }, h('table', {},
       h('thead', {}, h('tr', {}, ['Member', 'Works with', 'Steps', 'Read', 'Written'].map((t, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, t)))),
-      h('tbody', {}, members.map((m) => h('tr', {}, h('td', {}, label(m.name)), h('td', {}, usage.data.harnesses.find((a) => a.name === m.harness)?.label ?? label(m.harness)),
+      h('tbody', {}, members.map((m) => h('tr', {}, h('td', {}, label(m.name)), h('td', {}, label(m.harness)),
         [m.turns, compact.format(m.input), compact.format(m.output)].map((n) => h('td', { class: 'num' }, n))))))) : '');
 }
 
@@ -127,8 +127,8 @@ function accountLines() {
   if (waits) return waits;
   return h('ul', { class: 'rows' }, usage.data.harnesses.filter((a) => a.ok).map((agent) => {
     const login = agent.logins.find((l) => l.default) ?? agent.logins[0];
-    const hit = reached(login, agent.label);
-    return h('li', { class: 'acc' }, h('div', { class: 'r' }, brand(agent.name), h('span', { class: 'what' }, h('b', {}, agent.label), agent.logins.length > 1 ? h('small', {}, `${login.name}, and ${count(agent.logins.length - 1, 'other account')}`) : '')),
+    const hit = reached(login, label(agent.name));
+    return h('li', { class: 'acc' }, h('div', { class: 'r' }, brand(agent.name), h('span', { class: 'what' }, h('b', {}, label(agent.name)), agent.logins.length > 1 ? h('small', {}, `${login.name}, and ${count(agent.logins.length - 1, 'other account')}`) : '')),
       hit ? h('p', {}, state('failed', hit)) : login.kind === 'subscription' ? meters(login) || h('p', { class: 'quiet small' }, 'What is left was not read yet.') : h('p', { class: 'quiet small' }, `Paid by use. Last 30 days: ${amount(login.spent.month)}`));
   }));
 }

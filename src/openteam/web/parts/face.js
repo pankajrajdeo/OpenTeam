@@ -1,5 +1,5 @@
 // Who it is: people are round, members are square. Each has a picture or the first letter of the name; the colour belongs to the name.
-import { h, icon } from './element.js';
+import { asset, h, icon } from './element.js';
 import { brand, hasBrand } from './brand.js';
 import { label } from './words.js';
 
@@ -25,7 +25,7 @@ export function setPictures(all) {
   return JSON.stringify(pictures) !== was;
 }
 export const pictureOf = (name) => pictures[name === 'crew' ? 'lead' : name.toLowerCase()] ?? null;
-export const photo = (id, more = {}) => h('img', { src: /^[0-9a-f]{32}$/.test(id) ? `/api/pictures/${id}` : `/assets/faces/${id}.webp`, alt: '', draggable: 'false', ...more });
+export const photo = (id, more = {}) => h('img', { src: /^[0-9a-f]{32}$/.test(id) ? `/api/pictures/${id}` : asset(`faces/${id}.webp`), alt: '', draggable: 'false', ...more });
 
 const PROGRAMS = new Set(['claude', 'codex', 'antigravity', 'copilot']);        // a program that works under its own name shows its own mark
 let programs = new Set();

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import logging
 import logging.handlers
@@ -45,6 +46,16 @@ POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src '
 FRAME_POLICY = ("sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
                 "img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; "
                 "base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+
+
+_seen = {"at": -9.0, "mark": ""}
+
+
+def _mark() -> str:
+    """Another one as soon as a file of the page is another. It is looked up once a second at most."""
+    if time.monotonic() - _seen["at"] > 1:
+        _seen.update(at=time.monotonic(), mark=hashlib.sha256("".join(f"{p}{s.st_mtime_ns}{s.st_size}" for p in sorted(WEB.rglob("*.*")) for s in [p.stat()]).encode()).hexdigest()[:12])
+    return _seen["mark"]
 
 
 class Server(ThreadingHTTPServer):
@@ -296,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, core.start_task(p, text=body.get("text"), project=body.get("project"),
                                                    request_id=request_id))
         if path == "/api/thread":
-            return self._send(200, core.say_in_thread(p, origin_ref=body.get("origin_ref"), text=body.get("text"), to=body.get("to"),
+            return self._send(200, core.say_in_thread(p, origin_ref=body.get("origin_ref"), room=body.get("room"), text=body.get("text"), to=body.get("to"),
                                                       project=body.get("project"), request_id=request_id, place=body.get("place"),
                                                       lead=body.get("lead"), now=body.get("now") is True, web=body.get("web"),
                                                       way=body.get("way"), earlier=body.get("earlier") if p.scope in config.CHATS else None, **more))
@@ -343,6 +354,9 @@ class Handler(BaseHTTPRequestHandler):
         return body
 
     def _static(self, path: str):
+        # A page names its own files with the mark of this state of them, so a browser may keep them until one changes.
+        found = re.fullmatch(r"/v/([0-9a-f]{12})(/.+)", path)
+        path = found.group(2) if found else path
         file = (WEB / ("index.html" if path == "/" else unquote(path).lstrip("/"))).resolve()
         if not file.is_relative_to(WEB) or file.suffix not in TYPES or not file.is_file():
             raise Refused("not_found", "No such page.", 404)
@@ -353,7 +367,11 @@ class Handler(BaseHTTPRequestHandler):
             more = {"Content-Security-Policy": FRAME_POLICY, "X-DNS-Prefetch-Control": "off"}
         elif file.name == "frame.js" or file.name.startswith("mermaid-"):
             more = {"Cross-Origin-Resource-Policy": "cross-origin"}
-        self._send(200, file.read_bytes(), TYPES[file.suffix], keep=file.parent.name in ("vendor", "fonts", "faces"), more=more)
+        body = file.read_bytes()
+        if file.suffix == ".html" and file.name not in ("frame.html", "offline.html"):
+            body = re.sub(rb'"/(app|views|styles|assets)/', rb'"/v/%s/\1/' % _mark().encode(), body)
+        keep = found.group(1) == _mark() if found else file.parent.name in ("vendor", "fonts", "faces")
+        self._send(200, body, TYPES[file.suffix], keep=keep, more=more)
 
     def _stream(self, p: Principal, after: int | None, room: str | None):
         core = self.server.core

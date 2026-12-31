@@ -6,6 +6,8 @@ window.theme = (chosen) => {
   if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.append(meta); }
   const dark = chosen === 'dark' || (chosen !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   meta.content = dark ? '#17181b' : '#ffffff';
+  root.dataset.turning = '';                  // all of it at once, nothing fades behind
+  requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.turning));
 };
 {
   const kept = () => { try { return localStorage.getItem('theme'); } catch { return null; } };   // null: the system's theme

@@ -159,7 +159,7 @@ class ProjectChecks:
         else:
             jobs = [("check", c["name"], c["command"]) for c in found["checks"] if names is None or c["name"] in names]
         if not jobs:
-            raise refuse("not_saved", "This project has no such command.", 404, next="Save it under Settings > Projects first.")
+            raise refuse("not_saved", "This project has no such command.", 404, next="Add it on the page of the project, under Set-up.")
         if self.core.writing(room["cwd"]):
             raise refuse("busy", "A member is changing files here now.", 409, next="Wait for it to finish, then run the checks.")
         with self.db.changed:

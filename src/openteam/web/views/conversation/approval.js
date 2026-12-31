@@ -4,6 +4,7 @@ import { button, linkButton, mainButton, plainButton, unread } from '../../parts
 import { clock, label, since, visible } from '../../parts/words.js';
 import { diffView } from '../../parts/diff.js';
 import { field } from '../../parts/field.js';
+import { below } from '../../parts/below.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
@@ -79,7 +80,7 @@ export function approvalCard(a, many) {
   const once = mainButton('Allow once', decide(true, 'once'));
   const task = a.scopes.includes('run') && here ? button(a.kind === 'edit' ? 'Allow all changes in this task' : 'Allow it for this task', decide(true, 'run')) : '';
   const every = a.scopes.includes('every') && here ? h('div', {}, linkButton(h('span', {}, 'Allow this every time for “', h('bdi', {}, detail.routine?.name), '”'), decide(true, 'every')),
-    h('p', { class: 'quiet small' }, 'Only this very command. You can take it back under Settings, Routines.')) : '';
+    h('p', { class: 'quiet small' }, 'Only this very command. You can take it back in this routine, under Routines in the list.')) : '';
   const all = detail.hidden ? whole(a, [once, task, every].filter(Boolean), problem) : '';
 
   // The member's reason is its own claim: it is quoted under the member's name, and what OpenTeam knows stands below it.
@@ -98,10 +99,7 @@ export function approvalCard(a, many) {
       edit || task ? h('div', { class: 'acts left' }, edit, task) : '', every,
       field(`Tell ${label(a.seat)} why not (optional)`, why)));
 
-  const card = h('section', { class: 'yours-card', 'aria-labelledby': 'asks-title' },
-    h('header', {}, icon('hand'), h('h2', { id: 'asks-title', tabindex: '-1' }, headed ? says() : [wants, a.kind === 'command' ? '' : [' ', subject]]),
-      h('span', { class: 'small num' }, many > 1 ? `1 of ${many}` : '')),
-    h('div', { class: 'inner', tabindex: '0', role: 'region', 'aria-label': 'What will happen' },
+  const inner = h('div', { class: 'inner', tabindex: '0', role: 'region', 'aria-label': 'What will happen' },
       detail.alarm ? careful(touches) : h('p', {}, touches),
       detail.outside ? careful('This file is outside the project, hidden, tells agents what to do, or runs by itself later. Look twice.') : '',
       detail.secret ? careful('It names a file that looks like it holds keys or passwords. Allow it only if you know why it has to leave.') : '',
@@ -114,7 +112,10 @@ export function approvalCard(a, many) {
       detail.diff && !detail.hidden ? diffView(detail.diff) : '', detail.input && !detail.hidden ? code(detail.input) : '',
       more,
       h('p', { class: 'quiet small' }, place?.project ? `In ${[place.project, place.copy ? `separate copy ${place.branch}` : place.branch, detail.folder].filter(Boolean).join(', ')}. ` : '',
-        `Asked ${since(a.at)}. Without an answer by ${clock.format(a.until * 1000)} it is not done.`), problem),
-    h('div', { class: 'acts' }, button('Don’t allow', decide(false), { class: 'first' }), once));
+        `Asked ${since(a.at)}. Without an answer by ${clock.format(a.until * 1000)} it is not done.`), problem);
+  const card = h('section', { class: 'yours-card decides', 'aria-labelledby': 'asks-title' },
+    h('header', {}, icon('hand'), h('h2', { id: 'asks-title', tabindex: '-1' }, headed ? says() : [wants, a.kind === 'command' ? '' : [' ', subject]]),
+      h('span', { class: 'small num' }, many > 1 ? `1 of ${many}` : '')),
+    inner, h('div', { class: 'acts' }, button('Don’t allow', decide(false), { class: 'first' }), below(inner), once));
   return card;
 }

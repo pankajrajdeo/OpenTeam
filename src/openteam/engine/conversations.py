@@ -72,8 +72,11 @@ class Conversations:
             return {"ref": ref, "rooms": [self.core.room(p, r["id"]) for r in found + teams],
                     "checks": self.core.routines.checks([r["id"] for r in found + teams]), "pulls": self.core.pull_watch.of([r["id"] for r in found + teams], unsent), **self.core.branches.of([r["id"] for r in found + teams])}
 
-    def say_in_thread(self, p: Principal, *, origin_ref=None, **more) -> dict:
-        """A message of the person. Something new was wanted, so what waited elsewhere in this conversation for a limit does not go on by itself."""
+    def say_in_thread(self, p: Principal, *, origin_ref=None, room=None, **more) -> dict:
+        """A message of the person. Something new was wanted, so what waited elsewhere in this conversation for a limit does not go on by itself.
+        `room`: the open conversation it was written in. When that was deleted meanwhile, nothing new begins in its place."""
+        if room and not self.db.one("SELECT 1 FROM rooms WHERE id=?", str(room)):
+            raise Refused("not_found", "This conversation is not here any more. It may have been deleted.", 404)
         done = self.said(p, origin_ref=origin_ref, **more)
         with self.db.tx():
             self.core.lasting.give_up([r for r in self.family(done["room"]) if r != done["room"]], "You wrote something new, so this does not go on by itself.")
@@ -240,6 +243,7 @@ class Conversations:
             for one in gone:
                 if self.db.one("SELECT 1 FROM rooms WHERE id=?", one):  # a lead takes its teams along
                     self.delete_room(one)
+            self.core._event("room", "", None, {"room": "", "state": "deleted"})      # it goes from every open page
         return {"deleted": gone}
 
     def delete_room(self, room_id: str) -> None:

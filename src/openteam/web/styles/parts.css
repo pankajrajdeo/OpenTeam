@@ -16,7 +16,8 @@
 .b[aria-busy="true"] { cursor: progress; }
 .b .chev { color: var(--quiet); }
 /* a button that reads as a link: opens or unfolds something in the text */
-.linkish { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--accent); font-size: inherit; font-weight: 500; text-align: start; cursor: pointer; }
+.linkish { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--accent); font-size: inherit; font-weight: 500; text-align: start; cursor: pointer; }
+@media (pointer: coarse) { .linkish::after { content: ""; position: absolute; inset: -8px -4px; } }
 .linkish:disabled { color: var(--quiet); cursor: default; }
 
 /* The turning ring: only while work goes on. */
@@ -150,6 +151,9 @@ button.taskbar { cursor: pointer; touch-action: manipulation; transition: transf
 .r .what { display: grid; min-width: 0; line-height: 1.4; } .r .what > b { font-weight: 500; overflow-wrap: anywhere; } .r .what > small { color: var(--quiet); font-size: var(--t13); overflow-wrap: anywhere; }
 
 /* notice.js: notes, an empty place, loading, what could not be loaded */
+/* clamped.js: the first lines of a long text */
+.clamps { display: grid; justify-items: start; max-width: 60ch; } .clamps > .clamped { width: 100%; max-height: 8lh; overflow: hidden; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; } .clamps > .clamped.all { max-height: none; }
+
 .note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8) var(--s12); padding: var(--s12) var(--s16); border-radius: var(--r); background: var(--side); }
 .note > p { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
 .note.warn { align-items: flex-start; flex-wrap: nowrap; background: var(--you-tint); } .note.warn > svg { flex: none; color: var(--you-text); } .note.bad { background: var(--bad-tint); } .note.bad > svg { color: var(--bad); } .note.good { background: var(--good-tint); } .note.good > svg { color: var(--good); }
@@ -171,7 +175,7 @@ button.taskbar { cursor: pointer; touch-action: manipulation; transition: transf
 
 /* diff.js: what changed in a file */
 .diff { overflow: auto; overscroll-behavior: contain; max-height: 60dvh; background: var(--ground); outline-offset: -2px; }
-.diff table { width: max-content; min-width: 100%; border-collapse: collapse; font: var(--t13)/20px var(--mono); font-variant-ligatures: none; font-feature-settings: normal; }
+.diff table { width: max-content; min-width: 100%; border-collapse: collapse; font: var(--t13)/1.55 var(--mono); font-variant-ligatures: none; font-feature-settings: normal; }
 .diff td { padding: 0; }
 .diff .n { width: 1%; min-width: 40px; padding: 0 var(--s8); color: var(--quiet); font-size: var(--t12); text-align: right; user-select: none; -webkit-user-select: none; }
 .diff .c { position: relative; padding: 0 var(--s16) 0 20px; white-space: pre; tab-size: 4; } .diff .c b { border-radius: 2px; font-weight: 400; }

@@ -87,6 +87,7 @@ def _titled(note: dict) -> str:
 class Memory:
     def __init__(self, core):
         self.core, self.db = core, core.db
+        self.refused = {}       # number: proposal, the last to which the person said no
         with self.db.tx():      # from the time when they were a setting
             for w in core._setting("proposals") or []:
                 self.db.insert("memory_proposals", project=w["project"], text=w["text"], by=w["by"], room=w["room"], door="web", at=w["at"])
@@ -436,7 +437,18 @@ class Memory:
             elif keep:
                 self.add(one["project"], text or one["text"], one["by"], one["replaces"], one["room"], "accepted", one["why"], one["seq"])
             self.db.run("DELETE FROM memory_proposals WHERE id=?", ident)
+            if not keep:
+                self.refused = {**dict(list(self.refused.items())[-19:]), ident: one}
         return {"kept": keep}
+
+    def ask_again(self, ident: int) -> dict:
+        """A no that was a mistake: the proposal waits again. Only the last ones, and until OpenTeam starts anew."""
+        with self.db.tx():
+            one = self.refused.pop(ident, None)
+            if not one:
+                raise refuse("not_found", "This proposal is not here any more.", 404)
+            self.db.insert("memory_proposals", **one)
+        return {"back": True}
 
     # ---- earlier versions, and where a line came from
 
@@ -750,4 +762,6 @@ def _restore(call, ident):
 
 @route("POST", r"/api/memory/(\d+)", "web")       # not the owner's token: a coding agent works with it, and could say yes to itself
 def _settle(call, ident):
+    if call.args.get("back") is True:
+        return call.core.memory.ask_again(int(ident))
     return call.core.memory.settle(int(ident), call.args.get("keep") is True, call.args.get("text"))

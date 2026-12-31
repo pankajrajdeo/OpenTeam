@@ -2,6 +2,7 @@
 import { $, h, icon } from '../../parts/element.js';
 import { brand, brandOf, hasBrand } from '../../parts/brand.js';
 import { button, unread } from '../../parts/button.js';
+import { below } from '../../parts/below.js';
 import { label } from '../../parts/words.js';
 import { markdown } from '../../parts/text.js';
 import { fileContext } from '../panel/viewer.js';
@@ -43,10 +44,12 @@ function toolCard(ask) {
 
 function questionCard(q, many) {
   const early = unread();
+  const inner = h('div', { class: 'inner' }, h('div', { class: 'prose', dir: 'auto' }, markdown(q.text, fileContext(q.room.room.id, q.files, { root: q.room.room.cwd }))));
+  inner.append(below(inner));
+  const short = q.options?.every((o) => o.length < 15);
   return h('section', { class: 'yours-card', 'aria-labelledby': 'asks-title' },
     h('header', {}, icon('hand'), h('h2', { id: 'asks-title', tabindex: '-1' }, `${label(q.sender)} needs your answer`), h('span', { class: 'small num' }, many > 1 ? `1 of ${many}` : '')),
-    h('div', { class: 'inner' }, h('div', { class: 'prose', dir: 'auto' }, markdown(q.text, fileContext(q.room.room.id, q.files, { root: q.room.room.cwd }))),
-      q.options?.length ? h('div', { class: 'answers' }, q.options.map((o) => h('button', { type: 'button', class: 'answer', dir: 'auto', onclick: (e) => { if (!early(e)) send(o); } }, o))) : ''));
+    inner, q.options?.length ? h('div', { class: `answers${short ? ' short' : ''}` }, q.options.map((o) => h('button', { type: 'button', class: 'answer', dir: 'auto', onclick: (e) => { if (!early(e)) send(o); } }, o))) : '');
 }
 
 export function drawAsks() {

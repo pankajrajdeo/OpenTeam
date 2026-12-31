@@ -354,7 +354,7 @@ export async function send(option, other) {
     hooks.redraw();
     done = question
       ? await api(`/api/rooms/${encodeURIComponent(question.room.room.id)}/say`, { text, files: ids, to: seatOf(question.room, question.sender) ? [question.sender] : undefined, request_id }, { patience: PATIENCE })
-      : await api(link ? '/api/link/start' : '/api/thread', { link: link?.id, origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, way: way ?? undefined, request_id, now, ...fresh }, { patience: PATIENCE });
+      : await api(link ? '/api/link/start' : '/api/thread', { link: link?.id, origin_ref: id ? app.talk.ref : ref, room: id ?? undefined, text, files: ids, to: to.length ? to : undefined, way: way ?? undefined, request_id, now, ...fresh }, { patience: PATIENCE });
     app.sent = null;
     Object.assign(chosen, { way: null, pair: false, lacks: false, now: false });
   } catch (error) {

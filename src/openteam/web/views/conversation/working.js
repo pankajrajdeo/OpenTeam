@@ -1,7 +1,7 @@
 // Over the message box: work that waits for a place, a limit or has a phase, and each piece of work with its own "Stop" when there are several.
 import { $, h } from '../../parts/element.js';
 import { busy as during, button } from '../../parts/button.js';
-import { compact, label, list, ticking } from '../../parts/words.js';
+import { label, list, ticking } from '../../parts/words.js';
 import { keyed } from '../../parts/keyed.js';
 import { state } from '../../parts/state.js';
 import { active, approvals, phase, rooms } from './talk.js';
@@ -42,13 +42,11 @@ export function drawWorking() {
     rows.push(...pauses);
     if (pauses.length && !busy.size) continue;
     const does = inside.map((r) => phase(active(r))).find(Boolean) ?? 'working';
-    // One alone is said by its tile and its steps. For more, one quiet line says how long all of it takes and what it used.
+    // One alone is said by its tile and its steps. For more, one quiet line says how long all of it takes.
     const turns = inside.flatMap((r) => (r.turns ?? []).filter((t) => t.run === active(r).id));
     if (busy.size && !several && does === 'working') {
-      const spent = turns.reduce((n, t) => n + (t.usage?.input ?? 0) + (t.usage?.output ?? 0), 0);
-      if (turns.length < 2 || !spent) continue;            // without a figure it would only repeat the times of the steps
-      const used = `${compact.format(spent)} tokens`;
-      rows.push({ key: run.id, sign: used, make: () => h('li', { class: 'so-far' }, ticking(run.started ?? Date.now() / 1000), h('span', {}, `in all, ${used}`)) });
+      if (turns.length < 2) continue;            // it would only repeat the time of the steps
+      rows.push({ key: run.id, sign: 'all', make: () => h('li', { class: 'so-far' }, ticking(run.started ?? Date.now() / 1000), h('span', {}, 'in all')) });
       continue;
     }
     const words = busy.size ? `${names} ${busy.size > 1 ? 'are' : 'is'} ${does}` : behind ? `Waits until ${label(behind.seat)} is done in this folder:` : shared?.joins ? 'Joins finished work' : shared?.until ? waitsFor({ until: shared.until, known: true }) : waits ? waits.replace(/\.$/, '') : 'Waits to start';

@@ -1,6 +1,6 @@
 // One entry of the conversation: a message with what was done for it, or a line of its history.
 import { $, h, icon } from '../../parts/element.js';
-import { copied, iconButton, linkButton, plainButton } from '../../parts/button.js';
+import { button, copied, iconButton, linkButton } from '../../parts/button.js';
 import { clock, count, date, label, lasted, list, when, who, everyone, capital } from '../../parts/words.js';
 import { brand } from '../../parts/brand.js';
 import { face } from '../../parts/face.js';
@@ -185,7 +185,7 @@ export function endRow(run) {
     lines.length ? '' : change,
     run.findings ? linkButton(`See ${count(run.findings, 'finding')}`, () => changesPanel(run.home.room.id)) : '',
     bad ? h('span', { class: 'why' }, reasonOf(run) || 'The program gave no reason.') : '',
-    again ? plainButton('Write it again', again, { class: 'low' }) : '',
+    again ? button('Write it again', again, { class: 'low' }) : '',
     lines.length ? '' : repeat), lines);
 }
 

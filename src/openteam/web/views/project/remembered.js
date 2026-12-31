@@ -34,7 +34,7 @@ export async function load(project) {
 
 function card(p, after, project) {
   const early = unread();
-  const decide = (keep) => (e) => { if (early(e)) return; busy(e.currentTarget, async () => { try { await api(`/api/memory/${p.id}`, { keep }); } catch (error) { sayBad(error.message); } await after(); }); };
+  const decide = (keep) => (e) => { if (early(e)) return; busy(e.currentTarget, async () => { let done = true; try { await api(`/api/memory/${p.id}`, { keep }); } catch (error) { done = false; sayBad(error.message); } await after(); if (done && !keep) say('It is not kept.', async () => { try { await api(`/api/memory/${p.id}`, { back: true }); } catch (error) { sayBad(error.message); } await after(); }); }); };
   const title = p.rewrite ? 'A shorter text for all of this is proposed' : p.note ? 'Shall this note be remembered?' : 'Shall this be remembered?';
   return h('section', { class: 'yours-card' }, h('header', {}, icon('hand'), h('h2', {}, title)),
     h('div', { class: 'inner' }, p.rewrite ? '' : [p.note ? h('p', {}, h('b', { dir: 'auto' }, p.title || p.note)) : '', h('p', { class: 'told', dir: 'auto' }, visible(p.text))],

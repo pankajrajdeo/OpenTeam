@@ -1,6 +1,6 @@
 // What every page of the settings is made of: its address and its head, what it reads from the server, how it says that
 // something went wrong, and drawing it again without taking the focus or the typed words from the person.
-import { $, h, icon } from '../../parts/element.js';
+import { adrift, $, h, icon } from '../../parts/element.js';
 import { bones, failed } from '../../parts/notice.js';
 import { announce } from '../notices.js';
 import { api } from '../../app/server.js';
@@ -99,6 +99,6 @@ export function undo(saying, work) {
   redraw();
 }
 // Where the focus goes when what was pressed is gone.
-export const toUndo = () => { if (!document.activeElement || document.activeElement === document.body) back?.querySelector('button')?.focus(); };
+export const toUndo = () => { if (adrift()) back?.querySelector('button')?.focus(); };
 export const dropUndo = () => { back = null; clearTimeout(timer); };
 export const scrollUp = () => { $('settings').scrollTop = 0; };

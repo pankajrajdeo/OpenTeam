@@ -54,7 +54,7 @@ async function follow(agent) {
 
 async function start(agent, path, body) {
   const answer = await post(path, body);
-  if (answer.state === 'done') { close(); await changed(); } else follow(agent.label);
+  if (answer.state === 'done') { close(); await changed(); } else follow(label(agent.name));
 }
 export const signAgain = (agent, login) => start(agent, '/api/logins/again', { harness: agent.name, account: login.account });
 
@@ -119,7 +119,7 @@ export function addLogin(agent, organization = false) {
   const how = several ? h('details', { class: 'more' }, h('summary', {}, 'My company pays another way'),
     h('fieldset', {}, h('legend', {}, 'How do you pay for Claude?'), choices('How do you pay for Claude?', agent.kinds.map((k) => [k, [brand(MARK[k], 'in'), HOW[k][0]], HOW[k][1]]), kind, (k) => { kind = k; draw(); }))) : '';
   draw();
-  dialog([brand(agent.name), organization ? 'Use another organization' : `Add a ${agent.label} account`], form(async (values) => {
+  dialog([brand(agent.name), organization ? 'Use another organization' : `Add a ${label(agent.name)} account`], form(async (values) => {
     const body = { harness: agent.name, kind, models: {}, keys: {} };
     for (const [key, value] of values) {
       const [group, rest] = key.split(':');

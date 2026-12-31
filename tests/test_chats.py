@@ -400,7 +400,8 @@ def test_a_colleagues_message_waits_and_runs_only_on_the_persons_press(stage):
     first = keep("1.0")
     assert keep("1.0") == first and not core.db.value("SELECT count(*) FROM rooms")
     assert [keep(f"2.{n}") for n in range(30)].count(None) == 11, "at most 20 wait for a channel"
-    core.waiting.decide(asked, first, "ignore")
+    for do, state in (("ignore", "ignored"), ("back", "waiting"), ("ignore", "ignored")):
+        assert core.waiting.decide(asked, first, do)["state"] == state
     last = keep("3.0")
     room = core.waiting.decide(asked, last, "run")["room"]
     stage.finish(room)

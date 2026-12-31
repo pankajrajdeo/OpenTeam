@@ -140,7 +140,7 @@ class Turns:
             login = self.core.accounts.take(turn_id, seat["harness"], seat["account"])
             key = self._session_key(room, seat, login)
             if seat["session_id"] and seat["session_key"] != key:
-                self._lose_session(turn, "its account, folder or sub-agents changed")
+                self._lose_session(turn, "its login, its folder or its helpers changed")
                 seat = {**seat, "session_id": None}
             copy = self.core.backs.copy_of(turn, seat, key)
             session = seat["session_id"] or (copy and copy["session"])
@@ -277,8 +277,8 @@ class Turns:
         self.db.run("UPDATE seats SET session_id=NULL, session_key=NULL, copy_of=NULL WHERE room=? AND name=?", turn["room"], turn["seat"])
         name = "The lead" if turn["seat"] == "lead" else turn["seat"]
         self.core._message(turn["room"], turn["run"], "openteam", "notice", f"{name} could not go back in its own memory: {why.rstrip('.')}. It starts "
-                           "fresh and reads the conversation up to here." if copying else f"{turn['seat']} lost its CLI session ({why}). It "
-                           "goes on in a new one, briefed from the transcript.", [turn["seat"]], turn=turn["id"])
+                           "fresh and reads the conversation up to here." if copying else f"{name} started fresh and reads the "
+                           f"conversation again, because {why.rstrip('.')}.", [turn["seat"]], turn=turn["id"])
 
     def started(self, turn_id: int, pid: int, pid_started: float) -> None:
         self.db.update("turns", turn_id, pid=pid, pid_started=pid_started)

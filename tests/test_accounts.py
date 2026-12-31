@@ -97,7 +97,7 @@ def test_members_without_a_login_of_their_own_follow_the_crews_and_a_change_star
     route(core, "POST", "/api/logins/default", harness="claude", account="work")
     room = say(core, "second", to=["claude"])
     assert turns(core)[-1]["env"]["CLAUDE_CONFIG_DIR"] == str(folder) and "--resume" not in turns(core)[-1]["argv"]
-    assert any("account, folder or sub-agents changed" in m["text"] for m in room["messages"])
+    assert any("started fresh" in m["text"] for m in room["messages"])
     say(core, "third", to=["claude"])
     assert "--resume" in turns(core)[-1]["argv"]                                   # the same login: the same session
     core.save_member(WEB, name="Old", harness="claude", account="main")          # a member can keep the usual one

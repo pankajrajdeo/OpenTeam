@@ -77,7 +77,9 @@ async function bring(now, lost, before) {
   const { key } = open;
   repaint(body, [bones('Loading the settings')]);
   try { ready[now.page] = await PAGES[now.page].load(); } catch {
-    if (open.key === key) repaint(body, [failed(new Error('This page of the settings could not be loaded.'), () => { open.key = ''; drawSettings(); })]);
+    if (open.key !== key) return;
+    open.broken = app.online === false;
+    repaint(body, [failed(new Error('This page could not be loaded.'), () => { open.key = ''; drawSettings(); })]);
     return;
   }
   if (open.key !== key || app.view !== 'settings') return;
@@ -97,6 +99,7 @@ export function drawSettings() {
   drawn = true;
   if (!app.me) { open = { key: '' }; repaint(body, [app.stateError ? failed(app.stateError, () => hooks.reload()) : bones('Loading the settings')]); return; }
   const key = address(now.page, { ...(now.of && { of: now.of }), ...(now.do && { do: now.do }) });
+  if (open.broken && app.online) open.key = '';      // the connection is back: once more, by itself
   if (key === open.key) {
     if (find.value.trim() || (ready[now.page]?.live && open.me !== app.me)) { open.me = app.me; paint(); }
     return;

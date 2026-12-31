@@ -1,6 +1,6 @@
 /* The page of a project with its tabs, what goes on in all of them, and the choice of a folder for a new one. */
 .project-frame { max-width: 1168px; margin: 0 auto; padding: 0 var(--s24) var(--s48); }
-.project-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s12); margin-bottom: var(--s16); border-bottom: 1px solid var(--line); } .project-top .tabs { margin-left: -10px; } .project-top .tabs .st { gap: 4px; }
+.project-top { display: flex; flex-wrap: wrap-reverse; align-items: center; justify-content: space-between; gap: var(--s12); margin-bottom: var(--s16); border-bottom: 1px solid var(--line); } .project-top .tabs { margin-left: -10px; } .project-top > .b { margin-left: auto; } .project-top .tabs .st { gap: 4px; }
 .project-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s32); } #project-body > .note { margin-bottom: var(--s24); }
 .project-frame h2 { font-size: var(--t16); }
 .part-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s12); min-height: 40px; margin-bottom: var(--s4); } .part-head > .b { margin-left: auto; }
@@ -35,11 +35,11 @@ dialog > .seg { margin-top: var(--s16); }
 @media (max-width: 700px) {
   .project-frame { padding: 0 calc(var(--s16) + env(safe-area-inset-right)) calc(var(--s48) + env(safe-area-inset-bottom)) calc(var(--s16) + env(safe-area-inset-left)); }
   .part-head > p { order: 1; flex-basis: 100%; }
-  .project-top { flex-wrap: wrap; gap: 0; } .project-top > .b { order: -1; margin: var(--s8) 0; }
+  .project-top { gap: 0; } .project-top > .b { margin: var(--s8) 0; }
 }
-@media (pointer: coarse) { .folders button { min-height: 44px; } .going .name::after { inset: -13px -8px; } .going .stands a::after { content: ""; position: absolute; inset: -10px -8px; } }
+@media (pointer: coarse) { .folders button { min-height: 44px; } .going .name::after { inset: -13px -8px; } .going .stands a::after { content: ""; position: absolute; inset: -13px -8px; } }
 @media (hover: hover) and (pointer: fine) { a.r:hover, .folders button:hover { background: var(--hover); } .going .name:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* waiting.js: what others ask for, with the whole of what they wrote */
-.waiting-rows .what > small { display: grid; gap: var(--s4); } .asked-text { max-height: 8lh; overflow-y: auto; color: var(--text); white-space: pre-wrap; unicode-bidi: plaintext; text-align: start; }
+.waiting-rows .what > small { display: grid; gap: var(--s4); }
 @media (max-width: 560px) { .waiting-rows .r { grid-template-columns: auto minmax(0, 1fr); } .waiting-rows .r > .acts { grid-column: 2; } }

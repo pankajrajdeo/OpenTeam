@@ -48,7 +48,7 @@ People and agents work together on a project. The page shows who works on what, 
 - Dark: ground not black, text not white, raised surfaces lighter. Changing the theme is not animated.
 - Group with space first, then a line, then a box. No box inside a box, no coloured bar down a side, no gradient, glow or glass. A shadow only on what floats and on the message box, with a thin line at most.
 - Radii are tokens: 4 for the smallest (marks, keys, bars), 6 for small things inside others, 9 for controls, 14 for surfaces, 20 for the message box and the card over it, full for people and counts. Inside a rounded box the inner radius is the outer one less the gap.
-- Space comes from 4, 8, 12, 16, 24, 32, 48. Tight inside a group, wide between groups, more above a heading than below.
+- Space comes from 4, 8, 12, 16, 24, 32, 48. Tight inside a group, wide between groups, more above a heading than below. Inside a control (a button, a chip, a row) 2, 6, 10 and 14 may stand between them.
 
 ## 5. Controls
 
@@ -65,7 +65,7 @@ People and agents work together on a project. The page shows who works on what, 
 ## 6. Movement
 
 - Movement explains a change or answers a press. Nothing moves on load, on refresh, by keyboard use or for things seen a hundred times a day.
-- Only `transform` and `opacity`, by transition, from tokens: press 100 ms, small things 150, panels and dialogs 220; leaving is faster than coming. Ease-out for coming and going. No bounce, nothing from scale 0, no `transition: all`.
+- Only `transform` and `opacity`, by transition, from tokens: press 100 ms, small things 150, panels and dialogs 220; leaving is faster than coming. The list and the panel are large and take 300 to come and 220 to leave. What a key does is there at once. Ease-out for coming and going. No bounce, nothing from scale 0, no `transition: all`.
 - Menus grow from their button; a panel leaves the way it came. Each movement can be turned round half way, and no state waits for the end of one.
 - Endless movement only while something really loads or works, and not off screen. Placeholders only after 300 ms.
 - With reduced movement, fades stay and travel goes.

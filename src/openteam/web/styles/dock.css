@@ -14,16 +14,18 @@
 .yours-card > header h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; } .yours-card > header h2:focus-visible { outline: 2px solid var(--accent); }
 .yours-card > header .small { white-space: nowrap; }
 .yours-card > .inner { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: var(--s8); min-height: 0; padding: var(--s12) var(--s16); overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
-.yours-card .inner > .diff { margin: var(--s4) calc(-1 * var(--s16)); max-height: none; overflow: auto hidden; }
+.yours-card .inner > .diff { margin: var(--s4) calc(-1 * var(--s16)); max-height: none; } .yours-card .diff table { width: 100%; } .yours-card .diff .c { white-space: pre-wrap; overflow-wrap: anywhere; }      /* what is allowed is seen whole, so its lines turn */
 .yours-card pre { padding: var(--s8) var(--s12); border-radius: var(--r-in); background: var(--side); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .yours-card .whole { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); } .yours-card mark { padding: 0 2px; background: var(--bad-tint); color: var(--bad); }
 .yours-card textarea { width: 100%; }
 .yours-card textarea.mono { font: var(--t13)/1.5 var(--mono); }
 .yours-card .careful { display: flex; gap: var(--s8); font-weight: 500; } .yours-card .careful svg { color: var(--bad); }
+.yours-card .below { margin-inline: auto; color: var(--quiet); } .yours-card > .inner > .below { position: sticky; bottom: 0; justify-self: end; margin-inline: 0; margin-top: calc(-1 * var(--small) - var(--s8)); box-shadow: var(--float); }
 .yours-card > .acts { flex: none; justify-content: flex-end; padding: var(--s8) var(--s16) var(--s16); }
 .yours-card .inner > .more > .stacked > .acts { justify-content: flex-start; }
-.answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--s8); }
-.answer { min-height: 44px; padding: var(--s8) var(--s12); border: 1px solid var(--rim); border-radius: var(--r); background: var(--raised); font-weight: 500; line-height: 1.4; text-align: start; overflow-wrap: anywhere; cursor: pointer; transition: transform var(--press) var(--ease); }
+.answers { display: grid; flex: 0 1 auto; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); grid-auto-rows: max-content; gap: var(--s8); min-height: 60px; padding: 2px var(--s16) var(--s16); overflow-y: auto; overscroll-behavior: contain; }
+.answers.short { grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); } .answers.short > .answer { text-align: center; }
+.answer { min-height: 44px; padding: var(--s8) var(--s12); border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); font-weight: 500; line-height: 1.4; text-align: start; overflow-wrap: anywhere; cursor: pointer; transition: transform var(--press) var(--ease); }
 .answer:active { transform: scale(.98); }
 
 .work.dropping::after { content: "Drop the files to add them to the message"; position: absolute; inset: var(--s12); z-index: var(--z-float); display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: var(--r-out); background: color-mix(in oklab, var(--ground) 88%, transparent); font-weight: 500; pointer-events: none; }
@@ -37,8 +39,10 @@
 .dock:has(.yours-card) { max-height: min(72dvh, 100dvh - 144px); }
 .dock:has(.yours-card) > .col { display: flex; flex-direction: column; } .dock .col > * { flex: none; }
 .asks:not([hidden]) { display: flex; flex-direction: column; flex: 0 1 auto !important; min-height: 0; }
-@media (max-height: 700px) { .yours-card { max-height: 46dvh; } }
-@media (max-height: 480px) { .dock { padding-bottom: calc(var(--s8) + env(safe-area-inset-bottom)); } .dock:has(.yours-card) { max-height: calc(100dvh - 104px); } .yours-card > header { min-height: 36px; padding-block: 2px; } .yours-card > .inner { padding-block: var(--s4); } .yours-card > .acts { flex-wrap: nowrap; padding: var(--s4) var(--s8) var(--s8); } }
+@media (max-height: 700px) { .yours-card:not(.decides) { max-height: 50dvh; } }
+/* On a short screen a yes or no comes before a message: the box waits until it is given. */
+@media (max-height: 560px) { .dock:has(.decides) .composer { display: none; } }
+@media (max-height: 480px) { .dock { padding-bottom: calc(var(--s8) + env(safe-area-inset-bottom)); } .dock:has(.yours-card) { max-height: calc(100dvh - 104px); } .yours-card > header { min-height: 36px; padding-block: 2px; } .yours-card > .inner { padding-block: var(--s4); } .yours-card > .acts { flex-wrap: nowrap; padding: var(--s4) var(--s8) var(--s8); } .answers { padding: 0 var(--s8) var(--s8); min-height: 52px; } }
 body.keyboard .dock { padding-bottom: var(--s8); }
 body.keyboard dialog { max-height: calc(var(--seen) - 16px); margin-top: var(--s8); }
 @media (prefers-reduced-motion: reduce) { .answer:active { transform: none; } }

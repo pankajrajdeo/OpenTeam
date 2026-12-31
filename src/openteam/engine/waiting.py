@@ -128,12 +128,17 @@ class Waiting:
     def decide(self, p: Principal, ident, do) -> dict:
         self.expire()
         row = self.get(p, ident)
-        if do not in ("run", "ignore"):
-            raise Refused("invalid", "Say run or ignore.", allowed=("run", "ignore"))
+        if do not in ("run", "ignore", "back"):
+            raise Refused("invalid", "Say run, ignore or back.", allowed=("run", "ignore", "back"))
         if row["kind"] == "github" and p.scope != "web":
             raise Refused("not_allowed", "A request from GitHub is decided on the OpenTeam page.", 403)
         with self.db.tx():
             row = self.db.one("SELECT * FROM waiting WHERE id=?", row["id"])
+            if do == "back":        # ignored by mistake
+                if row["state"] == "ignored":
+                    self.db.update("waiting", row["id"], state="waiting")
+                    self._changed()
+                return self.shown({**row, "state": "waiting"} if row["state"] == "ignored" else row)
             if row["state"] != "waiting":
                 if row["state"] in (("run", "starting") if do == "run" else ("ignored",)):
                     return self.shown(row)

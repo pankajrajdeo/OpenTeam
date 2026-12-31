@@ -50,6 +50,9 @@ label.talk { grid-template-columns: 18px minmax(0, 1fr); gap: var(--s12); cursor
 #foot .gauge { width: 16px; height: 16px; margin-left: auto; }
 .gauge { fill: none; stroke-width: 2.5; rotate: -90deg; } .gauge circle { stroke: var(--line); } .gauge circle + circle { stroke: var(--edge); } .gauge.near circle + circle { stroke: var(--text); }
 #list-show { display: none; }
+/* a finger sees that it was felt */
+@media (pointer: coarse) { :is(.talk, .always, #foot a):active { background: var(--chosen); } }
+@media (max-width: 700px) { .top h1.cut { display: -webkit-box; font-size: var(--t14); -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } }
 #foot a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: var(--r); color: inherit; font-weight: 500; text-decoration: none; outline-offset: -2px; }
 #foot a[aria-current] { background: var(--chosen); }
 /* what the search found, and the message that a hit leads to */
@@ -67,10 +70,10 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
 #about a { position: relative; color: inherit; } #about .i { margin-inline-end: 6px; vertical-align: -3px; } #about a::after { content: ""; position: absolute; inset: -4px -6px -10px; }
 @media (pointer: coarse) { .list h2 a { min-width: 44px; min-height: 44px; } #about a::after { inset: -12px -8px -16px; } }
 .top .back { display: none; }
-/* The name of the conversation comes first: where the column is narrow, the usage is a ring and a number. */
-#usage-open { flex: none; gap: 6px; } #usage-open .gauge { width: 16px; height: 16px; } #usage-open .gauge { display: none; }
-#usage-open .full { display: inline; } #usage-open .short { display: none; font-variant-numeric: tabular-nums; }
-@container top (max-width: 620px) { #usage-open .full { display: none; } #usage-open .gauge, #usage-open .short { display: inline; } }
+/* The name of the conversation comes first: where the column is narrow, the usage is a mark and a number. */
+#usage-open { flex: none; gap: 6px; }
+#usage-open .full { display: inline; } #usage-open .short { display: none; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+@container top (max-width: 620px) { #usage-open .full { display: none; } #usage-open .short { display: inline-flex; } }
 .work.scrolled > .top { box-shadow: 0 1px 0 var(--line); position: relative; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
 .col { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24); }

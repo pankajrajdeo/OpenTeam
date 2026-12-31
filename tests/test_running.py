@@ -126,7 +126,7 @@ def test_a_lost_session_or_changed_account_starts_again_from_the_brief(stage, re
     for seat in "ab":
         prompt = stage.prompts(seat)[-1]
         assert "the first request" in prompt and f"answer of {seat}" in history(prompt)      # what it no longer remembers
-        assert any(f"{seat} lost its CLI session" in n for n in result["notices"])
+        assert any(f"{seat} started fresh" in n for n in result["notices"])
     assert stage.core._seats(room)[0]["session_id"] not in lost
 
 

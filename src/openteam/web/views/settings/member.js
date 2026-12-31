@@ -61,7 +61,7 @@ export function editMember(member, harness) {
     await give(body.name, picture.value());
     close();
     await hooks.reload();
-  }, picture.el, field('Name', h('input', { oninput: (e) => picture.rename(e.target.value), name: 'name', value: member?.name ?? '', required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'Letters, digits, - and _, beginning with a letter', autocomplete: 'off', spellcheck: 'false', placeholder: 'Ada…' }), 'One word of up to 24 letters. Write @ and the name to ask this member.'),
+  }, picture.el, field('Name', h('input', { oninput: (e) => picture.rename(e.target.value), name: 'name', value: member?.name ?? '', required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'One word of plain letters (A to Z), digits, - or _, for example Zoe.', autocomplete: 'off', spellcheck: 'false', placeholder: 'Ada…' }), 'One word of up to 24 letters, A to Z. Write @ and the name to ask this member.'),
   picked.all[0],
   field('Good at (optional)', h('textarea', { name: 'role', maxlength: 1000, rows: 2, dir: 'auto', placeholder: 'Finds mistakes that tests do not catch…' }, member?.role ?? ''), 'The lead reads this when it chooses who does what.'),
   h('details', { class: 'more', open: unusual }, h('summary', {}, 'Advanced'), h('div', { class: 'stacked' }, modelField, typedField, effortField, account, reach.box, may.box, own.box)),

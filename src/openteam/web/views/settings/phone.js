@@ -97,9 +97,9 @@ export function draw() {
   const again = () => h('p', { class: 'quiet small' }, 'This page checks again by itself.');
   const trouble = () => h('p', {}, `${data.problem} ${(data.next ?? '').replace(/, then try again\.$/, '.')}`);      // the page tries by itself
   const steps = [
-    ['Tailscale is installed', h('p', {}, 'Tailscale is the free app that makes a private network between your computer and your phone. Install it on this computer.'), out('https://tailscale.com/download', 'Get Tailscale'), again()],
-    ['Signed in to Tailscale', trouble(), again()],
-    ['Name and certificate ready', trouble(), out(ADMIN, 'Open the Tailscale settings'), again()],
+    [data.step > 0 ? 'Tailscale is installed' : 'Install Tailscale', h('p', {}, 'Tailscale is the free app that makes a private network between your computer and your phone. It goes on this computer first.'), out('https://tailscale.com/download', 'Get Tailscale'), again()],
+    [data.step > 1 ? 'Signed in to Tailscale' : 'Sign in to Tailscale', trouble(), again()],
+    [data.step > 2 ? 'Name and certificate ready' : 'Get a name and a certificate', trouble(), out(ADMIN, 'Open the Tailscale settings'), again()],
     ['Scan this code', h('div', { class: 'stacked' }, power, data.on ? pairing() : '')],
   ];
   return [head,

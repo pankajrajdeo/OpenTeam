@@ -19,4 +19,9 @@ export function keyed(box, items) {
   while (box.children.length > items.length) box.lastElementChild.remove();
   box.kept = now;
   if (next?.isConnected && document.activeElement !== next) next.focus({ preventScroll: true });
+  // What was pressed is gone: the focus stays near, on the heading over it.
+  if (held && !held.isConnected && document.activeElement === document.body) {
+    const head = [box.closest('section')?.querySelector('h2'), document.querySelector('.work > .top h1')].find((x) => x?.checkVisibility());
+    if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
+  }
 }

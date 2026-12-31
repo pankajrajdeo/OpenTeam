@@ -130,7 +130,7 @@ export function remove(all) {
 export async function doAgain(room) {
   try {
     const [found, { editRoutine }] = await Promise.all([api(`/api/conversations/${encodeURIComponent(room)}/again`), import('./settings/routine.js')]);
-    editRoutine(found, async () => { await hooks.reload(); hooks.refresh(); say('Routine added. You find it under Settings > Routines.'); });
+    editRoutine(found, async () => { await hooks.reload(); hooks.refresh(); say('Routine added. It stands under Routines, in the list.'); });
   } catch (error) { sayBad(error.message); }
 }
 

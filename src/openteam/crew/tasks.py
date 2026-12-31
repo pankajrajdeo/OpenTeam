@@ -533,11 +533,11 @@ class Tasks(Handout, Joining):
         made = [t for t in tasks if t["kind"] == "member" and t["write"] and t["state"] == "done"]
         if any(json.loads(t["files"] or "[]") for t in made):
             project = self.core._project(self.db.one("SELECT * FROM rooms WHERE id=?", room))
-            out.append(self._checks_say(room) or ("The checks of the project did not run on the joined work." if project and config.project(project)["checks"] else
-                                                  "This project has no checks, so nothing was run on the joined work."))
+            out.append(self._checks_say(room) or ("The automatic tests of the project did not run on the result." if project and config.project(project)["checks"] else
+                                                  "This project has no automatic tests, so the result was not tested."))
         alone = [t["number"] for t in made if not any(t["number"] in json.loads(u["after"]) and u["state"] == "done" and u["who"] != t["who"] for u in tasks)]
         if alone:
-            out.append(f"Not looked at by anyone but its author: {', '.join(map(str, alone))}.")
+            out.append(f"Not checked by a second member: task{'s' if len(alone) > 1 else ''} {', '.join(map(str, alone))}.")
         return " ".join(out)
 
     def _doubt(self, room: str, tasks: list[dict]) -> bool:

@@ -33,7 +33,7 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .write { display: grid; grid-template: "text text text text" auto "plus who mic send" auto / auto minmax(0, 1fr) auto auto; align-items: center; gap: 2px var(--s4); padding: var(--s8); }
 #plus, #voice-cancel { grid-area: plus; } .compose-text { grid-area: text; } #mic, #meter { grid-area: mic; } #send { grid-area: send; }
 .compose-text { position: relative; min-width: 0; }
-.compose-text textarea, .mirror { display: block; width: 100%; padding: 6px var(--s8); border: 0; background: none; font-size: var(--t16); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compose-text textarea, .mirror { display: block; width: 100%; padding: 6px var(--s8); border: 0; background: none; font-size: var(--t16); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .compose-text textarea { position: relative; min-height: var(--slot); max-height: min(264px, 34dvh); overflow-y: auto; overscroll-behavior: contain; outline: 0; resize: none; field-sizing: content; scrollbar-width: thin; }
 .compose-text textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mirror { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; }
@@ -46,15 +46,16 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .loud i { width: 3px; height: 20px; border-radius: 2px; background: var(--accent); transform: scaleY(.15); transition: transform var(--press) linear; }
 .attached { display: flex; flex-wrap: wrap; gap: var(--s8); max-height: max(116px, 28dvh); padding: var(--s8) var(--s8) 0; overflow-y: auto; }
 
-/* Below it: where, and how far. Nothing here shrinks: where there is no room, ground.js takes words away one item at a time. */
+/* Below it: where, and how far. Only the name of the folder shrinks: where there is no room, ground.js takes words away one item at a time. */
 .ground { display: flex; gap: var(--s4); padding: 2px var(--s4) 0; }
 .ground button { position: relative; display: flex; flex: none; min-height: 28px; align-items: center; justify-content: center; padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--text); font-size: var(--t13); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .ground button::after { content: ""; position: absolute; inset: -2px 0 -6px; } .ground button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
-.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .cut { max-width: 22ch; } #model .effort { color: var(--quiet); } .ground .nearly { flex: none; color: var(--you-text); } .ground .on-web { margin-inline-start: 10px; } .ground .far .on-web, .ground .far .on-web svg { color: var(--quiet); } .ground button svg { color: var(--quiet); } #access.far, #access.far svg { color: var(--far); } #model { margin-left: auto; } .ground .chev { margin-inline-start: 6px; }
+.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .cut { max-width: 22ch; } #model .effort { color: var(--quiet); } .ground .nearly { flex: none; color: var(--you-text); } .ground .on-web { margin-inline-start: 10px; } .ground.tight #place { flex: 0 1 auto; min-width: 76px; } .ground.wraps { flex-wrap: wrap; }
+.ground .far .on-web, .ground .far .on-web svg { color: var(--quiet); } .ground button svg { color: var(--quiet); } #access.far, #access.far svg { color: var(--far); } #model { margin-left: auto; } .ground .chev { margin-inline-start: 6px; }
 .ground .effort.tiny { display: none; } .ground .tiny .cut { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .ground button.tiny .chev { display: none; } .ground button.tiny { min-width: 32px; } .ground button.tiny .effort { display: none; }
 /* on or off: two answer, and check each other */
 #second[aria-pressed="true"] { background: var(--work-tint); color: var(--accent); } #second[aria-pressed="true"] svg { color: inherit; }
-@media (max-width: 480px) { .ground { gap: 0; } .ground button { padding: 0 6px; } .ground .chev { margin-inline-start: 2px; } }
+@media (max-width: 480px) { .ground { gap: 0; } .ground button { padding: 0 6px; } .ground .chev { display: none; } }
 
 /* Under the first conversations: a first task to choose, or the programs where none is ready. All in one place, so that the box does not jump. */
 .ideas { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: var(--s16); padding: 0 var(--s8); } .ideas > * { grid-area: 1 / 1; align-self: start; }
@@ -91,8 +92,8 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 }
 /* A card that waits for the person needs the room. Plus has what is below the box then. */
 @media (max-width: 700px), (max-height: 640px) { .dock:has(.yours-card) :is(.crew-row, .ground, .link-card, .attached) { display: none; } }
-@media (max-height: 480px) { .compose-text textarea { max-height: 84px; } .ground { display: none; } .work.begins::after { display: none; } }
-@media (pointer: coarse) { .ground button { min-width: 44px; min-height: 36px; } .ground button::after { inset: -2px 0 -6px; } button.says::after { inset: -14px 0 0; } }
+@media (max-height: 480px) { .compose-text textarea { max-height: 84px; } .work.begins::after { display: none; } }
+@media (pointer: coarse) { .ground button, .ground button.tiny { min-width: 44px; min-height: 36px; } .ground button::after { inset: -2px 0 -6px; } button.says::after { inset: -14px 0 0; } }
 body.keyboard .compose-text textarea { max-height: calc(var(--seen) * .3); } body.keyboard .ground { display: none; }
 @media (prefers-reduced-motion: reduce) { .tile, .slot, .loud i { transition: none; } .slot:active { transform: none; } }
 @media (forced-colors: active) { .compose-box, .tile { border: 1px solid; } .tile[aria-pressed="true"], .mentions li[aria-selected="true"] { outline: 2px solid Highlight; } .mirror { display: none; } }
