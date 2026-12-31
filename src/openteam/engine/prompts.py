@@ -145,6 +145,8 @@ def _phase(stage: dict, write: bool) -> str:
 
 
 def _does(stage: dict, write: bool) -> str:
+    if stage.get("says"):                                  # a check of a finished change (review.py)
+        return stage["says"]
     phase, builder = stage["phase"], " and ".join(stage["works"])
     if phase == "plan":
         return ("Write the plan, and nothing else: in this turn nobody changes a file. Look at the files first. Say what will be done and in which order, "
@@ -174,7 +176,7 @@ def _does(stage: dict, write: bool) -> str:
 
 SHARED = ("""Your notes hold the task list as it is now. What the members report is a claim: look at the result itself, in your working folder, where all finished work is joined.
 - Something failed or was stopped: settle it with `change_task`, or tell the person what stands in the way.
-- Something is missing, does not fit together, or was checked by nobody but its author: plan a task for exactly that with `plan_tasks`, the check for another member than the author. In both cases end your turn without `submit_result`.
+- Something is missing, does not fit together, or was checked by nobody but its author: plan a task for exactly that with `plan_tasks`, the check for another member than the author. "Checked by" in your notes means that a second agent has checked the whole: plan no other check then. In both cases end your turn without `submit_result`.
 - All is there and checked: hand in your reply with `submit_result`: the outcome first, what was made and where, how it was checked, and what is open or waits for a person. The person decides whether it is brought into the project; do not say that it has been.""")
 
 

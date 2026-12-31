@@ -26,9 +26,11 @@ def told(*plan):
     return [{"done_when": PROOF, **t} for t in plan]
 
 
-def crew(stage, repo, home, plan, work, then=None, **tables):
-    """A lead that makes this plan, members that do `work(number, spec, tools)`, and a lead that ends it."""
+def crew(stage, repo, home, plan, work, then=None, check=False, **tables):
+    """A lead that makes this plan, members that do `work(number, spec, tools)`, and a lead that ends it. `check`: a second
+    agent checks the result (test_review.py)."""
     configure(home, repo, **tables)
+    stage.core.tasks.save_crew(WEB, "site", check=check)
     stage.core.grant("site", "web", hours=1)
     for name, harness in (("Ada", "codex"), ("Grace", "codex"), ("Lin", "claude")):
         stage.core.save_member(WEB, name=name, harness=harness)

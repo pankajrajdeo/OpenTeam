@@ -179,6 +179,8 @@ class Runs:
             self.core.accounts.share.ended(run)
         if run["policy"].get("answers"):
             return self.core.peers.answered(run, state, wake)
+        if run["flow"] and run["flow"].get("review"):     # the lead of shared work hears of it with the tasks (handout.py)
+            return self.core.reviews.ended(run, state)
         task = self.core.tasks.ended(run, state)
         parent = self.core._run(run["parent_run"]) if run["parent_run"] else None
         if not parent or parent["state"] not in ACTIVE:

@@ -63,7 +63,9 @@ class Handout:
         news = [t for t in tasks if not t["told"] and t["state"] in SETTLED]
         moving = any(t["state"] in ("doing", "joining") or self._waits(t) for t in tasks) or bool(self._ready(tasks))
         if news and not busy and (not moving or any(t["state"] in ("failed", "stopped") for t in news)):
-            self._wake(run, news)
+            told = "" if moving or any(t["state"] in ("failed", "stopped") for t in news) else core.reviews.of_work(room, run)
+            if told is not None:             # else a second agent checks the whole just now
+                self._wake(run, news, told)
 
     def _remind(self, room: dict) -> None:
         """What waits for a person says so once more, a day after it could begin."""
@@ -203,8 +205,9 @@ class Handout:
         return (f"Task {task['number']}, {task['title']} ({self._for(task)}):\n{result[:BUILT_ON_CHARS]}{cut}" +
                 (f"\nChanged, and joined into the files you have: {', '.join(files[:60])}{' and more' if len(files) > 60 else ''}." if files else ""))
 
-    def _wake(self, run: dict, news: list[dict]) -> None:
+    def _wake(self, run: dict, news: list[dict], checked: str = "") -> None:
         core = self.core
+        checked, by = core.reviews.lead_hears(run["room"], checked) if checked else ("", None)
         with self.db.tx():
             run = core._run(run["id"])
             if run["state"] not in ("queued", "running", "needs_input"):
@@ -217,6 +220,8 @@ class Handout:
                 seqs.append(core._message(run["room"], run["id"], "openteam", "notice", f"Task {t['number']}, {t['title']} ({self._for(t)}): {self._word(t, [])}." +
                                           (f" {t['error'].rstrip('.')}." if t["error"] else "") + changed + said + (f" {self._checks_say(run['room'])}" if t is joined else ""), ["lead"], ref_run=t["child_run"]))
                 self.db.update("tasks", t["id"], told=1)
+            if checked:
+                seqs.append(core._message(run["room"], run["id"], "openteam", "notice", checked, ["lead"], ref_run=by))
             self.db.update("runs", run["id"], deadline=core.lasting.deadline(run))
             if not core._queue(run, "lead", "inbox", seqs):
                 core.advance(run["id"])

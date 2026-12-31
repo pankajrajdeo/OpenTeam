@@ -99,7 +99,7 @@ def of_run(core, run: dict) -> dict | None:
             names["deleted" if last == "deleted" else "made" if first == "made" else "changed"].append((name, folder))
     room = db.one("SELECT * FROM rooms WHERE id=?", run["room"])
     shared = bool(core.tasks.of(run["room"]))
-    checks = [] if shared else _checked(core, room, steps, edited, family)        # shared work: its lead says how the checks stood
+    checks = [] if shared else checked(core, room, steps, edited, family)        # shared work: its lead says how the checks stood
     if not any(names.values()) and not checks and not unsure:
         return None
     asked = db.value(f"SELECT count(*) FROM approvals WHERE run IN ({marks}) AND state IN ('allowed','denied')", *family)
@@ -114,8 +114,9 @@ def _path(room: dict, name: str, folder: str | None) -> str | None:
     return None if path.startswith("..") else path
 
 
-def _checked(core, room: dict, steps: list[dict], edited: list[dict], family: list[int]) -> list[dict]:
-    """The last result of each check. `early`: files were changed after it."""
+def checked(core, room: dict, steps: list[dict], edited: list[dict], family: list[int], rows=()) -> list[dict]:
+    """The last result of each check. `early`: files were changed after it. `rows` are the changes of others in the same work (`edits`); that the
+    work of a member was joined (`child` is its room) changes nothing for what it had tested itself."""
     from ..system import config
     project = core._project(room)
     saved = {c["command"].strip(): c["name"] for c in config.project(project)["checks"]} if project else {}
@@ -128,9 +129,10 @@ def _checked(core, room: dict, steps: list[dict], edited: list[dict], family: li
         name, sure = (saved[command], True) if command in saved else check_in(command) or (None, False)
         if name:
             state = "unknown" if not sure else "failed" if step["state"] == "failed" or detail.get("exit") else "passed"
-            found.append({"name": name, "state": state, "at": step["started"], "early": any(e["started"] > step["started"] for e in edited if e["room"] == step["room"])})
+            found.append({"name": name, "state": state, "at": step["started"], "early": any(e["started"] > step["started"] for e in edited if e["room"] == step["room"]) or
+                          any(r["at"] > step["started"] and r.get("child") != step["room"] for r in rows)})
     for row in core.db.all(f"SELECT * FROM check_runs WHERE kind='check' AND state IN ('passed','failed','timeout') AND run IN ({','.join('?' * len(family))})", *family):
-        found.append({"name": row["name"], "state": row["state"], "at": row["started"], "early": False})
+        found.append({"name": row["name"], "state": row["state"], "at": row["started"], "early": any(r["at"] > row["started"] for r in rows)})
     for one in sorted(found, key=lambda c: c.pop("at")):
         out[one["name"]] = one
     return list(out.values())

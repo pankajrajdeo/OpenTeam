@@ -545,6 +545,7 @@ def _changes(call, ident):
     seen = {(r["path"], r["hash"]) for r in core.db.all("SELECT path, hash FROM seen WHERE room=?", ident)}
     out["findings"] = findings.listed(core, ident, top)
     out["order"] = orders.listed(core, ident, run, out["files"])
+    out["review"] = core.reviews.shown(ident)
     for f in out["files"]:
         f["parts"] = [{"id": p["id"], "hash": p["hash"], "seen": (f["name"], p["hash"]) in seen} for p in f["parts"]]
         f["seen"] = all(p["seen"] for p in f["parts"])

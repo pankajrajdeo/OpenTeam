@@ -51,9 +51,10 @@ class Tasks(Handout, Joining):
     def crew(self, project: str | None) -> dict:
         """The lead, the members and the people of a project. Without members, everyone may be given a task."""
         kept = (self.core._setting("project_crew", {}) or {}).get(project or "") or {}
-        return {"lead": kept.get("lead"), "members": kept.get("members") or [], "people": kept.get("people") or [], "plan_first": bool(kept.get("plan_first"))}
+        return {"lead": kept.get("lead"), "members": kept.get("members") or [], "people": kept.get("people") or [], "plan_first": bool(kept.get("plan_first")), "check": kept.get("check")}
 
-    def save_crew(self, p, project: str, *, lead=None, members=None, people=None, plan_first=False) -> dict:
+    def save_crew(self, p, project: str, *, lead=None, members=None, people=None, plan_first=False, check=None) -> dict:
+        """`check`: whether the result of shared work is checked by a second agent; without it, that stays as it is."""
         core = self.core
         core._allow(p, "owner", "web")
         if project not in config.load()["projects"]:
@@ -76,10 +77,21 @@ class Tasks(Handout, Joining):
             taken.add(name.lower())
             everyone.append({"name": name, "about": redact(about) or None})
         made = {"lead": known(lead) if lead else None, "members": list(dict.fromkeys(known(m) for m in members or [])), "people": everyone[:20],
-                "plan_first": bool(plan_first)}
+                "plan_first": bool(plan_first), "check": check if isinstance(check, bool) else self.crew(project)["check"]}
         with self.db.tx():
             core._set("project_crew", {**(core._setting("project_crew", {}) or {}), project: made})
         return self.crew(project)
+
+    def set_check(self, p, room: str, on) -> dict:
+        """The switch on the plan: whether the result is checked by a second agent, in this project from now on."""
+        self.core._allow(p, "owner", "web")
+        project = self.core._room(p, room)["project"]
+        if not project or not isinstance(on, bool):
+            raise refuse("invalid", "Say true or false, for a conversation about a project.")
+        with self.db.tx():
+            self.core._set("project_crew", {**(self.core._setting("project_crew", {}) or {}), project: {**self.crew(project), "check": on}})
+            self.core._event("room", room, None, {"room": room, "state": "task"})
+        return {"check": on}
 
     def renamed(self, old: str, new: str | None) -> None:
         """A member has a new name, or is gone. The caller holds the transaction."""
@@ -99,6 +111,7 @@ class Tasks(Handout, Joining):
             self.core._set("project_crew", crews)
             if new:
                 self.db.run("UPDATE tasks SET project=? WHERE project=?", new, old)
+                self.db.run("UPDATE reviews SET project=? WHERE project=?", new, old)
 
     def hands(self, room: dict) -> dict[str, dict]:
         """Who can be given a task in this conversation, by name in small letters: the seat of each."""
@@ -167,7 +180,8 @@ class Tasks(Handout, Joining):
             core._room(p, room)
             top = self.db.one(f"SELECT room FROM tasks WHERE room IN ({','.join('?' * len(family))}) LIMIT 1", *family)
             tasks = self.of(top["room"]) if top else []
-            return {"tasks": self._with_used([self.shown(t, tasks) for t in tasks]), "used": used.of_rooms(self.db, core.family(top["room"])) if top else None, "doubt": bool(top) and self._doubt(top["room"], tasks)}
+            return {"tasks": self._with_used([self.shown(t, tasks) for t in tasks]), "used": used.of_rooms(self.db, core.family(top["room"])) if top else None, "doubt": bool(top) and self._doubt(top["room"], tasks),
+                    "check": self.core.reviews.on(tasks[0]["project"]) if top else None}
         core._allow(p, "owner", "web")
         rows = self.db.all("SELECT t.*, r.name talk FROM tasks t LEFT JOIN rooms r ON r.id=t.room WHERE t.project=? AND (t.state NOT IN "
                            "('done','dropped','failed','stopped') OR t.ended>?) ORDER BY t.room IS NOT NULL, t.room, t.number, t.id", project, time.time() - 14 * 86400)
@@ -175,7 +189,7 @@ class Tasks(Handout, Joining):
         for row in rows:
             by_room.setdefault(row["room"], []).append(row)
         whole = {room: self.of(room) if room else [] for room in by_room}
-        return {"crew": self.crew(project), "tasks": self._with_used([{**self.shown(t, whole[t["room"]]), "talk": t["talk"]} for t in rows])}
+        return {"crew": {**self.crew(project), "checks": self.core.reviews.on(project)}, "tasks": self._with_used([{**self.shown(t, whole[t["room"]]), "talk": t["talk"]} for t in rows])}
 
     def _with_used(self, tasks: list[dict]) -> list[dict]:
         found = used.of_tasks(self.db, [t["id"] for t in tasks])
@@ -535,6 +549,9 @@ class Tasks(Handout, Joining):
             project = self.core._project(self.db.one("SELECT * FROM rooms WHERE id=?", room))
             out.append(self._checks_say(room) or ("The automatic tests of the project did not run on the result." if project and config.project(project)["checks"] else
                                                   "This project has no automatic tests, so the result was not tested."))
+        checked = self.core.reviews.word(room) if made else ""
+        if checked:
+            return " ".join([*out, checked])
         alone = [t["number"] for t in made if not any(t["number"] in json.loads(u["after"]) and u["state"] == "done" and u["who"] != t["who"] for u in tasks)]
         if alone:
             out.append(f"Not checked by a second member: task{'s' if len(alone) > 1 else ''} {', '.join(map(str, alone))}.")
@@ -543,7 +560,7 @@ class Tasks(Handout, Joining):
     def _doubt(self, room: str, tasks: list[dict]) -> bool:
         """Should the person look twice before they bring the result in?"""
         kept = json.loads(self.db.value("SELECT checked FROM rooms WHERE id=?", room) or "null")
-        return any(t["state"] == "failed" for t in tasks) or any(c["state"] == "failed" for c in (kept or {}).get("checks", []))
+        return self.core.reviews.doubt(room) or any(t["state"] == "failed" for t in tasks) or any(c["state"] == "failed" for c in (kept or {}).get("checks", []))
 
     def forget(self, room: str) -> None:
         self.db.run("DELETE FROM tasks WHERE room=?", room)
@@ -575,4 +592,9 @@ def _done(call):
 
 @route("POST", "/api/projects/([^/]+)/crew", "owner", "web", here=True)
 def _crew(call, name):
-    return call.core.tasks.save_crew(call.p, name, **{k: call.args[k] for k in ("lead", "members", "people", "plan_first") if k in call.args})
+    return call.core.tasks.save_crew(call.p, name, **{k: call.args[k] for k in ("lead", "members", "people", "plan_first", "check") if k in call.args})
+
+
+@route("POST", "/api/rooms/([^/]+)/check-results", "owner", "web", here=True)
+def _check_results(call, ident):
+    return call.core.tasks.set_check(call.p, ident, call.args.get("on"))
