@@ -13,7 +13,7 @@ openteam app remove
 
 - The window is always signed in. The app asks `openteam open` for a one-time link when it starts and whenever the page says "Not signed in".
 - The red button hides the window; a click on the Dock shows it again. Quit ends the app, not the work: the program goes on.
-- The menu bar item says how many conversations wait for you (also as a number on the Dock icon) and how many are at work. "Open at login" starts the app without its window.
+- The menu bar item says how many things wait for you (also as a number on the Dock icon), the same number as in the list on the page, and how many conversations are at work. "Open at login" starts the app without its window.
 - Links to other places open in your browser. Downloads go to your Downloads folder and never replace a file.
 - Keys: Command N new conversation, Command comma settings, Command R reload, Command plus, minus and 0 for the size.
 - When OpenTeam is not running, the window says so and has "Start OpenTeam", which runs `openteam start`.
