@@ -45,7 +45,7 @@ details.more > * + * { margin-top: var(--s8); } details.more[open] { padding-bot
 .copied.large { flex: 0 1 auto; padding: var(--s8) var(--s16); font-size: var(--t20); font-weight: 600; } .copied.letter { max-height: none; font-size: var(--t14); white-space: pre-wrap; }
 
 /* forms, in a page and in a dialog */
-.stacked { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s12); }
+.stacked { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s12); } .stacked > .b.plain { justify-self: start; }
 .long-form > form, .long-form > .sechead { margin-top: var(--s8); } .long-form form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s16); }
 .two-up { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--s12) var(--s16); align-items: start; } .inset { margin: 0 0 var(--s8) 28px; padding-top: var(--s4); }
 :is(.long-form, dialog, #settings-body) legend:not(.sr) { margin-bottom: var(--s4); padding: 0; font-weight: 500; }

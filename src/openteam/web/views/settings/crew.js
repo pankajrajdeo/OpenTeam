@@ -45,7 +45,7 @@ export function draw() {
   const crew = named();
   const here = !app.me.device;
   return [
-    part('Members', here ? button('New member', () => editMember(null), { class: 'low' }) : null,
+    part('Members', here ? button('New member', () => editMember(null), { class: 'main' }) : null,
       here ? '' : only('The crew is changed'),
       crew.length ? rows(crew.map(member)) : h('p', { class: 'quiet' }, `${names(Object.keys(app.me.harnesses).filter((n) => app.me.harnesses[n].ok).map(label), 'No program')} can work as ${Object.values(app.me.harnesses).filter((s) => s.ok).length === 1 ? 'it is' : 'they are'}. A member adds a name, a model and what it is good at. You can have as many as you want.`),
       here ? lead() : ''),

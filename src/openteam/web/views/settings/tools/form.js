@@ -6,12 +6,13 @@ import { state } from '../../../parts/state.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { api } from '../../../app/server.js';
 import { changed, known, markOf, nameOf, show } from './data.js';
-import { clientFields, signIn } from './signin.js';
+import { clientFields, opens, signIn } from './signin.js';
 
 // tool: the one that is changed. from: what the form begins with, { name, url | command, about, keys, key, veiled, source }; with
 // `source` the server takes what is left empty from where it was found.
 export function edit(tool, from = {}) {
   const now = tool ?? from;
+  const service = !tool && from.title;           // one of the list: only what it needs is asked, the rest is filled in and folded away
   const near = h('input', { type: 'radio', name: 'where', value: 'command' });
   const far = h('input', { type: 'radio', name: 'where', value: 'url' });
   (now.command ? near : far).checked = true;
@@ -42,42 +43,52 @@ export function edit(tool, from = {}) {
   const hint = h('small', { class: 'quiet small' });
   const key = (called = '', saved = false) => {
     const el = h('div', { class: 'keyrow' }, h('input', { 'aria-label': 'Name of the key', value: called, placeholder: near.checked ? 'TRACKER_TOKEN' : 'Authorization', autocomplete: 'off', spellcheck: 'false' }),
-      h('input', { type: 'password', 'aria-label': `Value of ${called || 'the key'}`, placeholder: saved ? (from.source ? 'Taken from there' : 'Saved') : near.checked ? 'Value' : 'Bearer …', autocomplete: 'new-password' }),
+      h('input', { type: 'password', 'aria-label': `Value of ${called || 'the key'}`, placeholder: saved ? (from.source ? 'Taken from there' : 'Saved') : near.checked ? 'Value' : service ? 'Token' : 'Bearer …', autocomplete: 'new-password' }),
       plainButton('Remove', () => { el.remove(); more.focus(); }, { 'aria-label': `Remove ${called || 'this key'}` }));
     keys.append(el);
     return el;
   };
   const more = plainButton('Add a key', () => key().querySelector('input').focus());
   for (const one of now.keys ?? []) key(one, !(from.needs ?? []).includes(one));
-  if (from.key) key('Authorization');
+  if (from.key) { key('Authorization'); more.hidden = Boolean(service); }
 
   // GitHub can use the sign-in that `gh` has on this computer. Then no key is written here.
   let gh = Boolean(tool?.gh);
-  const byKey = h('div', { class: 'stacked' }, hint, keys, more);
+  const byKey = h('div', { class: 'stacked' }, hint, service && from.key && from.at ? h('div', {}, opens(`${service} to make one`, from.at)) : '', keys, more);
   const ghSaid = h('p', { class: 'small' }, 'Uses the sign-in of gh on this computer. Members then have all rights that gh has. Tools that write ask you first. The token is read when work begins and is not stored.');
   const ghSwitch = button('', () => { gh = !gh; draw(); }, { class: 'low' });
   const ghBox = h('div', { class: 'stacked', hidden: !(from.gh || tool?.gh) }, ghSaid, h('div', {}, ghSwitch));
 
   const client = clientFields(now, from);
-  const own = h('details', {}, h('summary', {}, from.steps ? 'Register your app there' : 'Sign in with a client of my own'), h('div', { class: 'stacked' }, client.box));
-  own.open = Boolean(now.client || from.steps);
+  const own = from.steps ? h('div', { class: 'stacked' }, h('p', {}, `${from.title} lets in only apps that you register there yourself. You do this once.`), client.box)
+    : h('details', { open: Boolean(now.client) }, h('summary', {}, 'Sign in with a client of my own'), h('div', { class: 'stacked' }, client.box));
   const draw = () => {
     [byKey.hidden, ghSaid.hidden, ghSwitch.textContent] = [gh, !gh, gh ? 'Use a key instead' : 'Use my gh sign-in'];
     [places[0].hidden, places[1].hidden, own.hidden] = [near.checked, far.checked, near.checked || gh];
     url.required = far.checked && !kept;
     command.required = near.checked && !kept;
-    hint.textContent = near.checked ? 'The command gets them as environment variables.' : from.steps ? 'Leave this empty. You sign in in the browser with the app that you register below.' : from.key ?? 'Leave this empty to sign in in the browser. Else a key is sent as a header: for most services with the name Authorization and the value Bearer, a space and your key.';
+    hint.textContent = near.checked ? 'The command gets them as environment variables.' : from.steps ? 'Not needed: you sign in in the browser.' : from.key ?? 'Leave this empty to sign in in the browser. Else a key is sent as a header: for most services with the name Authorization and the value Bearer, a space and your key.';
     if ((now.keys ?? []).length) hint.textContent += ' What is saved already stays if you leave its field empty.';
   };
   for (const el of [far, near]) el.addEventListener('change', draw);
   draw();
 
+  const called = [field('Name', name, tool ? '' : 'Members see the tools under this name.'), field('What it is for (optional)', about)];
+  const where = h('fieldset', {}, h('legend', {}, 'Where it is'), h('div', { class: 'stacked' }, h('div', {}, h('div', { class: 'seg' }, h('label', {}, far, 'At an address'), h('label', {}, near, 'On this computer'))), places));
+  const byKeys = h('fieldset', {}, h('legend', {}, tool?.gh || from.gh ? 'Sign-in' : 'Keys'), h('div', { class: 'stacked' }, ghBox, byKey));
+  // What a known service needs stands open; a mistake in the folded part opens it.
+  const asked = () => {
+    const first = from.steps ? [own] : from.how === 'key' ? [byKeys] : from.how === 'local' ? [h('p', {}, 'It runs on this computer with your rights.')] : [];
+    const rest = h('details', {}, h('summary', {}, 'Name, address and more'), h('div', { class: 'stacked' }, called, where, first.includes(byKeys) ? '' : byKeys, first.includes(own) ? '' : own));
+    rest.addEventListener('invalid', () => { rest.open = true; }, true);
+    return first.length ? [...first, rest] : [...called, where, byKeys, own];
+  };
   const wait = h('div', { role: 'status' });
   const el = form(async () => {
     const values = {};
     for (const line of keys.children) {
       const [called, value] = [...line.querySelectorAll('input')].map((i) => i.value.trim());
-      if (called) values[called] = value; else if (value) throw new Error('One of the keys has a value and no name.');
+      if (called) values[called] = /^authorization$/i.test(called) && value && !/\s/.test(value) ? `Bearer ${value}` : value; else if (value) throw new Error('One of the keys has a value and no name.');
     }
     const place = near.checked ? { ...(kept ? {} : { line: command.value.trim() }), env: values }
       : { ...(kept ? {} : { url: url.value.trim() }), ...(gh ? { gh: true } : { headers: values, client: client.value() }) };
@@ -93,9 +104,7 @@ export function edit(tool, from = {}) {
     // Opened from somewhere else (a member asked for it): the person stays there.
     if (saved.state === 'sign_in' || (saved.offers && ['browser', 'app'].includes(from.how))) signIn(saved, from.then);
     else (from.then ?? show)(saved.name);
-  }, field('Name', name, tool ? '' : 'Members see the tools under this name.'), field('What it is for (optional)', about),
-  h('fieldset', {}, h('legend', {}, 'Where it is'), h('div', { class: 'stacked' }, h('div', {}, h('div', { class: 'seg' }, h('label', {}, far, 'At an address'), h('label', {}, near, 'On this computer'))), places)),
-  h('fieldset', {}, h('legend', {}, tool?.gh || from.gh ? 'Sign-in' : 'Keys'), h('div', { class: 'stacked' }, ghBox, byKey)), own, wait,
-  h('div', { class: 'acts' }, cancel(), submit('Try and save')));
+  }, service ? asked() : [...called, where, byKeys, own], wait,
+  h('div', { class: 'acts' }, cancel(), submit(from.steps ? 'Save and sign in' : service ? 'Connect' : 'Try and save')));
   dialog(tool ? [markOf(tool), `Change ${nameOf(tool)}`] : from.title ? [markOf(from), `Connect ${from.title}`] : 'Custom connector', el);
 }

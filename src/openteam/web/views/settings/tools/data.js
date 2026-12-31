@@ -10,10 +10,12 @@ import { address, redraw } from '../page.js';
 //   app      one has to register an app at the service first (`steps`)
 //   key      a key made at the service
 //   local    a program on this computer, no sign-in
+// `at`: the page of the service where the app or the key is made; the form opens it.
 // `scope`: what is asked for when one signs in with an app of one's own; else it is all that the service has.
 // `also` holds further words that find it. Left out, because their documents let only clients they chose sign in: Figma, Canva, Vercel.
 const own = (name, about, url, also, more) => ({ title: name, about, url, also, how: 'browser', ...more });
 const BACK = 'Add the return address shown below under Redirect URLs.';
+const GOOGLE_AT = 'https://console.cloud.google.com/auth/clients';
 const GOOGLE = (api) => [
   'In the Google Cloud console, make or choose a project and set up the consent screen of Google Auth Platform. Add yourself as a test user if the audience is External.',
   `Enable ${api} and its MCP service for the project.`,
@@ -37,8 +39,8 @@ export const SERVICES = [
   // https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/
   own('Atlassian', 'Jira and Confluence', 'https://mcp.atlassian.com/v2/mcp', 'tickets issues wiki pages sprint'),
   // https://docs.github.com/en/copilot/how-tos/context/model-context-protocol/using-the-github-mcp-server
-  own('GitHub', 'Issues and pull requests', 'https://api.githubcopilot.com/mcp/', 'code repositories reviews tickets', { how: 'key', gh: true,
-    key: 'GitHub needs a personal access token. Make one in GitHub under Settings, Developer settings, and write it here after the word Bearer and a space.' }),
+  own('GitHub', 'Issues and pull requests', 'https://api.githubcopilot.com/mcp/', 'code repositories reviews tickets', { how: 'key', gh: true, at: 'https://github.com/settings/personal-access-tokens/new',
+    key: 'Make a personal access token on GitHub and paste it here.' }),
   // https://docs.gitlab.com/user/model_context_protocol/mcp_server/
   own('GitLab', 'Issues and merge requests', 'https://gitlab.com/api/v4/mcp', 'code repositories reviews tickets pipelines'),
   // https://linear.app/docs/mcp
@@ -46,30 +48,30 @@ export const SERVICES = [
   // https://developers.notion.com/docs/mcp
   own('Notion', 'Pages and databases', 'https://mcp.notion.com/mcp', 'wiki documents notes'),
   // https://developers.asana.com/docs/integrating-with-asanas-mcp-server
-  own('Asana', 'Tasks and projects', 'https://mcp.asana.com/v2/mcp', 'tickets to-do planning', { how: 'app', steps: [
-    'Open app.asana.com/0/my-apps, choose Create new app, and choose MCP app as its type.', `In the app, under OAuth: ${BACK}`,
+  own('Asana', 'Tasks and projects', 'https://mcp.asana.com/v2/mcp', 'tickets to-do planning', { how: 'app', at: 'https://app.asana.com/0/my-apps', steps: [
+    'Under My apps, choose Create new app, and choose MCP app as its type.', `In the app, under OAuth: ${BACK}`,
     'Under Manage distribution, choose the workspaces that may use it.', 'Copy the client ID and the secret here.'] }),
   // https://developer.monday.com/api-reference/docs/mondaycom-mcp
   own('monday.com', 'Boards and items', 'https://mcp.monday.com/mcp', 'tasks planning tickets', { name: 'monday' }),
   // https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server
   own('ClickUp', 'Tasks and documents', 'https://mcp.clickup.com/mcp', 'tickets to-do planning'),
   // https://docs.slack.dev/ai/slack-mcp-server/ and https://docs.slack.dev/authentication/using-pkce
-  own('Slack', 'Messages and channels', 'https://mcp.slack.com/mcp', 'chat search', { how: 'app', scope: 'search:read.public search:read.private search:read.mpim search:read.im search:read.files search:read.users channels:history groups:history mpim:history im:history channels:read groups:read users:read chat:write', steps: [
-    'At api.slack.com/apps, create an app for your own workspace. It may stay unlisted only as an internal app.', 'Turn on MCP and PKCE for the app. Under OAuth & Permissions, add the user token scopes that stand below. Leave out what members should not do, here and there.',
+  own('Slack', 'Messages and channels', 'https://mcp.slack.com/mcp', 'chat search', { how: 'app', at: 'https://api.slack.com/apps', scope: 'search:read.public search:read.private search:read.mpim search:read.im search:read.files search:read.users channels:history groups:history mpim:history im:history channels:read groups:read users:read chat:write', steps: [
+    'Create an app for your own workspace. It may stay unlisted only as an internal app.', 'Turn on MCP and PKCE for the app. Under OAuth & Permissions, add the user token scopes that stand below. Leave out what members should not do, here and there.',
     `There as well: ${BACK}`, 'Copy the client ID and the secret from Basic Information here.'] }),
   // https://developers.google.com/workspace/guides/configure-mcp-servers
-  own('Gmail', 'Mail of your Google account', 'https://gmailmcp.googleapis.com/mcp/v1', 'google email inbox', { how: 'app', scope: google('gmail.readonly', 'gmail.compose', 'gmail.modify'), steps: GOOGLE('the Gmail API') }),
-  own('Google Calendar', 'Events and free times', 'https://calendarmcp.googleapis.com/mcp/v1', 'meetings schedule appointments', { name: 'calendar', how: 'app', scope: google('calendar.calendarlist.readonly', 'calendar.events.freebusy', 'calendar.events.readonly', 'calendar.events'), steps: GOOGLE('the Google Calendar API') }),
-  own('Google Drive', 'Files of your Google account', 'https://drivemcp.googleapis.com/mcp/v1', 'documents sheets slides', { name: 'drive', how: 'app', scope: google('drive.readonly', 'drive.file'), steps: GOOGLE('the Google Drive API') }),
+  own('Gmail', 'Mail of your Google account', 'https://gmailmcp.googleapis.com/mcp/v1', 'google email inbox', { how: 'app', at: GOOGLE_AT, scope: google('gmail.readonly', 'gmail.compose', 'gmail.modify'), steps: GOOGLE('the Gmail API') }),
+  own('Google Calendar', 'Events and free times', 'https://calendarmcp.googleapis.com/mcp/v1', 'meetings schedule appointments', { name: 'calendar', how: 'app', at: GOOGLE_AT, scope: google('calendar.calendarlist.readonly', 'calendar.events.freebusy', 'calendar.events.readonly', 'calendar.events'), steps: GOOGLE('the Google Calendar API') }),
+  own('Google Drive', 'Files of your Google account', 'https://drivemcp.googleapis.com/mcp/v1', 'documents sheets slides', { name: 'drive', how: 'app', at: GOOGLE_AT, scope: google('drive.readonly', 'drive.file'), steps: GOOGLE('the Google Drive API') }),
   // https://developers.hubspot.com/docs/apps/developer-platform/build-apps/create-a-custom-mcp-connector
-  own('HubSpot', 'Contacts, companies and deals', 'https://mcp.hubspot.com', 'crm sales customers', { how: 'app', steps: [
+  own('HubSpot', 'Contacts, companies and deals', 'https://mcp.hubspot.com', 'crm sales customers', { how: 'app', at: 'https://app.hubspot.com/', steps: [
     'In HubSpot, go to Development, MCP Connectors, and choose Create MCP connector.', BACK, 'Copy the client ID and the secret from the connector here.'] }),
   // https://developer.box.com/guides/box-mcp/setup
-  own('Box', 'Files and folders', 'https://mcp.box.com', 'documents storage', { how: 'app', steps: [
+  own('Box', 'Files and folders', 'https://mcp.box.com', 'documents storage', { how: 'app', at: 'https://app.box.com/master', steps: [
     'In the Box Admin Console (an administrator is needed), open Integrations, search for Box MCP server and choose Configure.',
     'Under Additional Configuration, add integration credentials.', `There: ${BACK}`, 'Copy the client ID and the secret here.'] }),
   // https://help.dropbox.com/integrations/connect-dropbox-mcp-server
-  own('Dropbox', 'Files and folders', 'https://mcp.dropbox.com/mcp', 'documents storage', { how: 'app', steps: [
+  own('Dropbox', 'Files and folders', 'https://mcp.dropbox.com/mcp', 'documents storage', { how: 'app', at: 'https://www.dropbox.com/developers/apps', steps: [
     'In the Dropbox App Console, create an app with scoped access.', 'Under Permissions, turn on the scopes for reading and writing files and sharing.',
     BACK, 'Copy the app key and the app secret here.'] }),
   // https://docs.stripe.com/mcp
