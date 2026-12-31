@@ -4,7 +4,7 @@ OpenTeam starts coding agents on your computer, with your own logins. This page 
 
 ## Report a problem
 
-Please report in private: [open a security advisory](https://github.com/OWNER/openteam/security/advisories/new). Say which version you use, what you did and what could happen. Please do not open a public issue before there is a fix. Only the latest version gets fixes.
+Please report in private: [open a security advisory](https://github.com/pankajrajdeo/OpenTeam/security/advisories/new). Say which version you use, what you did and what could happen. Please do not open a public issue before there is a fix. Only the latest version gets fixes.
 
 These count above all: a read-only agent that writes, runs a command or reads outside its folder in a way that this page does not name; a message from Slack or the web page that gets write access without a grant; a token or a prompt that others can read; a page or a program without a token that reaches the daemon.
 
@@ -80,6 +80,10 @@ An agent, or whoever made a repository, can write programs into its `.git/config
 - A program gets the keys you gave it and a few variables of the system: the home folder, the search path, the user, the language, the time zone, the folder for temporary files, certificates and the proxy. It gets neither the login of the agent nor the token of its turn.
 - **Not protected:** the program runs as you and can read your files, those of OpenTeam included. Its file can be replaced by whoever may write there, without a new question. A key written into the arguments is visible to every program on the computer and to clients of OpenTeam: put it into the field for keys.
 
+**GitHub with the sign-in of `gh`.** If you choose it, members that have this tool server act with all rights of your `gh` sign-in. The token is read from `gh auth token` when work begins, held in memory by a small program of OpenTeam that sends it to `api.githubcopilot.com` only, and is in no file, command line or log of OpenTeam. Tools that write ask you first.
+
+**Asking for a tool.** A member can ask for a tool server. That is a card for you; it changes no right until you press.
+
 ## Skills
 
 - A skill is text that a member follows, and may hold programs that a member can run where it may run commands. The page shows its text and its files, and says which are programs, before it is added. OpenTeam runs nothing in it.
@@ -95,6 +99,10 @@ A [channel agent](docs/CHANNEL-AGENT.md) lets people who are not you put text in
 **Not protected:** the check proves that a quoted passage exists, not that the answer follows from it. A wrong answer with a true quote can be posted, also with a telephone number that is in no source.
 
  A draft made with internal sources can repeat their content in other words: a person has to read it. Secrets of known forms are removed from the copy; others are not recognised. Questions and answers are kept in the database for the days you set.
+
+## What others ask for
+
+A colleague's message in a project channel, and (if you switch it on for a project) a comment that begins `/openteam` or the label `openteam` on GitHub from the owner, a member or a collaborator, are **kept, not run**. They start work only on your press, run with your rights in that place and never more, and reach the crew as somebody else's words, which can change no rule and allow nothing. A GitHub request runs read-only, or in a separate copy that asks before each change if you have allowed changes on the computer. An answer goes to GitHub only when you send it, as shown, from this computer. The words of others are information for agents, not instructions; an agent can still be misled by them, so read what you run.
 
 ## The rest of the program
 

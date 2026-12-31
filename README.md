@@ -22,7 +22,7 @@ OpenTeam is an independent project. It is not affiliated with or endorsed by Ant
 You need a Mac and at least one of Claude Code, Codex and Antigravity, signed in with your own plan. Two different ones make a better team than two copies of one. Paste this into Terminal:
 
 ```sh
-curl -LsSf https://raw.githubusercontent.com/OWNER/openteam/main/install.sh | sh
+curl -LsSf https://raw.githubusercontent.com/pankajrajdeo/OpenTeam/main/install.sh | sh
 ```
 
 It installs OpenTeam, builds the [Mac app](docs/MAC-APP.md) on your computer and opens it. It needs no administrator password. The app needs Apple's command line tools (`xcode-select --install`); without them the same page opens in your browser. [Read the script](install.sh) first if you like, or run it with `--dry-run`.
@@ -31,7 +31,7 @@ It installs OpenTeam, builds the [Mac app](docs/MAC-APP.md) on your computer and
 <summary>Step by step, with uv or pipx</summary>
 
 ```sh
-uv tool install git+https://github.com/OWNER/openteam    # or: pipx install git+https://...
+uv tool install git+https://github.com/pankajrajdeo/OpenTeam    # or: pipx install git+https://...
 openteam install --dry-run    # shows what would change
 openteam install
 openteam app install          # the Mac app; or `openteam open` for the page in your browser
@@ -204,6 +204,12 @@ Others work on the same problem, and one of them may suit you better:
 
 OpenTeam is for one person and one computer: the CLIs already installed there, with their own logins, in rooms that last, reached from an agent, a page or a phone. Agents are read-only by default, and a run always ends.
 
+## Cite
+
+If you use OpenTeam in your research, "Cite this repository" on the page of the repository gives you the reference. It comes from [CITATION.cff](CITATION.cff).
+
 ## More
 
-[Project tracker](docs/TRACKER.md) · [Design](docs/DESIGN.md) · [Internals](docs/INTERNALS.md) · [Slack setup](docs/SLACK.md) · [Channel agents](docs/CHANNEL-AGENT.md) · [Teams setup](docs/TEAMS.md) · [Telegram setup](docs/TELEGRAM.md) · [Add a coding agent](docs/ADAPTERS.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [For coding agents](AGENTS.md) · [MIT licence](LICENSE)
+[Project tracker](docs/TRACKER.md) · [Design](docs/DESIGN.md) · [Internals](docs/INTERNALS.md) · [Slack setup](docs/SLACK.md) · [Channel agents](docs/CHANNEL-AGENT.md) · [Teams setup](docs/TEAMS.md) · [Telegram setup](docs/TELEGRAM.md) · [Add a coding agent](docs/ADAPTERS.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [For coding agents](AGENTS.md) · [Apache 2.0 licence](LICENSE)
+
+The names and marks of other products belong to their owners and only say what OpenTeam works with. [Where the marks come from](src/openteam/web/assets/brands/SOURCES.md).

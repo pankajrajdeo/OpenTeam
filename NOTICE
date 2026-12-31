@@ -1,0 +1,12 @@
+OpenTeam
+Copyright 2026 Pankaj Rajdeo and the OpenTeam authors
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+The page comes with these works of others, each under its own licence:
+
+- Inter and IBM Plex Mono (SIL Open Font License 1.1), in src/openteam/web/assets
+- Mermaid (MIT) with the works that are built into it, and Temml (MIT), in src/openteam/web/assets/vendor
+
+The names and marks of other products in src/openteam/web/assets/brands belong to
+their owners. The licence of OpenTeam does not cover them. See SOURCES.md there.

@@ -1,5 +1,6 @@
 // The page of one chat app: the steps to connect it, or how it is connected and what the crew may do from there.
 import { h } from '../../parts/element.js';
+import { brand } from '../../parts/brand.js';
 import { button, copyButton, iconButton, submitForGood } from '../../parts/button.js';
 import { toggle } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
@@ -117,6 +118,8 @@ function connected(name, s) {
     name === 'slack' && s.outdated ? h('details', { class: 'more', 'data-key': 'outdated' }, h('summary', {}, 'Your Slack app was made before buttons and files'),
       h('div', { class: 'stacked' }, h('p', { class: 'quiet' }, 'At api.slack.com/apps open it, replace the App Manifest with this one, save, install the app again, and connect again.'), command(JSON.stringify(s.manifest, null, 2)))) : '',
     s.linked ? line(`Say yes from ${called}`, `The crew may ask there to change files or run commands. You allow or deny each step with a button.`, toggle(`Say yes from ${called}`, s.decide, () => send(name, 'decide', { on: !s.decide }))) : '',
+    s.linked ? line(`Also tell me in ${called} when something waits`, 'Questions, things to allow and finished long work, also of conversations begun on this page. Your first answer counts, wherever you give it. One chat app at a time.',
+      toggle(`Also tell me in ${called}`, s.tell, () => send(name, 'tell', { on: !s.tell }))) : '',
     !s.linked || (codes[name] && s.code_waiting) ? linking(name, s) : name === 'slack' ? slackChannels() : '',
     name === 'teams' && s.linked ? part('In a team or a group chat', null, h('p', { class: 'quiet' }, 'Write @OpenTeam project and its name in a channel to connect it to a project. A ', h('a', { href: address('agents') }, 'channel agent'), ' can answer other people there.'), addToTeam(), everyMessage()) : '',
   ];
@@ -130,6 +133,6 @@ export function drawApp(name) {
   const s = channels.data?.[name];
   if (name === 'slack' && s?.linked && !slack.data && !slack.error) slack.load();
   const more = s?.configured ? iconButton('more', `More for ${APPS[name].name}`, () => pick(more, `More for ${APPS[name].name}`, [s.linked && { title: 'Link another account', act: () => send(name, 'code') }, { title: 'Disconnect…', bad: true, act: () => disconnect(name) }]), { title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }) : '';
-  return [backTo('chat', 'Phone and chat apps'), titled(APPS[name].name, s ? standing(s) : '', more), h('p', { class: 'quiet' }, APPS[name].more),
+  return [backTo('chat', 'Phone and chat apps'), titled([brand(name), APPS[name].name], s ? standing(s) : '', more), h('p', { class: 'quiet' }, APPS[name].more),
     notYet(channels, 'Loading') ?? (!s.sdk ? installing(name, s) : !s.configured ? steps(name, s) : connected(name, s))];
 }

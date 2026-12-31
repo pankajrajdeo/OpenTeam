@@ -300,3 +300,19 @@ def test_the_question_shows_what_a_tool_gets_whatever_its_name(tmp_path):
         parser.event({"type": "control_request", "request_id": "1", "request": {
             "subtype": "can_use_tool", "tool_name": f"mcp__tracker__{tool}", "input": {"text": "x"}}})
     assert asked == [("tool", f"tracker: {t}", {"text": "x"}) for t in ("find issue", "edit page", "run query")]
+
+
+def test_the_token_of_gh_is_in_no_file_and_on_no_command_line(tmp_path, home, monkeypatch):
+    fake, token = tmp_path / "gh", "gho_" + "z9" * 18
+    fake.mkdir()
+    (fake / "state.json").write_text(json.dumps({"token": token}))
+    monkeypatch.setenv("FAKE_GH", str(fake))
+    with pytest.raises(Refused):
+        tools.checked("github", {"url": "https://example.com/mcp", "gh": True})
+    (home / "tools.json").write_text(json.dumps({"github": {"url": "https://api.githubcopilot.com/mcp/", "gh": True, "free": True}}))
+    given, withheld = tools.of_seat(["github"], write=True, asks=True)
+    assert not withheld and given["github"]["ask"] and "url" not in given["github"], "writing tools ask"
+    spec = TurnSpec("claude", "hi", str(tmp_path), write=True, ask=True, tools=given)
+    argv, *_ = adapters.get("claude").build(spec, tmp_path / "run")
+    kept = [p.read_text() for p in [*(tmp_path / "run").rglob("*"), *home.rglob("*")] if p.is_file()]
+    assert token not in " ".join([*argv, json.dumps(given), json.dumps(tools.shown("github", tools.known()["github"], True)), *kept])

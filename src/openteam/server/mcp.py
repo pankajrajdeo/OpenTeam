@@ -151,6 +151,9 @@ ASK_USER = _tool("ask_user", "Ask the person something only they can decide. The
                  ["question"], IN_ROOM, question=_s("One clear question."),
                  options={"type": "array", "description": "The choices, if there are any: up to six short texts, the one you advise first. "
                           "The person can always write something else.", "items": {"type": "string"}})
+ASK_TOOL = _tool("ask_for_tool", "Ask the person for a tool server (MCP) that you need and do not have, such as the one of an issue tracker. They see a card "
+                 "and decide; you get nothing by asking. Once for each tool in a conversation. Then go on without it and say what is missing.",
+                 ["name", "why"], IN_ROOM, name=_s("The service or tool, such as Linear or GitHub."), why=_s("In one sentence, what you would do with it."))
 SHARE = _tool("share_file", "Show the person a picture or a file from the working folder together with your answer, such as a plot, a screenshot or a "
               "report. Do not paste its content.", ["path"], IN_ROOM, path=_s("Path of the file."), caption=_s("What it shows, in a few words."))
 PROJECT = _s("A project of the user's crew. Default: the one of the current folder.")
@@ -238,9 +241,9 @@ TOOLS = {
     "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR] + [REMEMBER, TAKE, FINISH],
     # A lead never waits, and names projects instead of folders.
     "lead": [_without(t, "wait_seconds", "cwd", "share", *(["project"] if t in (OVERVIEW, RECALL) else [])) for t in COORDINATOR] + [
-        PLAN_TASKS, CHANGE_TASK, PROGRESS, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, PROPOSE_CHECK, PROPOSE_ROUTINE, PROPOSE_SKILL,
+        PLAN_TASKS, CHANGE_TASK, PROGRESS, ASK_USER, ASK_TOOL, SHARE, _without(REMEMBER, "project"), REWRITE, PROPOSE_CHECK, PROPOSE_ROUTINE, PROPOSE_SKILL,
         CHECK_BACK, ORDER, LEAD_SUBMIT],
-    "seat": [MESSAGE, PROGRESS, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), PROPOSE_CHECK, PROPOSE_ROUTINE, PROPOSE_SKILL,
+    "seat": [MESSAGE, PROGRESS, READ_ROOM, _without(RECALL, "project"), ASK_USER, ASK_TOOL, SHARE, _without(REMEMBER, "project"), PROPOSE_CHECK, PROPOSE_ROUTINE, PROPOSE_SKILL,
              CHECK_BACK, ORDER, SUBMIT],
     "desk": [desk.SUBMIT],         # a channel agent has this one and nothing else
 }

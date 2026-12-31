@@ -1,5 +1,6 @@
 // Who it is: people are round, members are square with the first letter of their name. The colour belongs to the name.
 import { h, icon } from './element.js';
+import { brand } from './brand.js';
 import { label } from './words.js';
 
 let order = [];
@@ -16,8 +17,10 @@ export const tone = (name) => {
   return (at >= 0 ? at : [...name].reduce((sum, c) => sum + c.codePointAt(0), 0)) % 8 + 1;
 };
 
+const PROGRAMS = new Set(['claude', 'codex', 'antigravity', 'copilot']);        // a program that works under its own name shows its own mark
+
 // `person`: somebody of the team who is not a program.
 export function face(name, size = '', person = false) {
-  const kind = name === 'human' ? 'me' : person ? 'person' : ['lead', 'crew', 'openteam'].includes(name) ? 'crew' : `m${tone(name)}`;
-  return h('span', { class: `face ${kind} ${size}`.trim(), 'aria-hidden': 'true' }, kind === 'me' ? icon('agent') : kind === 'crew' ? icon('crew') : [...label(name)][0]);
+  const kind = name === 'human' ? 'me' : person ? 'person' : ['lead', 'crew', 'openteam'].includes(name) ? 'crew' : PROGRAMS.has(name) && !order.includes(name) ? 'program' : `m${tone(name)}`;
+  return h('span', { class: `face ${kind} ${size}`.trim(), 'aria-hidden': 'true' }, kind === 'me' ? icon('agent') : kind === 'crew' ? icon('crew') : kind === 'program' ? brand(name, 'fill') : [...label(name)][0]);
 }

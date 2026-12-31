@@ -1,6 +1,7 @@
 // Settings > Accounts and usage: which login the crew works with, what is left of it, and what OpenTeam used.
 import { h } from '../../parts/element.js';
 import { compact, count, date, label, list } from '../../parts/words.js';
+import { brand } from '../../parts/brand.js';
 import { button, copyButton, iconButton } from '../../parts/button.js';
 import { pick } from '../../parts/menu.js';
 import { state } from '../../parts/state.js';
@@ -72,7 +73,7 @@ const newAccount = (agent) => {
 function agentPart(agent) {
   const here = full(agent);
   const read = agent.logins.map((l) => l.limits?.at).filter(Boolean).at(0);
-  return part(agent.label, here?.several ? newAccount(agent) : null,
+  return part([brand(agent.name), agent.label], here?.several ? newAccount(agent) : null,
     agent.ok ? '' : h('p', { class: 'quiet' }, agent.reason ?? 'It is not ready on this computer.'),
     h('ul', { class: 'rows' }, agent.logins.map((l) => row(agent, l))),
     here?.found.length ? h('details', { 'data-key': `found ${agent.name}`, class: 'more' }, h('summary', {}, `${count(here.found.length, 'other account')} found on this computer`),
@@ -126,7 +127,7 @@ export function accountLines() {
   return h('ul', { class: 'rows' }, usage.data.harnesses.filter((a) => a.ok).map((agent) => {
     const login = agent.logins.find((l) => l.default) ?? agent.logins[0];
     const hit = reached(login, agent.label);
-    return h('li', { class: 'acc' }, h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', {}, agent.label), agent.logins.length > 1 ? h('small', {}, `${login.name}, and ${count(agent.logins.length - 1, 'other account')}`) : '')),
+    return h('li', { class: 'acc' }, h('div', { class: 'r' }, brand(agent.name), h('span', { class: 'what' }, h('b', {}, agent.label), agent.logins.length > 1 ? h('small', {}, `${login.name}, and ${count(agent.logins.length - 1, 'other account')}`) : '')),
       hit ? h('p', {}, state('failed', hit)) : login.kind === 'subscription' ? meters(login) || h('p', { class: 'quiet small' }, 'What is left was not read yet.') : h('p', { class: 'quiet small' }, `Paid by use. Last 30 days: ${amount(login.spent.month)}`));
   }));
 }

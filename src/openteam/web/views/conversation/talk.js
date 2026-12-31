@@ -33,6 +33,8 @@ export function questions() {
   return out.sort((a, b) => a.seq - b.seq);
 }
 
+// Tool servers that a member asked for and that nobody has answered.
+export const toolAsks = () => rooms().flatMap((room) => room.tool_asks ?? []).filter((a) => a.state === 'open' && !a.has);
 export const approvals = () => rooms().flatMap((room) => (room.approvals ?? []).filter((a) => a.state === 'pending').map((a) => ({ ...a, home: room }))).sort((a, b) => a.id - b.id);
 
 export const TAKEN_BACK = 'Taken back before anyone read it.';

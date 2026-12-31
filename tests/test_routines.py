@@ -1,4 +1,5 @@
 """Routines, check-backs, search and the message that interrupts."""
+import json
 import threading
 import time
 from datetime import datetime
@@ -700,3 +701,20 @@ def test_a_quiet_routine_run_is_marked_and_one_with_a_file_is_not(stage, repo, h
     run_due(stage, clock, at(2026, 3, 2, 9, 0))
     found = run_due(stage, clock, at(2026, 3, 3, 9, 0))
     assert [r["quiet"] for r in stage.core.room(WEB, found["history"][0]["room"])["runs"]] == [True, False]
+
+
+def test_a_result_is_posted_to_a_chosen_chat_and_waiting_is_told_when_asked(stage, repo, home):
+    configure(home, repo)
+    stage.start()
+    (home / "telegram.json").write_text(json.dumps({"on": True, "link": {"user": 1, "channel": 1}}))
+    clock = Clock(stage, at(2026, 3, 2, 8, 0))
+    refused("not_connected", add, stage, post="slack")
+    add(stage, post="telegram")
+    found = run_due(stage, clock, at(2026, 3, 2, 9, 0))
+    [one_delivery] = stage.core.posts.deliveries(Principal("telegram"))
+    assert one_delivery["room"] == found["history"][0]["room"]
+
+    room = stage.core.say_in_thread(WEB, origin_ref="web:q", text="short", project="site")["room"]
+    stage.finish(room)
+    stage.core.posts.set_tell(Principal("web"), "telegram", True)
+    assert len(stage.core.posts.deliveries(Principal("telegram"))) == 1, "a short answer on the page stays on the page"

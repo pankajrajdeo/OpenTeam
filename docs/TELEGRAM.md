@@ -38,6 +38,10 @@ One message shows who is working, the plan as a checklist (☐ to do, ☑ done) 
 
 When a member asks you something and offers choices, they are buttons. You can also reply in your own words.
 
+## When something waits elsewhere
+
+Settings, **Phone and chat apps**, Telegram, **Also tell me in Telegram when something waits** sends you questions, things to allow and finished work that took five minutes or more, also of conversations begun on the page. Your first answer counts, wherever you give it, under the same rules as below: allowing from here needs **Say yes from Telegram**, and what may be allowed only on the computer stays so. One chat app at a time. A routine can also post its result to your chat or a project's channel (the field **Also post the result in**).
+
 ## Saying yes from here
 
 On the computer, open the page, Settings, **Phone and chat apps**, Telegram, and turn on **Say yes from Telegram**. It is off until you do. With it on, the crew may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.

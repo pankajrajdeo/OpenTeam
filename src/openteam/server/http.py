@@ -20,11 +20,11 @@ from .. import __version__  # noqa: F401
 from ..agents import accounts, bring, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
 from ..crew import desk, memory, orders, proposals, recall, routines, saved_teams, skills, tasks  # noqa: F401
-from ..engine import approvals, awake, steps  # noqa: F401
+from ..engine import approvals, awake, steps, toolasks, waiting  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S
-from ..projects import begin, checks as projectchecks, files, folders as projects, links, opening, preview, pulls, pullwatch, search  # noqa: F401
+from ..projects import begin, checks as projectchecks, files, folders as projects, github_in, links, opening, preview, pulls, pullwatch, search  # noqa: F401
 from ..system import config, routes  # noqa: F401  the last ones add routes
 from ..system.callers import Principal, Refused
 from . import mcp, voice  # noqa: F401
@@ -288,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, core.say_in_thread(p, origin_ref=body.get("origin_ref"), text=body.get("text"), to=body.get("to"),
                                                       project=body.get("project"), request_id=request_id, place=body.get("place"),
                                                       lead=body.get("lead"), now=body.get("now") is True, web=body.get("web") is True,
-                                                      way=body.get("way"), **more))
+                                                      way=body.get("way"), earlier=body.get("earlier") if p.scope in config.CHATS else None, **more))
         if path == "/api/voice":
             if p.scope not in ("owner", "web"):
                 raise Refused("not_allowed", "Only the page can ask for this.", 403)

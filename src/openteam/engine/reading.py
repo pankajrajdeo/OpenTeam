@@ -59,7 +59,7 @@ class Reading:
                            **{k: json.loads(t[k] or "[]") for k in ("seqs", "told")}} for t in turns],
                 "steps": self.core.steps.of_room(room_id), "approvals": self.core.approvals.of_room(room_id),
                 "live": {str(t): v for t, v in self.core.live.items() if any(x["id"] == t for x in turns)},
-                "messages": messages, "backs": self.core.backs.of_room(room_id), "children": [self.summary(c) for c in children if self.core._visible(p, c)],
+                "messages": messages, "backs": self.core.backs.of_room(room_id), "tool_asks": self.core.toolasks.of_room(room_id) if p.scope not in CHATS else [], "children": [self.summary(c) for c in children if self.core._visible(p, c)],
                 "last_event": self.db.value("SELECT coalesce(max(id),0) FROM events")}
 
     def summary(self, room: dict) -> dict:

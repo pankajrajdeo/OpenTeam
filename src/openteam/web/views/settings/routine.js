@@ -10,6 +10,7 @@ import { api } from '../../app/server.js';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const OFTEN = [['minutes', 'Every few minutes'], ['hours', 'Every few hours'], ['day', 'Every day'], ['weekdays', 'Monday to Friday'], ['week', 'Every week'], ['once', 'Once']];
+const CHATS = { slack: 'Slack', teams: 'Microsoft Teams', telegram: 'Telegram' };
 const LOOKS = [['', 'Run each time'], ['files', 'Only when files changed', 'Nobody is woken while they stay as they are.'],
   ['git', 'Only when a branch has new commits', 'It fetches them first. Your files are not touched.'],
   ['command', 'Only when a command says something new', 'The command runs on this computer with your rights. Use one that only reads.']];
@@ -44,6 +45,19 @@ export function editRoutine(routine, done) {
     git: field('Branch', h('input', { name: 'ref', required: true, value: r.look?.ref ?? '', autocomplete: 'off', spellcheck: 'false', placeholder: 'origin/main…' })),
     command: field('Command', h('input', { name: 'run', class: 'mono', required: true, maxlength: 1000, value: r.look?.run ?? '', autocomplete: 'off', spellcheck: 'false', placeholder: 'gh pr list --json number,updatedAt…' })),
   };
+  // The chats of the connected apps: the person's own, and the channels of the chosen project.
+  const post = select('post', r.post ?? '', [['', 'Nowhere else'], ...(r.post ? [[r.post, 'As before']] : [])]);
+  const postBox = field('Also post the result in', post);
+  postBox.hidden = !r.post;
+  let chats = [];
+  const offer = () => {
+    const kept = post.value;
+    const fit = chats.filter((c) => !c.project || c.project === project.value);
+    post.replaceChildren(h('option', { value: '' }, 'Nowhere else'), ...fit.map((c) => h('option', { value: c.id }, c.project ? `The channel of ${c.project} in ${CHATS[c.app]} (${c.id.split(':')[1].slice(0, 12)})` : `Your chat in ${CHATS[c.app]}`)));
+    post.value = fit.some((c) => c.id === kept) ? kept : '';
+    postBox.hidden = !chats.length;
+  };
+  api('/api/chats').then((found) => { chats = found; offer(); }, () => {});
   const goal = h('div', { class: 'stacked' }, field('It is reached when', h('textarea', { name: 'done_when', rows: 2, required: true, minlength: 10, maxlength: 600, dir: 'auto', placeholder: 'All tests pass and the report lists every figure…' }, r.until?.done_when ?? '')),
     field('Runs at most', number('most', r.until?.most ?? 10, 1, 100), 'Then you are asked whether it goes on.'));
   const change = (key) => (value) => { now[key] = value; draw(); };
@@ -71,7 +85,7 @@ export function editRoutine(routine, done) {
     talk.hidden = now.ends === 'goal';
   }
   every.addEventListener('change', draw);
-  project.addEventListener('change', draw);
+  project.addEventListener('change', () => { draw(); offer(); });
 
   const more = h('details', { open: !!(now.look || now.ends || now.same || now.place === 'copy') }, h('summary', {}, 'More'), h('div', { class: 'stacked' }, looks,
     h('fieldset', { class: 'stacked' }, h('legend', {}, 'How long it goes on'), choices('How long it goes on', ENDS, now.ends, change('ends')), goal), where, talk));
@@ -81,7 +95,7 @@ export function editRoutine(routine, done) {
     const kind = get('every');
     const look = get('project') ? now.look : '';
     await api('/api/routines', {
-      id: routine?.id, name: get('name'), text: get('text'), to: get('to') || null, project: get('project') || null, access: now.access, place: now.place, same: !!now.same,
+      id: routine?.id, name: get('name'), text: get('text'), to: get('to') || null, project: get('project') || null, access: now.access, place: now.place, same: !!now.same, post: get('post') || null,
       when: ['hours', 'minutes'].includes(kind) ? { every: kind, [kind]: Number(get(kind)) } : { every: kind, at: get('at'), ...(kind === 'week' && { day: Number(get('day')) }), ...(kind === 'once' && { date: get('date') }) },
       look: look ? { kind: look, ...(look === 'files' ? { paths: get('paths').split('\n') } : look === 'git' ? { ref: get('ref') } : { run: get('run') }) } : null,
       until: now.ends ? { done_when: get('done_when'), most: Number(get('most')) } : null,
@@ -93,7 +107,7 @@ export function editRoutine(routine, done) {
   field('What to do', h('textarea', { name: 'text', required: true, rows: 3, maxlength: 20000, dir: 'auto', placeholder: 'Run the tests and tell me what fails and why…' }, r.text ?? '')),
   h('div', { class: 'two-up' }, field('Who does it', select('to', r.to, [['', 'The crew'], ...people.map((n) => [n, label(n)])])), field('Project', project)),
   h('div', { class: 'two-up' }, field('How often', every), Object.values(times)),
-  inProject, more,
+  inProject, postBox, more,
   h('p', { class: 'quiet small' }, 'It runs while this computer is on. When it needs your yes or an answer, it waits for you.'),
   h('div', { class: 'acts' }, cancel(), submit(routine ? 'Save routine' : 'Add routine'))));
 }

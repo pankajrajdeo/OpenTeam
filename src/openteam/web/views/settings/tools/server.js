@@ -8,7 +8,7 @@ import { pick } from '../../../parts/menu.js';
 import { api } from '../../../app/server.js';
 import { backTo, titled } from '../page.js';
 import { giving } from '../giving.js';
-import { attempt, changed, show, tools } from './data.js';
+import { attempt, changed, markOf, show, tools } from './data.js';
 import { edit } from './form.js';
 import { signIn } from './signin.js';
 import { health } from './health.js';
@@ -78,7 +78,7 @@ export function paintServer(box, name) {
   if (!tool) { box.append(backTo('tools', 'Tools'), titled(name), h('p', {}, 'There is no tool server with this name any more.')); return; }
   const again = button(tool.state ? 'Try again' : 'Try', async () => { again.disabled = true; again.textContent = 'Trying'; await attempt(name); });
   const more = tool.own ? [plainButton('Change', () => edit(tool)), plainButton('Remove', () => remove(tool), { class: 'bad' })] : [];
-  box.append(backTo('tools', 'Tools'), titled(tool.name), tool.about ? h('p', {}, tool.about) : '',
+  box.append(backTo('tools', 'Tools'), titled([markOf(tool), tool.name]), tool.about ? h('p', {}, tool.about) : '',
     h('dl', { class: 'facts' }, h('dt', {}, 'State'), h('dd', {}, health(tool), tool.state !== 'works' && tool.why ? h('p', { class: 'small' }, tool.why) : ''),
       h('dt', {}, tool.url ? 'Address' : 'Starts'), h('dd', { class: 'mono' }, tool.url ?? tool.command),
       tool.signed === 'in' || tool.keys.length || tool.veiled ? [h('dt', {}, 'Access'), h('dd', {}, tool.signed === 'in' ? 'Signed in' : tool.keys.length ? `Has a value for ${tool.keys.join(', ')}` : 'The key is part of it and is not shown')] : ''),

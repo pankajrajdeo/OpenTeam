@@ -19,6 +19,7 @@ import urllib.request
 from ..agents import adapters
 from ..projects import files
 from ..system import config, redact
+from .waiting_cards import WaitingCards
 
 log = logging.getLogger("openteam.door")
 
@@ -326,7 +327,7 @@ def pick_project(text, names):
 
 # ---- a conversation with the crew ----------------------------------------------------------------------------
 
-class Bot:
+class Bot(WaitingCards):
     """One door. A place is (channel, thread); `ref` and `place` turn it into the origin_ref of a room and back.
 
     A door adds: `post(channel, thread, text)`, which returns the id of the new message and is the only way out for
@@ -367,7 +368,7 @@ class Bot:
     def began(self, channel, thread):
         """The crew has taken a message of this thread."""
 
-    def act(self, channel, thread, message, text, new, only=None, usual=None, files=None, access=None):
+    def act(self, channel, thread, message, text, new, only=None, usual=None, files=None, access=None, earlier=None):
         """One message for the crew. `new` says that it begins its thread. `only` is the one project of the channel it
         was written in, `usual` the project when the text names none. Returns True."""
         request_id = f"{self.name}:{channel}:{message}"
@@ -420,7 +421,7 @@ class Bot:
         project = project or (usual if not here["rooms"] else None)
         to = to or (["crew"] if "crew" in names_in(text) else [])
         body = {**({"to": to} if to else {}), **({"project": project} if project else {}), **({"files": files} if files else {}),
-                **({"access": access} if access else {})}
+                **({"access": access} if access else {}), **({"earlier": earlier} if earlier else {})}
         room = self.api("POST", "/api/thread", text=task, origin_ref=self.ref(channel, thread), request_id=request_id, **body)["room"]
         self.began(channel, thread)
         return self.follow(channel, thread, room)
@@ -550,6 +551,7 @@ class Bot:
     def progress(self):
         """Bring cards up to date, then edit the one progress message of each active room, when it changed and not too often."""
         self.follow_cards()
+        self.follow_waiting()
         for room, p in list(self.store.load().get("progress", {}).items()):
             if time.time() - p["at"] < self.edit_every:
                 continue
@@ -672,6 +674,8 @@ class Bot:
             return
         seen, decides = {}, self.decides()
         for key, card in list(cards.items()):
+            if key.startswith("w:"):
+                continue
             try:
                 if card["room"] not in seen:
                     seen[card["room"]] = self.api("GET", f"/api/rooms/{card['room']}")
@@ -712,6 +716,8 @@ class Bot:
         """A button of a card, pressed by the linked person. Returns a note for them, or "" when the card says it all."""
         kind, _, rest = str(data).partition(":")
         ident, _, choice = rest.partition(":")
+        if kind == "w":
+            return self.press_waiting(ident, choice, channel)
         card = self.store.load().get("cards", {}).get(f"{kind}:{ident}")
         if not card or card["channel"] != channel or kind not in ("a", "q"):
             return "This is no longer open. Look at the OpenTeam page on your computer."

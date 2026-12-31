@@ -8,7 +8,7 @@ import { api } from './server.js';
 import { app, named } from './state.js';
 import { hooks } from './hooks.js';
 import { backToList, cameFromList, here, keepFind, takeOut } from './address.js';
-import { readArchived, readRooms, readState, readTalk } from './load.js';
+import { readArchived, readRooms, readState, readTalk, readWaiting } from './load.js';
 import { connect, hush, listen } from './live.js';
 import { drawFoot, drawList } from '../views/list.js';
 import { drawHead, underline } from '../views/head.js';
@@ -62,7 +62,7 @@ function draw() {
 }
 
 async function loadState() {
-  await readState();
+  await Promise.all([readState(), readWaiting()]);
   if (app.me) {
     document.body.classList.toggle('on-phone', !!app.me.device);
     if (lineUp(named().map((m) => m.name))) app.nodes.clear();
@@ -77,7 +77,7 @@ let again = false;
 function refresh(delay = 0) {
   if (due) { again = true; return; }
   due = setTimeout(async () => {
-    await Promise.all([readRooms(), readTalk(), app.shelf ? readArchived() : null]);
+    await Promise.all([readRooms(), readTalk(), readWaiting(), app.shelf ? readArchived() : null]);
     due = null;
     draw();
     if (again) { again = false; refresh(200); }

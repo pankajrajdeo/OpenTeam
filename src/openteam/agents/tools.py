@@ -22,6 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from .. import __version__
 from ..system import config
@@ -35,6 +36,9 @@ USES = ("free", "ask", "off")
 MOST_TOOLS = 500
 TRY_S = 25
 OURS = ("room", "openteam")
+# The one address that may be used with the sign-in of `gh` (and, for the tests, a stand-in on this computer).
+GH_AT = r"(https://api\.githubcopilot\.com/|http://127\.0\.0\.1:\d+/)\S*"
+GH_PLACES = ("OPENTEAM_GH_BIN", "GH_CONFIG_DIR", "XDG_CONFIG_HOME")      # where `gh` and its settings are; none of them is a key
 # All that a program gets of the environment besides what the person gave it. The keys of a login are in the environment of a turn.
 PASSED = ("HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "HTTP_PROXY",
           "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy")
@@ -82,6 +86,10 @@ def checked(name, entry) -> dict:
             raise _refuse("invalid", "The address begins with https:// or http://.", field="url")
         if url.startswith("http://") and not re.match(r"http://(127\.0\.0\.1|localhost|\[::1\])[:/]", url + "/"):
             raise _refuse("invalid", "Without encryption only an address on this computer is taken. Use https://.", field="url")
+        if entry.get("gh") is True:      # the token of `gh` is asked for when it is needed; nothing of it is kept here
+            if not re.fullmatch(GH_AT, url):
+                raise _refuse("invalid", "The sign-in of gh is for GitHub’s own tool server only.", field="url")
+            return {**out, "free": False, "url": url, "headers": {}, "gh": True}
         client = _pairs(entry.get("client"), "client", r"id|secret")
         if client and not client.get("id"):
             raise _refuse("invalid", "The client secret goes with a client ID. Give both, or neither.")
@@ -103,6 +111,24 @@ def check(names) -> list[str]:
     return list(dict.fromkeys(names))
 
 
+def _gh_token() -> str:
+    """The token of `gh`, for one call from here. It is never stored, shown or logged."""
+    from ..projects import github
+    return github.run("auth", "token", "--hostname", "github.com").strip()
+
+
+def _with_gh(entry: dict) -> dict | None:
+    """The entry as a member gets it: a program that asks `gh` itself (ghbridge.py), so the token is in no file of a turn."""
+    try:
+        if not _gh_token():
+            return None
+    except Exception:
+        return None
+    rest = {k: v for k, v in entry.items() if k not in ("url", "headers", "gh")}
+    return {**rest, "command": sys.executable, "args": ["-I", str(Path(__file__).with_name("ghbridge.py")), entry["url"]],
+            "env": {name: os.environ[name] for name in GH_PLACES if os.environ.get(name)}}
+
+
 def of_seat(names, *, write: bool, asks: bool, lasts: float = 0) -> tuple[dict[str, dict], dict[str, str]]:
     """(those that a member gets in a turn of `lasts` seconds; why it does not get the others). Each says for the adapter: `ask`: a call
     waits for the person, except for the tools in `allow`; `off`: tools that are not offered; `only`: nothing but `allow` is there."""
@@ -113,7 +139,13 @@ def of_seat(names, *, write: bool, asks: bool, lasts: float = 0) -> tuple[dict[s
         if not write and not (sorts["free"] if entry["tools"] else entry["free"]):
             withheld[name] = "you may only read here"
             continue
-        key = signin.header(name, entry, lasts)
+        if entry.get("gh"):
+            entry, key = _with_gh(entry) or entry, {}
+            if "command" not in entry:
+                withheld[name] = "gh is not signed in on this computer"
+                continue
+        else:
+            key = signin.header(name, entry, lasts)
         if key is None:
             withheld[name] = "the person must sign in to it again, in Settings, Crew, Tools"
             continue
@@ -257,7 +289,13 @@ def noted(name: str, state: str | None, why: str = "", tools: list | None = None
 
 def attempt(name: str, entry: dict) -> list[dict]:
     """Its tools, after really connecting to it."""
-    key = signin.header(name, entry)
+    if entry.get("gh"):
+        try:
+            key = {"Authorization": f"Bearer {_gh_token()}"}
+        except Exception as error:
+            raise _refuse("not_reached", str(getattr(error, "message", "gh is not signed in on this computer.")), 502) from None
+    else:
+        key = signin.header(name, entry)
     if key:
         entry = {**entry, "headers": {**entry["headers"], **key}}
     try:
@@ -265,7 +303,7 @@ def attempt(name: str, entry: dict) -> list[dict]:
     except urllib.error.HTTPError as error:
         if error.code == 401 and "Authorization" not in entry["headers"]:
             raise _refuse("sign_in", "It asks you to sign in.", 409) from None
-        if error.code == 401 and key:
+        if error.code == 401 and key and not entry.get("gh"):
             signin.refused(name, entry)
             raise _refuse("sign_in", "It no longer takes the sign-in. Sign in again.", 409) from None
         raise _refuse("not_reached", "It did not take the key. Check it with the service, and write it again under Change." if error.code in (401, 403)
@@ -297,10 +335,10 @@ def shown(name: str, entry: dict, own: bool, states: dict | None = None) -> dict
     """What the page gets: which keys there are, never what they hold."""
     state = (_states() if states is None else states).get(name) or {}
     text, veiled = foreign.veiled(entry)
-    signed = signin.state(name, entry)
+    signed = "gh" if entry.get("gh") else signin.state(name, entry)
     return {"name": name, "free": entry["free"], "about": entry["about"], "own": own, "url": text if "url" in entry else None,
             "command": text if "command" in entry else None, "veiled": veiled, "keys": sorted(entry.get("headers") or entry.get("env") or {}),
-            "client": entry["client"]["id"] if entry.get("client") else None, "signed": signed,
+            "client": entry["client"]["id"] if entry.get("client") else None, "signed": signed, "gh": bool(entry.get("gh")),
             "state": "sign_in" if signed == "again" else state.get("state"), "since": state.get("since"), "why": state.get("why"),
             "tools": [{**tool, "use": use_of(entry, tool["name"])} for tool in state.get("tools") or []]}
 
@@ -321,7 +359,7 @@ def save(args: dict, lent: dict | None = None) -> dict:
         raise _refuse("bad_name", f"There is a tool server {name!r} already. Choose another name.", field="name")
     if was and (was not in own or was != name):
         raise _refuse("not_found", "Only a tool server that was added here can be changed, and it keeps its name.", 404)
-    given = {k: args.get(k) for k in ("url", "command", "args", "headers", "env", "client", "free", "about") if args.get(k) is not None}
+    given = {k: args.get(k) for k in ("url", "command", "args", "headers", "env", "client", "free", "about", "gh") if args.get(k) is not None}
     if args.get("line"):
         try:
             given["command"], *given["args"] = shlex.split(str(args["line"]))

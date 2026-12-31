@@ -2,6 +2,7 @@
 import { $, h, icon } from '../../parts/element.js';
 import { copyButton, linkButton, plainButton } from '../../parts/button.js';
 import { clock, count, date, label, lasted, list, when } from '../../parts/words.js';
+import { brand } from '../../parts/brand.js';
 import { face } from '../../parts/face.js';
 import { state } from '../../parts/state.js';
 import { markdown, plain } from '../../parts/text.js';
@@ -97,7 +98,7 @@ export function entry(m, { same, last, open, turn, held, more }) {
   if (m.kind === 'note') return folded(key, `${label(m.sender)} to ${list(to.map(label))}: ${m.text.split('\n')[0].slice(0, 90)}${m.text.length > 90 ? '…' : ''}`, m);
   if (m.kind === 'ask') return folded(key, `${m.sender === 'coordinator' ? 'The terminal' : label(m.sender)} asked ${list(to.map(label))}`, m);
   const seat = seatOf(m.home, m.sender);
-  const program = seat && label(m.sender) !== label(seat.harness) ? label(seat.harness) : '';
+  const program = seat && label(m.sender) !== label(seat.harness) ? [brand(seat.harness, 'in'), label(seat.harness)] : '';
   const cards = below(m);
   const name = seat ? h('button', { type: 'button', class: 'who cut', title: `See the work of ${label(m.sender)}`, onclick: () => memberPanel(m.home.room.id, m.sender) }, label(m.sender)) : h('b', {}, label(m.sender));
   return h('li', { class: `msg${same ? ' same' : ''}` }, face(m.sender), head(name, m.kind === 'question' ? 'asks you' : program, when(m.at), same ? '' : more),

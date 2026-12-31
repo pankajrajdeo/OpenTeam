@@ -176,6 +176,8 @@ All routes that change something are for the page on this computer only.
 
 **The page.** `web/views/settings/map.js` names the pages and their groups, `finds.js` what the search finds. A page is a module with `draw(at)` and, when it needs them, `enter(at)`, `tick(at)`, `title(at)` and `live`; it has an address of its own (`#settings=tools&of=linear`). `page.js` holds what they share: the head, a line with a control, reading from the server, what went wrong, undo. `views/find/` is Cmd-K and the list of keys.
 
+A tool server entry with `gh: true` (GitHub's address only) stores no key. `tools.of_seat` turns it into a program entry, `agents/ghbridge.py`, which reads `gh auth token` itself and passes messages to the server, because an adapter writes headers into files of a turn. The seat tool `ask_for_tool` (`engine/toolasks.py`, table `tool_asks`, one per top room and name) puts a card into `room.tool_asks`; `POST /api/toolasks/ID {do: give|later, tool?}` is the person's answer.
+
 ## Saved teams
 
 `core.teams` is a `SavedTeams`. A team is a row of `saved_teams`: name, about, a `spec` and a `version` that changes with each save.
@@ -407,6 +409,8 @@ A message of the person waits while its `seq` is in the `seqs` or `told` of a tu
 
 A run that OpenTeam started (the message it began with is from `openteam`, or it stands in `routine_runs`) offers `submit_result` the argument `quiet`: there is nothing new. `core.room` marks a run `quiet` when every turn said so, it ended `done`, and it left no question, file, changed file or team. The page folds two or more quiet runs in a row into one row.
 
+A routine may name `post`, a place from `GET /api/chats` (`door` or `door:channel`); its runs are delivered there (`deliveries.place`). The setting `tell_me` names one chat app that also gets questions, approvals and results of runs of five minutes or more from conversations of the page (`rooms.shared = 2`; `engine/posts.py`), switched by `POST /api/channels/APP/tell {on}`.
+
 ## Changes: remarks and seen marks (`projects/folders.py`, `web/views/panel/changes.js`)
 
 `GET /api/rooms/ID/changes` gives each file its `parts` and `seen`. `POST /api/rooms/ID/seen {path, hashes, on}` (scope `web`) keeps the marks in the table `seen(room, path, hash, at)`, so it holds on every device and goes when the lines change. Remarks on lines stay in the browser (`localStorage.remarks`, by conversation) until they are sent as one ordinary message through `/api/thread`, each as `path:from-to`, the quoted lines and the words. Another module adds a part to the panel with `hooks.changesParts.push((box, room, changes) => ...)`: it gets an empty box, the room and what `/changes` answered (with `run`, or null), each time the panel is drawn.
@@ -499,6 +503,8 @@ A wake is a row in `checks` with `about` `{pull, head, checks: [event], comments
 | `GET`, `POST /api/pulls/ID/review` `{head, text, findings: [{path, line, end, text}], request_id}` | What would be sent, and sending it. The page on this computer only |
 
 **Commands that send.** `acts.sends_out(command)` knows usual ways out (`git push`, `gh pr create`, `npm publish`, `curl -d`, `scp`). `approvals.ask` then sets `detail.sends`, and the card on the page says so. It is a hint and decides nothing.
+
+**What others ask for** (`engine/waiting.py`, table `waiting`): `POST /api/waiting` (chat apps: a colleague's message in a project channel), `GET /api/waiting`, `POST /api/waiting/ID {do: run|ignore}`; at most 20 per channel, 7 days; a run is `say_in_thread` with the person's rights in that place. `projects/github_in.py` asks `gh` every three minutes for comments and labels of insiders (setting `github_in`, `GET/POST /api/github-in`); `GET/POST /api/waiting/ID/reply` shows and sends the answer. Events: `room` with state `waiting` or `tool`. `say_in_thread(..., earlier=[[who, text]])` adds up to six quoted lines of a thread.
 
 ## Phone access (`server/remote.py`, `server/qr.py`)
 

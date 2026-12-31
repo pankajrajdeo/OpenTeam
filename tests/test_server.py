@@ -106,7 +106,7 @@ def test_web_session(site):
     assert status == 200 and guest.call("POST", "/api/tasks", {"text": "hello", "request_id": "2"}, **crumb)[1] == first
     site.finish(first["room"])
     room = guest.call("GET", f"/api/rooms/{first['room']}", **crumb)[1]
-    assert set(room) == {"room", "seats", "runs", "turns", "messages", "children", "last_event", "steps", "approvals", "live", "backs"}
+    assert set(room) == {"room", "seats", "runs", "turns", "messages", "children", "last_event", "steps", "approvals", "live", "backs", "tool_asks"}
     assert guest.call("POST", f"/api/rooms/{first['room']}/say", {"text": "more", "request_id": "3"}, **crumb)[0] == 200
 
 
@@ -230,7 +230,7 @@ def test_token_scopes_over_http(site):
     site.act = act
     result = site.owner.tool("start_team", task="x", seats=SEATS, cwd=site.repo, wait_seconds=10)
     assert result["answers"][0]["answer"] == "handed in"
-    assert seen["tools"] == ["read_room", "recall", "ask_user", "share_file", "remember", "propose_check", "propose_routine", "propose_skill",
+    assert seen["tools"] == ["read_room", "recall", "ask_user", "ask_for_tool", "share_file", "remember", "propose_check", "propose_routine", "propose_skill",
                              "check_back", "submit_result"]  # message_teammate only when there is one to ask
     assert (seen["start"], seen["read"], seen["room"]) == ("not_allowed", "not_allowed", "invalid")
     assert seen["api"] == [403] * 5
@@ -511,7 +511,7 @@ def test_bridge_uses_a_seat_token(daemon):
     db.close()
     bridge = Bridge(daemon, OPENTEAM_TOKEN="seat-token")
     try:
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 10
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 11
         reply = tool_body(bridge.ask("tools/call", name="start_team", arguments={"task": "x"}))
         assert reply["error"]["code"] == "not_allowed"
         assert tool_body(bridge.ask("tools/call", name="submit_result", arguments={"answer": "x"}))["accepted"]

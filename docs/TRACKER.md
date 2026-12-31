@@ -91,7 +91,6 @@ What was learned from OpenWorker and OpenMausBot is in the private hand-over. De
 
 - Create the Slack app and the Teams app.
 - Publish to GitHub and PyPI.
-- Replace the `OWNER` placeholders (for example in `README.md`).
 - Press Allow once in macOS after the move to the new name.
 - Install Tailscale to use the page on the phone.
 - Try one spoken message.

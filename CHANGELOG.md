@@ -8,6 +8,8 @@ The first public version.
 
 - Teams of Claude Code, Codex and Antigravity in a saved room, in parallel or with one checking round. Rooms can be continued days later.
 - Channel agents answer questions in a Slack channel, a Telegram group, or a team channel or group chat of Microsoft Teams (a preview, not yet tried in a real organisation) from sources you name, and ask your core team when they are not sure. Slack apps made before this need more permissions.
+- What waits can also reach you in Slack, Teams or Telegram, and a routine can post its result there. A colleague's message in a project channel, and (off until you switch it on) a comment or label on GitHub, wait for your "Run". A member can ask you for a tool.
+- About thirty services to connect from a list with search, each with how one signs in. GitHub tools can use the sign-in of `gh`.
 - Tool servers (MCP) of your own, such as Linear or Notion: connect them under Settings, Tools, sign in in the browser once, and give them to members of any coding agent.
 - A project can have a setup command and up to six checks. Members run the checks before they hand in changes, and you can run them beside the changed files.
 - Shared work: each task says how anybody can see that it is finished; with your consent the checks run after each join, and work that breaks one goes back to its member; a used-up limit is a pause and no failure; at the end you get the facts beside what the lead says.

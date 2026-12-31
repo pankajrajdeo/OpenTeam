@@ -32,6 +32,7 @@ from ..projects import folders as projects
 from ..projects.checks import ProjectChecks
 from ..projects.files import Files
 from ..projects.folders import BLOCKED_NEXT, _same, blocked
+from ..projects.github_in import GitHubIn
 from ..projects.links import Links
 from ..projects.pulls import Pulls
 from ..projects.pullwatch import PullWatch
@@ -46,7 +47,7 @@ from .backs import Backs
 from .conversations import Conversations
 from .db import ACTIVE, DB
 from .lasting import Lasting
-from .posts import Posts
+from .posts import TOLD, Posts
 from .questions import Questions
 from .reading import Reading
 from .runs import Runs
@@ -54,7 +55,9 @@ from .seat_tools import SeatTools
 from .sessions import Sessions
 from .shelf import Shelf
 from .steps import Steps
+from .toolasks import ToolAsks
 from .turns import Turns
+from .waiting import Waiting
 from .work import Work
 
 SYSTEM = ("/etc", "/usr", "/bin", "/sbin", "/System", "/Library", "/dev", "/proc", "/sys")     # never a project
@@ -69,6 +72,7 @@ DOORS = {
     "runs": "_begin _queue advance slept expire",
     "turns": "claim writing prepare started session_named tell_live limits_seen turn_tree finish_turn interrupted recover",
     "seat_tools": "message_teammate may_message_now ask_user submit_result unasked record_refusal",
+    "toolasks": "ask_for_tool",
     "reading": "rooms room status result transcript _final models state wait events",
     "posts": "share_room _deliver _speak deliveries settle",
 }
@@ -97,6 +101,7 @@ class Core:
         self.work, self.questions, self.runs, self.lasting = Work(self), Questions(self), Runs(self), Lasting(self)
         self.turns, self.seat_tools = Turns(self), SeatTools(self)
         self.reading, self.posts, self.backs = Reading(self), Posts(self), Backs(self)
+        self.waiting, self.toolasks, self.github_in = Waiting(self), ToolAsks(self), GitHubIn(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
         for part, names in DOORS.items():
             for name in names.split():
@@ -136,7 +141,10 @@ class Core:
         door = self._door(p)
         if door in CHATS:
             own = p.scope == "lead" and p.room in (room["id"], room["parent_room"])
-            return own or self._chat(room) == door
+            if own or self._chat(room) == door:
+                return True
+            above = room["parent_room"] and self.db.one("SELECT * FROM rooms WHERE id=?", room["parent_room"])
+            return bool(above) and above["shared"] == TOLD and self._chat(above) == door      # told what waits: also what a team of it asks
         return True
 
     @staticmethod

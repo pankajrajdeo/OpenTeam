@@ -9,6 +9,7 @@ import { api } from '../app/server.js';
 import { hooks } from '../app/hooks.js';
 import { goingRow, goingSign, waitsForPerson } from './crew/going.js';
 import { sayBad } from './said.js';
+import { forYou, waitingPart } from './waiting.js';
 import { talks, waitsForYou } from './talks.js';
 
 let found = null;
@@ -42,11 +43,14 @@ function draw() {
   const kinds = found ? { yours: found.filter(waitsForPerson), runs: found.filter((r) => !waitsForPerson(r)) } : {};
   const held = box.contains(document.activeElement);
   const parts = [];
+  const asked = forYou();
+  if (asked.length) parts.push({ key: 'asked', sign: '', make: () => waitingPart() });
   if (problem) parts.push({ key: 'problem', sign: problem.message, make: () => failed(problem, read) });
   if (!found && !problem) parts.push({ key: 'bones', sign: '', make: () => bones('Looking at what goes on', 5) });
-  if (found && !found.length) parts.push({ key: 'empty', sign: '', make: () => empty('Nobody is at work', 'What the crew does shows here, from every project at once. It goes on when you close this page.', h('a', { class: 'b', href: '#new' }, 'New conversation')) });
+  if (found && !found.length && !asked.length) parts.push({ key: 'empty', sign: '', make: () => empty('Nobody is at work', 'What the crew does shows here, from every project at once. It goes on when you close this page.', h('a', { class: 'b', href: '#new' }, 'New conversation')) });
   for (const [key, title] of [['yours', 'Waits for people'], ['runs', 'Works on its own']]) if (kinds[key]?.length) parts.push({ key, sign: '', make: () => section(title) });
   keyed(box, parts);
+  box.kept.get('asked')?.el.update(asked);
   for (const key of ['yours', 'runs']) box.kept.get(key)?.el.update(kinds[key]);
   if (held && !box.contains(document.activeElement)) $('title').focus();       // the row with "Stop" is gone
 }
@@ -55,7 +59,7 @@ export function drawAtWork() {
   const view = $('at-work');
   view.hidden = app.view !== 'work';
   // The line in the list that leads here: only while something goes on.
-  const n = talks().filter((t) => ['running', 'queued'].includes(t.state) || waitsForYou(t)).length;
+  const n = talks().filter((t) => ['running', 'queued'].includes(t.state) || waitsForYou(t)).length + forYou().length;
   const link = $('going');
   link.hidden = !n && app.view !== 'work';
   if (link.dataset.n !== String(n)) { link.dataset.n = String(n); link.replaceChildren(n ? ring() : icon('clock'), 'At work', n ? h('span', { class: 'count' }, String(n)) : ''); }

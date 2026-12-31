@@ -7,14 +7,27 @@ name = "openteam"
 version = "0.1.0"
 description = "People and coding agents working together as a team on a project: Claude Code, Codex and Antigravity."
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Pankaj Rajdeo" }]
+keywords = ["agents", "multi-agent", "claude-code", "codex", "antigravity", "mcp", "collaboration"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development",
+]
 requires-python = ">=3.11"
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/OWNER/openteam"
-Changelog = "https://github.com/OWNER/openteam/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/pankajrajdeo/OpenTeam"
+Issues = "https://github.com/pankajrajdeo/OpenTeam/issues"
+Changelog = "https://github.com/pankajrajdeo/OpenTeam/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 test = ["pytest>=7"]

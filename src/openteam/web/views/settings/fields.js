@@ -1,4 +1,5 @@
 // The choice of a coding agent with its model and effort, as fields of a form.
+import { brand } from '../../parts/brand.js';
 import { h } from '../../parts/element.js';
 import { label } from '../../parts/words.js';
 import { field, search } from '../../parts/field.js';
@@ -70,7 +71,15 @@ export function engine(now = {}, { onAgent = () => {}, words = 'Works with' } = 
     typed.disabled = typedField.hidden = !cloud;
     pinned.replaceChildren(...Object.entries(login?.models ?? {}).map(([family, id]) => h('option', { value: id }, family)));
   }
-  return { harness, model, effort, modelField, effortField, forLogin, all: [field(words, harness), modelField, typedField, effortField] };
+  // the mark of the chosen program stands inside its field
+  const program = field(words, harness);
+  const marked = h('span', { class: 'with-i' });
+  const showMark = () => { marked.querySelector('.official')?.remove(); marked.prepend(brand(harness.value, 'in')); };
+  harness.replaceWith(marked);
+  marked.append(harness);
+  harness.addEventListener('change', showMark);
+  showMark();
+  return { harness, model, effort, modelField, effortField, forLogin, all: [program, modelField, typedField, effortField] };
 }
 
 // The choice of an account, shown when the program has more than one. onPick gets what is known about the chosen one:
