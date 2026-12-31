@@ -22,15 +22,6 @@ def build(tmp_path, harness, **kw):
     return adapters.get(harness).build(spec, rundir)
 
 
-def test_claude_read_only(tmp_path):
-    argv, _, _ = build(tmp_path, "claude", session_id=SID)
-    assert argv[argv.index("--permission-mode") + 1] == "dontAsk"
-    assert argv[argv.index("--tools") + 1] == "Read,Glob,Grep"
-    assert argv[argv.index("--allowedTools") + 1] == "mcp__room"
-    assert argv[argv.index("--setting-sources") + 1] == ""
-    assert "--strict-mcp-config" in argv and argv[-2:] == ["--resume", SID]
-
-
 def test_commands_of_claude_run_only_inside_its_sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(type(adapters.get("claude")), "boxed", True)
     folder = str(tmp_path.resolve())

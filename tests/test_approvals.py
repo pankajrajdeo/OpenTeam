@@ -150,14 +150,8 @@ def test_a_question_of_the_cli_is_answered_in_the_same_turn_and_a_late_answer_be
 
 # ---- what a person can allow without seeing it
 
-DANGEROUS = ["rm -rf build", "make test && rm x", "python -c 'import os'", "pytest " + "tests/a_long_file_name.py " * 5]
-
-
-@pytest.mark.parametrize("command", DANGEROUS)
-def test_a_dangerous_or_long_command_is_never_folded(command):
-    assert "fold" not in touches("command", {"command": command})
-
-
-def test_an_everyday_command_folds_but_not_where_something_is_hidden():
+def test_an_everyday_command_folds_but_never_a_dangerous_long_or_hidden_one():
     assert touches("command", {"command": "python -m pytest -q"})["fold"]
     assert "fold" not in touches("command", {"command": "make test"}, hidden=True)
+    for command in ("rm -rf build", "make test && rm x", "python -c 'import os'", "pytest " + "tests/a_long_file_name.py " * 5):
+        assert "fold" not in touches("command", {"command": command}), command
