@@ -21,7 +21,7 @@ import { blank } from './blank.js';
 import { beside, toolsActs } from '../project/blocked.js';
 import { bringButton, outcome, outcomeOf } from './bring.js';
 import { fold } from '../conversation/message.js';
-import { changed, lookAgain, readChanged, workRoom } from './changed.js';
+import { changed, lookAgain, readChanged, workRoom, markYours } from './changed.js';
 import { checksPart } from './checks.js';
 import { compareButton } from '../conversation/branches.js';
 import { fileView } from './file-change.js';
@@ -114,6 +114,7 @@ function build(box, roomId, run) {
     roomId,
     key: ++made,
     findings: [],
+    mine: (name) => !!found?.mine?.some((m) => m.name === name), // changed by hand in this conversation
     to: () => to ?? changer(run),
     fail: (words) => {
       wrong = words;
@@ -320,6 +321,7 @@ function build(box, roomId, run) {
       list,
       [...files.values()].map((f) => ({ key: f.key, sign: 'file', make: () => f.el })),
     );
+    markYours(files, view.mine);
   }
 
   function drawSide() {
@@ -329,13 +331,14 @@ function build(box, roomId, run) {
       side,
       found.files.map((f) => ({
         key: f.name,
-        sign: `${f.seen}${f.added}${f.removed}${view.findings.filter((x) => x.path === f.name && isOpen(x)).length}`,
+        sign: `${f.seen}${f.added}${f.removed}${view.mine(f.name)}${view.findings.filter((x) => x.path === f.name && isOpen(x)).length}`,
         make: () => {
           const open = view.findings.some((x) => x.path === f.name && isOpen(x));
           return h(
             'button',
             { type: 'button', class: `file-row${f.seen ? ' seen' : ''}`, onclick: () => go(f.name) },
             path(f.name),
+            view.mine(f.name) ? h('span', { class: 'tag' }, 'You') : '',
             open
               ? h('span', { class: 'st failed' }, icon('warn', 's'), h('span', { class: 'sr' }, 'has open findings'))
               : f.seen

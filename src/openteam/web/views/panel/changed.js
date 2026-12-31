@@ -1,5 +1,6 @@
 // What has changed in the files, for a conversation or for one piece of its work. It is asked once and kept, so that the tab can
 // count and the panel shows at once what is known; it is asked again when somebody has worked on it.
+import { h } from '../../parts/element.js';
 import { app } from '../../app/state.js';
 import { api } from '../../app/server.js';
 import { drawPanel } from './frame.js';
@@ -69,4 +70,13 @@ export function lookAgain(room, run) {
     one.due = 0;
     if (homeOf(room)) readChanged(room, run);
   }, PAUSE);
+}
+
+// "You" beside a file that was changed by hand. Not inside the name: the file draws that anew by itself.
+export function markYours(files, mine) {
+  for (const [name, file] of files) {
+    const head = file.el.querySelector('.file-head');
+    head.querySelector(':scope > .tag')?.remove();
+    if (mine(name)) head.insertBefore(h('span', { class: 'tag' }, 'You'), head.lastElementChild);
+  }
 }

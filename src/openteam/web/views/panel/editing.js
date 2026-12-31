@@ -1,7 +1,7 @@
 // Changing a text file by hand: the field with line numbers, what happens when somebody else changed the file, and
 // keeping what was typed. What is not saved stays in this browser until it is saved or given up.
 import { h } from '../../parts/element.js';
-import { button, busy, mainButton, plainButton } from '../../parts/button.js';
+import { button, busy, copied, mainButton, plainButton } from '../../parts/button.js';
 import { close, dialog } from '../../parts/dialog.js';
 import { note } from '../../parts/notice.js';
 import { clock } from '../../parts/words.js';
@@ -67,6 +67,50 @@ function keep(room, path, draft) {
   } catch {
     /* storage is off */
   }
+}
+
+async function copyText(el, text) {
+  el.textContent = (await copied(text)) ? 'Copied' : 'Select it to copy';
+}
+const copyButton = (words, text) => button(words, (e) => copyText(e.currentTarget, text()), { class: 'low' });
+
+// What was typed into a file that cannot be changed now: gone, too long by now, or the conversation is archived.
+export function stranded(room, path) {
+  const field = h('textarea', {
+    class: 'edit-field other',
+    readonly: true,
+    wrap: 'off',
+    'aria-label': 'Your unsaved text',
+  });
+  field.value = unsaved(room, path).text;
+  const el = h('div', { class: 'stranded' });
+  el.append(
+    note(
+      'This file cannot be changed now. Your unsaved text is kept here.',
+      copyButton('Copy it', () => field.value),
+      button(
+        'Throw it away',
+        () =>
+          dialog(
+            'Throw away your text?',
+            h('p', {}, `What you wrote in ${path} was not saved.`),
+            h(
+              'div',
+              { class: 'acts' },
+              plainButton('Keep it', close),
+              button('Throw it away', () => {
+                keep(room, path, null);
+                el.remove();
+                close();
+              }),
+            ),
+          ),
+        { class: 'low' },
+      ),
+    ),
+    field,
+  );
+  return el;
 }
 
 /* ---------- a question when the field goes away with text in it ---------- */
@@ -257,8 +301,13 @@ export function editor({ room, path, name, text, hash, address, done }) {
         if (normal(error.text ?? '') === normal(sent)) finish({ hash: error.hash, edit: null });
         else conflict(error);
       } else if (error.code === 'busy')
-        tell(`${who(error)} is writing in this folder right now. Your text is still here. Save again in a moment.`);
-      else tell(`Not saved. ${error.message} Your text is still here.`);
+        // It lasts as long as that member's work, also while it waits for a yes.
+        tell(`${who(error)} is writing in this folder. Your text is still here. Save again when that is done.`);
+      else
+        tell(
+          `${error.message} Your text is still here.`,
+          copyButton('Copy my text', () => field.value),
+        );
     }
   }
 
@@ -274,6 +323,14 @@ export function editor({ room, path, name, text, hash, address, done }) {
   function conflict(now) {
     const name_ = who(now, 'Somebody');
     const possessive = now.who ? `${now.who}’s` : 'their';
+    // The file as it is now can no longer be edited here (too long, or it seems to hold a key).
+    if (typeof now.text !== 'string') {
+      tell(
+        `${name_} changed this file, and it cannot be changed here any more. Your text is still here.`,
+        copyButton('Copy my text', () => field.value),
+      );
+      return;
+    }
     tell(
       `${name_} changed this file while you wrote.`,
       button(

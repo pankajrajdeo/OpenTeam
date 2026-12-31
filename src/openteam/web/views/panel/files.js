@@ -2,7 +2,7 @@
 // Any other file of the project, such as one that an answer names, opens in the same place.
 // The open file follows the work, can be changed by hand (editing.js) and has its earlier versions (versions.js).
 import { $, h, icon } from '../../parts/element.js';
-import { button, copied, iconButton, linkButton } from '../../parts/button.js';
+import { busy, button, copied, iconButton, linkButton } from '../../parts/button.js';
 import { diagram, onLarge } from '../../parts/diagram.js';
 import { search } from '../../parts/field.js';
 import { keyed } from '../../parts/keyed.js';
@@ -16,10 +16,10 @@ import { panelId } from '../../app/address.js';
 import { api } from '../../app/server.js';
 import { homeOf, rooms } from '../conversation/talk.js';
 import { blank } from './blank.js';
-import { changed, workRoom } from './changed.js';
+import { changed, readChanged, workRoom } from './changed.js';
 import { changesPanel } from './changes.js';
-import { editor, send, unsaved, who } from './editing.js';
-import { GROUP_ICONS, addresses, ending, groupOf, kindName, opensHere, shownName } from './file-names.js';
+import { editor, send, stranded, unsaved, who } from './editing.js';
+import { GROUP_ICONS, addresses, ending, groupOf, kindName, shownName } from './file-names.js';
 import { SHOW } from './kinds.js';
 import { versionsOf, versionsView } from './versions.js';
 
@@ -85,7 +85,8 @@ export async function toBox(what) {
   try {
     const { quote } = await import('../conversation/quotes.js');
     // On a small screen the panel covers the message box.
-    if (matchMedia('(max-width: 860px)').matches && app.panel) {
+    // quote() closes the panel on a phone; in between it still covers the box.
+    if (matchMedia('(min-width: 701px) and (max-width: 860px)').matches && app.panel) {
       hooks.closePanel();
       await new Promise((go) => setTimeout(go, 300));
     }
@@ -220,10 +221,7 @@ function showFile(target, siblings, back) {
     to.hash = at;
     return to.href;
   };
-  const opens = (what) =>
-    !!app.me?.opens &&
-    !target.line &&
-    (data?.opens ? data.opens.includes(what) : what !== 'editor' && (what === 'finder' || opensHere(name)));
+  const opens = (what) => !!data?.opens?.includes(what); // the server says what can be done with it here
   const openShown = () => DOCUMENTS.includes(ending(name)) && opens('open');
   const canEdit = () => !!data?.editable && !target.id && !!target.path;
 
@@ -271,7 +269,7 @@ function showFile(target, siblings, back) {
       ...(opens('open') && !openShown()
         ? [{ title: 'Open', icon: 'read', about: 'In its program on this computer', act: () => outside('open') }]
         : []),
-      ...(data?.opens && opens('editor')
+      ...(opens('editor')
         ? [{ title: 'Open in your text editor', icon: 'compose', act: () => outside('editor') }]
         : []),
       ...(opens('finder') ? [{ title: 'Show in Finder', icon: 'folder', act: () => outside('finder') }] : []),
@@ -436,7 +434,10 @@ function showFile(target, siblings, back) {
       versionsOf(target).then((found) => {
         if (mine === asked) past = found;
       });
-      if (!writing && canEdit() && unsaved(target.room, target.path)) startEditing();
+      if (!writing && target.path && !target.id && unsaved(target.room, target.path)) {
+        if (canEdit()) startEditing();
+        else moved.replaceChildren(stranded(target.room, target.path));
+      }
     } catch (error) {
       if (mine !== asked) return;
       if (error.status === 404 && target.path)
@@ -446,6 +447,8 @@ function showFile(target, siblings, back) {
       acts.replaceChildren();
       download.hidden = !target.id; // a file of the folder that is refused is refused as a download too
       body.replaceChildren(h('div', { class: 'viewer-state' }, failed(error, load)));
+      if (!writing && target.path && !target.id && unsaved(target.room, target.path))
+        moved.replaceChildren(stranded(target.room, target.path));
     }
   };
 
@@ -485,42 +488,46 @@ function showFile(target, siblings, back) {
   async function finished(result) {
     writing = null;
     box.editing = false;
+    recount();
     await load(!!data);
-    if (result?.edit != null) undoable('Saved.', result.edit);
+    if (result) undoable('Saved.', result.edit);
     (acts.querySelector('button') ?? more).focus({ preventScroll: true });
   }
 
+  // The tab "Changes" says what you changed. Several saves give one notice, so it is asked here.
+  const recount = () => {
+    for (const room of new Set([target.room, workRoom()?.room.id])) if (room) readChanged(room);
+  };
+
+  // `number` is null where nothing changed or no copy is kept: then there is nothing to undo.
   function undoable(words, number) {
-    moved.replaceChildren(
-      note(
-        words,
-        button(
-          'Undo',
-          async (e) => {
-            const go = e.currentTarget;
-            go.disabled = true;
-            try {
-              await send(`/api/rooms/${encodeURIComponent(target.room)}/file-undo`, { edit: number });
-              await load(true);
-              moved.replaceChildren(note('Undone.'));
-            } catch (error) {
-              moved.replaceChildren(
-                note(
-                  error.code === 'changed'
-                    ? 'The file was changed after that, so it was not undone. Look in Earlier versions.'
-                    : error.code === 'busy'
-                      ? `${who(error)} is writing in this folder right now. Try Undo again in a moment.`
-                      : `Not undone. ${error.message}`,
-                ),
-              );
-              if (error.code === 'busy') undoable(moved.textContent, number);
+    const back = button(
+      'Undo',
+      () =>
+        busy(back, async () => {
+          try {
+            await send(`/api/rooms/${encodeURIComponent(target.room)}/file-undo`, { edit: number });
+            recount();
+            await load(true);
+            moved.replaceChildren(note('Undone.'));
+          } catch (error) {
+            if (error.code === 'busy') {
+              undoable(`${who(error)} is writing in this folder now. Undo when that is done.`, number);
+              return;
             }
-            (acts.querySelector('button') ?? more).focus({ preventScroll: true });
-          },
-          { class: 'low' },
-        ),
-      ),
+            moved.replaceChildren(
+              note(
+                error.code === 'changed'
+                  ? 'The file was changed after that, so it was not undone. Look in Earlier versions.'
+                  : `Not undone. ${error.message}`,
+              ),
+            );
+          }
+          (acts.querySelector('button') ?? more).focus({ preventScroll: true });
+        }),
+      { class: 'low' },
     );
+    moved.replaceChildren(note(words, number == null ? '' : back));
   }
 
   function versions() {
@@ -530,8 +537,9 @@ function showFile(target, siblings, back) {
     mainAct();
     versionsView(view, past, data, async (result) => {
       older = false;
+      if (result) recount();
       await load();
-      if (result?.edit != null) undoable('Put back.', result.edit);
+      if (result) undoable('Put back.', result.edit);
       more.focus({ preventScroll: true });
     });
   }

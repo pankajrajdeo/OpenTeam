@@ -31,10 +31,6 @@ const KINDS = {
 };
 export const kindName = (name) => KINDS[ending(name)] ?? (ending(name) ? `${ending(name).toUpperCase()} file` : 'File');
 
-// What this computer opens on a click. The server looks at the file itself too.
-const OPENS = ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'tsv', 'md', 'txt', ...DRAWN];
-export const opensHere = (name) => OPENS.includes(ending(name));
-
 // What the tab "Files" puts together. A file of another ending, such as source code, belongs to the changes.
 const GROUPS = {
   'Pages to try': ['html', 'htm'],

@@ -6,6 +6,7 @@ import { diffView } from '../../parts/diff.js';
 import { note } from '../../parts/notice.js';
 import { when } from '../../parts/words.js';
 import { api } from '../../app/server.js';
+import { app } from '../../app/state.js';
 import { send, who } from './editing.js';
 import { SHOW } from './kinds.js';
 
@@ -157,7 +158,7 @@ export function versionsView(view, versions, data, leave) {
         );
         return;
       }
-      if (['image', 'pdf'].includes(past.kind)) {
+      if (past.kind === 'pdf') {
         inside.append(
           h('p', { class: 'viewer-state' }, 'This old version cannot be shown here. You can still put it back.'),
         );
@@ -167,7 +168,11 @@ export function versionsView(view, versions, data, leave) {
         ...view,
         body: h('div', { class: 'viewer-body' }),
         tell: () => {},
-        where: { ...where, preview: (more) => where.preview({ version: version.id, ...more }) },
+        where: {
+          ...where,
+          raw: `${where.raw}&${new URLSearchParams({ version: version.id })}`,
+          preview: (more) => where.preview({ version: version.id, ...more }),
+        },
       };
       inside.append(sub.body);
       (SHOW[past.kind] ?? SHOW.none)(sub, past);
@@ -223,7 +228,7 @@ export function versionsView(view, versions, data, leave) {
           'div',
           { class: 'version-bar' },
           h('p', { class: 'small' }, `${version.words}, read only.`),
-          button('Put this version back…', back, { class: 'low', hidden: !data.hash }),
+          button('Put this version back…', back, { class: 'low', hidden: !data.hash || !!app.me?.device }),
           compare,
           plainButton('All versions', () => list(version.id), { class: 'low' }),
           said,
