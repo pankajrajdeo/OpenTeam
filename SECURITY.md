@@ -53,6 +53,11 @@ How Antigravity asks (tried with version 1.6.7 on macOS):
 - OpenTeam says no to each request that it does not understand. If a tool ran without a question where one was due, the turn is ended and says so. **Not protected:** that is noticed only when the tool has run. It is the last net, for the case that Antigravity changes how it works. It updates itself, also between two turns.
 - Its own sandbox (`--sandbox`) is not used. With it, a command and the file tool both still wrote into a folder outside the project, so it does not count as confined.
 
+**The web is on for what you begin yourself**, on the page, in a routine and from your own coding agent. You switch it off for a conversation in the menu below the message box.
+
+- It stays off for work from a chat app and for a request from GitHub, because strangers write there. A sentence of theirs could make an agent put text of your files into an address.
+- **Not protected:** the same can happen with a page that an agent reads in your own conversation. Switch the web off where the files must not get out.
+
 **Rights only shrink while work is under way.**
 
 - A lead never gives a room or a task more than its own run has: not to write, not to skip the question, not to read the web. This also holds when it goes on with the room of another conversation, and when its own rights shrink later.

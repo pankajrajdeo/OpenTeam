@@ -46,9 +46,9 @@ export const rights = (one) => `${one.leads ? 'Leads, ' : ''}${one.seat.write ? 
 
 // How much of what its model can hold this conversation takes, when its program says so.
 export function room(one) {
-  const { used, of } = one.turns.findLast(({ t }) => t.usage?.room)?.t.usage.room ?? {};
-  if (!of) return '';
-  const part = Math.min(100, Math.round(100 * used / of));
+  const { used, size } = one.turns.findLast(({ t }) => t.usage?.context)?.t.usage.context ?? {};
+  if (!size) return '';
+  const part = Math.min(100, Math.round(100 * used / size));
   return h('div', { class: 'room-used' }, meter('Room for this conversation', part, `${part}% used`), part >= 80 ? h('p', { class: 'small' }, `Nearly full. ${capital(who(one.name))} will go on with a summary.`) : '');
 }
 

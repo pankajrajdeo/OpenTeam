@@ -15,6 +15,10 @@ import { leadRoom, rooms } from '../talk.js';
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const member = (name) => named().find((m) => same(m.name, name));
 
+// How full the context window of a member is in this conversation, in percent, when its program says so.
+const fill = (room, name) => { const c = room.context?.[name]; return c?.size ? Math.min(100, Math.round(100 * c.used / c.size)) : null; };
+const NEARLY = 80;
+
 /* ---------- the people, each with what it works with ---------- */
 
 // In every new conversation. Another provider has other accounts and other sub-agents, so these begin anew.
@@ -23,7 +27,7 @@ const asMember = (m, leads) => ({ key: m.name, title: label(m.name), face: () =>
 
 // In this conversation. What it knows belongs to its provider, so that one stays.
 const asSeat = (room, name) => ({ key: name, title: name === 'lead' ? 'Team lead' : label(name), face: () => face(name), leads: name === 'lead', fixed: true,
-  now: { harness: room.harnesses[name], model: room.models[name][0], effort: room.models[name][1] }, scope: 'In this conversation',
+  now: { harness: room.harnesses[name], model: room.models[name][0], effort: room.models[name][1] }, full: fill(room, name), scope: `In this conversation${fill(room, name) == null ? '' : `. Context ${fill(room, name)}% full`}`,
   set: async ({ model, effort }) => { await api(`/api/rooms/${encodeURIComponent(room.id)}/model`, { seat: name, model, effort }); await hooks.refresh(); } });
 
 function everyone() {
@@ -59,7 +63,7 @@ function getting(all) {
 const bare = (model) => !model || model === 'default';
 const modelOf = ({ harness, model }) => (bare(model) ? 'Default model' : nameOf(harness, model));
 const small = (now) => [brand(now.harness, 'in'), modelOf(now), now.effort ? ` ${big(now.effort)}` : ''];
-const inFull = (p) => `${p.title}: ${label(p.now.harness)}, ${bare(p.now.model) ? 'its default model' : nameOf(p.now.harness, p.now.model)}${p.now.effort ? `, ${big(p.now.effort).toLowerCase()} effort` : ''}`;
+const inFull = (p) => `${p.title}: ${label(p.now.harness)}, ${bare(p.now.model) ? 'its default model' : nameOf(p.now.harness, p.now.model)}${p.now.effort ? `, ${big(p.now.effort).toLowerCase()} effort` : ''}${p.full >= NEARLY ? `, context ${p.full}% full` : ''}`;
 const everybody = () => everyone().filter((p) => p.now.harness);
 
 export function drawModel() {
@@ -76,7 +80,7 @@ export function drawModel() {
   if (el.dataset.key !== key) {
     el.dataset.key = key;
     const marks = [...new Set((some.length ? some : all).map((p) => p.now.harness))];
-    el.replaceChildren(h('span', {}, marks.map((n) => brand(n, 'in')), h('span', { class: 'cut' }, words), some.length === 1 ? h('span', { class: 'effort' }, [bare(one.now.model) && 'Default model', one.now.effort && big(one.now.effort)].filter(Boolean).join(', ')) : ''), icon('chevron', 's'));
+    el.replaceChildren(h('span', {}, marks.map((n) => brand(n, 'in')), h('span', { class: 'cut' }, words), some.length === 1 ? h('span', { class: 'effort' }, [bare(one.now.model) && 'Default model', one.now.effort && big(one.now.effort)].filter(Boolean).join(', ')) : '', some.length === 1 && one.full >= NEARLY ? h('span', { class: 'nearly' }, `${one.full}% full`) : ''), icon('chevron', 's'));
     el.setAttribute('aria-label', `Models. ${full}`);
     el.title = full;
   }
@@ -88,7 +92,7 @@ export function drawModel() {
 const FIRST = 5;        // so many models stand in the menu itself
 let shown = null;       // about whom it is
 
-const menuKey = () => JSON.stringify([shown, everybody().map((p) => [p.key, p.now.harness, p.now.model, p.now.effort]), [...known.keys()]]);
+const menuKey = () => JSON.stringify([shown, everybody().map((p) => [p.key, p.now.harness, p.now.model, p.now.effort, p.full]), [...known.keys()]]);
 
 async function set(person, next) {
   fail('');
