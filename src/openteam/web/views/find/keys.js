@@ -46,7 +46,7 @@ const KEYS = [
     [
       [['Enter'], 'Send'],
       [['Shift Enter'], 'New line'],
-      [['@'], 'Name a member or a group'],
+      [['@'], 'Name a member, a group or a file'],
       [['Esc'], 'Close the suggestions'],
     ],
   ],

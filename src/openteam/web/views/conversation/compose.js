@@ -309,19 +309,22 @@ function drawLine(says) {
   if (had) (menu ? line : $('text')).focus();
 }
 
+// A file named after @: it has an ending or a folder, so it is not the name of a member.
+const PATHED = /(?<![\w@./-])@[\w-]*(?:[./][\w-]+)+\/?/g;
+
 // The names in the text in the colour of their member. A name is Latin even in Arabic text, so it does not decide the direction.
 function drawText() {
   const { value } = $('text');
   const known = new Map(people().map((p) => [p.name.toLowerCase(), p]));
   const out = [];
   let at = 0;
-  for (const m of value.matchAll(NAMED)) {
-    const who = known.get(meant(m[1]));
-    if (!who) continue;
-    out.push(
-      value.slice(at, m.index),
-      h('mark', { class: who.team || who.name === 'crew' ? '' : `m${tone(who.name)}` }, m[0]),
-    );
+  const marks = [
+    ...[...value.matchAll(NAMED)].map((m) => ({ m, who: known.get(meant(m[1])) })).filter((x) => x.who),
+    ...[...value.matchAll(PATHED)].map((m) => ({ m })),
+  ].sort((a, b) => a.m.index - b.m.index);
+  for (const { m, who } of marks) {
+    const kind = !who || who.team || who.name === 'crew' ? '' : `m${tone(who.name)}`;
+    out.push(value.slice(at, m.index), h('mark', { class: kind }, m[0]));
     at = m.index + m[0].length;
   }
   $('mirror').replaceChildren(...out, `${value.slice(at)}\n`);

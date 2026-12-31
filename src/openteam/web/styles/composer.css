@@ -715,6 +715,13 @@ button.says::after {
 .mentions li[aria-selected='true'] {
   background: var(--chosen);
 }
+.mentions li.group {
+  min-height: 0;
+  padding: var(--s8) var(--s8) var(--s4);
+  color: var(--quiet);
+  font-size: var(--t13);
+  cursor: default;
+}
 .mentions li > span:not(.face) {
   flex: 1;
   min-width: 0;

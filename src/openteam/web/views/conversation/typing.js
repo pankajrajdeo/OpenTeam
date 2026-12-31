@@ -56,12 +56,14 @@ text.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
-  // A name goes as a whole.
+  // A name of a member or a file goes as a whole.
   if (e.key === 'Backspace' && text.selectionStart === text.selectionEnd && !e.metaKey && !e.altKey && !e.ctrlKey) {
-    const named = text.value.slice(0, text.selectionStart).match(/(?:^|\s)(@([\w-]+) )$/);
-    if (named && mentioned(named[1]).length) {
+    const before = text.value.slice(0, text.selectionStart);
+    const named = before.match(/(?:^|\s)(@([\w-]+) )$/);
+    const file = before.match(/(?:^|\s)(@[\w-]*(?:[./][\w-]+)+ )$/);
+    if (file || (named && mentioned(named[1]).length)) {
       e.preventDefault();
-      text.setRangeText('', text.selectionStart - named[1].length, text.selectionStart, 'end');
+      text.setRangeText('', text.selectionStart - (file ?? named)[1].length, text.selectionStart, 'end');
       typed();
       return;
     }
