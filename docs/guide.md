@@ -61,6 +61,7 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 - **See how full a conversation is.** From half full, a ring stands beside the model under the message box. A new conversation starts with an empty context.
 - **Name a file.** Type `@` and the first letters. Under the members stand the files of the project that match. Choose one to put its path into your message.
 - **Ask about a passage.** Text that you quote from a file or an answer stands as a small tag above the message box. Take one away with its cross. It goes with your next message, before your words.
+- **Search.** The field over the list finds conversations by their names and by what was said in them, and settings that match stand below.
 - **Keys.** Alt Shift N (⌥⇧N on a Mac) goes to the next conversation that waits for you, and / to the message box. A number and Enter answer a question, A and Enter allow something once. ? lists all keys. Enter sends a message and Shift Enter makes a new line. In Settings you can choose ⌘ Enter (Ctrl Enter outside a Mac) to send, and then Enter makes the new line.
 - **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo. It works in any folder. Files that are not kept, such as very large ones, are named.
 - **Find it again.** Conversations last. Search also finds words with typing errors.
