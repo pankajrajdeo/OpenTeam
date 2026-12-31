@@ -2,7 +2,7 @@
 
 Versions before 1.0 may change anything, and say so here.
 
-## 0.1.0 (not released yet)
+## 0.1.0
 
 The first version.
 
