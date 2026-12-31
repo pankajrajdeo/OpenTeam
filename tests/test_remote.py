@@ -251,6 +251,7 @@ def test_a_phone_talks_answers_stops_uploads_and_allows_once(site, tmp_path):
     site.finish(out["room"])
     assert phone.call("POST", f"/api/rooms/{out['room']}/say", {"text": "thanks"})[0] == 200
     assert phone.call("POST", f"/api/rooms/{out['room']}/cancel", {})[0] in (200, 409)
+    assert phone.call("POST", f"/api/conversations/{out['room']}/looked", {})[0] == phone.call("POST", "/api/stop-everything", {})[0] == 200
     status, file, _ = phone.call("POST", "/api/files", raw=b"notes", **{"X-File-Name": "notes.txt"})
     assert status == 200 and file["name"] == "notes.txt"
 
