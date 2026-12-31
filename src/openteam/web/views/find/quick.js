@@ -5,7 +5,7 @@ import { count } from '../../parts/words.js';
 import { dialogOpen } from '../../parts/dialog.js';
 import { app } from '../../app/state.js';
 import { api } from '../../app/server.js';
-import { GROUP_ICONS, groupOf } from '../panel/file-names.js';
+import { GROUP_ICONS, groupOf, middle } from '../panel/file-names.js';
 import { workRoom } from '../panel/changed.js';
 import { openFile } from '../panel/files.js';
 import { recent } from '../panel/recent.js';
@@ -38,7 +38,7 @@ function draw(typed, why) {
         h(
           'span',
           { class: 'what' },
-          h('span', { class: 'cut', dir: 'auto' }, f.name),
+          h('span', { class: 'cut', dir: 'auto', title: f.name }, middle(f.name)),
           h(
             'small',
             { class: 'cut', dir: 'auto' },
@@ -115,7 +115,7 @@ function build() {
     list,
     said,
     h('p', { class: 'sr', role: 'status' }),
-    h('p', { class: 'foot quiet', 'aria-hidden': 'true' }, '↑↓ choose · ↵ open · name:12 at a line · Esc close'),
+    h('p', { class: 'foot quiet', 'aria-hidden': 'true' }, '↑↓ choose · ↵ open · name:12 opens at line 12 · Esc close'),
   );
   input.addEventListener('input', () => {
     clearTimeout(due);

@@ -15,8 +15,14 @@
   font-size: var(--t13);
 }
 .files-modes[hidden],
-:is(.files-talk, .files-tree, .files-grep)[hidden] {
+:is(.files-talk, .files-tree, .files-grep, .files-none)[hidden] {
   display: none;
+}
+.files-none {
+  display: grid;
+  justify-items: start;
+  gap: var(--s8);
+  padding: var(--s8) var(--s12);
 }
 
 /* a narrow panel: the list that is unfolded gets the larger part, the file keeps the rest */
@@ -82,6 +88,20 @@
 .tree-name {
   flex: 1;
   min-width: 0;
+}
+.tree-name:has(> .mid-head),
+.palette .cut:has(> .mid-head) {
+  display: flex;
+}
+.mid-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mid-tail {
+  flex: none;
+  white-space: pre;
 }
 .tree-name small {
   font-size: var(--t13);

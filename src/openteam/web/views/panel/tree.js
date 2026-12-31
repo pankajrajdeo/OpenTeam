@@ -13,7 +13,7 @@ import { app } from '../../app/state.js';
 import { store } from '../../app/store.js';
 import { api } from '../../app/server.js';
 import { homeOf } from '../conversation/talk.js';
-import { GROUP_ICONS, groupOf } from './file-names.js';
+import { GROUP_ICONS, groupOf, middle } from './file-names.js';
 import { editorItems } from './outside.js';
 import { upload } from './viewer.js';
 
@@ -45,6 +45,7 @@ function make(room, hands) {
   const dirs = new Map(); // folder -> { entries, more, total, stamp, state, error, git }
   const open = new Set(store.read(`tree-open:${cwd}`, Array.isArray, []));
   let focused = ''; // the path of the row that is in the tab order
+  let picked = ''; // the row that the person chose: a new file goes beside it; with none chosen, to the top of the project
   let editing = null; // { path, make: 'file' | 'folder' | 'rename', error }
   let found = null; // { words, files } while a name is typed
   let marked = null; // the folder that a drop would go into
@@ -221,7 +222,7 @@ function make(room, hands) {
       h(
         'span',
         { class: 'tree-name cut', dir: 'auto', title: r.folder ? `${r.folder}/${r.name}` : r.path },
-        r.folder ? [h('b', {}, r.name), h('small', { class: 'quiet' }, ` ${r.folder}`)] : r.name,
+        r.folder ? [h('b', {}, r.name), h('small', { class: 'quiet' }, ` ${r.folder}`)] : middle(r.name),
       ),
       r.marks?.includes('key') ? [icon('lock', 's quiet'), h('span', { class: 'sr' }, 'Key file')] : '',
       ignored ? h('span', { class: 'sr' }, 'Ignored by git') : '',
@@ -254,7 +255,8 @@ function make(room, hands) {
   function field(r, text, name) {
     const box = h('div', {
       class: 'tree-line tree-new',
-      role: 'none',
+      role: 'treeitem',
+      'aria-level': (r.depth ?? 0) + 1,
     });
     const typed = h('input', {
       type: 'text',
@@ -328,7 +330,7 @@ function make(room, hands) {
 
   /* ---------- acting ---------- */
   function focus(path, move = true) {
-    focused = path;
+    focused = picked = path;
     draw();
     if (move) list.querySelector(`[data-path="${CSS.escape(path)}"]`)?.focus({ preventScroll: false });
   }
@@ -348,7 +350,7 @@ function make(room, hands) {
   }
 
   function begin(kind) {
-    const row = rowOf(focused);
+    const row = rowOf(picked);
     const dir = row?.kind === 'dir' ? row.path : row ? dirOf(row.path) : '';
     editing = { make: kind, in: dir };
     if (dir) toggle(dir, true);
@@ -691,7 +693,7 @@ function make(room, hands) {
       open.add(p);
       if (!dirs.get(p)?.entries) read(p);
     });
-    focused = path;
+    focused = picked = path;
     remember();
     draw();
     list.querySelector(`[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'nearest' });

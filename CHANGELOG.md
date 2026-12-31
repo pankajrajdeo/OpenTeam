@@ -23,6 +23,7 @@ The first version.
 
 **Files**
 
+- Files tab, after a review against all 30 design skills: a new file goes to the top of the project unless you chose a row, long names are cut in the middle so the ending stays, "Conversation" says what it will show, and the save rules use a tick box.
 - The Files tab shows the whole project as a tree: hidden files, git's word on each (changed, new, added, conflict, ignored), natural order, big folders a page at a time, changes from outside within seconds. Make, rename, move (drag), delete and copy in (drop), each with Undo as far as a copy is kept.
 - Search in files (Cmd Shift F): words or a pattern, capitals, whole words, which files; a hit opens at its line. Key files and what git ignores are not read.
 - Open a file by name (Cmd P), also `name:12` at a line, files opened lately first.
