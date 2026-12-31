@@ -23,12 +23,14 @@ Tried with the real programs: going back (Claude Code, Codex and Antigravity), l
 - Slack, Microsoft Teams and Telegram in a real workspace.
 - Sign-ins of connected services (OAuth), real GitHub pull requests, copying a project from GitHub.
 - AWS Bedrock, a usage limit that is really used up, a service that is overloaded.
-- Shared work with real agents. Going back with real agents for files only, conversation only and undo.
+- Going back with real agents for files only, conversation only and undo. Going back with both was tried with Claude Code.
 - A real phone, Safari, Firefox, a screen reader.
 - Sleep, a closed lid, a power cut.
 - The Mac app on Apple silicon, its menu bar, notices, dictation and start at login, and the one-line install from GitHub.
 - The way in on a new Mac: the install line where no coding program is there, the installers of Anthropic, OpenAI and Google started by it or by the page, a first sign-in from the page, the name in the macOS question for a folder, and "Open System Settings". All of it was tried with stand-ins only.
 - Added agents: all but OpenCode (no accounts), LangSmith's cloud with a key, the sandbox on Linux (`bwrap`), a sandboxed agent on Apple silicon.
+
+Tried on 31 December 2026 on one Mac with the real Claude Code, Codex and Antigravity: a second opinion of two makers, shared work in six parts, approvals, a member that remembers what another was told, a page made and opened beside the conversation, and the commands of Claude Code in its own sandbox.
 
 ## Known limits
 

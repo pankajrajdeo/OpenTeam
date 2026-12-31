@@ -27,7 +27,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 5. Run `python -m pytest -q tests/test_conformance.py`. It tests your class without a change to the test.
 6. Put what is special about your CLI in `tests/test_adapters.py`, above all the exact read-only options.
 7. Try it for real, with its own `OPENTEAM_HOME` and port (see [AGENTS.md](../AGENTS.md)): one read-only seat that is asked to write a file, run a command and read a file outside the folder; the same again after a resume; then two seats in a deliberation.
-8. Add its options to [SECURITY.md](../SECURITY.md), and a line to the README and the changelog.
+8. Add its options to [SECURITY.md](../SECURITY.md), and a line to the guide and the changelog.
 
 ## What the class declares
 

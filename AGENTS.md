@@ -7,6 +7,7 @@ Read before you change something:
 | For | Read |
 |---|---|
 | What works, what is not tested yet, what comes next | [docs/TRACKER.md](docs/TRACKER.md) |
+| What a person can do with it: page, commands, settings | [docs/GUIDE.md](docs/GUIDE.md); the README holds only what a newcomer needs |
 | What it does and why | [docs/DESIGN.md](docs/DESIGN.md) |
 | The interfaces between modules, all routes and tables | [docs/INTERNALS.md](docs/INTERNALS.md). Update it in the same commit when an interface changes |
 | The page | [docs/FRONTEND.md](docs/FRONTEND.md). It is binding: words, look, movement, access, and the checks before a change is finished |
