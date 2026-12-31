@@ -167,7 +167,7 @@ export function skills(now = []) {
     const rows = all.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(words)).sort((a, b) => chosen.has(b.name) - chosen.has(a.name));
     finder.hidden = all.length < 8;
     list.replaceChildren(...rows.slice(0, 80).map((s) => tick(chosen.has(s.name), s.name, s.description || 'No description', { onchange: (e) => { chosen[e.target.checked ? 'add' : 'delete'](s.name); tell(); } })[1]),
-      ...(rows.length ? [] : [h('p', { class: 'quiet small' }, all.length ? 'No skill fits.' : 'There is no skill yet. Add one under Settings, Skills.')]), rows.length > 80 ? h('p', { class: 'quiet small' }, `${rows.length - 80} more. Write a word to find them.`) : '');
+      ...(rows.length ? [] : [h('p', { class: 'quiet small' }, all.length ? 'No skill fits.' : 'There is no skill yet. Add one under Settings, Crew, Skills.')]), rows.length > 80 ? h('p', { class: 'quiet small' }, `${rows.length - 80} more. Write a word to find them.`) : '');
   };
   box.addEventListener('toggle', async () => {
     if (!box.open || all) return;

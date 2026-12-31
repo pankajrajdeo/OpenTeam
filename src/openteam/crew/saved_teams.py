@@ -231,7 +231,7 @@ class SavedTeams:
             known = self.core._member(m["member"]) if m.get("member") else m
             if not known:
                 raise refuse("member_gone", f"{m['member']} is in the team {team['name']} but is no longer a member.", 409,
-                             next="Change the team in Settings > Teams.")
+                             next="Change the team in Settings > Crew > Teams.")
             works = write and m["part"] == "works"
             seats.append({**{k: known.get(k) for k in MEMBER_FIELDS}, "write": works,
                           "web": bool(known.get("web")) and self.core.adapters.reads_web(known["harness"], works),

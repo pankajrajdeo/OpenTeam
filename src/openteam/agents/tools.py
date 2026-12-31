@@ -115,7 +115,7 @@ def of_seat(names, *, write: bool, asks: bool, lasts: float = 0) -> tuple[dict[s
             continue
         key = signin.header(name, entry, lasts)
         if key is None:
-            withheld[name] = "the person must sign in to it again, in Settings, Tools"
+            withheld[name] = "the person must sign in to it again, in Settings, Crew, Tools"
             continue
         if not entry["tools"]:
             how = {"ask": asks and not entry["free"], "allow": [], "off": [], "only": False}
