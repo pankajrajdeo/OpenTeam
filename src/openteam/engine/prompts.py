@@ -255,7 +255,7 @@ def _outside(seat: dict, seats: list[dict], run: dict, turn: dict, entries: list
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
           files: list[str], lead_note: str | None, minutes: int, still: int | None, messaging: bool, asks: bool = False, edits: bool = False, skills=(), memory: str = "", rules: str | None = None, lately: str = "", checks: str = "", sub: dict | None = None,
-          web: bool = False, tools=None, withheld=(), stage: dict | None = None, shared: bool = False, order: str = "") -> str:
+          web: bool = False, tools=None, withheld=(), stage: dict | None = None, shared: bool = False, order: str = "", beside: str | None = None) -> str:
     if adapters.outside(seat["harness"]):
         return _outside(seat, seats, run, turn, entries, inbox, attached, fresh, brief, stage)
     lead = bool(room["lead"])
@@ -290,5 +290,5 @@ def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, e
         parts.append(f"## Note\n{turn['note']}")
     if order:
         parts.append(order)
-    parts.append("## Now\n" + _task(run, turn, inbox, attached, lead, stage, write, shared))
+    parts.append("## Now\n" + _task(run, turn, inbox, attached, lead, stage, write, shared) + (f"\n\n{beside}" if beside else ""))
     return "\n\n".join(parts)

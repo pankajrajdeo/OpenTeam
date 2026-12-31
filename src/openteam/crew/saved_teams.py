@@ -373,6 +373,7 @@ class SavedTeams:
             run["round"] += 1
             last = self.db.value("SELECT max(seq) FROM messages WHERE run=?", run["id"])
         flow["now"] = [phase, seats]
+        flow.setdefault("rounds_of", {})[phase] = run["round"]
         self._save(run, round=run["round"], rounds=run["round"])
         for seat in seats:
             given = {s for t in turns if t["seat"] == seat for s in json.loads(t["seqs"]) + json.loads(t["told"] or "[]")}
