@@ -6,6 +6,7 @@ Licensed under the Apache License, Version 2.0. See LICENSE.
 The page comes with these works of others, each under its own licence:
 
 - Inter and IBM Plex Mono (SIL Open Font License 1.1), in src/openteam/web/assets
+- Atkinson Hyperlegible by the Braille Institute of America (SIL Open Font License 1.1), in src/openteam/web/assets/fonts
 - Mermaid (MIT) with the works that are built into it, and Temml (MIT), in src/openteam/web/assets/vendor
 - Open Peeps by Pablo Stanley and Notionists by Zoish (both CC0 1.0), in src/openteam/web/assets/faces
 

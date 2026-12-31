@@ -18,7 +18,7 @@ let drawn = false; // the first view after loading does not take the focus
 
 const at = () => {
   const now = place();
-  return PAGES[now.page] ? now : { page: 'usage', of: null, do: null };
+  return PAGES[now.page] ? now : { page: 'page', of: null, do: null };
 };
 const placeOf = (now) => PLACES[PAGES[now.page].group];
 export const sectionName = () => {

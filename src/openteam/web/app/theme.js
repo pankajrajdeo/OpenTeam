@@ -25,3 +25,23 @@ window.theme = (chosen) => {
   window.theme(kept());
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => window.theme(kept()));
 }
+// How the person reads: the size of the text, how wide it runs and which letters, set on the root before the page is drawn.
+// Kept in this browser; the sizes themselves are in styles/tokens.css.
+window.reading = () => {
+  const root = document.documentElement;
+  for (const [name, values] of [
+    ['text', ['small', 'large']],
+    ['width', ['wide']],
+    ['font', ['easy']],
+  ]) {
+    let kept = null;
+    try {
+      kept = localStorage.getItem(`openteam.${name}`);
+    } catch {
+      /* storage is off */
+    }
+    if (values.includes(kept)) root.dataset[name] = kept;
+    else delete root.dataset[name];
+  }
+};
+window.reading();

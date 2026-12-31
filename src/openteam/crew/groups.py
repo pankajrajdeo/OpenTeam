@@ -465,6 +465,7 @@ class Groups:
             now_tree = now_tree or projects.tree(room["cwd"])     # missing only after a restart
             known = self.core.states.did(room["cwd"], run=run["id"])
             names = projects.changed(room["cwd"], json.loads(run["tree_before"] or "{}"), now_tree) if known is None else known
+            names = [n for n in names if n not in self.core.states.not_its_own(room["cwd"], run)]
             if names or not (now_tree or known is not None):
                 words = f"The group changed {_files(names)}." if names else "The group worked in the files. What changed cannot be shown, because no copy of this folder is kept."
                 self._save(run, tree_after=json.dumps(now_tree))

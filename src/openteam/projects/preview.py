@@ -1,6 +1,6 @@
 """What the page shows of a file: tables, documents, slides, code. Always data, never HTML, and always bounded.
 
-A file is one of a message (/api/files/ID) or one inside the folder of a conversation (/api/rooms/ID/file).
+A file is one of a message (/api/files/ID) or one inside the folder of a conversation (/api/rooms/ID/file, in editing.py).
 """
 from __future__ import annotations
 
@@ -696,7 +696,7 @@ def part(path: Path, name: str, wanted: str) -> Download | tuple[bytes, str]:
     return data, kind
 
 
-# ---- routes ----------------------------------------------------------------------------------------------------
+# ---- which file, and what of it may be shown -------------------------------------------------------------------
 
 def inside(folder: str, target: str) -> Path:
     """A file in the folder of a conversation. Not hidden, not secret, and not reached through a link that leads out."""
@@ -765,25 +765,5 @@ def _preview(call, ident):
     name = row["name"].partition("-")[2] if row["source"] != "person" else row["name"]
     if call.args.get("part"):
         return Bytes(*part(path, name, call.args["part"]))
-    return view(path, name, call.args)
-
-
-@route("GET", r"/api/rooms/([^/]+)/file", "owner", "web")
-def _room_file(call, ident):
-    room = call.core._room(call.p, ident)
-    target = str(call.args.get("path") or "")
-    path = inside(room["cwd"], target)
-    relative = path.relative_to(Path(room["cwd"]).resolve()).as_posix()
-    if "preview" in call.args:
-        if call.args.get("part"):
-            return Bytes(*part(path, path.name, call.args["part"]))
-        found = view(path, path.name, call.args)
-        clean = _clean(found)
-        return {**clean, "path": relative, "masked": clean != found, "held": _holds_secret(path)}
-    if _holds_secret(path):
-        raise refuse("not_shown", "This file seems to hold a password or a key, so it is not sent to the page. Open it in its folder "
-                     "on your computer.", 403)
-    head = _head(path, 16)
-    kind = picture(head) or ("application/pdf" if head.startswith(b"%PDF-") else "application/octet-stream")
-    shown = "download" not in call.args and kind != "application/octet-stream"
-    return Download(path, kind, path.name, inline=shown, framed=shown and kind == "application/pdf")
+    from .opening import ways  # it builds on this module
+    return {**view(path, name, call.args), "opens": ways(call.p, path)}
