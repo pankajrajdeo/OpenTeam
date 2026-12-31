@@ -10,7 +10,6 @@ from ..system.redact import redact
 
 log = logging.getLogger("openteam")
 
-MARKS = ("going", "reached", "blocked")
 WAITS = ("reached", "blocked", "circles", "most")       # paused until the person decides
 DECIDE = {"yes": ("reached",), "no": ("reached",), "answer": ("blocked",), "keep": ("circles",), "more": ("most",), "stop": WAITS}
 CIRCLES = 3
