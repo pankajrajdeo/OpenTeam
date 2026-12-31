@@ -1,5 +1,7 @@
 """No test may see the settings, the rooms, the token or the CLIs of the person who runs it."""
+import atexit
 import os
+import shutil
 import socket
 import tempfile
 import threading
@@ -28,6 +30,8 @@ for variable, program in (*((a.env_var, a.program) for a in ADAPTERS.values()), 
 socket.getfqdn = lambda name="": name        # the stand-ins for Slack and others need no name; on GitHub's Macs the answer takes long
 os.environ["OPENTEAM_GH_BIN"] = str(Path(__file__).parent / "fakes" / "gh")
 os.environ["FAKE_GH"] = tempfile.mkdtemp(prefix="openteam-gh-")
+for _made in (os.environ["OPENTEAM_HOME"], os.environ["FAKE_GH"]):        # nothing of a run stays behind
+    atexit.register(shutil.rmtree, _made, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)
