@@ -9,6 +9,7 @@ import { liveTurn } from './live.js';
 import { endRow, endWords, entry, quietRow, sendingRow } from './message.js';
 import { announce } from '../notices.js';
 import { backRow, moreOf } from './back.js';
+import { beganRow, branchedRow } from './branches.js';
 
 const lives = new Map();         // turn: its place in the conversation while it runs
 const going = new Map();         // run: whether it was at work when it was last drawn
@@ -50,9 +51,10 @@ export function drawLog() {
   };
   const put = (key, sig, make, run) => items.push({ el: keyed(key, sig, make), sig: `${key}:${sig}`, run });
   const final = new Map();
+  const work = (m) => `${m.run ?? `c${m.seq}`}/${m.sender}`;            // what a branch took over belongs to no work here
   const teller = new Map();      // turn: the message that shows its steps
   for (const m of all) {
-    if (m.kind === 'answer' && m.sender !== 'human') final.set(`${m.run}/${m.sender}`, m.seq);
+    if (m.kind === 'answer' && m.sender !== 'human') final.set(work(m), m.seq);
     if (m.turn && ['answer', 'question'].includes(m.kind)) teller.set(m.turn, m.seq);
   }
   const ends = new Map();
@@ -74,14 +76,14 @@ export function drawLog() {
   let before = null;
   for (const m of all) {
     quiet(m.at);
-    const last = m.kind !== 'answer' || final.get(`${m.run}/${m.sender}`) === m.seq;
+    const last = m.kind !== 'answer' || final.get(work(m)) === m.seq;
     const turn = m.turn && teller.get(m.turn) === m.seq ? m.home.turns.find((t) => t.id === m.turn && t.state !== 'running') : null;
     const count = turn ? stepsOf(m.home, turn.id).length : 0;
     const same = !!before && !count && before.sender === m.sender && before.home === m.home && before.kind === m.kind && !['notice', 'note', 'ask'].includes(m.kind) && m.sender !== 'human' && m.at - before.at < 300;
     const open = waiting[0]?.seq === m.seq;
     const held = waits(m);
-    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(held)}${m.back ? `${m.back.state}${m.back.can_undo}` : ''}`,
-      () => (m.back ? backRow(m) : entry(m, { same, last, open, held, turn: count ? turn : null, more: moreOf(m, held, last) })), m.run);
+    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(held)}${m.back ? `${m.back.state}${m.back.can_undo}` : ''}${m.branched ? JSON.stringify(m.branched) : ''}`,
+      () => (m.back ? backRow(m) : m.branched ? branchedRow(m.branched) : app.talk.branch?.notices[0] === m.seq ? beganRow(m) : entry(m, { same, last, open, held, turn: count ? turn : null, more: moreOf(m, held, last) })), m.run);
     before = m;
     for (const run of ends.get(m.seq) ?? []) {
       for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) { silent.splice(silent.indexOf(s), 1); tell(s); }

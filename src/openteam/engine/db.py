@@ -255,6 +255,12 @@ ALTER TABLE runs ADD COLUMN until REAL;
 ALTER TABLE rooms ADD COLUMN hours REAL;
 ALTER TABLE turns ADD COLUMN not_before REAL;
 ALTER TABLE turns ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
+""", """
+ALTER TABLE messages ADD COLUMN copied INTEGER;
+ALTER TABLE rooms ADD COLUMN branch_of TEXT;
+ALTER TABLE rooms ADD COLUMN branch_seq INTEGER;
+ALTER TABLE rooms ADD COLUMN start TEXT;
+ALTER TABLE seats ADD COLUMN born TEXT;
 """]
 
 # What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this

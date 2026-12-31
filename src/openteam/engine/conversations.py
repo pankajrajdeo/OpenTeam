@@ -70,7 +70,7 @@ class Conversations:
             lead, teams = self._thread("web", ref)
             found = [lead] if lead else []
             return {"ref": ref, "rooms": [self.core.room(p, r["id"]) for r in found + teams],
-                    "checks": self.core.routines.checks([r["id"] for r in found + teams]), "pulls": self.core.pull_watch.of([r["id"] for r in found + teams], unsent)}
+                    "checks": self.core.routines.checks([r["id"] for r in found + teams]), "pulls": self.core.pull_watch.of([r["id"] for r in found + teams], unsent), **self.core.branches.of([r["id"] for r in found + teams])}
 
     def say_in_thread(self, p: Principal, *, origin_ref=None, text=None, to=None, project=None, request_id=None, files=None, access=None,
                       place=None, lead=None, now=False, web=False, way=None) -> dict:
@@ -223,6 +223,7 @@ class Conversations:
                 raise Refused("busy", "A run is active in this room.", 409, next="Cancel it first.")
             self.core.states.forget(ids, [(r["cwd"], r["id"]) for r in self.db.all(
                 f"SELECT o.cwd, r.id FROM main.runs r JOIN main.rooms o ON o.id=r.room WHERE o.id IN ({','.join('?' * len(ids))})", *ids)])
+            self.core.branches.leave(ids)
             for one in ids:
                 self.core.files.drop(one)
                 self.core.tasks.forget(one)

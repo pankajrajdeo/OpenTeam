@@ -18,6 +18,7 @@ import { fileContext } from '../panel/viewer.js';
 import { announce } from '../notices.js';
 import { fail, write } from './compose.js';
 import { fold, said } from './message.js';
+import { branchFrom } from './branches.js';
 
 const whole = (words) => words.replaceAll(' ', '\u00a0');           // a time is never broken over two lines
 const at = (t) => (new Date(t * 1000).toDateString() === new Date().toDateString() ? '' : `${whole(date.format(t * 1000))}, `) + whole(clock.format(t * 1000));
@@ -35,9 +36,10 @@ export function moreOf(m, held, last) {
   const asked = !mine && last && m.home.messages.findLast((x) => x.kind === 'ask' && x.sender === 'human' && x.run === m.run && x.seq < m.seq);
   const button = iconButton('more', `More for ${place(m)}`, () => pick(button, 'This message', [
     { title: 'Copy', icon: 'copy', act: () => copy(m) },
-    mine ? { title: 'Edit…', icon: 'edit', act: () => goBack(m, 'edit') } : null,
+    { title: 'Branch from here', about: mine ? 'Say it another way in a new conversation' : 'A new conversation with its own copy of the files', icon: 'branch', act: () => branchFrom(m, button) },
+    ...(m.copied ? [] : [    mine ? { title: 'Edit…', icon: 'edit', act: () => goBack(m, 'edit') } : null,
     asked ? { title: 'Try again…', icon: 'again', act: () => goBack({ ...asked, home: m.home }, 'again') } : null,
-    mine ? null : { title: 'Go back to here…', icon: 'back-up', act: () => goBack(m, 'back') },
+    mine ? null : { title: 'Go back to here…', icon: 'back-up', act: () => goBack(m, 'back') }]),
   ]), { class: 'low more', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   return button;
 }
@@ -177,6 +179,7 @@ function goBack(m, kind) {
 /* ---------- the row in the conversation ---------- */
 
 let fresh = null;         // the row that gets the focus when it is drawn: what had it may be gone
+export const lookAt = (seq) => { fresh = seq; };
 
 const old = (m) => h('li', {}, h('p', { class: 'by' }, h('b', {}, m.sender === 'human' ? m.who ?? 'You' : label(m.sender)), when(m.at)),
   h('div', { class: 'prose', dir: 'auto' }, ...markdown(said(m), fileContext(m.room, m.files ?? []))));
@@ -197,7 +200,7 @@ function aside(back) {
 export function backRow({ back }) {
   const undone = back.state === 'undone';
   const n = back.files.length;
-  const words = back.kind === 'files' ? `You took back ${back.who ? whose(back.who) : 'the'} changes since ${place(back.point)}` : `You went back to ${place(back.point)}`;
+  const words = back.kind === 'keep' ? `You kept “${back.with.name}”` : back.kind === 'files' ? `You took back ${back.who ? whose(back.who) : 'the'} changes since ${place(back.point)}` : `You went back to ${place(back.point)}`;
   const problem = h('span', { class: 'error', role: 'alert' });
   const undo = linkButton('Undo', async () => {
     if (undo.getAttribute('aria-busy')) return;
@@ -205,13 +208,13 @@ export function backRow({ back }) {
     problem.textContent = '';
     try {
       const { stays } = await api(`/api/backs/${back.id}/undo`, {});
-      announce('Going back was undone.');
+      announce(back.kind === 'keep' ? 'The files are as they were before.' : 'Going back was undone.');
       if (stays.length) fail(`${list(stays)} ${stays.length > 1 ? 'stay as they are' : 'stays as it is'}, because the same lines were changed since.`);
       $('text').focus();
     } catch (error) { problem.textContent = error.message; } finally { undo.removeAttribute('aria-busy'); }
     hooks.refresh();
   });
-  const el = h('li', { class: 'line back' }, h('p', {}, h('span', {}, undone ? `${words}, and undid it.` : `${words}.${n ? ` ${count(n, 'file')} went back.` : ''}`),
+  const el = h('li', { class: 'line back' }, h('p', {}, h('span', {}, undone ? `${words}, and undid it.` : `${words}.${n ? ` ${count(n, 'file')} ${back.kind === 'keep' ? 'changed here' : 'went back'}.` : ''}`),
     !back.can_undo ? '' : app.me?.device ? h('span', {}, 'It can be undone on the computer.') : undo, problem),
   !undone && back.stays.length ? h('p', {}, `Not changed, because the same lines were changed since: ${list(back.stays)}`) : '',
   !undone && back.count ? aside(back) : '');

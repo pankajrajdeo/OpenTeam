@@ -19,6 +19,7 @@ import { active, homeOf, rooms } from '../conversation/talk.js';
 import { bringButton, outcome, outcomeOf } from './bring.js';
 import { changed, lookAgain, readChanged, workRoom } from './changed.js';
 import { checksPart } from './checks.js';
+import { compareButton } from '../conversation/branches.js';
 import { fileView } from './file-change.js';
 import { findingCards, isOpen, meant, tally } from './findings.js';
 import { large, stepView } from './order.js';
@@ -195,8 +196,8 @@ function build(box, roomId, run) {
     const open = view.findings.filter(isOpen).length;
     const at = rooms().some(active);
     const copy = found.git && found.copy && found.files.length > 0 && !run;
-    const bring = copy ? bringButton(roomId, { files: found.files.length, open, unseen: found.files.filter((f) => !f.seen).length, base: found.base }, drawAll) : null;
-    const said = saved || [open ? `${count(open, 'finding')} ${open === 1 ? 'is' : 'are'} open.` : '', bring && at ? 'It can be brought in when the crew has stopped.' : ''].filter(Boolean).join(' ');
+    const bring = copy && app.talk?.branch?.files && !app.me?.device ? { el: compareButton() } : copy ? bringButton(roomId, { files: found.files.length, open, unseen: found.files.filter((f) => !f.seen).length, base: found.base }, drawAll) : null;
+    const said = saved || [open ? `${count(open, 'finding')} ${open === 1 ? 'is' : 'are'} open.` : '', bring && at && !app.talk?.branch ? 'It can be brought in when the crew has stopped.' : ''].filter(Boolean).join(' ');
     // Remarks on files that this view does not show are sent too, so say where they are.
     const lost = waiting.filter((r) => !found.files.some((f) => f.name === r.path));
     const sign = JSON.stringify([waiting.map((r) => r.id), view.to(), seats(), saved ? saved[1].textContent + saved[2] : said, copy, found.undo, bring?.el.textContent, at, pullOf()?.number, open, found.files.map((f) => f.seen)]);

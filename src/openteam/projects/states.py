@@ -43,6 +43,20 @@ def save(top: str, name: str, message: str) -> tuple[str | None, str | None]:
     return commit, None
 
 
+def start_of(top: str, saved: str | None) -> tuple[str, str | None]:
+    """The commit with which a branch of a conversation begins: a saved state, else all files as they are now, else what is committed, and why."""
+    tree, why = (tree_of(top, saved), None) if saved else folders.state(top, SAVE_S)
+    head = git(top, "rev-parse", "--verify", "-q", f"{saved}^" if saved else "HEAD").stdout.strip()
+    if not tree:
+        return head, why
+    commit = git(top, "commit-tree", tree, *(["-p", head] if head else []), "-m", "State when this branch began", env={**os.environ, **WHO}).stdout.strip()
+    return commit or head, None if commit else "git could not save the files"
+
+
+def kept_ref(room: str) -> str:
+    return f"refs/openteam/b/{room}"
+
+
 # ---- taking changes out ----------------------------------------------------------------------------------------
 
 def _differ(top: str, a: str, b: str) -> dict[str, tuple]:
@@ -211,6 +225,10 @@ class States:
             self.drop([row]) if same else self.end(row["id"])
 
     def recover(self) -> None:
+        """OpenTeam ended in the middle of these changes. In a separate copy only the crew works, and its work goes on there: what is there now is its own."""
+        for row in self.db.all("SELECT * FROM edits WHERE ended IS NULL"):
+            if folders.is_copy(row["folder"]) and Path(row["folder"]).is_dir():
+                self.end(row["id"])
         self.db.run("UPDATE edits SET why=coalesce(why,?), ended=? WHERE ended IS NULL", CRASHED, time.time())
 
     def drop(self, rows: list[dict]) -> None:

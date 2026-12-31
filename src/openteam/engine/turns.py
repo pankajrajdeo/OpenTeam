@@ -219,7 +219,8 @@ class Turns:
     def _handled(self, room: str, seat: str) -> set[int]:
         """Entries this seat already got in a hand-off, follow-up or inbox turn."""
         rows = self.db.all("SELECT seqs, told FROM turns WHERE room=? AND seat=? AND state='done'", room, seat)
-        return {s for row in rows for s in json.loads(row["seqs"]) + json.loads(row["told"] or "[]")}
+        born = json.loads(self.db.value("SELECT born FROM seats WHERE room=? AND name=?", room, seat) or "{}")         # in a branch, also before it began
+        return set(born.get("had", ())) | {s for row in rows for s in json.loads(row["seqs"]) + json.loads(row["told"] or "[]")}
 
     def _lead_note(self, room: dict, run: dict) -> str:
         loaded = config.load()
@@ -404,11 +405,11 @@ class Turns:
     def recover(self, kill_orphan) -> None:
         """After a crash: stop what is left of the old processes, then settle every running turn."""
         self.core.backs.recover()
-        self.core.states.recover()
         # A cancelled turn keeps its pid until its process is gone.
         turns = self.db.all("SELECT * FROM main.turns WHERE state='running' OR pid IS NOT NULL")
         with ThreadPoolExecutor(8) as pool:  # each may take seconds to end, and the clients wait
             stopped = list(pool.map(lambda t: bool(t["pid"]) and kill_orphan(t["pid"], t["pid_started"]), turns))
+        self.core.states.recover()
         self.core.checks.recover(kill_orphan)
         with self.db.tx():
             self.db.run("DELETE FROM tokens WHERE turn IS NOT NULL")

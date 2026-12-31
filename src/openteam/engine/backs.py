@@ -65,7 +65,8 @@ class Backs:
         said = found[0] if found else None
         if not said or (seq is not None and said["kind"] != "answer") or (before is not None and (said["sender"], said["kind"]) != ("human", "ask")):
             raise refuse("not_found", "There is no such place to go back to.", 404)
-        words = f"before the person's message of {clock(said['at'])}" if before is not None else f"after {name_of(said['sender'])}'s answer of {clock(said['at'])}"
+        whose = "the lead" if said["sender"] == "lead" else name_of(said["sender"])
+        words = f"before the person's message of {clock(said['at'])}" if before is not None else f"after {whose}'s answer of {clock(said['at'])}"
         return {"room": room, "seq": said["seq"] - (before is not None), "at": said["at"], "words": words, "said": said}
 
     def _later(self, point: dict, whole: bool = False) -> dict:
@@ -99,15 +100,18 @@ class Backs:
         return [{"room": room["id"], "seat": seat["name"], "harness": seat["harness"], "model": seat["model"], **self._move(room, seat, later["turns"])}
                 for room in later["stay"] for seat in self.core._seats(room["id"])]
 
-    def _move(self, room: dict, seat: dict, turns: list[dict]) -> dict:
+    def _move(self, room: dict, seat: dict, turns: list[dict], branch: bool = False) -> dict:
+        """With `branch` also one that did nothing since goes on in a copy: two conversations never share a session."""
         core, after = self.core, {t["id"] for t in turns if (t["room"], t["seat"]) == (room["id"], seat["name"])}
-        if not after:
+        if not after and not branch:
             return {"move": "keep"}
         kept = [t for t in self.db.all("SELECT * FROM turns WHERE room=? AND seat=? AND started IS NOT NULL ORDER BY id", room["id"], seat["name"]) if t["id"] not in after]
-        last = next((t for t in reversed(kept) if t["state"] == "done"), None)
-        if not last:
+        last, born = next((t for t in reversed(kept) if t["state"] == "done"), None), json.loads(seat["born"] or "null")
+        if not last and not born:
             return {"move": "new"}
         adapter = core.adapters.get(seat["harness"])
+        if not last:               # it had said nothing yet in this branch: as it was when the branch began
+            last = {"session_id": born["session"], "session_key": born["key"], **{k: born[k] for k in ("mark", "started", "ended")}, "usage": json.dumps({"cumulative": born["usage"]})}
         key = core.turns._session_key(room, seat, core.accounts.resolve(seat["harness"], seat["account"]))
         was = self._without_folder(last["session_key"] or (seat["session_key"] if last["session_id"] == seat["session_id"] else None))
         now = self._without_folder(key)
@@ -120,8 +124,9 @@ class Backs:
         elif was != now:
             why = "it now uses another login" if was[2:4] != now[2:4] else "its sub-agents were switched on or off since"
         else:
-            read = [t["input_to_seq"] for t in kept if t["kind"] == "round" and t["state"] == "done"]
-            return {"move": "copy", "read": max(read, default=0), "copy": {
+            done = [t for t in kept if t["state"] == "done"]
+            return {"move": "copy", "read": max([born["read"] if born else 0, *(t["input_to_seq"] for t in done if t["kind"] == "round")]),
+                    "had": [*(born["had"] if born else ()), *(s for t in done for s in json.loads(t["seqs"]) + json.loads(t["told"] or "[]"))], "copy": {
                 "session": last["session_id"], "mark": last["mark"], "started": last["started"], "ended": last["ended"], "key": key,
                 "usage": json.loads(last["usage"] or "{}").get("cumulative")}}
         return {"move": "fresh", "why": why}
@@ -152,9 +157,11 @@ class Backs:
                 out["who"].append(e["seat"])
             if who and e["seat"] != who:
                 continue
+            if e["before"] and e["ended"] is None:                # still at work: what it did so far, for whoever looks
+                e = {**e, "after": folders.state(e["folder"], states.SAVE_S)[0]}
             if not (e["before"] and e["after"]):
                 whose = f"{name_of(e['seat'])}'s work" if e["seat"] else "what was done"
-                out["why"] = out["why"] or f"Files cannot go back past {whose} of {clock(e['at'])}: {e['why']}."
+                out["why"] = out["why"] or f"Files cannot go back past {whose} of {clock(e['at'])}: {e['why'] or 'its state could not be read'}."
             out["folders"].setdefault(e["folder"], {"room": kept[e["folder"]], "rows": []})["rows"].append(e)
         saved = {e["turn"] for e in rows}
         for top in kept if not out["why"] else ():
@@ -241,6 +248,8 @@ class Backs:
         if core._seen(p, request_id):
             return core._once(p, request_id, dict)
         point = self._point(p, room_id, seq, before)
+        if "copied" in point["said"]:
+            raise refuse("before_branch", "This was said before the branch began. Go back in the conversation that it came from, or begin another branch here.", 400)
         if what not in KINDS:
             raise refuse("invalid", "Say what goes back.", 400, allowed=KINDS)
         if say is not None and (what == "files" or before is None or not isinstance(say, dict) or not str(say.get("text") or "").strip()):
@@ -336,16 +345,20 @@ class Backs:
                                                             point["at"], *later["ids"], *(r["id"] for r in later["gone"]))]
             for check in kept["checks"]:
                 self.db.update("checks", check, state="cancelled")
-        for room in stay:
-            run = core._latest(room)
-            if run and trees.get(room) and run["tree_after"]:      # or the next work would be told that the files changed by themselves
-                kept["runs"].append({"id": run["id"], "tree_after": run["tree_after"]})
-                self.db.update("runs", run["id"], tree_after=json.dumps(trees[room]))
+        self.known(trees, kept)
         said = self._told(what, kept, plan)
         kept["seqs"] = [core._message(room, None, "openteam", "notice", said) for room in dict.fromkeys([here, *hear])]
         self.db.update("backs", ident, state="done", seq=kept["seqs"][0], data=json.dumps(kept), at=time.time())
         core._event("back", here, None, {"room": here, "back": ident, "state": "done"})
         self._tell_chat(later, f"On the computer, the conversation went back to {clock(point['at'])}. What was said here since then no longer counts.") if what != "files" else None
+
+    def known(self, trees: dict, kept: dict) -> None:
+        """The files of these rooms changed by the person's own act, or the next work would be told that they changed by themselves."""
+        for room, tree in trees.items():
+            run = self.core._latest(room)
+            if run and tree and run["tree_after"]:
+                kept["runs"].append({"id": run["id"], "tree_after": run["tree_after"]})
+                self.db.update("runs", run["id"], tree_after=json.dumps(tree))
 
     def _tell_chat(self, later: dict, text: str) -> None:
         top = next((r for r in later["stay"] if r["lead"]), later["stay"][0])
@@ -482,7 +495,7 @@ class Backs:
                     self._restore(ident, data)
                     self.db.update("backs", again, state="undone")
                     core._event("back", row["room"], None, {"room": row["room"], "back": ident, "state": "undone"})
-                    if row["kind"] != "files":
+                    if row["kind"] in ("talk", "both"):
                         self._tell_chat({"stay": [self.db.one("SELECT * FROM rooms WHERE id=?", row["room"])]}, "Going back was undone. What was said here counts again.")
             except BaseException:
                 self._put_back(again)
@@ -499,6 +512,8 @@ class Backs:
                             ("rooms", [{"id": room, "checked": checked} for room, checked in data["checked"]])):
             for one in rows:
                 self.db.update(table, one["id"], **{k: v for k, v in one.items() if k != "id"})
+        for room, start, seq in data.get("branch", ()):
+            self.db.update("rooms", room, start=start, branch_seq=seq)
         for room in {t["room"] for t in data["tasks"]}:
             self.core.tasks._changed(room)
         # The row is shown as undone. No member was told of it, so none needs to hear of it now.
@@ -512,7 +527,7 @@ class Backs:
         out = []
         for row in self.db.all("SELECT b.* FROM backs b JOIN main.messages m ON m.seq=b.seq WHERE m.room=? AND b.state IN ('done','undone') ORDER BY b.id", room_id):
             data = json.loads(row["data"])
-            out.append({**{k: row[k] for k in ("id", "seq", "kind", "state", "at")}, "after": row["after_seq"], **{k: data[k] for k in ("seqs", "words", "point", "count", "files", "stays", "who")}, "can_undo": self._open(row)})
+            out.append({**{k: row[k] for k in ("id", "seq", "kind", "state", "at")}, "after": row["after_seq"], **{k: data[k] for k in ("seqs", "words", "point", "count", "files", "stays", "who")}, "with": data.get("with"), "can_undo": self._open(row)})
         return out
 
     def told(self, room_id: str) -> dict:

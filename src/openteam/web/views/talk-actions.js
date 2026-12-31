@@ -14,6 +14,7 @@ import { CHAT } from './conversation/talk.js';
 import { choosing } from './choosing.js';
 import { say, sayBad } from './said.js';
 import { fresh, isOpen, markUnread } from './talks.js';
+import { compareItems } from './conversation/branches.js';
 
 const of = (t, what) => `/api/conversations/${encodeURIComponent(t.id)}/${what}`;
 const named = (all) => (all.length === 1 ? `“${all[0].name}”` : count(all.length, 'conversation'));
@@ -147,6 +148,7 @@ export function talkMenu(anchor, t, place, at) {
     { title: unread ? 'Mark as read' : 'Mark as unread', icon: 'unread', act: () => { markUnread(t, !unread); hooks.redraw(); } },
     { title: 'Copy link', icon: 'copy', act: () => copyLink(t) },
     { title: 'Export conversation', icon: 'save', act: () => exportAll([t]) },
+    ...(here && isOpen(t) ? compareItems() : []),
     chat && here && !(t.main.in_chat && !t.main.shared) ? { title: t.main.in_chat ? `Stop showing it in ${CHAT[chat]}` : `Continue in ${CHAT[chat]}`, icon: 'say', act: () => share(t, CHAT[chat]) } : null,
     place === 'list' ? { title: 'Select', icon: 'select', act: () => choosing.begin(t.id) } : null,
     { title: t.archived ? 'Bring back' : 'Archive', icon: t.archived ? 'back-up' : 'archive', act: () => archive([t], !t.archived) },

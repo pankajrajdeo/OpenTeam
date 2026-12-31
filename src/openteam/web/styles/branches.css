@@ -1,0 +1,18 @@
+/* A branch: its row in the conversation, and the two ways beside each other. */
+.branched svg { margin-right: 6px; vertical-align: -3px; color: var(--quiet); } .branched > p { gap: 0 var(--s16); }
+dialog:has(> .ways-form) { width: min(880px, calc(100vw - 32px)); }
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s24); }
+.way { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s8); min-width: 0; }
+.way + .way { padding-left: var(--s24); border-left: 1px solid var(--line); }
+.way header p { font-size: var(--t13); } .way h3, .ways-form h3 { font-size: var(--t14); font-weight: 600; overflow-wrap: anywhere; } .way h3 a { color: inherit; }
+.ways-form .low { color: var(--quiet); font-size: var(--t13); }
+.way-said { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); padding: var(--s12); border-radius: var(--r); background: var(--side); }
+.way-said .by { display: flex; align-items: center; gap: var(--s8); } .way-said .by time { margin-left: auto; color: var(--quiet); font-size: var(--t13); }
+.way-said .prose { max-height: 240px; overflow: auto; overscroll-behavior: contain; font-size: var(--t14); }
+.way-files { display: grid; margin-top: var(--s4); border-top: 1px solid var(--line); } .way-files > li { min-width: 0; border-bottom: 1px solid var(--line); }
+.way-files summary, .way-files .flat { display: flex; align-items: center; gap: var(--s8); width: 100%; min-height: var(--control); color: inherit; font-weight: 400; list-style: none; } .way-files summary { cursor: pointer; } .way-files summary::-webkit-details-marker { display: none; }
+.way-files .flat { padding-left: 24px; } .way-files .path { flex: 1; min-width: 0; } .way-files .word { flex: none; color: var(--quiet); font-size: var(--t13); } .way-files .word.bad { color: var(--bad); }
+.way-files details > div { margin-bottom: var(--s12); }
+.ways-form .acts { position: sticky; bottom: calc(-1 * var(--s24)); margin: 0 calc(-1 * var(--s24)) calc(-1 * var(--s24)); padding: var(--s8) var(--s24) var(--s24); background: var(--raised); }
+@media (max-width: 700px) { .ways { grid-template-columns: minmax(0, 1fr); } .way + .way { padding: var(--s16) 0 0; border: 0; border-top: 1px solid var(--line); } .way-said .prose { max-height: 160px; } }
+@media (max-width: 480px) { .ways-form .acts { position: static; } }

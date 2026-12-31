@@ -309,3 +309,67 @@ def test_a_deleted_conversation_takes_along_what_was_set_aside(stage, repo):
     for table in ("main.rooms", "main.messages", "main.turns", "main.runs", "main.tasks", "seats", "edits", "backs", "deliveries", "steps", "checks"):
         assert core.db.value(f"SELECT count(*) FROM {table}") == 0, table
     assert git(repo, "for-each-ref", "refs/openteam/") == "" and not core.search.find(WEB, "SECRET")
+
+
+# ---- two ways from one point -----------------------------------------------------------------------------------
+
+def test_a_branch_has_its_own_files_and_memories_and_the_original_stays(stage, repo):
+    room, said = talk(stage, repo)
+    core, last = stage.core, said[-1]["seq"]
+    (repo / "mine.txt").write_text("written by the person since")
+    was = stage.core.room(OWNER, room)
+    old = {s["name"]: s["session_id"] for s in core._seats(room)}
+    made = core.branches.branch(WEB, room, seq=last, request_id="b1")
+    assert core.branches.branch(WEB, room, seq=last, request_id="b1") == made
+    there = core.room(OWNER, made["room"])
+    folder = Path(there["room"]["cwd"])
+    assert folder != repo and (folder / "0.txt").exists() and not (folder / "1.txt").exists() and not (folder / "mine.txt").exists()       # the files of the point
+    assert [m["text"] for m in there["messages"][:-1]] == [m["text"] for m in was["messages"] if m["seq"] <= last]
+    assert "SECRET" not in json.dumps(there)
+
+    before = len(stage.turns)
+    stage.act = lambda seat, spec, tools: spec.write and Path(spec.cwd, "branch.txt").write_text("x") and "" or tools.call("read_room", seq=last)["entries"][0]["text"]       # its old number still leads there
+    core.say(WEB, made["room"], text="the other way")
+    assert all(a["answer"] == said[-1]["text"] for a in stage.finish(made["room"])["answers"])
+    for seat, spec in stage.turns[before:]:                      # each in a copy, nothing twice, and nothing in the old folder
+        assert spec.cwd == str(folder) and spec.session_id is None and spec.copy_of["session"] == old[seat]
+        assert "SECRET" not in spec.prompt
+        assert f"{seat} of the first" not in spec.prompt and "do not hand out the same tasks" in spec.prompt
+    new = {s["name"]: s["session_id"] for s in core._seats(made["room"])}
+    assert not set(new.values()) & set(old.values()) and {s["name"]: s["session_id"] for s in core._seats(room)} == old
+    assert (folder / "branch.txt").exists() and not (repo / "branch.txt").exists() and (repo / "1.txt").exists()
+    now = core.room(OWNER, room)
+    assert [now[k] for k in ("messages", "turns", "runs")] == [was[k] for k in ("messages", "turns", "runs")]
+
+    ask = next(m for m in stage.messages(made["room"], "ask") if m["text"] == "the other way")       # back to where the branch began: as they were then
+    core.backs.go(WEB, made["room"], before=ask["seq"], what="both")
+    core.say(WEB, made["room"], text="once more")
+    stage.finish(made["room"])
+    assert all(spec.copy_of["session"] == old[seat] and f"{seat} of the first" not in spec.prompt for seat, spec in stage.turns[-2:])
+
+
+def test_keeping_a_branch_takes_all_of_it_or_nothing(stage, repo):
+    room, said = talk(stage, repo)                               # 0.txt before the point, 1.txt after it
+    core = stage.core
+    branch = core.branches.branch(WEB, room, seq=said[-1]["seq"])["room"]
+    folder = Path(core.room(OWNER, branch)["room"]["cwd"])
+    (folder / "a.py").write_text((folder / "a.py").read_text().replace("line 3\n", "three\n"))
+    (folder / "new.txt").write_text("new")
+    lines = (repo / "a.py").read_text()
+    (repo / "a.py").write_text(lines.replace("line 3\n", "mine\n"))
+    look = core.branches.compare(WEB, branch)
+    assert look["stuck"] == ["a.py"] and {f["name"]: (bool(f["original"]), bool(f["branch"])) for f in look["files"]} == {"1.txt": (True, False), "a.py": (False, True), "new.txt": (False, True)}
+    with pytest.raises(Refused, match=r"a\.py\. Nothing was changed"):
+        core.branches.keep(WEB, branch, seen=look["seen"])
+    assert (repo / "1.txt").exists() and not (repo / "new.txt").exists()
+
+    (repo / "a.py").write_text(lines.replace("line 10\n", "mine\n"))        # another place: both hold
+    kept = core.branches.keep(WEB, branch)
+    text = (repo / "a.py").read_text()
+    assert kept["room"] == room and not (repo / "1.txt").exists() and (repo / "new.txt").exists() and "three\n" in text and "mine\n" in text
+    with pytest.raises(Refused, match="no files"):
+        core.branches.keep(WEB, branch)                          # what is kept is not put in twice
+    assert core.backs.undo(WEB, kept["back"])["stays"] == []
+    assert (repo / "1.txt").exists() and not (repo / "new.txt").exists() and (repo / "a.py").read_text() == lines.replace("line 10\n", "mine\n")
+    core.branches.keep(WEB, branch)
+    assert (repo / "new.txt").exists()
