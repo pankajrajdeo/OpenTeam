@@ -10,7 +10,7 @@ from openteam.agents import adapters
 from openteam.agents.adapters import TurnSpec
 from openteam.agents.adapters.codex import CodexAsks
 from openteam.engine import runner
-from openteam.engine.acts import names_secret, only_looks, sends_out
+from openteam.system.acts import names_secret, only_looks, sends_out
 from openteam.system import processes
 
 asking = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.asks])

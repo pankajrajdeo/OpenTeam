@@ -22,9 +22,8 @@ import time
 from pathlib import Path
 
 from ... import __version__
-from ...engine import acts
-from ...engine.approvals import guarded
-from ...system import config
+from ...system import acts, config
+from ...system.acts import guarded
 from ...system.redact import redact
 from .. import fence
 from .base import SERVER, Adapter, Invalid, Parser, TurnSpec, _delta, classify

@@ -16,10 +16,10 @@ import time
 from ..crew.routines import person_spoke, shown_time
 from ..projects import folders as projects
 from ..system import config
+from ..system.acts import sends_out
 from ..system.callers import Refused, shown_name
 from ..system.config import CHATS
 from ..system.routes import route
-from .acts import sends_out
 from .db import ACTIVE
 
 HOURS = (1, 2, 4, 8, 12, 24)

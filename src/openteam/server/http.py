@@ -29,7 +29,7 @@ from ..engine.sessions import WEB_SESSION_S
 from ..projects import begin, checks as projectchecks, files, folders as projects, github_in, links, opening, preview, pulls, pullwatch, search  # noqa: F401
 from ..system import config, routes, trust  # noqa: F401  the last ones add routes
 from ..system.callers import Principal, Refused
-from . import mcp, voice  # noqa: F401
+from . import api, mcp, voice  # noqa: F401  api adds routes
 
 log = logging.getLogger("openteam")
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -254,14 +254,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":          # the page reads it when it starts and as work goes on
             renewed = self.crumb if self.crumb and core.sessions.renew(self.crumb) else None
             return self._send(200, core.state(p), cookie=self._web_cookie(renewed) if renewed else None)
-        if path == "/api/rooms":
-            return self._send(200, core.rooms(p, number("limit", 50), query.get("archived") == "1"))
-        if path == "/api/models":
-            return self._send(200, core.models(p, query.get("harness")))
-        if path == "/api/thread":
-            return self._send(200, core.thread(p, query.get("origin_ref", "")))
-        if path == "/api/deliveries":
-            return self._send(200, core.deliveries(p))
         if path == "/api/events":
             last = self.headers.get("Last-Event-ID") or ""
             return self._stream(p, int(last) if last.isdigit() else number("after", None), query.get("room"))
@@ -270,10 +262,6 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/voice/"):
             # The name says which pinned file it is, so the browser may keep it.
             return self._send(200, voice.Voice.file(unquote(path.removeprefix("/api/voice/"))).read_bytes(), "application/octet-stream", keep=True)
-        found = re.fullmatch(r"/api/(rooms|conversations)/([^/]+)", path)
-        if found:
-            show = core.room if found.group(1) == "rooms" else core.conversation
-            return self._send(200, show(p, unquote(found.group(2))))
         self._routed(p, "GET", path, query)
 
     def _post(self):
@@ -301,50 +289,10 @@ class Handler(BaseHTTPRequestHandler):
             name = unquote(self.headers.get("X-File-Name") or "file")
             return self._send(200, core.files.receive(name, self.rfile, int(length) if length.isdigit() else 0))
         body = self._object()
-        request_id = body.get("request_id")
-        more = {k: body.get(k) for k in ("files", "access")}
-        if path == "/api/tasks":
-            return self._send(200, core.start_task(p, text=body.get("text"), project=body.get("project"),
-                                                   request_id=request_id))
-        if path == "/api/thread":
-            return self._send(200, core.say_in_thread(p, origin_ref=body.get("origin_ref"), room=body.get("room"), text=body.get("text"), to=body.get("to"),
-                                                      project=body.get("project"), request_id=request_id, place=body.get("place"),
-                                                      lead=body.get("lead"), now=body.get("now") is True, web=body.get("web"),
-                                                      way=body.get("way"), earlier=body.get("earlier") if p.scope in config.CHATS else None, **more))
         if path == "/api/voice":
             if p.scope not in ("owner", "web"):
                 raise Refused("not_allowed", "Only the page can ask for this.", 403)
             return self._send(200, self.server.voice.fetch(body.get("language") or "en"))
-        if path == "/api/members":
-            return self._send(200, core.save_member(p, **{k: body.get(k) for k in ("name", "harness", "model", "effort", "role", "account", "skills", "tools", "sub", "web", "was")}))
-        if path == "/api/crew":
-            return self._send(200, core.set_crew(p, **{k: body[k] for k in ("lead", "off") if k in body}))
-        found = re.fullmatch(r"/api/members/([^/]+)/delete", path)
-        if found:
-            return self._send(200, core.remove_member(p, unquote(found.group(1))))
-        found = re.fullmatch(r"/api/conversations/([^/]+)/access", path)
-        if found:
-            return self._send(200, core.set_access(p, unquote(found.group(1)), body.get("access")))
-        found = re.fullmatch(r"/api/conversations/([^/]+)/web", path)
-        if found:
-            return self._send(200, core.set_web(p, unquote(found.group(1)), body.get("on")))
-        found = re.fullmatch(r"/api/rooms/([^/]+)/model", path)
-        if found:
-            return self._send(200, core.conversations.set_model(p, unquote(found.group(1)), body.get("seat"), body.get("model"), body.get("effort")))
-        found = re.fullmatch(r"/api/conversations/([^/]+)/(rename|delete)", path)
-        if found and found.group(2) == "rename":
-            return self._send(200, core.rename(p, unquote(found.group(1)), body.get("name")))
-        if found:
-            return self._send(200, core.forget(p, unquote(found.group(1))))
-        found = re.fullmatch(r"/api/rooms/([^/]+)/(say|cancel)", path)
-        if found and found.group(2) == "say":
-            return self._send(200, core.say(p, unquote(found.group(1)), text=body.get("text"), to=body.get("to") or None,
-                                            request_id=request_id, now=body.get("now") is True, **more))
-        if found:
-            return self._send(200, core.cancel(p, unquote(found.group(1)), request_id, body.get("run"), body.get("seat")))
-        found = re.fullmatch(r"/api/deliveries/(\d+)", path)
-        if found:
-            return self._send(200, core.settle(p, int(found.group(1)), body.get("state"), body.get("remote_id"), body.get("error")))
         self._routed(p, "POST", path, body)
 
     def _object(self) -> dict:

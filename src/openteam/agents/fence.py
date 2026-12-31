@@ -22,8 +22,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ..engine.approvals import RUNS_LATER, STEERS
 from ..system import config
+from ..system.acts import RUNS_LATER, STEERS
 
 # Folders and files in the home folder that hold a login or the traces of one.
 LOGINS = (".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".netrc", ".npmrc", ".yarnrc.yml", ".pypirc", ".git-credentials", ".pgpass", ".my.cnf",

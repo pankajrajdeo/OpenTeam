@@ -9,15 +9,14 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from pathlib import Path
 
 from ..crew import standing
+from ..system.acts import names_secret, sends_out, touches
 from ..system.callers import Refused
 from ..system import config
 from ..system.config import CHATS
 from ..system.redact import marked, redact
 from ..system.routes import route
-from .acts import names_secret, sends_out, touches
 from .steps import _clean
 
 WAIT_S = 4 * 3600        # then the answer is no
@@ -165,19 +164,6 @@ class Approvals:
         return [self.shown(r) for r in rows]
 
 
-STEERS = {"agents.md", "claude.md", "gemini.md"}
-RUNS_LATER = {"conftest.py", "setup.py", "sitecustomize.py", "usercustomize.py", "pytest.ini", "tox.ini", "noxfile.py", "mise.toml", "jenkinsfile",
-              "azure-pipelines.yml", "bitbucket-pipelines.yml"}
-
-
-def guarded(cwd: str, path: str) -> bool:
-    """A file whose change always needs its own yes: outside the folder, hidden, one that tells agents what to do, or one
-    that other programs run by themselves later."""
-    folder = Path(cwd).resolve()
-    full = (Path(path) if Path(path).is_absolute() else folder / path).resolve()
-    if not full.is_relative_to(folder):
-        return True
-    return any(part.startswith(".") for part in full.relative_to(folder).parts) or full.name.lower() in STEERS | RUNS_LATER
 
 
 @route("GET", r"/api/approvals/(\d+)/original", "web", here=True)

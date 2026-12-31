@@ -1,4 +1,4 @@
-"""Puts what a CLI reports about its tools into the few kinds of steps that people see, and judges commands. Used by the adapters."""
+"""Puts what a CLI reports about its tools into the few kinds of steps that people see, and judges commands and changes of files. Used by the adapters."""
 from __future__ import annotations
 
 import difflib
@@ -286,3 +286,18 @@ def touches(kind: str, detail: dict, hidden: bool = False) -> dict:
     fold = (kind == "command" and not facts and not hidden and not any(detail.get(k) for k in ("outside", "secret", "host", "typed", "sends"))
             and len(command) <= SHORT and bool(EVERYDAY.fullmatch(command)))
     return {"touches": said, **({"alarm": True} if facts else {}), **({"fold": True} if fold else {})}
+
+
+STEERS = {"agents.md", "claude.md", "gemini.md"}
+RUNS_LATER = {"conftest.py", "setup.py", "sitecustomize.py", "usercustomize.py", "pytest.ini", "tox.ini", "noxfile.py", "mise.toml", "jenkinsfile",
+              "azure-pipelines.yml", "bitbucket-pipelines.yml"}
+
+
+def guarded(cwd: str, path: str) -> bool:
+    """A file whose change always needs its own yes: outside the folder, hidden, one that tells agents what to do, or one
+    that other programs run by themselves later."""
+    folder = Path(cwd).resolve()
+    full = (Path(path) if Path(path).is_absolute() else folder / path).resolve()
+    if not full.is_relative_to(folder):
+        return True
+    return any(part.startswith(".") for part in full.relative_to(folder).parts) or full.name.lower() in STEERS | RUNS_LATER

@@ -9,8 +9,7 @@ import sys
 from pathlib import Path
 
 from ... import __version__
-from ...engine import acts
-from ...system import config
+from ...system import acts, config
 from .. import tools as toolbox
 from ..foreign import servers_in, settings_file
 from .antigravity_asks import GUARD, SETTINGS, AntigravityAsks, plain

@@ -15,7 +15,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `work.py`, `runs.py`, `turns.py` | Start, continue and stop work; a run from start to end; the life of a turn |
 | `scheduler.py`, `runner.py` | Threads for queued turns; one CLI process from start to end |
 | `prompts.py`, `instructions/` | The text of a turn, and the instructions of seat, lead and MCP server |
-| `questions.py`, `approvals.py`, `acts.py` | Questions to the person; actions that wait for a yes; steps and command judging |
+| `questions.py`, `approvals.py` | Questions to the person; actions that wait for a yes |
 | `seat_tools.py`, `steps.py`, `toolasks.py` | What a member does inside its turn; its steps; asking for a tool server |
 | `conversations.py`, `reading.py`, `posts.py` | A conversation as one; what is read back; what goes out to a chat app |
 | `sessions.py`, `shelf.py`, `yours.py` | Tokens; pin, archive, export; what waits for the person |
@@ -60,7 +60,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 
 | File | Owns |
 |---|---|
-| `server/http.py`, `mcp.py`, `bridge.py` | `/api`, `/mcp`, `/health` and the page; MCP tools; `openteam stdio` |
+| `server/http.py`, `api.py`, `mcp.py`, `bridge.py` | `/api`, `/mcp`, `/health` and the page; the routes for conversations, work and members; MCP tools; `openteam stdio` |
 | `server/remote.py`, `qr.py`, `voice.py` | Phones; the pairing QR; dictation model |
 | `channels/door.py`, `settings.py` | The bot that the chat apps share: commands, posts, cards, files; their page under Settings |
 | `channels/saved.py`, `calls.py`, `formatting.py` | Their saved state and link codes; HTTP to `/api` and for files; the words of a message |
@@ -68,6 +68,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `channels/teams_places.py`, `project_channel.py`, `deskdoor.py`, `waiting_cards.py` | Teams channels; a project's channel; channel agents; others' requests |
 | `system/config.py`, `callers.py`, `routes.py` | `config.toml` and paths; `Principal` and `Refused` (uses no other module); the `@route` table |
 | `system/install.py`, `app.py`, `client.py` | launchd, registration, doctor; the Mac app (`macapp/*.swift`); the command line's calls to the daemon |
+| `system/acts.py` | Steps as people see them; judging commands; files whose change needs its own yes |
 | `system/redact.py`, `trust.py`, `processes.py`, `watch.py` | Secret patterns; certificates; process groups; `openteam watch` |
 | `__main__.py` | The `openteam` command |
 

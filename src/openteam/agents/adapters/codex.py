@@ -8,9 +8,8 @@ import time
 from pathlib import Path
 
 from ... import __version__
-from ...engine import acts
-from ...engine.approvals import guarded
-from ...system import config
+from ...system import acts, config
+from ...system.acts import guarded
 from .. import tools as toolbox
 from ..foreign import servers_in, settings_file
 from .base import SERVER, Adapter, NoCopy, Parser, Registration, _ask, _capture, _delta, _status, _window, classify, clean_env

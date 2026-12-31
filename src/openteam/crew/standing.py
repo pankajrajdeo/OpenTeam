@@ -10,7 +10,7 @@ import json
 import re
 import time
 
-from ..engine.acts import names_secret, sends_out
+from ..system.acts import guarded, names_secret, sends_out
 from ..system.callers import Refused
 from ..system.routes import route
 
@@ -25,7 +25,6 @@ def key(detail: dict) -> str:
 
 def _stays(cwd: str, detail: dict) -> bool:
     """Does nothing in the text of the command point out of the folder, or to a file that always needs its own yes?"""
-    from ..engine.approvals import guarded
     command = detail["command"]
     if sends_out(command) or names_secret(command) or re.search(r"\$[\w{]|~|\.\.", command):        # where a variable points to cannot be read here
         return False

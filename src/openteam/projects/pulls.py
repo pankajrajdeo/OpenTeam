@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
-from ..engine.approvals import guarded
+from ..system.acts import guarded
 from ..system.callers import check_text, shown_name
 from ..system.redact import redact
 from ..system.routes import route
