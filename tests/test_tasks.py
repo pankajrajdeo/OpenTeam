@@ -214,7 +214,7 @@ def test_the_lead_cannot_try_for_ever(stage, repo, home):
             ended.append(error.code)
     room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}], lambda *_: TurnResult("failed", error="it does not start"), then, limits={"runs_per_hour": 100})
     stage.finish(room, 20)
-    assert ended == ["limit_tries"] and stage.seats().count("Ada") == 1 + 3
+    assert ended == ["limit_tries"] and stage.seats().count("Ada") == 3       # the same error each time
     stage.core.tasks.act(WEB, listed(stage, room)[1]["id"], "again")       # the person looked at it: the count begins anew
     assert stage.core.tasks.of(room)[0]["tries"] == 0
 
@@ -506,3 +506,13 @@ def test_a_saved_team_with_one_task_list(stage, repo, home):
     assert stage.finish(room, 20)["state"] == "done"
     assert [(t["state"], t["write"]) for t in listed(stage, room).values()] == [("done", True), ("done", True), ("done", False)]
     assert {"Ben.py", "Eva.py"} <= {f.name for f in Path(stage.core.room(WEB, room)["room"]["cwd"]).iterdir()}
+
+
+def test_when_the_hours_are_over_nothing_new_begins_and_the_lead_reports(stage, repo, home):
+    def work(number, spec, tools):
+        stage.core.db.run("UPDATE runs SET until=1 WHERE parent_run IS NULL")       # over while the first one is at work
+        write(spec, "one.txt", "one")
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace", "after": [1]}], work, lambda spec, tools: "One is done, two is not.")
+    assert stage.finish(room, 30)["answers"][0]["answer"] == "One is done, two is not."
+    tasks = listed(stage, room)
+    assert (tasks[1]["state"], tasks[2]["state"]) == ("done", "failed") and "used up" in tasks[2]["error"] and stage.seats().count("Grace") == 0

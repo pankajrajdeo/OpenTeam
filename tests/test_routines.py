@@ -273,6 +273,7 @@ def test_a_conversation_wakes_itself_only_six_times_without_the_person(stage, re
 
     def act(seat, spec, tools):
         try:
+            tools.step({"key": "1", "kind": "command", "title": "look", "state": "done"})
             tools.core.routines.check_back(tools.p, in_minutes=5, note="the job")
         except Refused as error:
             refusals.append(error.code)

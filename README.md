@@ -119,9 +119,10 @@ The same crew in a one-to-one chat with a bot: `openteam teams setup`, then `ope
 - **You choose how far they go.** With "Asks first", every change waits for your yes, and so does every command that does more than look. Changes without a question need a grant, made on the computer itself and for a limited time: the switch on the page, or `openteam grant --project my-app --write --door slack --expires 8h` (or `--door teams`, `--door telegram`, `--door web`). No message can give one. Codex then works in its sandbox; Claude Code has none, so it changes files by itself and still asks before each command; the others stay read-only. When the grant ends, so does the right, also in work that began earlier.
 - **Chat apps cannot say yes until you allow it**, under Settings > Phone and chat apps. A command that would send out a file with keys can be allowed only on the computer, and only once.
 - **Members do not see your other MCP servers**, only the tools you gave them. Each has a token that works only during its turn.
-- **Every run is bounded**: 6 seats, 24 turns and 30 minutes by default. Reaching a limit is reported, never hidden.
+- **Every run is bounded**: 6 seats, 24 turns and 30 minutes by default. In a separate copy and for shared work it is 4 hours without a word of yours, and you can choose 1 to 24 for a conversation. Reaching a limit is reported, never hidden.
 - **The daemon listens on 127.0.0.1 only**, and nothing about your rooms is served without a token.
-- **After a crash**, read-only turns are tried once more. A turn that may have changed files is never repeated: it is marked `lost`, with the files that changed, and that seat stays read-only until you send a new request.
+- **After a crash or a restart**, work goes on. In a separate copy a member that was changing files looks at what is there and goes on by itself, at most twice. In your own folder, or when something may have been sent out already, OpenTeam shows what changed and asks you: "Go on" or "Stop".
+- **While somebody works, your Mac does not fall asleep by itself.** You can switch that off. A closed lid still means sleep; the work goes on afterwards.
 
 What it does not protect against:
 

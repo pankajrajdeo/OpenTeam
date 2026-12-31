@@ -9,6 +9,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `engine/work.py` | `core.work`: starting a team or a task, going on with a room, waking it, stopping it |
 | `engine/runs.py` | `core.runs`: a run begins, takes its next step after each turn, and ends |
 | `engine/turns.py` | `core.turns`: who is next, what a turn is told (`prepare`), what becomes of its answer, recovery |
+| `engine/lasting.py` | `core.lasting`: for how many hours work goes on without the person, and a turn that was cut off or failed for a reason that passes |
+| `engine/awake.py` | Keeps the Mac awake while somebody works |
 | `engine/questions.py` | `core.questions`: what a member asks the person, and the answer |
 | `engine/seat_tools.py` | `core.seat_tools`: what a member can do from inside its turn |
 | `engine/conversations.py` | `core.conversations`: the lead's room and its teams as one conversation; its access, web, name and deletion |
@@ -111,7 +113,9 @@ Bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and o
 | `GET /api/rooms/ID/back?seq=\|before=&what=&who=` | What going back would do: `{words, what, files, stays, members, count, work, rest, why, seen}`. The page on this computer only, like the next two |
 | `POST /api/rooms/ID/back` `{seq\|before, what, who?, stop?, seen?, say?, request_id}` | Go back to after answer `seq`, or to before the person's message `before`; `say` `{text}` is sent in its place |
 | `POST /api/backs/ID/undo` | Undo that. `GET /api/backs/ID/messages` gives what was set aside (owner and page) |
-| `POST /api/rooms/ID/cancel` `{run?, request_id}` | Stop the active run; with `run`, only that one (else `not_active`) |
+| `POST /api/rooms/ID/cancel` `{run?, seat?, request_id}` | Stop the active run; with `run`, only that one (else `not_active`). With `seat` only that member, and the run goes on where it can without them |
+| `POST /api/conversations/ID/hours` `{hours}` | 1, 2, 4, 8, 12 or 24: how long work goes on here without a word of the person. `room.hours` and `until` of a run in `GET /api/rooms/ID` |
+| `POST /api/keep-awake` `{on}` | Only on this computer. `keep_awake` in `GET /api/state` |
 | `GET /api/conversations/ID` | `{ref, rooms: [room in full]}`: everything of the conversation that a room belongs to. Owner and page only, like the next two |
 | `POST /api/conversations/ID/rename` `{name}`, `/delete` | Rename its room; delete all of it |
 | `POST /api/conversations/ID/shelf` `{archived?, pinned?}` | Archive (`busy` while the crew is at work) or pin. `GET /api/rooms` leaves archived ones out, `?archived=1` gives only those. The next message in one brings it back (trigger `unarchive`). Pinned ones are never deleted for age |
@@ -215,6 +219,15 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 | `GET /api/folders?at=` | The folders inside one, for the choice of a project: `branch` (null outside git), `project` when it is one already. The page on this computer only |
 | `POST /api/projects/new {name, within, from?}` | A project in a new folder: an empty git repository with a first commit, or a clone of `from` (`OWNER/REPO` or an address on GitHub). What fails leaves no folder. The page on this computer only, see `projects/begin.py` |
 | `POST /api/rooms/ID/bring {settle?}` | Bring the result into the project's own folder; the page only |
+
+## Work that lasts (`engine/lasting.py`)
+
+- **`runs.until`** makes a run a lasting one: it works in a separate copy, or it became shared work (`lasting.shares`, called by `tasks` when the first task begins), and its door is no chat app. A child has the `until` of its parent. Behind it `_begin` refuses with `limit_time`, and `lasting.deadline(run)` still leaves `limits.minutes` for a last turn. `lasting.heard(run)` moves it on with each word of the person, `set_hours` at once. Sleep, time away, open approvals and a pause for a used-up limit are added to it.
+- **The end of a lasting turn** comes from `TurnSpec.still_s` in the runner (nothing new for `turn_minutes`), or from `Runs.expire`, which ends the process when the time of the run is over.
+- **Cut off.** `turns.interrupted` gives a turn that had `tree` to `lasting.cut_off`. It is queued again under the same number with `attempt + 1` (so `_once` and the messages know what it did), and the keys of its old steps get a suffix, because a CLI counts from the start. Else the turn is `lost` and `core._ask` puts the question of OpenTeam with `turn`; `questions._close` finds it with `lasting.asked`. Any answer but "Stop" lets it go on.
+- **`turns.not_before`, `turns.waits`** (columns): a pause after a failure that matches `PASSES`. `claim` leaves such a turn out until then.
+- **`core.turns.waits(turn)`** is the sentence of a queued turn for the page: when it goes on, or that no place is free (`full`). `core.turns.waiting` has the runs whose time stands still.
+- **`lasting.in_vain(room)`** is asked before a check-back wakes somebody and before a lead has a task done again.
 
 ## Logins and limits
 

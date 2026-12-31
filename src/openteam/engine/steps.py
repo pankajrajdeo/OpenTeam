@@ -90,6 +90,11 @@ class Steps:
         return [self.shown(r) for r in self.db.all("SELECT * FROM steps WHERE turn IN (SELECT id FROM turns WHERE room=? ORDER BY id DESC "
                                                    "LIMIT 40) ORDER BY id", room)]
 
+    def set_apart(self, turn_id: int) -> None:
+        """A turn begins again under the same number, and its CLI counts its steps from the start."""
+        self.close(turn_id, "stopped")
+        self.db.run("UPDATE steps SET key=key||?, parent=parent||? WHERE turn=?", *[f"@{time.time():.3f}"] * 2, turn_id)
+
     def close(self, turn_id: int, state: str) -> None:
         """A turn has ended, so nothing of it runs any more."""
         self.db.run("UPDATE steps SET state=?, ended=? WHERE turn=? AND state='running'", state, time.time(), turn_id)

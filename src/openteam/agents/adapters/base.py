@@ -46,6 +46,7 @@ class TurnSpec:
     token: str = ""
     mcp_url: str = ""
     timeout_s: float = 900
+    still_s: float | None = None                # a turn that may last ends when nothing new came from it for this long
     usage_before: dict | None = None
     copy_of: dict | None = None # work on in a copy of an earlier session, as it was at one place: {"session", "mark", "started", "ended"}
 

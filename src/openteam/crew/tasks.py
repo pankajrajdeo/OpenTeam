@@ -413,6 +413,10 @@ class Tasks:
                 if p.scope == "lead" and task["tries"] >= TRIES:
                     raise refuse("limit_tries", f"Task {task['number']} was done again {TRIES} times and did not come through.", 429,
                                  next="Cut it differently with `plan_tasks` and leave this one out, or tell the person what stands in the way.")
+                vain = p.scope == "lead" and task["child_room"] and self.core.lasting.in_vain(task["child_room"])
+                if vain:
+                    raise refuse("limit_tries", f"Task {task['number']} does not get further: {vain}.", 429,
+                                 next="Cut it differently with `plan_tasks` and leave this one out, or tell the person what stands in the way.")
                 tries = task["tries"] + 1 if p.scope == "lead" or not room else 0       # a person looked at it, so the count begins anew
                 values |= {"state": "open", "ended": None, "error": None, "result": None, "told": 1, "tries": tries, "repairs": 0, "not_before": None, "checked": None, "started": now, "reminded": None,
                            "waits": task["waits"] if p.scope == "lead" else 0}
@@ -499,7 +503,8 @@ class Tasks:
         told = any(t["id"] != task["id"] and t["seat"] and self._waits(t) and self._login(json.loads(t["seat"])) == self._login(seat) for t in self.of(task["room"]))
         self.db.update("tasks", task["id"], state="open", not_before=at, told=1, ended=None, error=None, **more)
         if run:
-            self.db.update("runs", run["id"], deadline=max(run["deadline"], at + config.load()["limits"]["minutes"] * 60))
+            until = run["until"] and run["until"] + (0 if told else at - time.time())      # a pause does not count
+            self.db.update("runs", run["id"], until=until, deadline=max(run["deadline"], until or 0, at + config.load()["limits"]["minutes"] * 60))
             if not told:
                 self._say_paused(run, seat, known, at)
         self._changed(task["room"])
@@ -569,7 +574,8 @@ class Tasks:
     def tick(self) -> None:
         """Start what can start, join what is finished, and wake the lead. Git may take a while, so none of it is in a transaction."""
         with self.lock:
-            for row in self.db.all("SELECT DISTINCT room FROM tasks WHERE room IS NOT NULL AND (state IN ('open','joining') OR told=0)"):
+            for row in self.db.all("SELECT room FROM tasks WHERE room IS NOT NULL GROUP BY room HAVING sum(state IN ('open','joining') OR told=0) "
+                                   "ORDER BY sum(state='doing'), room"):
                 if self.later.get(row["room"], 0) > time.time():
                     continue
                 try:
@@ -596,6 +602,8 @@ class Tasks:
             if busy:
                 return                       # the lead moves to the copy, so its turn must have ended
             room = self._apart(room, run)
+        if ready:
+            core.lasting.shares(run)
         for task in ready:
             self._begin(room, run, task)
         tasks = self.of(room_id)
@@ -696,7 +704,7 @@ class Tasks:
                 self.db.update("tasks", task["id"], state="doing", child_room=child, child_run=begun, started=time.time(), ended=None, not_before=None)
                 self._changed(room["id"])
         except Refused as error:
-            if error.code in ("limit_active", "limit_hour"):
+            if error.code == "limit_hour":
                 self.later[task["id"]] = time.time() + 20
                 return
             with self.db.tx():
@@ -754,7 +762,7 @@ class Tasks:
         if not checks:
             return self._joining(room, child, task)
         if run:                                          # the time of the checks is not the time of the lead
-            self.db.update("runs", run["id"], deadline=time.time() + (2 * len(checks) + 1) * core.checks.limit + config.load()["limits"]["minutes"] * 60)
+            self.db.update("runs", run["id"], deadline=core.lasting.deadline(run) + (2 * len(checks) + 1) * core.checks.limit)
         threading.Thread(target=self._joining, args=(room, child, task), name="join", daemon=True).start()     # other conversations do not wait for them
         return None
 
@@ -764,6 +772,8 @@ class Tasks:
             edit = core.states.begin(room, task=task["id"], seat=task["who"])
             self._merge(room, child, task)
         except Exception as error:
+            if isinstance(error, Refused) and error.code == "limit_time":      # it would be sent back, and there is no time for that
+                return self._settle(task, "failed", f"{error.message} Its work is not joined yet.")
             if not isinstance(error, Refused):
                 log.exception("task %s could not be joined; it is tried again", task["id"])
             self.later[room["id"]] = time.time() + 10
@@ -898,7 +908,7 @@ class Tasks:
                 seqs.append(core._message(run["room"], run["id"], "openteam", "notice", f"Task {t['number']}, {t['title']} ({self._for(t)}): {self._word(t, [])}." +
                                           (f" {t['error'].rstrip('.')}." if t["error"] else "") + changed + said + (f" {self._checks_say(run['room'])}" if t is joined else ""), ["lead"], ref_run=t["child_run"]))
                 self.db.update("tasks", t["id"], told=1)
-            self.db.update("runs", run["id"], deadline=time.time() + config.load()["limits"]["minutes"] * 60)
+            self.db.update("runs", run["id"], deadline=core.lasting.deadline(run))
             if not core._queue(run, "lead", "inbox", seqs):
                 core.advance(run["id"])
 

@@ -206,9 +206,11 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
     if not parser.duplex:
         outbox.put(None)
     asking: set[threading.Thread] = set()
+    heard = [time.monotonic()]                  # when something new came last
 
     def quietly(function):
         def told(value):
+            heard[0] = time.monotonic()
             try:
                 function(value)
             except Exception:
@@ -269,12 +271,12 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
             now = time.monotonic()
             asking = {thread for thread in asking if thread.is_alive()}
             if asking:
-                deadline += now - before
+                deadline, heard[0] = deadline + now - before, now
             before = now
             if cancel.is_set():
                 stopped = "cancelled"
                 break
-            if now > deadline:
+            if now > deadline or (spec.still_s and now - heard[0] > spec.still_s):
                 stopped = "timeout"
                 break
             if proc.poll() is not None:
@@ -318,8 +320,8 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
     result = parser.finish(code, "".join(errors))
     if stopped:
         result.status = stopped
-        result.error = (f"no result within {int(spec.timeout_s)} s" if stopped == "timeout"
-                        else "cancelled")
+        result.error = ("cancelled" if stopped != "timeout" else f"nothing new came from it for {spec.still_s / 60:g} minutes" if spec.still_s
+                        else f"no result within {int(spec.timeout_s)} s")
     if result.error and spec.token:
         result.error = result.error.replace(spec.token, "***")
     return result

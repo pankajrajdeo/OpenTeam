@@ -38,9 +38,10 @@ export function drawHead() {
   document.title = `${waiting ? `(${waiting}) ` : ''}${page ? `${page} · ` : ''}OpenTeam`;
 }
 
-export async function stop(room, run) {
+// With `seat` only that member stops, and the others go on where they can.
+export async function stop(room, run, seat) {
   fail('');
-  try { await api(`/api/rooms/${encodeURIComponent(room)}/cancel`, { run, request_id: crypto.randomUUID() }); } catch (error) {
+  try { await api(`/api/rooms/${encodeURIComponent(room)}/cancel`, { run, seat, request_id: crypto.randomUUID() }); } catch (error) {
     if (error.code !== 'not_active' && error.code !== 'idle') fail(error.message);
   }
   hooks.refresh();

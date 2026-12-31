@@ -331,6 +331,40 @@ def running_pids(daemon):
         return [pid for pid, session in db.execute("SELECT pid, session_id FROM turns WHERE state='running'") if pid and session]
 
 
+def test_three_projects_with_two_members_each_end_by_themselves_after_a_kill(daemon):
+    """One member of each has finished before OpenTeam is killed, the other one is in the middle of a command."""
+    home, call = daemon.home, lambda path, **body: daemon.client.call("POST" if body else "GET", path, body or None)[1]
+    names = ("one", "two", "three")
+    for name in names:
+        (home.parent / name).mkdir()
+        (home.parent / name / "a.txt").write_text("a\n")
+        for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "first"]):
+            git(home.parent / name, *args)
+    (home / "config.toml").write_text("[projects]\n" + "".join(f'{n} = "{home.parent / n}"\n' for n in names) + "[limits]\ntasks_at_once = 6\n")
+    daemon.start()
+    quick, slow = "[[fake:claude do=echo quick >> quick.txt]]", "[[fake:claude do=test -e half || (touch half; sleep 300)]] [[fake:claude do=echo slow >> slow.txt]]"
+    rooms = [call("/api/thread", origin_ref=f"web:{n}", text="Keep two files.", project=n, access="write")["room"] for n in names]
+    tasks = lambda room: {t["title"]: t for t in call(f"/api/todo?room={room}")["tasks"]}
+    for room in rooms:
+        assert daemon.client.tool("team_result", room=room, wait_seconds=20)["state"] == "done"
+        for title, text in (("Quick", quick), ("Slow", slow)):
+            call("/api/todo", room=room, title=title, text=text, **{"for": "claude"})
+    until(lambda: len(list((home / "copies").rglob("half"))) == 3 and all(tasks(r)["Quick"]["state"] == "done" for r in rooms), 40)
+    orphans = until(lambda: running_pids(daemon))
+    daemon.end(signal.SIGKILL)
+    assert len(orphans) == 3 and all(map(alive, orphans))
+    daemon.start()
+    for room in rooms:
+        until(lambda: call(f"/api/rooms/{room}")["runs"][-1]["state"] == "done", 40)
+        assert {t: v["state"] for t, v in tasks(room).items()} == {"Quick": "done", "Slow": "done"}
+        copy = Path(call(f"/api/rooms/{room}")["room"]["cwd"])
+        assert (copy / "quick.txt").read_text() == "quick\n" and (copy / "slow.txt").read_text() == "slow\n"
+        assert git(copy, "log", "--merges", "--format=%s").count("Task") == 2
+    assert not any(map(alive, orphans))
+    asked = [s["stdin"] for s in daemon.starts()]
+    assert [sum(f"is number {n}:" in p for p in asked) for n in (1, 2)] == [3, 6] and sum("You were interrupted" in p for p in asked) == 3
+
+
 @pytest.mark.parametrize("number", [signal.SIGKILL, signal.SIGTERM])
 def test_daemon_stopped_mid_turn_finishes_after_a_restart(daemon, number):
     daemon.start(FAKE_CLI="[[fake:claude hang]]")
@@ -351,14 +385,15 @@ def test_daemon_stopped_mid_turn_finishes_after_a_restart(daemon, number):
     assert "--resume" in second["argv"] and "outcome is unknown" in second["stdin"] and "--resume" not in first["argv"]
 
 
-def test_write_turn_is_lost_after_kill(daemon):
+def test_a_write_turn_in_the_own_folder_waits_for_the_person_after_a_kill(daemon):
     daemon.start(FAKE_CLI="[[fake hang]]")
     room = daemon.client.tool("start_team", task="x", seats=[{"harness": "codex", "write": True}], cwd=daemon.repo)["room"]
     until(lambda: running_pids(daemon))
     daemon.end(signal.SIGKILL)
     daemon.start()
-    result = daemon.client.tool("team_result", room=room)
-    assert result["state"] == "lost" and len(daemon.starts()) == 1
+    until(lambda: daemon.client.tool("team_result", room=room)["state"] == "needs_input")
+    time.sleep(1)
+    assert len(daemon.starts()) == 1
 
 
 def test_seats_use_their_tools_through_the_real_cli_path(daemon):

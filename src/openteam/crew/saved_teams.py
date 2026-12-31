@@ -357,7 +357,7 @@ class SavedTeams:
 
     @staticmethod
     def minutes(flow: dict) -> float:
-        return min(flow["limits"].get("minutes") or 10**6, load()["limits"]["minutes"])
+        return min(flow["limits"].get("minutes") or 10**6, flow.get("lasts") or load()["limits"]["minutes"])
 
     @staticmethod
     def grace() -> float:
