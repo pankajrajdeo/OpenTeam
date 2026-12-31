@@ -296,7 +296,7 @@ class AntigravityAsks(Parser):
             if given.get("Action") in ("list", "status", "kill"):
                 return YES
             if given.get("Action") == "send_input" and given.get("Input"):
-                return "command", str(given["Input"]), {"command": str(given["Input"]), "why": f"This is typed into a command that runs already ({given.get('TaskId')})."}, False
+                return "command", str(given["Input"]), {"command": str(given["Input"]), "typed": f"This is typed into a command that runs already ({given.get('TaskId')})."}, False
         elif name == "run_command" and isinstance(given.get("CommandLine"), str) and given["CommandLine"].strip():
             command = given["CommandLine"]
             if given.get("IsDaemon"):

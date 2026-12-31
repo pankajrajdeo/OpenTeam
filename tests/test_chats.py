@@ -192,7 +192,7 @@ def test_without_decide_from_here_a_chat_app_only_hears_and_with_it_only_the_lin
     press(fake, bot, shown, buttons["Allow once"])
     wait(bot, lambda: told)
     assert told[0]["allow"] and not fake.buttons(shown)
-    press(fake, bot, shown, buttons["Deny"])                  # a button of an old view of the card
+    press(fake, bot, shown, buttons["Don't allow"])                  # a button of an old view of the card
     assert "no longer open" in fake.whispers[-1][1]
 
 
@@ -202,8 +202,8 @@ def test_what_cannot_be_shown_whole_cannot_be_allowed_from_a_chat_app(stage, cha
     stage.core.set_decide_from(WEB, "slack", True)
     asking(stage, command)
     send(fake, bot, "go")
-    shown = wait(bot, lambda: card(fake, "Deny"))
-    assert list(fake.buttons(shown)) == ["Deny"] and "Open the page to see all" in words(shown)
+    shown = wait(bot, lambda: card(fake, "Don't allow"))
+    assert list(fake.buttons(shown)) == ["Don't allow"] and "Open the page to see all" in words(shown)
     ident = pending(stage)[0]["id"]
     press(fake, bot, shown, f"a:{ident}:1")                   # made up: there is no such button
     assert pending(stage) and "Open the page" in fake.whispers[-1][1]

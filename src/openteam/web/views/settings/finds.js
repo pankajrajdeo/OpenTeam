@@ -17,7 +17,7 @@ const SETTINGS = [
   ['Usage limits', 'What is used of each account', 'usage', 'limit usage tokens cost quota week hours money spent'],
   ['Projects', 'The folders your team may work in', 'projects', 'folder directory repository path add project'],
   ['Checks of a project', 'The commands that show whether a change is good', 'projects', 'test lint build setup command check'],
-  ['Changes without asking', 'Let members change files of a project for some hours', 'projects', 'allow permission write rights access grant yes'],
+  ['Work without asking', 'Let members change files of a project for some hours', 'projects', 'allow permission write rights access grant yes'],
   ['Services', 'Other services the members can use', 'tools', 'mcp server connector linear jira github notion sentry database tool', {}, true],
   ['Skills', 'Instructions for one kind of work', 'skills', 'skill instructions skill.md how', {}, true],
   ['Memory', 'What every member knows when it begins', 'memory', 'remember forget facts knowledge note'],

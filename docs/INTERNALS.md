@@ -164,7 +164,9 @@ The web page is the files in `web/`, served without sign-in: `app/` (`start.js` 
 
 **Rights of a run.** `_begin`, `say` and `_restrict` cap a run by the policy of its `parent_run` (`_under`), again before each turn, so work of a lead never has more than the lead. `_restrict(run, door, phone)` is called for everybody whose words reach a run; with `phone` the run asks from then on.
 
-**Approvals.** `detail.hidden` says that something was cut or removed as a secret. The original is in `Approvals.originals` while it waits, never in the database; `GET /api/approvals/ID/original` (this computer only) gives each text as `[[piece, is it a secret], ...]`. Only the page on this computer may then allow it. `key` is a hash.
+**Approvals.** `detail.hidden` says that something was cut or removed as a secret. The original is in `Approvals.originals` while it waits, never in the database; `GET /api/approvals/ID/original` (this computer only) gives each text as `[[piece, is it a secret], ...]`. Only the page on this computer may then allow it. `key` is a hash. `approvals.ask` adds OpenTeam’s own words with `acts.touches`: `detail.touches` (one sentence), `detail.alarm` (it warns) and `detail.fold` (the command may wait behind a fold; without it the card shows the command). `detail.why` is the reason the agent gave. `detail.typed` (Antigravity) says that this is typed into a running command, `detail.does` (ACP) that an edit deletes or moves.
+
+**The settings file.** `POST /api/settings-file/show` (this computer only, macOS) shows `config.toml` in Finder.
 
 **git.** Everything runs through `projects.git`, which starts no program that the repository names (`_without_programs`), and `projects.add`. Do not call git in another way. A tool server that is a command is started through `tools.start`, which passes only `PASSED` and its own keys.
 

@@ -207,7 +207,7 @@ WHEN = {"type": "object", "required": ["every"], "additionalProperties": False, 
 PROPOSE_ROUTINE = _tool("propose_routine", "Propose a task that runs by itself at set times, when the person asks for one, or when you have done the same thing for them several "
                         "times. The person sees all of it and decides; nothing runs before. It works in the project of this conversation and never with more "
                         "rights.", ["name", "text", "when"], IN_ROOM, name=_s("A few words, such as Morning check."), text=_s("The task, understandable without this conversation."),
-                        when=WHEN, to=_s("Who does it: a member, or team. Default: you."), access=_s("read (default), or ask: it asks before each change.", enum=["read", "ask"]),
+                        when=WHEN, to=_s("Who does it: a member, or team. Default: you."), access=_s("read (default): Read only. ask: Ask before changes.", enum=["read", "ask"]),
                         same=_b("True when it goes on in one conversation each time. Default: a new one."))
 PROPOSE_SKILL = _tool("propose_skill", "Propose a way of working that should be done the same way each time, as a skill for the team: when the person asks for one, or when you had "
                       "to find out something laborious that will be needed again. The person reads all of it and decides; no member has it before. For a single "

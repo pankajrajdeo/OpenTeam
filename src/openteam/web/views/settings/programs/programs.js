@@ -7,6 +7,7 @@ import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { face } from '../../../parts/face.js';
 import { pick } from '../../../parts/menu.js';
 import { row, rows } from '../../../parts/row.js';
+import { beta, betaNote } from '../../../parts/beta.js';
 import { state } from '../../../parts/state.js';
 import { count, label, list } from '../../../parts/words.js';
 import { app, named } from '../../../app/state.js';
@@ -15,7 +16,7 @@ import { api } from '../../../app/server.js';
 import { logins } from '../limits.js';
 import { act, address, backTo, notYet, only, part, titled, wrongAt } from '../page.js';
 import { gallery } from './add.js';
-import { agents, changed, health, look, looks, markOf, mine, show, spoken } from './data.js';
+import { TRIED, agents, changed, health, look, looks, markOf, mine, show, spoken } from './data.js';
 import { ask, missing } from './install.js';
 import { edit, keys } from './own.js';
 
@@ -50,7 +51,7 @@ function builtIn([name, s]) {
   return row({ front: face(name), title: label(name), about: [h('span', {}, about), h('span', {}, work(name)), wrongAt(name)], end: use(name, s) });
 }
 
-const added = (a) => row({ front: markOf(a.id), title: h('a', { class: 'open', href: address('programs', { of: a.id }) }, a.label), about: [h('span', {}, health(a)), h('span', {}, work(a.id)), wrongAt(a.id)], end: use(a.id, app.me.harnesses[a.id]) });
+const added = (a) => row({ front: markOf(a.id), title: [h('a', { class: 'open', href: address('programs', { of: a.id }) }, a.label), TRIED.has(a.id) ? '' : [' ', beta()]], about: [h('span', {}, health(a)), h('span', {}, work(a.id)), wrongAt(a.id)], end: use(a.id, app.me.harnesses[a.id]) });
 
 function remove(a) {
   dialog(`Remove ${a.label}?`, form(async () => {
@@ -70,7 +71,7 @@ function detail(id) {
   const seen = looks.get(id);
   const again = button(seen ? 'Try again' : 'Try', () => look(id), { disabled: !!seen?.asking });
   const says = seen?.ok && !seen.asking ? SAYS.map(([key, yes, no]) => (seen.can?.[key] ? yes : no)).filter(Boolean) : [];
-  return [backTo('programs', 'Agents'), titled([markOf(id), a.label]), a.about ? h('p', {}, a.about) : '',
+  return [backTo('programs', 'Agents'), titled([markOf(id), a.label, TRIED.has(id) ? '' : beta()]), a.about ? h('p', {}, a.about) : '', TRIED.has(id) ? '' : betaNote(a.label),
     seen?.sign_in ? h('div', { class: 'note' }, h('p', {}, spoken(seen.sign_in), ' Then try again.')) : '',
     h('dl', { class: 'facts' }, h('dt', {}, 'State'), h('dd', {}, h('span', { role: 'status' }, health(a))),
       h('dt', {}, a.kind === 'url' ? 'Address' : 'Starts with'), h('dd', { class: 'mono' }, a.url ?? a.command),

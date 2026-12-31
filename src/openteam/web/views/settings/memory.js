@@ -172,11 +172,11 @@ function howTheyDo(found) {
 
 function copyInFolder(found) {
   const on = found.inside;
-  return part('The folder of the project', null,
+  return h('details', { class: 'more', 'data-key': 'advanced', open: on }, h('summary', {}, 'Advanced'), part('The folder of the project', null,
     line('Keep a copy there', 'In .openteam/memory, for others who use the same repository. Put nothing private in it.',
       toggle('Keep a copy in the folder of the project', on, () => send('inside', '/api/memory/inside', { project: about, on: !on }))), wrongAt('inside'),
     found.paste ? [h('p', { class: 'small quiet' }, `So that your own coding agent reads it too, add this line to ${found.paste.file}:`),
-      h('p', { class: 'paste' }, h('code', {}, found.paste.text), copyButton(found.paste.text))] : '');
+      h('p', { class: 'paste' }, h('code', {}, found.paste.text), copyButton(found.paste.text))] : ''));
 }
 
 const earlier = (c) => [DID[c.action] ?? c.action, c.note && `note ${c.note}`].filter(Boolean).join(', ');

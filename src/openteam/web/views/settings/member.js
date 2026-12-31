@@ -52,6 +52,9 @@ export function editMember(member, harness) {
     try { await remove(member); close(); toUndo(); } catch (error) { said.textContent = error.message; }
   }, { class: 'plain bad first' }) : '';
   const said = h('p', { class: 'error', role: 'alert' });
+  // Only what names a member and says what it is good at stands open; the rest too, once one of it is not the usual.
+  const [, modelField, typedField, effortField] = picked.all;
+  const unusual = !!(member && (member.model || member.effort || member.account || member.sub || member.web === false || member.skills?.length || member.tools?.length));
   dialog(member ? `Change ${label(member.name)}` : 'New member', form(async (data) => {
     const { picture: _, ...body } = Object.fromEntries([...data].map(([k, v]) => [k, String(v).trim() || null]));
     await api('/api/members', { ...body, skills: own.value(), ...reach.value(), sub: may.value(), was: member?.name });
@@ -59,10 +62,10 @@ export function editMember(member, harness) {
     close();
     await hooks.reload();
   }, picture.el, field('Name', h('input', { oninput: (e) => picture.rename(e.target.value), name: 'name', value: member?.name ?? '', required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'Letters, digits, - and _, beginning with a letter', autocomplete: 'off', spellcheck: 'false', placeholder: 'Ada…' }), 'One word of up to 24 letters. Write @ and the name to ask this member.'),
-  picked.all,
+  picked.all[0],
   field('Good at (optional)', h('textarea', { name: 'role', maxlength: 1000, rows: 2, dir: 'auto', placeholder: 'Finds mistakes that tests do not catch…' }, member?.role ?? ''), 'The lead reads this when it chooses who does what.'),
-  h('details', {}, h('summary', {}, 'What it may use'), h('div', { class: 'stacked' }, account, reach.box, may.box)),
-  own.box, said,
+  h('details', { class: 'more', open: unusual }, h('summary', {}, 'Advanced'), h('div', { class: 'stacked' }, modelField, typedField, effortField, account, reach.box, may.box, own.box)),
+  said,
   h('div', { class: 'acts' }, gone, cancel(), submit(member ? 'Save' : 'Add member'))));
   accounts();
   may.draw(picked.harness.value);
