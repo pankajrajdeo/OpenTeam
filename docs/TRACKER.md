@@ -17,7 +17,7 @@ In OpenTeam, people and coding agents work together as a team on a project. The 
 | Settings in four groups, find with Cmd K | Done on `main` | The test suite; 22 pages with axe | Real sign-ins |
 | Going back, editing a message, trying again | Done on `main` | The test suite; Claude Code, Codex and Antigravity went back for real | Files only, conversation only and Undo with real agents |
 | New look and mark | Done on `main` | The test suite; every pair of colours measured in light and dark | Safari, Firefox, a real phone |
-| Background projects that last | Being built on `durable` | Not yet | Everything |
+| Background projects that last | Done on `main` | The test suite, with a hard stop in three projects at once; Codex and Claude Code stopped hard for real, both finished | Sleep, a closed lid, a power cut, a service that is really overloaded, Antigravity |
 | Gaps in driving the three programs | Being built on `cli` | Not yet | |
 | Mac app | Being built on `macapp` | Not yet | |
 | Integrations: chats, tool servers, GitHub as a way in | Being built on `reach` | Not yet | |
@@ -43,6 +43,8 @@ In OpenTeam, people and coding agents work together as a team on a project. The 
 - Settings in four groups with a search.
 - Going back to an earlier point: conversation, files or both, with Undo. Editing a message and trying again.
 - A new look: grey without a tint, blue for work, gold for "waits for you"; one message box with the crew in it.
+- Work in a separate copy and shared work goes on for hours without you (4, or 1 to 24 as you choose), also after the program was stopped hard. Several projects at once share the places fairly. It ends when nothing moves any more, and asks when something may have left the computer already.
+- While somebody works, the Mac does not fall asleep by itself (a switch in the settings).
 - A command that would send out a file with keys can be allowed only once and only on this computer.
 
 ## 4. Being built
@@ -51,9 +53,9 @@ Each branch may have work that is not yet committed in its working copy. Look wi
 
 | Branch | What it does |
 |---|---|
-| `durable` | Work that goes on after the program is stopped hard, fair places between projects, waiting in line, stopping one member only, keeping the computer awake, an end when nothing moves |
 | `cli` | "Ask me first" asks before every command of Claude Code (a hole was found and confirmed), keys that change who pays, false "signed out", questions of tool servers, clearer errors |
 | `macapp` | A small Mac app (Swift, built on the person's own Mac by `openteam app install`): window, menu bar, badge, notices |
+| `team` | A finished member answers questions, one line of progress for each task, proposed routines and skills, a yes for every time of one routine, what a task used, your own terminal session takes a task |
 | `reach` | What waits is told in the chat apps, results of routines, a longer list of tool servers, a colleague's message waits for "Run" or "Ignore", GitHub as a way in |
 
 What was learned from OpenWorker and OpenMausBot is in the private hand-over. Decided: this product is finished, not replaced by one of them. In OpenMausBot, Slack, Teams and the shared board run only with its cloud; separate copies of a project and a channel agent were not found in it.

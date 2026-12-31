@@ -34,7 +34,9 @@ export function draw() {
         line('All keys', '', button('Show keys', showKeys))]),
     away ? '' : part('Coding agents on this computer', null,
       h('p', { class: 'quiet' }, 'The crew uses those that are switched on. One is enough.'),
-      rows(Object.entries(app.me.harnesses).map(agent))),
+      rows(Object.entries(app.me.harnesses).map(agent)),
+      app.me.keep_awake == null ? '' : line('Stay awake while somebody works', 'The Mac does not fall asleep by itself then. Closing the lid still does it, and the work goes on afterwards.',
+        toggle('Stay awake while somebody works', app.me.keep_awake, () => act('awake', () => api('/api/keep-awake', { on: !app.me.keep_awake }), hooks.reload))), wrongAt('awake')),
     h('p', { class: 'quiet small version' }, `OpenTeam ${app.me.version}`),
   ];
 }
