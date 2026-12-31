@@ -248,4 +248,6 @@ class Antigravity(Adapter):
             entry = found.setdefault(base, {"id": base, "name": label, "efforts": [], "default_effort": None})
             if effort:
                 entry["efforts"].append(effort)
+        for entry in found.values():
+            entry["efforts"].sort(key=self.efforts.index)       # it lists them in no order
         return list(found.values())

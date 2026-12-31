@@ -82,7 +82,8 @@ export function paintServer(box, name) {
     h('dl', { class: 'facts' }, h('dt', {}, 'State'), h('dd', {}, health(tool), tool.state !== 'works' && tool.why ? h('p', { class: 'small' }, tool.why) : ''),
       h('dt', {}, tool.url ? 'Address' : 'Starts'), h('dd', { class: 'mono' }, tool.url ?? tool.command),
       tool.signed === 'in' || tool.keys.length || tool.veiled ? [h('dt', {}, 'Access'), h('dd', {}, tool.signed === 'in' ? 'Signed in' : tool.keys.length ? `Has a value for ${tool.keys.join(', ')}` : 'The key is part of it and is not shown')] : ''),
-    h('div', { class: 'acts under left' }, tool.state === 'sign_in' ? button('Sign in', () => signIn(tool)) : again, more),
+    h('div', { class: 'acts under left' }, tool.state === 'sign_in' ? button('Sign in', () => signIn(tool)) : [tool.offers ? button('Sign in', () => signIn(tool)) : '', again], more),
+    tool.offers && tool.state === 'works' ? h('p', { class: 'small quiet' }, 'It answers without a sign-in. What is yours, and most of what writes, needs one.') : '',
     h('h3', {}, 'Who has it'), giving('tools', name));
   if (tool.tools.length) box.append(...choices(tool).filter(Boolean));
   else box.append(h('h3', {}, 'What its tools may do'), h('p', { class: 'small quiet' }, tool.state === 'works' ? 'It answered, but it has no tools.' : 'This is known once it has answered.'));

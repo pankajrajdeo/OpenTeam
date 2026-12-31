@@ -25,6 +25,11 @@ NET_S = 20
 MOST = 1_000_000
 BACK = "/signed-in"
 
+# What two services want beyond the specification, from their own documents: Google gives a sign-in that lasts longer than an hour only
+# when it is asked for, and Slack takes a return address on this computer only by the name localhost.
+EXTRA = {"accounts.google.com": {"access_type": "offline", "prompt": "consent"}}
+BY_NAME = "mcp.slack.com"
+
 _open: dict[str, dict] = {}   # sign-ins that wait for the browser, by their state
 _lock = threading.Lock()      # a token may be renewed once only
 
@@ -111,6 +116,18 @@ def _split(url: str) -> tuple[str, str]:
     return f"{parts.scheme}://{parts.netloc}", parts.path.rstrip("/")
 
 
+def offered(name: str, entry: dict) -> bool:
+    """Can one sign in to this server, although it answers without that? Some list their tools to everybody and refuse each call."""
+    if "url" not in entry or entry.get("gh") or "Authorization" in entry["headers"] or state(name, entry):
+        return False
+    base, path = _split(entry["url"])
+    try:
+        return any(status == 200 and about.get("authorization_servers") for status, _, about in
+                   (_ask(f"{base}/.well-known/oauth-protected-resource{end}") for end in dict.fromkeys([path, ""])))
+    except Trouble:
+        return False
+
+
 def _discover(url: str) -> dict:
     """Who signs people in to this tool server, and how."""
     from .tools import HELLO
@@ -193,27 +210,31 @@ def _token(record: dict, **form) -> dict:
 
 def begin(name: str, entry: dict) -> dict:
     """The address at which the person signs in, and whose page that is. It is opened by their browser, never by an agent."""
-    found, back = _discover(entry["url"]), config.url() + BACK
+    found, back_to = _discover(entry["url"]), back(entry["url"])
+    if (entry.get("client") or {}).get("scope"):
+        found["scope"] = entry["client"]["scope"]       # else everything that the service has is asked for
     old = _record(name, entry) or {}
-    known = not (old.get("client") or {}).get("own") and old.get("issuer") == found["issuer"] and old.get("back") == back and old.get("client")
-    record = {"url": entry["url"], "issuer": found["issuer"], "resource": found["resource"], "back": back, "token_at": _safe(found["how"]["token_endpoint"]),
-              "client": _given(entry["client"], found["how"]) if entry.get("client") else known or _register(found["how"], back, found["scope"])}
+    known = not (old.get("client") or {}).get("own") and old.get("issuer") == found["issuer"] and old.get("back") == back_to and old.get("client")
+    record = {"url": entry["url"], "issuer": found["issuer"], "resource": found["resource"], "back": back_to, "token_at": _safe(found["how"]["token_endpoint"]),
+              "client": _given(entry["client"], found["how"]) if entry.get("client") else known or _register(found["how"], back_to, found["scope"])}
     proof, key = secrets.token_urlsafe(48), secrets.token_urlsafe(32)
     with _lock:
         for one in [k for k, v in _open.items() if v["until"] < time.time() or v["name"] == name]:
             del _open[one]
         _open[key] = {"name": name, "record": record, "proof": proof, "until": time.time() + WAIT_S,
                       "names_issuer": found["how"].get("authorization_response_iss_parameter_supported") is True, "says": found["how"].get("issuer")}
-    query = {"response_type": "code", "client_id": record["client"]["client_id"], "redirect_uri": back, "state": key, "resource": record["resource"],
+    query = {"response_type": "code", "client_id": record["client"]["client_id"], "redirect_uri": back_to, "state": key, "resource": record["resource"],
              "code_challenge_method": "S256", "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).decode().rstrip("="),
              **({"scope": found["scope"]} if found["scope"] else {})}
     page = _safe(found["how"]["authorization_endpoint"])
+    query.update(EXTRA.get(urllib.parse.urlsplit(page).netloc, {}))
     return {"open": page + ("&" if "?" in page else "?") + urllib.parse.urlencode(query), "at": urllib.parse.urlsplit(page).netloc}
 
 
-def back() -> str:
+def back(url: str = "") -> str:
     """The return address that a service must know."""
-    return config.url() + BACK
+    here = config.url()
+    return (here.replace("//127.0.0.1:", "//localhost:") if urllib.parse.urlsplit(url).netloc == BY_NAME else here) + BACK
 
 
 def finish(query: dict) -> str:

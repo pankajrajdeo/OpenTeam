@@ -58,7 +58,7 @@ export function edit(tool, from = {}) {
   const ghSwitch = button('', () => { gh = !gh; draw(); }, { class: 'low' });
   const ghBox = h('div', { class: 'stacked', hidden: !(from.gh || tool?.gh) }, ghSaid, h('div', {}, ghSwitch));
 
-  const client = clientFields(now, from.steps);
+  const client = clientFields(now, from);
   const own = h('details', {}, h('summary', {}, from.steps ? 'Register your app there' : 'Sign in with a client of my own'), h('div', { class: 'stacked' }, client.box));
   own.open = Boolean(now.client || from.steps);
   const draw = () => {
@@ -92,7 +92,7 @@ export function edit(tool, from = {}) {
     close();
     // Opened from somewhere else (a member asked for it): the person stays there.
     if (from.then) from.then(saved.name); else show(saved.name);
-    if (saved.state === 'sign_in') signIn(saved);
+    if (saved.state === 'sign_in' || (saved.offers && ['browser', 'app'].includes(from.how))) signIn(saved);
   }, field('Name', name, tool ? '' : 'Members see the tools under this name.'), field('What it is for (optional)', about),
   h('fieldset', {}, h('legend', {}, 'Where it is'), h('div', { class: 'stacked' }, h('div', {}, h('div', { class: 'seg' }, h('label', {}, far, 'At an address'), h('label', {}, near, 'On this computer'))), places)),
   h('fieldset', {}, h('legend', {}, tool?.gh || from.gh ? 'Sign-in' : 'Keys'), h('div', { class: 'stacked' }, ghBox, byKey)), own, wait,

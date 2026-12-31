@@ -10,6 +10,7 @@ import { address, redraw } from '../page.js';
 //   app      one has to register an app at the service first (`steps`)
 //   key      a key made at the service
 //   local    a program on this computer, no sign-in
+// `scope`: what is asked for when one signs in with an app of one's own; else it is all that the service has.
 // `also` holds further words that find it. Left out, because their documents let only clients they chose sign in: Figma, Canva, Vercel.
 const own = (name, about, url, also, more) => ({ title: name, about, url, also, how: 'browser', ...more });
 const BACK = 'Add the return address shown below under Redirect URLs.';
@@ -18,7 +19,10 @@ const GOOGLE = (api) => [
   `Enable ${api} and its MCP service for the project.`,
   'Under Google Auth Platform, Clients, create a client of the type Web application.',
   'Add the return address shown below under Authorized redirect URIs, then copy the client ID and the secret here.',
+  'Under Data Access, add the scopes that stand below.',
 ];
+
+const google = (...names) => names.map((n) => `https://www.googleapis.com/auth/${n}`).join(' ');
 
 export const SERVICES = [
   // https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/
@@ -41,13 +45,13 @@ export const SERVICES = [
   // https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server
   own('ClickUp', 'Tasks and documents', 'https://mcp.clickup.com/mcp', 'tickets to-do planning'),
   // https://docs.slack.dev/ai/slack-mcp-server/ and https://docs.slack.dev/authentication/using-pkce
-  own('Slack', 'Messages and channels of a workspace', 'https://mcp.slack.com/mcp', 'chat search', { how: 'app', steps: [
-    'At api.slack.com/apps, create an app for your own workspace. It may stay unlisted only as an internal app.', 'Turn on MCP for the app, and add the user scopes for what members should read or write.',
-    `Under OAuth & Permissions: ${BACK} If Slack refuses that address, it cannot be connected from here.`, 'Copy the client ID and the secret from Basic Information here.'] }),
+  own('Slack', 'Messages and channels of a workspace', 'https://mcp.slack.com/mcp', 'chat search', { how: 'app', scope: 'search:read.public search:read.private search:read.mpim search:read.im search:read.files search:read.users channels:history groups:history mpim:history im:history channels:read groups:read users:read chat:write', steps: [
+    'At api.slack.com/apps, create an app for your own workspace. It may stay unlisted only as an internal app.', 'Turn on MCP and PKCE for the app. Under OAuth & Permissions, add the user token scopes that stand below. Leave out what members should not do, here and there.',
+    `There as well: ${BACK}`, 'Copy the client ID and the secret from Basic Information here.'] }),
   // https://developers.google.com/workspace/guides/configure-mcp-servers
-  own('Gmail', 'Mail of your Google account', 'https://gmailmcp.googleapis.com/mcp/v1', 'google email inbox', { how: 'app', steps: GOOGLE('the Gmail API') }),
-  own('Google Calendar', 'Events and free times', 'https://calendarmcp.googleapis.com/mcp/v1', 'meetings schedule appointments', { name: 'calendar', how: 'app', steps: GOOGLE('the Google Calendar API') }),
-  own('Google Drive', 'Files of your Google account', 'https://drivemcp.googleapis.com/mcp/v1', 'documents sheets slides', { name: 'drive', how: 'app', steps: GOOGLE('the Google Drive API') }),
+  own('Gmail', 'Mail of your Google account', 'https://gmailmcp.googleapis.com/mcp/v1', 'google email inbox', { how: 'app', scope: google('gmail.readonly', 'gmail.compose', 'gmail.modify'), steps: GOOGLE('the Gmail API') }),
+  own('Google Calendar', 'Events and free times', 'https://calendarmcp.googleapis.com/mcp/v1', 'meetings schedule appointments', { name: 'calendar', how: 'app', scope: google('calendar.calendarlist.readonly', 'calendar.events.freebusy', 'calendar.events.readonly', 'calendar.events'), steps: GOOGLE('the Google Calendar API') }),
+  own('Google Drive', 'Files of your Google account', 'https://drivemcp.googleapis.com/mcp/v1', 'documents sheets slides', { name: 'drive', how: 'app', scope: google('drive.readonly', 'drive.file'), steps: GOOGLE('the Google Drive API') }),
   // https://developers.hubspot.com/docs/apps/developer-platform/build-apps/create-a-custom-mcp-connector
   own('HubSpot', 'Contacts, companies and deals', 'https://mcp.hubspot.com', 'crm sales customers', { how: 'app', steps: [
     'In HubSpot, go to Development, MCP Connectors, and choose Create MCP connector.', BACK, 'Copy the client ID and the secret from the connector here.'] }),
@@ -62,7 +66,7 @@ export const SERVICES = [
   // https://docs.stripe.com/mcp
   own('Stripe', 'Payments, customers and invoices', 'https://mcp.stripe.com', 'billing money subscriptions'),
   // https://developer.paypal.com/ai-tools/mcp-server
-  own('PayPal', 'Payments and invoices', 'https://mcp.paypal.com/http', 'billing money orders'),
+  own('PayPal', 'Payments and invoices', 'https://mcp.paypal.com/mcp', 'billing money orders'),
   // https://developers.intercom.com/docs/guides/mcp
   own('Intercom', 'Conversations with customers', 'https://mcp.intercom.com/mcp', 'support helpdesk tickets'),
   // https://developer.close.com/mcp

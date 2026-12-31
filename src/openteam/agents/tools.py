@@ -90,7 +90,7 @@ def checked(name, entry) -> dict:
             if not re.fullmatch(GH_AT, url):
                 raise _refuse("invalid", "The sign-in of gh is for GitHub’s own tool server only.", field="url")
             return {**out, "free": False, "url": url, "headers": {}, "gh": True}
-        client = _pairs(entry.get("client"), "client", r"id|secret")
+        client = _pairs(entry.get("client"), "client", r"id|secret|scope")
         if client and not client.get("id"):
             raise _refuse("invalid", "The client secret goes with a client ID. Give both, or neither.")
         return {**out, "url": url, "headers": _pairs(entry.get("headers"), "headers", r"[A-Za-z0-9-]{1,80}"), **({"client": client} if client else {})}
@@ -274,7 +274,7 @@ def _states() -> dict:
         return {}
 
 
-def noted(name: str, state: str | None, why: str = "", tools: list | None = None) -> None:
+def noted(name: str, state: str | None, why: str = "", tools: list | None = None, offers: bool | None = None) -> None:
     """Keep what was seen of it: "works", "sign_in" or "silent"; None forgets it. Told by a try on the page and by the turns of members."""
     with _lock:
         found = _states()
@@ -283,7 +283,7 @@ def noted(name: str, state: str | None, why: str = "", tools: list | None = None
             return
         if state:
             found[name] = {"state": state, "since": old.get("since") if state == old.get("state") else time.time(), "why": redact(why)[:300],
-                           "tools": old.get("tools") if tools is None else tools}
+                           "tools": old.get("tools") if tools is None else tools, "offers": old.get("offers") if offers is None else offers}
         config.write_private(config.home() / "tool-states.json", json.dumps(found))
 
 
@@ -299,7 +299,10 @@ def attempt(name: str, entry: dict) -> list[dict]:
     if key:
         entry = {**entry, "headers": {**entry["headers"], **key}}
     try:
-        return _over_http(entry) if "url" in entry else _over_pipe(entry)
+        found = _over_http(entry) if "url" in entry else _over_pipe(entry)
+        if entry.get("client") and not key and signin.offered(name, entry):
+            raise _refuse("sign_in", "It asks you to sign in.", 409)      # it lists its tools to everybody, and uses them only for who signed in
+        return found
     except urllib.error.HTTPError as error:
         if error.code == 401 and "Authorization" not in entry["headers"]:
             raise _refuse("sign_in", "It asks you to sign in.", 409) from None
@@ -321,7 +324,7 @@ def looked(name: str, entry: dict) -> list[dict]:
     except Exception as error:
         noted(name, "sign_in" if getattr(error, "code", None) == "sign_in" else "silent", str(getattr(error, "message", error)))
         raise
-    noted(name, "works", tools=found)
+    noted(name, "works", tools=found, offers=signin.offered(name, entry))
     return found
 
 
@@ -338,7 +341,7 @@ def shown(name: str, entry: dict, own: bool, states: dict | None = None) -> dict
     signed = "gh" if entry.get("gh") else signin.state(name, entry)
     return {"name": name, "free": entry["free"], "about": entry["about"], "own": own, "url": text if "url" in entry else None,
             "command": text if "command" in entry else None, "veiled": veiled, "keys": sorted(entry.get("headers") or entry.get("env") or {}),
-            "client": entry["client"]["id"] if entry.get("client") else None, "signed": signed, "gh": bool(entry.get("gh")),
+            "client": entry["client"]["id"] if entry.get("client") else None, "signed": signed, "gh": bool(entry.get("gh")), "offers": bool(state.get("offers")) and not signed, "scope": (entry.get("client") or {}).get("scope"),
             "state": "sign_in" if signed == "again" else state.get("state"), "since": state.get("since"), "why": state.get("why"),
             "tools": [{**tool, "use": use_of(entry, tool["name"])} for tool in state.get("tools") or []]}
 
@@ -374,7 +377,7 @@ def save(args: dict, lent: dict | None = None) -> dict:
     entry = checked(name, {**given, "tools": kept.get("tools") if same else None})
     for part in ("headers", "env", "client"):      # a value that is left empty stays as it was, for the same address or the same command with the same arguments only
         if entry.get(part):
-            entry[part] = {k: v or (same and (kept.get(part) or {}).get(k)) or "" for k, v in entry[part].items()}
+            entry[part] = {k: v or (k != "scope" and same and (kept.get(part) or {}).get(k)) or "" for k, v in entry[part].items()}
             if part == "client":
                 entry[part] = {k: v for k, v in entry[part].items() if v}
             elif not all(entry[part].values()):
@@ -385,9 +388,11 @@ def save(args: dict, lent: dict | None = None) -> dict:
         if getattr(error, "code", None) != "sign_in":
             raise
         found = None                     # it is kept, and the person signs in next
+    if entry.get("client") != kept.get("client") and not lent:
+        signin.forget(name)              # the sign-in belonged to the other app, or to other scopes
     _write({**config.saved_tools(), name: entry})
     noted(name, None)
-    noted(name, "works" if found is not None else "sign_in", tools=found)
+    noted(name, "works" if found is not None else "sign_in", tools=found, offers=found is not None and signin.offered(name, entry))
     return shown(name, entry, True)
 
 

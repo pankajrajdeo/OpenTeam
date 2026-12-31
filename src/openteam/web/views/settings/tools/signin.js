@@ -10,17 +10,19 @@ import { attempt, changed, known, show } from './data.js';
 const safe = (url) => /^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url);
 
 // Client ID and secret, for a service that does not know OpenTeam by itself.
-export function clientFields(now, steps) {
+export function clientFields(now, { steps, scope: asked, url } = {}) {
   const back = h('code', { class: 'copied' }, '…');
   const line = h('div', { class: 'copyline' }, back);
-  api('/api/tools/return-address').then(({ url }) => { back.textContent = url; line.append(copyButton(url)); }, (error) => { back.textContent = error.message; });
+  api(`/api/tools/return-address?url=${encodeURIComponent(url ?? now?.url ?? '')}`).then(({ url }) => { back.textContent = url; line.append(copyButton(url)); }, (error) => { back.textContent = error.message; });
   const id = h('input', { name: 'client-id', value: now?.client ?? '', autocomplete: 'off', spellcheck: 'false' });
   const secret = h('input', { name: 'client-secret', type: 'password', autocomplete: 'new-password', placeholder: now?.client ? 'Saved. Leave empty to keep it.' : '' });
+  const scope = h('textarea', { name: 'client-scope', rows: 3, autocomplete: 'off', spellcheck: 'false', class: 'mono' }, now?.scope ?? asked ?? '');
   return {
     box: [steps ? h('ol', { class: 'small clientsteps' }, steps.map((s) => h('li', {}, s)))
       : h('p', { class: 'small quiet' }, 'Register an app at the service. Most have it in their settings under Developer, Apps or OAuth. Give it this return address, then copy the client ID and the secret from there.'),
-      h('div', { class: 'f' }, h('span', { class: 'label' }, 'Return address'), line), field('Client ID', id), field('Client secret (if the service gave you one)', secret)],
-    value: () => (id.value.trim() || secret.value ? { id: id.value.trim(), secret: secret.value.trim() } : {}),
+      h('div', { class: 'f' }, h('span', { class: 'label' }, 'Return address'), line), field('Client ID', id), field('Client secret (if the service gave you one)', secret),
+      field('Scopes', scope, 'What members may do there at most, with a space between two. Empty asks for everything the service has.')],
+    value: () => (id.value.trim() || secret.value ? { id: id.value.trim(), secret: secret.value.trim(), scope: scope.value.trim().split(/\s+/).join(' ') } : {}),
   };
 }
 

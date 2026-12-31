@@ -2,16 +2,20 @@
 import base64
 import hashlib
 import json
+import ssl
 import threading
 import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from openteam.agents import signin, tools
+from openteam.system import trust
 from openteam.system.callers import Refused
 
 
@@ -22,7 +26,7 @@ class Service(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.at = f"http://127.0.0.1:{self.server_port}"
         self.meta, self.good, self.refresh, self.lasts, self.made, self.proof = {}, "key-1", "again-1", 3600, 0, None
-        self.resource, self.client = f"{self.at}/mcp", b"me:s3cret"
+        self.resource, self.client, self.open = f"{self.at}/mcp", b"me:s3cret", False
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -63,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
             if "refresh_token" in form:
                 s.good, s.refresh = s.good + "+", s.refresh + "+"
             return self.reply(200, {"access_token": s.good, "refresh_token": s.refresh, "token_type": "Bearer", "expires_in": s.lasts})
-        if self.headers.get("Authorization") != f"Bearer {s.good}":
+        if self.headers.get("Authorization") != f"Bearer {s.good}" and not s.open:
             return self.reply(401, {}, WWW_Authenticate=f'Bearer resource_metadata="{s.at}/.well-known/oauth-protected-resource/mcp"')
         message = json.loads(raw)
         self.reply(200, {"jsonrpc": "2.0", "id": message.get("id"), "result": {"tools": [{"name": "find", "description": "Finds"}]}})
@@ -126,6 +130,21 @@ def test_a_service_that_registers_nobody_takes_the_client_of_the_person(service)
     assert shown["signed"] == "in" and shown["client"] == "mine" and "own-s3cret" not in json.dumps(shown) and service.made == 0
 
 
+def test_one_that_lists_its_tools_to_everybody_can_be_signed_in_to(service):
+    service.open = True                   # as the servers of Google and Hugging Face do
+    made = add(service)
+    assert (made["state"], made["offers"], len(made["tools"])) == ("works", True, 1)
+    made = add(service, was="issues", client={"id": "me", "secret": "s3cret", "scope": "read"})
+    assert made["state"] == "sign_in", "who registered an app there wants to sign in"
+    service.back = signin.back()
+    way = tools._act(Call(), "issues", "signin")
+    assert parse_qs(urlsplit(way["open"]).query)["scope"] == ["read"], "not everything that the service has"
+    signin.finish(browser(service))
+    shown = tools._act(Call(), "issues", "try")
+    assert (shown["state"], shown["offers"], shown["signed"]) == ("works", False, "in")
+    assert signin.back("https://mcp.slack.com/mcp").startswith("http://localhost:") and signin.back("https://a.example/mcp").startswith("http://127.0.0.1:")
+
+
 def test_a_key_is_renewed_before_a_turn_that_would_outlive_it(service):
     add(service)
     service.lasts = 600
@@ -155,6 +174,20 @@ def test_only_the_answer_that_was_asked_for_counts_and_only_once(service):
         with pytest.raises(signin.Trouble, match=says):
             signin.finish(browser(service, **bad))
     assert b"<script>" not in signin.page("x", "<script>alert(1)</script>")
+
+
+def test_only_certificates_that_macos_trusts_are_taken_over(monkeypatch):
+    good, bad = (f"-----BEGIN CERTIFICATE-----\n{x}\n-----END CERTIFICATE-----" for x in ("good", "bad"))
+
+    def ask(what, *args):
+        return SimpleNamespace(stdout=f"{good}\n{bad}\n{good}\n", returncode=0 if what != "verify-cert" or "good" in Path(args[1]).read_text() else 1)
+    monkeypatch.setattr(trust, "_ask", ask)
+    monkeypatch.setattr(trust.sys, "platform", "darwin")
+    trust.added.cache_clear()
+    assert trust.added() == good
+    monkeypatch.setattr(trust, "added", lambda: "")
+    made = trust.context()
+    assert made.check_hostname and made.verify_mode == ssl.CERT_REQUIRED
 
 
 def test_a_hostile_tool_server_gets_no_key_of_another(service):

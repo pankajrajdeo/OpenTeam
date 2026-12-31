@@ -93,4 +93,4 @@ def _bring(call):
 
 @route("GET", "/api/tools/return-address", "web", here=True)
 def _back(call):
-    return {"url": signin.back()}
+    return {"url": signin.back(str(call.args.get("url") or ""))}

@@ -25,7 +25,7 @@ from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S
 from ..projects import begin, checks as projectchecks, files, folders as projects, github_in, links, opening, preview, pulls, pullwatch, search  # noqa: F401
-from ..system import config, routes  # noqa: F401  the last ones add routes
+from ..system import config, routes, trust  # noqa: F401  the last ones add routes
 from ..system.callers import Principal, Refused
 from . import mcp, voice  # noqa: F401
 
@@ -392,6 +392,7 @@ def main() -> int:
     core = open_core()
     core.ensure_token_files()
     try:
+        trust.use()
         server = Server(core, config.load()["port"])
     except OSError as error:
         print(f"openteam: cannot listen on port {config.load()['port']}: {error}", file=sys.stderr)
