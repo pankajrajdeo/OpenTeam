@@ -1,6 +1,7 @@
 // What is set for this browser only: the colours and how text reads, the key that sends, and whether keys of one letter do something.
 import { segments, toggle } from '../../parts/choice.js';
 import { store } from '../../app/store.js';
+import { sendsWith, setSendsWith } from '../../app/send-key.js';
 import { lettersOn, turnLetters } from '../find/keys.js';
 import { redraw } from './page.js';
 
@@ -9,9 +10,9 @@ export const SEND_KEY = MAC ? '⌘\u202fEnter' : 'Ctrl Enter';
 
 // Segments that keep their value in this browser. The same words stand in several rows ("Usual"), so each radio has its
 // own name to find the focus again after the page is drawn.
-function kept(name, key, options, after, otherwise = '') {
+function kept(name, key, options, after) {
   const value = store.get(key);
-  const el = segments(name, options, options.some(([v]) => v === value) ? value : otherwise, (to) => {
+  const el = segments(name, options, options.some(([v]) => v === value) ? value : '', (to) => {
     store.set(key, to);
     after?.(to);
   });
@@ -49,18 +50,23 @@ export const font = () =>
     ['easy', 'Easier to read'],
   ]);
 
-// The message box reads `openteam.send` (`enter` or `mod`) when a key is pressed.
-export const sendWith = () =>
-  kept(
+// The message box reads the same choice when a key is pressed (app/send-key.js).
+export function sendWith() {
+  const el = segments(
     'Send with',
-    'openteam.send',
     [
       ['enter', 'Enter'],
       ['mod', SEND_KEY],
     ],
-    redraw, // the sentence beside it says what Enter does now
-    'enter',
+    sendsWith(),
+    (value) => {
+      setSendsWith(value);
+      redraw(); // the sentence beside it says what Enter does now
+    },
   );
+  for (const input of el.querySelectorAll('input')) input.dataset.key = `send ${input.value}`;
+  return el;
+}
 
 export const keySwitch = () => {
   const el = toggle('Keys of one letter', lettersOn(), () => {

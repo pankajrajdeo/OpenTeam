@@ -9,7 +9,7 @@ import { showKeys } from '../find/keys.js';
 import { noticeRows, readPhone } from './alerts.js';
 import { computerRows } from './computer.js';
 import { colours, font, keySwitch, SEND_KEY, sendWith, textSize, textWidth } from './here.js';
-import { store } from '../../app/store.js';
+import { sendsWith } from '../../app/send-key.js';
 import { act, address, line, part, wrongAt } from './page.js';
 
 export const live = true;
@@ -47,7 +47,7 @@ export function draw() {
           'Writing and keys',
           line(
             'Send with',
-            store.get('openteam.send') === 'mod'
+            sendsWith() === 'mod'
               ? `${SEND_KEY} sends. Enter makes a new line.`
               : 'Enter sends. Shift Enter makes a new line.',
             sendWith(),
