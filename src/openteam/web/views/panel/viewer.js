@@ -3,12 +3,16 @@
 //   fileCards(files, { room })   what a message brought
 //   fileContext(room, files)     for markdown(text, ...): file names open the viewer, pictures of the message are shown
 //   thumb(file, { onRemove })    an upload in the message box; upload(file, onProgress) sends it
+//   selectable(element, about)   words selected in it can be asked about; about names it, such as "Ada’s answer"
 import { h, icon } from '../../parts/element.js';
+import { selected } from '../../parts/selected.js';
 import { size } from '../../parts/words.js';
 import { PICTURES, ending, kindName, shownName } from './file-names.js';
-import { openFile } from './files.js';
+import { openFile, toBox } from './files.js';
 
 export { openFile };
+
+export const selectable = (element, about) => selected(element, ({ text }) => toBox({ where: about, text }));
 
 /* ---------- cards in the conversation ---------- */
 
