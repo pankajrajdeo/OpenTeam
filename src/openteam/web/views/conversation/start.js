@@ -5,6 +5,8 @@ import { bones, failed } from '../../parts/notice.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { connects } from './first.js';
+import { projectNow } from './compose.js';
+import { earlierHref } from '../project/past.js';
 
 function fresh() {
   return h(
@@ -20,6 +22,18 @@ function fresh() {
         : 'What should your team do?',
     ),
     app.stateError && !app.me ? failed(app.stateError, () => hooks.reload()) : '',
+    app.me && !app.me.device && !connects()
+      ? h(
+          'p',
+          {},
+          h(
+            'a',
+            // the sessions of the project that is chosen for the new conversation; "Show all sessions" is beside them
+            { href: earlierHref(null, { q: '', project: projectNow() }) },
+            'Continue a session you began in a terminal',
+          ),
+        )
+      : '',
   );
 }
 
@@ -42,7 +56,7 @@ function drawWords() {
     !!app.talk,
     app.talkError?.message,
     app.sending.has(''),
-    !app.id && [!!app.me, connects(), app.stateError?.message],
+    !app.id && [!!app.me, connects(), app.stateError?.message, projectNow()],
   ]);
   if (now === sign) return;
   sign = now;

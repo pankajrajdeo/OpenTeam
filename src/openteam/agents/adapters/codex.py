@@ -14,6 +14,7 @@ from .. import tools as toolbox
 from ..foreign import servers_in, settings_file
 from . import releases
 from .base import SERVER, Adapter, NoCopy, Parser, Registration, _ask, _capture, _delta, _status, _window, classify, clean_env
+from .past import CodexSessions
 
 
 class CodexParser(Parser):
@@ -417,6 +418,7 @@ class CodexAsks(CodexParser):
 
 
 class Codex(Adapter):
+    past = CodexSessions()
     name = program = "codex"
     unconfined = "Its read-only mode can read every file on this computer."
     label = "Codex"

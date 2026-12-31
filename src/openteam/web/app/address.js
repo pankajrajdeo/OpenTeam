@@ -11,20 +11,26 @@ export function here() {
   const id = at.get('room');
   const view = id
     ? 'talk'
-    : at.has('settings')
-      ? 'settings'
-      : at.has('project')
-        ? 'project'
-        : at.has('work')
-          ? 'work'
-          : at.has('new')
-            ? 'new'
-            : 'list';
+    : at.has('earlier')
+      ? 'earlier'
+      : at.has('settings')
+        ? 'settings'
+        : at.has('project')
+          ? 'project'
+          : at.has('work')
+            ? 'work'
+            : at.has('new')
+              ? 'new'
+              : 'list';
   return {
     view,
     id,
     project: at.get('project'),
-    page: at.has('project') ? at.get('tab') || 'work' : at.get('settings') || 'page',
+    page: at.has('project')
+      ? at.get('tab') || 'work'
+      : at.has('earlier')
+        ? at.get('earlier') || 'list'
+        : at.get('settings') || 'page',
     jump: Number(at.get('at')) || null,
     panel: at.get('panel'),
     find: at.get('find') ?? '',

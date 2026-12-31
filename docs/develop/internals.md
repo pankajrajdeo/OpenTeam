@@ -22,6 +22,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `lasting.py`, `interrupt.py`, `awake.py` | Work that lasts and goes on after a failure; a message that counts now; keeping the Mac awake |
 | `backs.py`, `branches.py` | Going back to a point; branches of a conversation |
 | `backup.py`, `upkeep.py` | Backups, restoring, what is kept of them; the disk warning, the upkeep of the database (`reclaim`) |
+| `earlier.py` | Earlier sessions of the person's own CLIs on the page, and bringing one in as a conversation that resumes it |
 | `outcome.py`, `failures.py`, `waiting.py` | What a piece of work did; why a failure failed, in a few named reasons; what others ask for |
 
 ### crew/, how members and people work together
@@ -59,6 +60,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `added.py`, `fence.py`, `remote.py`, `programs.py` | Agents a person adds; the sandbox round them; A2A; installing a missing program |
 | `accounts.py`, `share.py` | Logins, limits and use ([accounts](../accounts.md)); how much of a limit work took |
 | `tools.py`, `signin.py`, `bring.py`, `foreign.py`, `ghbridge.py` | Tool servers: kept, signed in, brought in, parsed; GitHub through `gh` |
+| `history.py`, `adapters/past.py` | The sessions the CLIs saved by themselves: one reader per format (`Adapter.past`), and a cache with a text index in `earlier.db` |
 
 ### server/, channels/, system/
 
@@ -172,7 +174,14 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `GET /api/rooms/ID/file-versions?path=P`; `POST` `{path, version, hash}` | GET: O W, POST: H | Earlier versions of a file; put one back |
 | `GET /api/rooms/ID/file-names?q=`, `GET /api/projects/NAME/file-names?q=`, `GET /api/projects/NAME/files?q=` | O W | Up to 12 names for `@`; what the conversations of a project brought or made |
 
-### Going back and branches
+### Earlier sessions
+
+- **Reading.** Each adapter with `past` (a `Reader` in `agents/adapters/past.py`) says where its sessions lie in a login folder and how one file is read into a `Past`: id, folder, branch, model, title and what was said, with each stretch of tool calls as one line. Claude Code: `<login>/projects/*/*.jsonl`; Codex: `<CODEX_HOME>/sessions/**/rollout-*.jsonl` and `archived_sessions/`; Antigravity: `~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl`, its folder from `conversation_summaries.db` (only id and folder are taken) or `history.jsonl`. OpenTeam runs Antigravity in a folder of its own, so `Reader.carry` copies the one session there when it is brought in; the original stays. The login folders are the usual one and those of `[accounts]`. A line that does not fit is passed over; a file without one readable line, or over 256 MB, is listed under `problems` and never guessed at.
+- **Cache.** `agents/history.py` keeps table `sessions(path, key, harness, account, size, mtime, id, folder, branch, model, title, started, updated, count, problem)`, an FTS5 table `words(key, title, text)` (24,000 characters a session, through `tidy` and `redact`) and `brought(harness, id, room, at)` in `OPENTEAM_HOME/earlier.db` (0600). It is a cache: `FORM` rebuilds it, and deleting it loses only the marks of what was brought in (a seat with that session id still says so). A look runs in a thread, at most every 30 s, and reads only files whose size or time changed. Only the programs in the setting `earlier` are read; a list call names them.
+- **Search.** `ask()` takes `agent:`, `since:` (`3d`, `2w`, `today`, a date), `folder:` and `branch:` out of the words; the rest is an FTS5 prefix match (without FTS5, the titles). Sessions whose id is in `turns` or `seats` were made by OpenTeam and are left out, unless brought in.
+- **Bringing in** (`engine/earlier.py`). Refused when the folder is not on this computer or the file changed in the last 90 s. One room, no lead, one seat of the session's program with its login (`main` for the usual one); `session_id`, a `session_key` from `turns._session_key` and `last_seq_seen` at the last copied message, so the first turn resumes and is told nothing again. The first request and the latest 200 messages are copied with their times, through `tidy` and `redact`, `copied = -1` (no going back or branch into them); tool calls are notices. A seat that already has the session id answers `already`. Only from this computer (`here`), as a phone would carry the person's files elsewhere.
+
+## Going back and branches
 
 | Route | Who | Does |
 |---|---|---|
@@ -182,6 +191,15 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `POST /api/rooms/ID/branch` `{seq\|before}` | H | New conversation from this point |
 | `GET /api/rooms/ID/compare` | H | Original and branch; `file=` gives a patch |
 | `POST /api/rooms/ID/keep` `{seen}` | H | Put the branch's files into the original |
+
+### Earlier sessions
+
+| Route | Who | Does |
+|---|---|---|
+| `GET /api/earlier?q=&after=&project=` | H | `programs` and which are `chosen`; one page of 50 `sessions` (newest first), `total`, `every`, `more`, `problems` (files that could not be read), `wrong` (operators not understood), `state` of the look in the background. Without a choice nothing is read |
+| `POST /api/earlier/programs` `{programs}` | H | Which programs' sessions are read; what is untaken is forgotten in the cache |
+| `GET /api/earlier/KEY` | H | One session read anew: first request and the latest 30 messages, cleaned; `resume` command, `id`, `path`, `room` if it is a conversation already |
+| `POST /api/earlier/KEY/continue` `{request_id}` | H | A conversation in the session's folder that resumes it; `{room, already}` when there is one |
 
 ### Shared work, routines, memory
 

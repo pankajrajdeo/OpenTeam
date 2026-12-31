@@ -23,7 +23,7 @@ from ..agents import accounts, adapters, added, bring, signin, tools  # noqa: F4
 from ..channels import settings as channels  # noqa: F401
 from ..channels.saved import Store
 from ..crew import desk, groups, memory, orders, organizations, proposals, recall, review, routines, skills, tasks  # noqa: F401
-from ..engine import allowances, approvals, awake, backup, steps, toolasks, upkeep, waiting  # noqa: F401
+from ..engine import allowances, approvals, awake, backup, earlier, steps, toolasks, upkeep, waiting  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S

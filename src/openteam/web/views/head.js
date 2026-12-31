@@ -19,6 +19,7 @@ const nameOf = () =>
     settings: app.view === 'settings' && placeName(),
     project: app.project,
     work: 'At work',
+    earlier: 'Earlier sessions',
     talk: straight(leadRoom()?.room.name) || talks().find(isOpen)?.name || 'Conversation',
   })[app.view] ?? 'New conversation';
 

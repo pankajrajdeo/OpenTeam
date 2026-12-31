@@ -52,14 +52,16 @@ export function moreOf(m, held, last) {
     () =>
       pick(button, 'This message', [
         { title: 'Copy', icon: 'copy', act: () => copy(m) },
-        {
-          title: 'Branch from here',
-          about: mine
-            ? 'Say it another way in a new conversation'
-            : 'A new conversation with its own copy of the files',
-          icon: 'branch',
-          act: () => branchFrom(m, button),
-        },
+        m.copied < 0 // brought in from a session of another program: OpenTeam cannot begin anew at a place in it
+          ? null
+          : {
+              title: 'Branch from here',
+              about: mine
+                ? 'Say it another way in a new conversation'
+                : 'A new conversation with its own copy of the files',
+              icon: 'branch',
+              act: () => branchFrom(m, button),
+            },
         ...(m.copied
           ? []
           : [

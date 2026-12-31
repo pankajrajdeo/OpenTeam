@@ -42,6 +42,7 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 
 - Installing from the maker's download: Claude Code, Codex and Antigravity were downloaded, checked and installed into a temporary home on an Intel Mac (checksum and `codesign`); not tried on Apple silicon or Linux (there is no signature check there). The Secret Service (`secret-tool`) and the 1Password and AWS commands were tried only with stand-in programs; the Keychain only with an item of its own that was deleted.
 - Backups, "Put a backup back", `uninstall --delete-data`, "Free room", the disk warning and the removal of a separate copy were tried with stand-ins and trial folders only, on one Mac. Not tried: a database of several GB (the backup, `VACUUM` and the time they take), a backup folder on a network or cloud disk, a disk that really fills up, a restore while a real agent is at work, the budget for the states of a very large repository, a copy with a submodule or a repository of its own.
+- Earlier sessions: on 31 December 2026 one short session each of Claude Code 2.1.311, Codex 0.180.0 and Antigravity 1.6.7 was listed, read and continued with the real programs on one Mac. Not tried: long sessions, sessions of older versions or with sub-agents, a login folder other than the usual one, a folder reached through a link.
 
 ## Known limits
 

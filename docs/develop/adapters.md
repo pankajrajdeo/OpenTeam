@@ -49,6 +49,7 @@ It needs all of these. If one is missing it is not added, and read-only is not w
 | `installer` | The maker's own install line, which must need no administrator password; `install.sh` runs it. Without it the page does not offer to install |
 | `team`, `hosts`, `release`, `put` | How the page installs it, see `adapters/releases.py`: the maker's Team ID (a signed copy names it), the addresses its files come from (the first is shown to the person), `release(target, get)` reads what the maker published (version, address, SHA-256 or SHA-512) and `put(root, release, run)` puts the checked files in place |
 | `refuses()` | Why it must not start in a folder, such as commands the project brings |
+| `past` | A `Reader` (`past.py`) of the sessions it saves by itself: where they lie in a login folder and how one is read. It only reads; a line it does not know is passed over. Without it its sessions are not listed under Earlier sessions |
 
 ## Checklist for the pull request
 

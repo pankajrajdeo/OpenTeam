@@ -31,6 +31,7 @@ import { leaveDictation } from '../voice/dictate.js';
 import { jumpTo } from '../views/search.js';
 import { drawProject } from '../views/project/project.js';
 import { drawAtWork } from '../views/at-work.js';
+import { drawEarlier } from '../views/project/past.js';
 import { drawPaused } from '../views/paused.js';
 import { drawSettings, placeId } from '../views/settings/settings.js';
 import '../views/settings/limits.js';
@@ -51,6 +52,7 @@ function draw() {
   drawSettings();
   drawProject();
   drawAtWork();
+  drawEarlier();
   drawPaused();
   drawBand();
   drawStart();
@@ -238,7 +240,7 @@ function route(first = false) {
     )?.focus({ preventScroll: true });
   else if (to.view === from.view && to.project === from.project && ['settings', 'project'].includes(to.view))
     return; // it stays in the menu of the settings, or on the tab
-  else if (['settings', 'project', 'work'].includes(to.view) || touch.matches)
+  else if (['settings', 'project', 'work', 'earlier'].includes(to.view) || touch.matches)
     $('title').focus({ preventScroll: true });
   else $('text').focus();
 }

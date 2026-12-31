@@ -15,6 +15,7 @@ from ..foreign import servers_in, settings_file
 from . import releases
 from .antigravity_asks import GUARD, SETTINGS, AntigravityAsks, plain
 from .base import SERVER, Adapter, Invalid, NoCopy, Parser, Registration, _add, _ask, _capture, _delta, _status, _window, brought, classify, clean_env
+from .past import AntigravitySessions
 
 
 class AntigravityParser(Parser):
@@ -103,6 +104,7 @@ When you may only read, read files in the working folder only: trying to read on
 
 
 class Antigravity(Adapter):
+    past = AntigravitySessions()
     unconfined = "It cannot list or search folders, so it cannot look things up."
     name = "antigravity"
     label = "Antigravity"

@@ -456,6 +456,9 @@ $('list-more').addEventListener('click', () =>
       off: !app.rooms?.length && !app.archived?.length,
       act: () => choosing.begin(),
     },
+    ...(app.me?.device
+      ? []
+      : [{ title: 'Earlier sessions', icon: 'terminal', act: () => (location.hash = 'earlier') }]),
     {
       title: app.shelf ? 'All conversations' : 'Archived conversations',
       icon: 'archive',

@@ -132,7 +132,7 @@ async function bring(now, lost, before) {
 export function drawSettings() {
   const view = $('settings');
   view.hidden = app.view !== 'settings';
-  $('scroll').hidden = ['settings', 'project', 'work'].includes(app.view);
+  $('scroll').hidden = ['settings', 'project', 'work', 'earlier'].includes(app.view);
   $('dock').hidden = $('scroll').hidden || (!!app.id && !app.talk && app.talkError?.status === 404); // no box for a conversation that is not there
   if (view.hidden) {
     open = { key: '' };

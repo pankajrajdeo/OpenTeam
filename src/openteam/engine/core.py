@@ -54,6 +54,7 @@ from .backup import Backups
 from .branches import Branches
 from .conversations import Conversations
 from .db import ACTIVE, DB
+from .earlier import Earlier
 from .lasting import Lasting
 from .posts import TOLD, Posts
 from .questions import Questions
@@ -119,6 +120,7 @@ class Core:
         self.branches, self.yours = Branches(self), Yours(self)
         self.waiting, self.toolasks, self.github_in = Waiting(self), ToolAsks(self), GitHubIn(self)
         self.backups, self.upkeep = Backups(self), Upkeep(self)
+        self.earlier = Earlier(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
         for part, names in DOORS.items():
             for name in names.split():
