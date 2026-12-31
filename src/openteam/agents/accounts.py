@@ -24,6 +24,7 @@ from ..system import config
 from ..system.callers import refuse
 from ..system.routes import route
 from .adapters import newer
+from .share import Share
 
 log = logging.getLogger("openteam")
 
@@ -81,6 +82,7 @@ class Accounts:
         self.pending: list[tuple] = []
         self.reader: threading.Thread | None = None
         self.flow: dict | None = None                   # one login at a time
+        self.share = Share(self)
         self.known: dict[tuple, tuple] = {}             # (harness, login) -> (when, identity); never stored
 
     # ---- which login
@@ -108,6 +110,7 @@ class Accounts:
 
     def take(self, turn_id: int, harness: str, account: str | None) -> str | None:
         login = self.used[turn_id] = self.resolve(harness, account)
+        self.share.begins(turn_id, harness, login)
         return login
 
     def of_turn(self, turn_id: int, seat: dict) -> str | None:
@@ -224,11 +227,13 @@ class Accounts:
                     self.reader = None
                     return
                 harness, login = self.pending[0]
+            began = time.time()
             try:
                 adapter = self.adapter(harness)
                 found = adapter.limits(self.entry(harness, login)) if adapter.binary() else None
                 if found and found.get("windows"):
                     self._keep(harness, login, found, "cli")
+                    self.share.read(harness, login, began)
                 else:
                     with self.db.tx():
                         record = self.record(harness, login)

@@ -122,10 +122,11 @@ class Run:
                             account=found["login"], session_id=session, token=token, mcp_url=self.mcp_url, timeout_s=RUN_S,
                             reads=[str(internal)] if scope == "all" and not look and internal.exists() and any(internal.iterdir()) else [])
             run = self.run_turn or importlib.import_module("...engine.runner", __package__).run_turn
-            result = run(spec, cancel=cancel)
-            if result.status == "session_lost":
-                spec.session_id = None
+            with self.core.accounts.share.elsewhere(engine["harness"]):
                 result = run(spec, cancel=cancel)
+                if result.status == "session_lost":
+                    spec.session_id = None
+                    result = run(spec, cancel=cancel)
         except Exception as error:
             log.warning("a channel question could not be run: %s", error)
             problem = getattr(error, "message", None) or f"{type(error).__name__}: {error}"

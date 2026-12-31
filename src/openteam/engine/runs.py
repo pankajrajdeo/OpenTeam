@@ -171,6 +171,8 @@ class Runs:
         if (room["lead"] or state != "done" or error or wanted) and not self.core.routines.quiet(run["id"]):
             self.core._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
                                "\n\n".join(filter(None, [ended, said, error])) or f"The run ended: {state}.")
+        if not run["parent_run"]:
+            self.core.accounts.share.ended(run)
         if run["policy"].get("answers"):
             return self.core.peers.answered(run, state, wake)
         task = self.core.tasks.ended(run, state)
