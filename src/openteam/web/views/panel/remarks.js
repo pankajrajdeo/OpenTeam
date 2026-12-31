@@ -62,7 +62,7 @@ export async function tell(text, to) {
 
 /* ---------- what somebody says below a line ---------- */
 
-export const saying = (who, ...content) => h('div', { class: 'said' }, face(who, 'tiny'), h('div', {}, content));
+const saying = (who, ...content) => h('div', { class: 'said' }, face(who, 'tiny'), h('div', {}, content));
 export const below = (cls, content) => h('tr', { class: cls }, h('td', { colspan: 3 }, h('div', { class: 'saying' }, content)));
 
 let made = 0;

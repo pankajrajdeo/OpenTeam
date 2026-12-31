@@ -8,8 +8,8 @@ import { api } from '../../../app/server.js';
 import { wrongAt } from '../page.js';
 import { desk, load, quotes, send } from './data.js';
 
-const STATES = { queued: 'Starting', running: 'Looking it up', posted: 'Answered', chatter: 'Not a question', sorted: 'Your team was told', failed: 'Not posted',
-  dropped: 'Not answered', handled: 'Answered by your team', gave_up: 'Nobody decided in time', skipped: 'Over the limit', waiting: 'Waits for you' };
+const STATES = { queued: 'Starting', running: 'Looking it up', posted: 'Answered', chatter: 'Not a question', sorted: 'Your colleagues were told', failed: 'Not posted',
+  dropped: 'Not answered', handled: 'Answered by your colleagues', gave_up: 'Nobody decided in time', skipped: 'Over the limit', waiting: 'Waits for you' };
 
 export function waiting(q) {
   const key = `question ${q.id}`;
@@ -43,7 +43,7 @@ function correct(q) {
   text.addEventListener('input', () => { go.textContent = text.value.trim() ? 'Correct the answer' : 'Take the answer back'; });
   dialog('Correct the answer', form(decided(q, 'wrong', text), h('div', { class: 'quoted' }, h('p', { class: 'asked', dir: 'auto' }, q.text), h('p', { dir: 'auto' }, q.answer)),
     h('p', {}, 'The answer is changed where it stands in the channel, and the person who asked is told.'),
-    field('The right answer', text, 'Leave it empty to only take the answer back. Your team is then asked.'), h('div', { class: 'acts' }, cancel(), go)));
+    field('The right answer', text, 'Leave it empty to only take the answer back. Your colleagues are then asked.'), h('div', { class: 'acts' }, cancel(), go)));
 }
 function answer(q) {
   const text = h('textarea', { rows: 6, name: 'text', required: true, dir: 'auto' });

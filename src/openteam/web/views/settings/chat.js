@@ -1,4 +1,4 @@
-// The page of one chat app: the steps to connect it, or how it is connected and what the crew may do from there.
+// The page of one chat app: the steps to connect it, or how it is connected and what the team may do from there.
 import { h } from '../../parts/element.js';
 import { brand } from '../../parts/brand.js';
 import { button, copyButton, iconButton, submitForGood } from '../../parts/button.js';
@@ -19,7 +19,7 @@ const at = {};           // by app: what is being done now, such as "connect"
 
 export const APPS = {
   slack: { name: 'Slack', about: 'Direct messages and private channels, with the answers in the thread',
-    more: 'You write to OpenTeam in Slack, and the crew answers in the thread.', what: 'tokens' },
+    more: 'You write to OpenTeam in Slack, and your team answers in the thread.', what: 'tokens' },
   teams: { name: 'Microsoft Teams', about: 'A chat with your own bot. A preview, for a work or school account',
     more: 'You write to your own bot in a one-to-one chat. This is a preview of Microsoft: it needs a work or school account that may add apps, and what you write while this computer sleeps is lost.', what: 'values' },
   telegram: { name: 'Telegram', about: 'A private chat with your own bot',
@@ -68,7 +68,7 @@ function steps(name, s) {
   if (name === 'teams') {
     return h('ol', { class: 'howto' }, step('Create the bot', h('p', {}, 'Run these in a terminal, one after the other. They need Node.js 22.12 or later. Sign in with your work or school account.'),
       ['npm install -g "@microsoft/teams.cli@>=3.1.0"', 'teams login', 'teams app create --name OpenTeam --messaging-mode socket --sign-in-audience myOrg'].map(command),
-      h('p', {}, 'The last one prints three values and a link that adds the app to Teams. Open the link.'), toAdministrator()),
+      h('p', {}, 'The last one prints three values and a link that adds the app to Microsoft Teams. Open the link.'), toAdministrator()),
     step('Copy the three values here', connect(name, value('client_id', 'CLIENT_ID'), value('tenant_id', 'TENANT_ID'), secret('client_secret', 'CLIENT_SECRET'))), last);
   }
   return h('ol', { class: 'howto' }, step('Make a bot', h('p', {}, 'Open ', out('https://t.me/BotFather', '@BotFather'), ' in Telegram (it has a blue check mark), send /newbot and choose a name.')),
@@ -91,7 +91,7 @@ function slackChannels() {
   const { data } = slack;
   const save = (one, change) => act('channels', () => api(`/api/channels/slack/channels/${one.id}`, { project: one.project, access: one.access, ...change }), slack.load);
   const again = button('Look again', slack.load, { class: 'low' });
-  return part('Channels', data ? again : null, h('p', { class: 'quiet' }, 'A private channel can belong to a project. Everyone there can read what is posted; only you can give the crew work, by writing @crew or the name of a member.'),
+  return part('Channels', data ? again : null, h('p', { class: 'quiet' }, 'A private channel can belong to a project. Everyone there can read what is posted; only you can give your team work, by writing @team or the name of a member.'),
     notYet(slack, 'Loading your channels') ?? [data.problem ? h('p', { class: 'error', role: 'alert' }, data.problem) : '', wrongAt('channels'),
       !data.channels.length && !data.problem ? h('p', {}, 'No channel yet. In a private channel in Slack send /invite @OpenTeam, then press Look again.') : '',
       !data.projects.length ? h('p', {}, h('a', { href: address('projects') }, 'Add a project'), ' first, then choose it here.') : '',
@@ -99,7 +99,7 @@ function slackChannels() {
         const project = h('select', { 'aria-label': `Project of ${one.name}`, onchange: (e) => save(one, { project: e.target.value || null }) }, h('option', { value: '' }, 'Not used'), data.projects.map((p) => h('option', { value: p }, p)));
         project.value = one.project ?? '';
         const { decide } = channels.data.slack;
-        const access = h('select', { 'aria-label': `What the crew may do in ${one.name}`, onchange: (e) => save(one, { access: e.target.value }) }, h('option', { value: 'read' }, 'Read only'), h('option', { value: 'ask', disabled: !decide }, 'Ask before changes'));
+        const access = h('select', { 'aria-label': `What your team may do in ${one.name}`, onchange: (e) => save(one, { access: e.target.value }) }, h('option', { value: 'read' }, 'Read only'), h('option', { value: 'ask', disabled: !decide }, 'Ask before changes'));
         access.value = one.access;
         return h('li', { class: 'channel' }, h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', { dir: 'auto' }, `#${one.name}`), one.gone ? h('small', { class: 'error' }, 'OpenTeam is no longer in it') : ''), project, one.project ? access : ''));
       }))]);
@@ -117,7 +117,7 @@ function connected(name, s) {
     wrongAt(name),
     name === 'slack' && s.outdated ? h('details', { class: 'more', 'data-key': 'outdated' }, h('summary', {}, 'Your Slack app was made before buttons and files'),
       h('div', { class: 'stacked' }, h('p', { class: 'quiet' }, 'At api.slack.com/apps open it, replace the App Manifest with this one, save, install the app again, and connect again.'), command(JSON.stringify(s.manifest, null, 2)))) : '',
-    s.linked ? line(`Say yes from ${called}`, `The crew may ask there to change files or run commands. You allow or deny each step with a button.`, toggle(`Say yes from ${called}`, s.decide, () => send(name, 'decide', { on: !s.decide }))) : '',
+    s.linked ? line(`Say yes from ${called}`, `Your team may ask there to change files or run commands. You allow or deny each step with a button.`, toggle(`Say yes from ${called}`, s.decide, () => send(name, 'decide', { on: !s.decide }))) : '',
     s.linked ? line(`Also tell me in ${called} when something waits`, 'Questions, things to allow and finished long work, also of conversations begun on this page. Your first answer counts, wherever you give it. One chat app at a time.',
       toggle(`Also tell me in ${called}`, s.tell, () => send(name, 'tell', { on: !s.tell }))) : '',
     !s.linked || (codes[name] && s.code_waiting) ? linking(name, s) : name === 'slack' ? slackChannels() : '',

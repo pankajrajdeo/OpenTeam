@@ -1,6 +1,6 @@
 // Tasks that run by themselves: Settings > Routines, and what waits to be looked at again in the open conversation.
 import { $, h } from '../../parts/element.js';
-import { clock, count, date, label, visible } from '../../parts/words.js';
+import { clock, count, date, label, visible, weekday } from '../../parts/words.js';
 import { button, iconButton, mainButton, plainButton, submit, submitForGood } from '../../parts/button.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form } from '../../parts/field.js';
@@ -19,7 +19,6 @@ const OUTCOME = { done: 'Done', failed: 'Failed', timeout: 'Ran out of time', lo
 const CHECK = { passed: 'passed', failed: 'failed', timeout: 'ran out of time', stopped: 'stopped', running: 'running', lost: 'not known' };
 const WAITS = ['reached', 'blocked', 'circles', 'most'];
 export const needsYou = (r) => r.paused === 'failures' || WAITS.includes(r.paused);
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 const routines = source('/api/routines');
 
 // "today at 09:00", "tomorrow at 09:00", "Monday at 09:00", "Mar 3 at 09:00"
@@ -90,7 +89,7 @@ const said = (r, text) => (text.length <= 280 ? h('p', { class: 'told', dir: 'au
 
 function waiting(r) {
   const { until: goal, paused } = r;
-  const who = r.to ? label(r.to) : 'The crew';
+  const who = r.to ? label(r.to) : 'The team';
   const title = { failures: 'It paused itself after 3 runs failed in a row', reached: `${who} says the goal is reached`, blocked: `${who} needs something from you`, circles: 'Three runs in a row changed nothing', most: `It ran ${goal?.runs} times, as many as you allowed` }[paused];
   const act_ = (words, run) => button(words, run, { 'aria-label': `${words}: ${r.name}` });
   const stop = act_('Stop here', () => decide(r, 'stop', `Stop ${r.name}?`, 'It does not run any more. Its conversation stays.', 'Stop the routine'));
@@ -123,7 +122,7 @@ function standing(r) {
 function routine(r) {
   const waits = needsYou(r);
   const stays = WAITS.includes(r.paused) || r.paused === 'done';      // only a decision or a change moves it on
-  const about = [[often(r.when), looksAt(r.look)].filter(Boolean).join(', '), [r.to ? label(r.to) : 'The crew', r.project && `in ${r.project}`, r.project && r.access === 'ask' && 'asks before changes'].filter(Boolean).join(', ')];
+  const about = [[often(r.when), looksAt(r.look)].filter(Boolean).join(', '), [r.to ? label(r.to) : 'The team', r.project && `in ${r.project}`, r.project && r.access === 'ask' && 'asks before changes'].filter(Boolean).join(', ')];
   const more = iconButton('more', `More for ${r.name}`, () => pick(more, `More for ${r.name}`, [
     !stays && { title: 'Run now', act: () => send(r, 'run') },
     !stays && (r.paused ? { title: 'Go on', act: () => send(r, 'resume') } : r.next && { title: 'Pause', act: () => send(r, 'pause') }),
@@ -135,7 +134,7 @@ function routine(r) {
   return el;
 }
 
-const checkWords = (c) => `${c.seat === 'lead' ? 'The crew' : label(c.seat)} looks at this again ${inWords(c.at)}`;
+const checkWords = (c) => `${c.seat === 'lead' ? 'The team' : label(c.seat)} looks at this again ${inWords(c.at)}`;
 const cancelCheck = (c, after) => plainButton('Cancel', async (e) => {
   e.currentTarget.disabled = true;
   await api(`/api/checks/${c.id}/cancel`, {}).catch(() => {});
@@ -144,7 +143,7 @@ const cancelCheck = (c, after) => plainButton('Cancel', async (e) => {
 
 // All that would be kept of a proposed one, in the words of the form.
 const fields = (p) => [h('dl', { class: 'facts' }, [
-  ['When', often(p.when)], ['Who does it', p.to ? label(p.to) : 'The crew'], ['Project', p.project ?? 'No project'],
+  ['When', often(p.when)], ['Who does it', p.to ? label(p.to) : 'The team'], ['Project', p.project ?? 'No project'],
   ['What it may do', p.access === 'ask' ? 'Ask before each change' : 'Read only'], ['Where it works', !p.project ? 'In no folder' : p.place === 'copy' ? 'In a separate copy' : 'In the project folder'],
   ['Conversation', p.same ? 'Always the same' : 'A new one each time'],
 ].map(([name, value]) => [h('dt', {}, name), h('dd', { dir: 'auto' }, value)])), h('div', { class: 'quoted', tabindex: '0', role: 'region', 'aria-label': `What to do: ${p.name}` }, h('p', { class: 'told', dir: 'auto' }, visible(p.text)))];

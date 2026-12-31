@@ -18,4 +18,3 @@ const tidy = (url) => url.replace(/^https:\/\//, '');
 export const where = (from) => ({ Shared: 'in the shared folder of the coding agents', Project: 'in this project' }[from] ?? `in ${from}`);
 export const origin = (s) => (s.from !== 'OpenTeam' ? where(s.from).replace('in', 'In')
   : { github: () => `From ${tidy(s.source.url)}`, zip: () => `From ${s.source.name}`, folder: () => 'From a folder', text: () => 'Written here' }[s.source?.from]?.() ?? 'In OpenTeam');
-export const size = (n) => (n < 1000 ? `${n} bytes` : n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`);

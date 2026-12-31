@@ -16,7 +16,7 @@ let of = null;
 const learned = source(() => `/api/desk/agents/${of}/answers`);
 export function readLearned(id) { if (id !== of) { of = id; learned.data = null; } learned.load(); }
 
-export const does = (a) => (a.task === 'sort' ? 'Tells your team what kind of problem it is' : a.review === 'sure' ? 'Answers alone when it is sure' : 'Asks before each answer');
+export const does = (a) => (a.task === 'sort' ? 'Tells your colleagues what kind of problem it is' : a.review === 'sure' ? 'Answers alone when it is sure' : 'Asks before each answer');
 export const placeOf = (a) => `${APPS[a.app].name}, ${a.channel ? channelName(a.app, a.channel) : 'no channel yet'}`;
 export const turn = (a) => send(`agent ${a.id}`, `/api/desk/agents/${a.id}/on`, { on: !a.on });
 export const standing = (a) => (a.on ? state('done', 'On') : a.problems.length ? state('yours', count(a.problems.length, 'thing'), ' missing') : state('next', 'Off'));
@@ -36,7 +36,7 @@ function answer(one) {
   const more = iconButton('more', `More for: ${one.question.slice(0, 60)}`, () => pick(more, 'More for this answer', [{ title: 'Change…', act: () => change(one) }, { title: 'Forget…', bad: true, act: () => forget(one) }]), { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   return h('li', {}, h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', { dir: 'auto' }, one.question), h('span', { class: 'told', dir: 'auto' }, one.text),
     h('small', {}, `From ${one.by_who.toLowerCase() === 'you' ? 'you' : one.by_who}, `, when(one.at), `. ${one.used ? `Used ${count(one.used, 'time')}` : 'Not used yet'}. Kept until ${date.format(one.until * 1000)}`),
-    one.old ? h('small', {}, 'Your team is asked whether it is still true before it is used alone again.') : ''), more));
+    one.old ? h('small', {}, 'Your colleagues are asked whether it is still true before it is used alone again.') : ''), more));
 }
 
 function trying(a) {
@@ -56,11 +56,11 @@ export function drawAgent(a) {
     titled(a.name, button('Change', () => go('agents', { of: a.id, do: 'change' })), plainButton('Delete', () => remove(a), { class: 'bad' })),
     a.problems.length ? h('div', { class: 'awaits' }, state('yours', 'Before it can work'), h('ul', { class: 'bullets' }, a.problems.map((p) => h('li', {}, p)))) : '',
     line(a.on ? 'It is on' : 'It is off', `${placeOf(a)}. ${does(a)}.`, toggle(`${a.name} is on`, a.on, () => turn(a))), wrongAt(`agent ${a.id}`),
-    h('dl', { class: 'facts' }, h('dt', {}, 'It asks'), h('dd', {}, a.core ? `Your team in ${channelName(a.app, a.core)}` : 'You, on this page'),
+    h('dl', { class: 'facts' }, h('dt', {}, 'It asks'), h('dd', {}, a.core ? `Your colleagues in ${channelName(a.app, a.core)}` : 'You, on this page'),
       h('dt', {}, 'It may read'), h('dd', {}, a.sources.length ? a.sources.map((s) => (s.project ? [s.project, s.sub].filter(Boolean).join('/') : (s.name ?? s.path ?? '').split('/').pop())).join(', ') : 'Nothing yet')),
     a.counted ? h('p', { class: 'quiet small' }, a.counted) : '', a.advice ? h('p', {}, a.advice) : '',
     trying(a),
-    part('Learned from your team', null, notYet(learned, 'Reading what it learned') ?? (learned.data.length ? h('ul', { class: 'rows' }, learned.data.map(answer)) : h('p', { class: 'quiet' }, 'Nothing yet. When your team answers in its own words or corrects a draft, it is kept here and used for the next question like it.'))),
+    part('Learned from your colleagues', null, notYet(learned, 'Reading what it learned') ?? (learned.data.length ? h('ul', { class: 'rows' }, learned.data.map(answer)) : h('p', { class: 'quiet' }, 'Nothing yet. When your colleagues answer in their own words or correct a draft, it is kept here and used for the next question like it.'))),
     asked.length ? part('Asked lately', null, h('ul', { class: 'rows' }, asked.map(recent))) : '',
   ];
 }

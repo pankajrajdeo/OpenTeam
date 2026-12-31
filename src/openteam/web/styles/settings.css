@@ -27,7 +27,7 @@
 .option { display: flex; align-items: center; justify-content: space-between; gap: var(--s16); padding: var(--s12) 0; } .option + .option { border-top: 1px solid var(--line); }
 .option > div { min-width: 0; } .option b { font-weight: 500; } .option p { color: var(--quiet); font-size: var(--t13); } .option > :last-child:not(div:first-child) { flex: none; } .option > select { max-width: 44%; }
 #settings-body section > .option { margin-top: 0; }
-.badge { display: inline-block; margin-left: var(--s8); padding: 0 6px; border-radius: 4px; background: var(--hover); color: var(--text); font-size: var(--t12); font-weight: 400; line-height: 20px; }
+.badge { display: inline-block; margin-left: var(--s8); padding: 0 6px; border-radius: var(--r-xs); background: var(--hover); color: var(--text); font-size: var(--t12); font-weight: 400; line-height: 20px; }
 .two { display: -webkit-box !important; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 
 /* what waits for a decision, and what was said: set off by the ground alone */

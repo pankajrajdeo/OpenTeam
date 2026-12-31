@@ -1,4 +1,4 @@
-// Settings > Accounts and usage: which login the crew works with, what is left of it, and what OpenTeam used.
+// Settings > Accounts and usage: which login the team works with, what is left of it, and what OpenTeam used.
 import { h } from '../../parts/element.js';
 import { compact, count, date, label, list } from '../../parts/words.js';
 import { brand } from '../../parts/brand.js';
@@ -6,7 +6,7 @@ import { button, copyButton, iconButton } from '../../parts/button.js';
 import { pick } from '../../parts/menu.js';
 import { state } from '../../parts/state.js';
 import { app } from '../../app/state.js';
-import { address, act, backTo, notYet, only, part, redraw, titled, wrongAt } from './page.js';
+import { address, act, notYet, only, part, redraw, titled, wrongAt } from './page.js';
 import { amount, logins, meters, onOrAt, reached, readUsage, usage } from './limits.js';
 import { addLogin, changed, post, removeLogin, signAgain } from './login.js';
 
@@ -43,7 +43,7 @@ function row(agent, login) {
   const again = () => act(key, () => signAgain(agent, own));
   const canAgain = own && (paid ? own.refresh : own.own);
   const choices = own ? [
-    !login.default && here.several && { title: 'Use for the crew', act: () => act(key, () => post('/api/logins/default', { harness: agent.name, account: login.account }), changed) },
+    !login.default && here.several && { title: 'Use for the team', act: () => act(key, () => post('/api/logins/default', { harness: agent.name, account: login.account }), changed) },
     paid && { title: 'Try it', about: 'One very small task, a fraction of a cent', act: () => check(agent, own) },
     canAgain && { title: 'Sign in again', act: again },
     login.account && !own.from_config && { title: 'Remove…', bad: true, act: () => removeLogin(here, own) },
@@ -51,7 +51,7 @@ function row(agent, login) {
   const more = choices.length ? iconButton('more', `More for ${login.name} of ${agent.label}`, () => pick(more, `More for ${login.name}`, choices), { class: 'low', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'More' }) : '';
   const hit = reached(login, agent.label);
   return h('li', { class: 'acc' },
-    h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', {}, login.name, login.default && agent.logins.length > 1 ? h('span', { class: 'badge' }, 'The crew uses it') : ''), about ? h('small', {}, about) : ''),
+    h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('b', {}, login.name, login.default && agent.logins.length > 1 ? h('span', { class: 'badge' }, 'Your team uses it') : ''), about ? h('small', {}, about) : ''),
       h('span', { class: 'acts' }, who?.signed_in === false ? [state('yours', 'Not signed in'), canAgain ? button('Sign in', again, { class: 'low', 'aria-label': `Sign in to ${login.name}` }) : ''] : '', more)),
     hit ? h('p', {}, state('failed', hit)) : '',
     paid ? h('p', { class: 'quiet small' }, `Paid by use. Today: ${amount(login.spent.today)}. Last 30 days: ${amount(login.spent.month)}.${login.spent.month.cost_usd ? ' The bill of the service decides.' : ''}`)
@@ -104,7 +104,7 @@ function used() {
     })), h('div', { class: 'axis quiet small', 'aria-hidden': 'true' }, h('span', {}, day(days[0])), readout, h('span', {}, day(days.at(-1))))),
     members.length ? h('div', { class: 'table', tabindex: '0', role: 'region', 'aria-label': 'Used by each member' }, h('table', {},
       h('thead', {}, h('tr', {}, ['Member', 'Works with', 'Steps', 'Read', 'Written'].map((t, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, t)))),
-      h('tbody', {}, members.map((m) => h('tr', {}, h('td', {}, m.name === 'lead' ? 'Crew' : label(m.name)), h('td', {}, usage.data.harnesses.find((a) => a.name === m.harness)?.label ?? label(m.harness)),
+      h('tbody', {}, members.map((m) => h('tr', {}, h('td', {}, label(m.name)), h('td', {}, usage.data.harnesses.find((a) => a.name === m.harness)?.label ?? label(m.harness)),
         [m.turns, compact.format(m.input), compact.format(m.output)].map((n) => h('td', { class: 'num' }, n))))))) : '');
 }
 
@@ -118,10 +118,10 @@ export function draw() {
   ];
 }
 
-/* ---------- on the page of the crew ---------- */
+/* ---------- on the page of the team ---------- */
 
-// One line for each program: the account the crew uses, and its meters.
-export function accountLines() {
+// One line for each program: the account the team uses, and its meters.
+function accountLines() {
   const waits = notYet(usage, 'Reading the accounts');
   if (waits) return waits;
   return h('ul', { class: 'rows' }, usage.data.harnesses.filter((a) => a.ok).map((agent) => {
@@ -131,4 +131,4 @@ export function accountLines() {
       hit ? h('p', {}, state('failed', hit)) : login.kind === 'subscription' ? meters(login) || h('p', { class: 'quiet small' }, 'What is left was not read yet.') : h('p', { class: 'quiet small' }, `Paid by use. Last 30 days: ${amount(login.spent.month)}`));
   }));
 }
-export const allAccounts = () => h('a', { class: 'b low', href: address('usage') }, 'Manage accounts');
+const allAccounts = () => h('a', { class: 'b low', href: address('usage') }, 'Manage accounts');

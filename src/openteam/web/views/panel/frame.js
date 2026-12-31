@@ -111,7 +111,7 @@ function shut() {
   to.focus({ preventScroll: true });
 }
 
-export function closePanel() {
+function closePanel() {
   if (!app.panel) return;
   leavePanel();
   if (!here().panel && app.panel) shut();      // else it closes when the address has changed

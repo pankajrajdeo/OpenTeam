@@ -137,7 +137,7 @@ export function removeLogin(agent, login) {
     close();
     await changed();
   }, h('p', {}, login.own ? 'OpenTeam deletes the folder it made for it, with the sessions kept there. To use the account again, you sign in again.' : 'OpenTeam forgets it. Its folder was made elsewhere and stays as it is.'),
-  members.length ? h('p', {}, `${list(members.map(label))} ${members.length === 1 ? 'goes' : 'go'} on with the account of the crew.`) : '',
+  members.length ? h('p', {}, `${list(members.map(label))} ${members.length === 1 ? 'goes' : 'go'} on with the account your team uses.`) : '',
   h('div', { class: 'acts' }, cancel(), submitForGood('Remove account'))));
 }
 

@@ -106,7 +106,7 @@ h2 > .official { margin: -4px 8px -4px 0; vertical-align: middle; }
 
 /* state.js: a sign and a word */
 .st { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: 500; white-space: nowrap; }
-.st.yours { color: var(--you-text); } .st.yours > svg { width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: var(--you); color: var(--on-you); }
+.st.yours { color: var(--you-text); } .st.yours > svg { width: 18px; height: 18px; padding: 2px; border-radius: var(--r-xs); background: var(--you); color: var(--on-you); }
 .st.doing { color: var(--accent); } .st.done { color: var(--good); } .st.failed { color: var(--bad); } .st:is(.next, .stopped) { color: var(--quiet); font-weight: 400; }
 .st .ring { width: 12px; height: 12px; }
 
@@ -116,7 +116,7 @@ button.taskbar { cursor: pointer; touch-action: manipulation; transition: transf
 .taskbar > .what { display: grid; min-width: 0; }
 .taskbar b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 500; overflow-wrap: anywhere; }
 .taskbar small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t12); font-weight: 400; } .taskbar time { font-size: var(--t13); font-weight: 400; }
-.taskbar.doing { border-color: color-mix(in oklab, var(--work) 28%, transparent); background: var(--work-tint); } .taskbar.doing .ring { color: var(--accent); } .taskbar.yours { border-color: var(--you-edge); background: var(--you-tint); } .taskbar.yours > svg { width: 20px; height: 20px; padding: 2px; border-radius: 5px; background: var(--you); color: var(--on-you); }
+.taskbar.doing { border-color: color-mix(in oklab, var(--work) 28%, transparent); background: var(--work-tint); } .taskbar.doing .ring { color: var(--accent); } .taskbar.yours { border-color: var(--you-edge); background: var(--you-tint); } .taskbar.yours > svg { width: 20px; height: 20px; padding: 2px; border-radius: var(--r-xs); background: var(--you); color: var(--on-you); }
 .taskbar.waits { border: 1px dashed color-mix(in oklab, var(--edge) 60%, transparent); background: var(--ground); } .taskbar.waits small { color: var(--quiet); }
 .taskbar.done { background: none; } .taskbar.done svg { color: var(--good); } .taskbar.failed { background: var(--bad-tint); } .taskbar.failed svg { color: var(--bad); }
 .taskbar:is(.next, .stopped) { border-color: var(--line); background: var(--ground); } .taskbar:is(.next, .stopped) :is(svg, small) { color: var(--quiet); }
@@ -133,7 +133,7 @@ button.taskbar { cursor: pointer; touch-action: manipulation; transition: transf
 .note.bad { background: var(--bad-tint); } .note.bad > svg { color: var(--bad); } .note.good { background: var(--good-tint); } .note.good > svg { color: var(--good); }
 .empty { display: grid; justify-items: start; gap: var(--s4); padding: var(--s24) 0; } .empty p { max-width: 60ch; color: var(--quiet); } .empty .b { margin-top: var(--s12); }
 .bones { display: grid; gap: var(--s12); padding: var(--s16) 0; animation: late 1ms 300ms both; }     /* nothing to see for a short wait */
-.bones i { display: block; height: 12px; border-radius: 4px; background: var(--hover); } .bones i:nth-child(3n + 2) { width: 72%; } .bones i:nth-child(3n) { width: 46%; }
+.bones i { display: block; height: 12px; border-radius: var(--r-xs); background: var(--hover); } .bones i:nth-child(3n + 2) { width: 72%; } .bones i:nth-child(3n) { width: 46%; }
 @keyframes late { from { visibility: hidden; } }
 
 /* meter.js: how much of a limit is used */

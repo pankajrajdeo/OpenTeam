@@ -2,7 +2,7 @@
 import { h, icon } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
 import { state } from '../../parts/state.js';
-import { count, label, list, ticking, visible } from '../../parts/words.js';
+import { count, label, list, ticking, visible, everyone, capital } from '../../parts/words.js';
 import { hrefOf, projectHref } from '../../app/address.js';
 import { STATES } from '../conversation/talk.js';
 
@@ -19,7 +19,7 @@ function says(r) {
   const theirs = r.people?.filter((t) => t.who) ?? [];
   return [
     mine.length || (!r.people && r.tasks?.yours) ? state('yours', mine.length === 1 ? `Waits for you: ${mine[0].title}` : 'Waits for you') : '',
-    r.busy?.length ? state('doing', r.busy.length > 3 ? `${r.busy.length} at work` : `${list(r.busy.map(label))} ${r.busy.length === 1 ? 'works' : 'work'}`) : r.state === 'queued' ? state('next', r.waits === 'place' ? 'Waits for a free place' : STATES.queued[1]) : '',
+    r.busy?.length ? state('doing', r.busy.length > 3 ? `${r.busy.length} at work` : `${capital(everyone(r.busy))} ${r.busy.length === 1 ? 'works' : 'work'}`) : r.state === 'queued' ? state('next', r.waits === 'place' ? 'Waits for a free place' : STATES.queued[1]) : '',
     theirs.length ? h('span', {}, `Waits for ${list([...new Set(theirs.map((t) => t.who))])}`) : '',
   ];
 }

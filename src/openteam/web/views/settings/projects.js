@@ -1,4 +1,4 @@
-// Settings > Projects: the folders the crew works in. Adding one and allowing changes is in views/project/projects.js.
+// Settings > Projects: the folders the team works in. Adding one and allowing changes is in views/project/projects.js.
 import { h } from '../../parts/element.js';
 import { clock, count, list } from '../../parts/words.js';
 import { iconButton, mainButton, plainButton } from '../../parts/button.js';
@@ -7,10 +7,9 @@ import { empty } from '../../parts/notice.js';
 import { row, rows } from '../../parts/row.js';
 import { state } from '../../parts/state.js';
 import { app } from '../../app/state.js';
-import { api } from '../../app/server.js';
 import { editChecks } from '../panel/checks.js';
 import { addProject, allowChanges, endChanges, removeProject } from '../project/projects.js';
-import { act, address, backTo, only, titled, wrongAt } from './page.js';
+import { act, address, only, titled, wrongAt } from './page.js';
 
 export const live = true;
 export function enter(at) {
@@ -38,7 +37,7 @@ export function draw() {
   const add = () => mainButton('Add project', () => addProject());
   return [
     titled('Projects', device || !projects.length ? '' : add()), device ? only('Projects are added') : '',
-    projects.length ? [h('p', { class: 'quiet' }, 'The folders the crew may work in. In each conversation you choose one, and every member works only there.'), rows(projects.map(project))]
-      : empty('No project yet', 'A project is a folder on this computer. Without one the crew answers, but reads no files.', device ? '' : add()),
+    projects.length ? [h('p', { class: 'quiet' }, 'The folders your team may work in. In each conversation you choose one, and every member works only there.'), rows(projects.map(project))]
+      : empty('No project yet', 'A project is a folder on this computer. Without one your team answers, but reads no files.', device ? '' : add()),
   ];
 }

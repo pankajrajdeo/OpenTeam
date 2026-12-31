@@ -5,6 +5,7 @@ import { count } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { found, stands } from './finds.js';
+import { announce } from '../notices.js';
 import { tabs } from '../../parts/tabs.js';
 import { GROUPS, PAGES, PLACES } from './map.js';
 import { address, dropUndo, forgetWrongs, painter, place, repaint, undone } from './page.js';
@@ -125,8 +126,10 @@ function paintFound() {
   const words = find.value.trim();
   const all = found(words);
   const by = [...Object.entries(PLACES).map(([id, p]) => ({ id, ...p })).filter((p) => !(p.here && app.me?.device)), ...groups()].map((g) => [g, all.filter((f) => PAGES[f.page].group === g.id)]).filter(([, own]) => own.length);
+  const heading = all.length ? `${count(all.length, 'setting')} for “${words}”` : `No setting for “${words}”`;
+  announce(heading);
   repaint(body, [
-    h('h2', { tabindex: '-1', role: 'status' }, all.length ? `${count(all.length, 'setting')} for “${words}”` : `No setting for “${words}”`),
+    h('h2', { tabindex: '-1' }, heading),
     all.length ? by.map(([g, own]) => h('section', { class: 'hits' }, h('h3', {}, nameOf(g)), h('ul', { class: 'rows' }, own.map((f) => stands(f, endFind)))))
       : [h('p', { class: 'quiet' }, 'Try another word, such as “colour”, “login” or “phone”.'), h('button', { type: 'button', class: 'b', onclick: () => { endFind(); find.focus(); } }, 'Show all settings')],
   ]);

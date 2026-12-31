@@ -2,7 +2,7 @@
 import { h } from '../../../parts/element.js';
 import { count, visible } from '../../../parts/words.js';
 import { note } from '../../../parts/notice.js';
-import { size } from './data.js';
+import { size } from '../../../parts/words.js';
 
 export function programs(s) {
   const n = s.files.filter((f) => f.program).length;

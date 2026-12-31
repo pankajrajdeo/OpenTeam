@@ -6,18 +6,18 @@ import { field, form } from '../../parts/field.js';
 import { state } from '../../parts/state.js';
 import { markdown } from '../../parts/text.js';
 import { label, lasted, list, used, visible, when } from '../../parts/words.js';
-import { app, named, ready } from '../../app/state.js';
+import { named, ready } from '../../app/state.js';
 import { hrefOf } from '../../app/address.js';
 import { api } from '../../app/server.js';
 import { afterWords, standing } from './board.js';
 
 const act = (task, body) => api(`/api/todo/${task.id}`, body);
 
-// Who can be given a task: the members of the project, or everybody when it has not chosen any; the people; the crew decides.
+// Who can be given a task: the members of the project, or everybody when it has not chosen any; the people; the team decides.
 async function hands(project, crew) {
   const kept = project ? (await api(`/api/todo?project=${encodeURIComponent(project)}`).catch(() => ({}))).crew : null;
   const members = kept?.members.length ? kept.members : [...new Set([...named().map((m) => m.name), ...ready()])];
-  return [...(crew ? [['crew', 'The crew decides']] : []), ...members.map((n) => [n, label(n)]), ['person', 'You'], ...(kept?.people ?? []).map((p) => [p.name, p.name])];
+  return [...(crew ? [['crew', 'The team decides']] : []), ...members.map((n) => [n, label(n)]), ['person', 'You'], ...(kept?.people ?? []).map((p) => [p.name, p.name])];
 }
 const select = (name, options, value) => { const el = h('select', { name }, options.map(([v, words]) => h('option', { value: v }, words))); if (value != null) el.value = value; return el; };
 const whom = (task) => (task.kind === 'crew' ? 'crew' : task.who ?? 'person');
@@ -40,7 +40,7 @@ export async function addTask({ room = null, project = null, tasks = [], done })
 
 function facts(task, all, told) {
   const [, kind, about] = standing(task, all);
-  const who = task.kind === 'crew' ? 'The crew' : label(task.who ?? 'human');
+  const who = task.kind === 'crew' ? 'The team' : label(task.who ?? 'human');
   const says = { done: 'Done', doing: about || 'Being done', failed: 'It did not come through', stopped: about, waits: about, next: task.state === 'planned' ? 'Waits for your yes to the plan' : about || 'Not begun', yours: 'Waits for you' }[kind];
   const spent = task.state === 'done' && task.started && task.ended && task.kind === 'member' ? `, took ${lasted(task.started, task.ended)}` : '';
   const talk = task.room ? h('a', { href: hrefOf(task.room), onclick: close }, task.talk ?? 'its conversation') : '';
@@ -75,7 +75,7 @@ export async function openTask(task, all, { done, see, told = false, again = fal
   if (task.kind === 'person' && !finished) {
     const aside = task.terminal ? plainButton('Give it back', (e) => tried(e, act(task, { do: 'give_back' })), { class: 'first' }) : leave();
     return box(form((data) => after(act(task, { do: 'done', result: data.get('result') })),
-      field(task.who ? `${task.who}’s answer, or what came of it (optional)` : 'Your answer, or what came of it (optional)', h('textarea', { name: 'result', rows: 3, maxlength: 20000, dir: 'auto' }), task.room ? 'The crew reads it and goes on.' : ''), foot(aside, cancel(), submit('Mark as done'))));
+      field(task.who ? `${task.who}’s answer, or what came of it (optional)` : 'Your answer, or what came of it (optional)', h('textarea', { name: 'result', rows: 3, maxlength: 20000, dir: 'auto' }), task.room ? 'The team reads it and goes on.' : ''), foot(aside, cancel(), submit('Mark as done'))));
   }
   if (finished && (task.kind === 'person' || dropped)) return box(foot(button('Take it up again', (e) => tried(e, act(task, { do: 'open' })), { class: 'first' }), work, shut()));
   const options = await hands(task.project, task.kind === 'crew');

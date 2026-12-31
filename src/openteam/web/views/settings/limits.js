@@ -1,6 +1,6 @@
 // What is left of each account: said at the upper right when one comes near its limit, and read by the pages of the settings.
 import { $, h } from '../../parts/element.js';
-import { clock, compact, date, label, list } from '../../parts/words.js';
+import { clock, compact, date, label, list, weekday } from '../../parts/words.js';
 import { meter } from '../../parts/meter.js';
 import { app } from '../../app/state.js';
 import { address, source } from './page.js';
@@ -8,11 +8,10 @@ import { address, source } from './page.js';
 export const usage = source('/api/usage');
 export const logins = source('/api/logins');       // only the computer itself may read it
 
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' });
 const isToday = (t) => new Date(t * 1000).toDateString() === new Date().toDateString();
 
-export function moment(t) {
+function moment(t) {
   const at = new Date(t * 1000);
   if (isToday(t)) return clock.format(at);
   return Math.abs(at - Date.now()) < 6 * 86400000 ? `${weekday.format(at)} ${clock.format(at)}` : date.format(at);

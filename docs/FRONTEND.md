@@ -15,6 +15,9 @@ People and agents work together on a project. The page shows who works on what, 
 
 ## 2. Words
 
+- **The team** is all members together and the lead who answers for them: "your team" where the page speaks to the person, "the team" elsewhere. The lead's answers are labelled "Team"; one writes to it as `@team` (`@crew` still works, and the server still calls it `crew`). The page never shows "crew".
+- **A group** is a saved set of members who work together the same way each time.
+- **Microsoft Teams** is always written in full, never "Teams" alone. Its commands stay as they are.
 - Members, conversation, project, task, separate copy, sub-agent, channel agent, person. Never: harness, seat, run, turn, daemon, grant, worktree, room id.
 - Sentence case. Verb and object on buttons: "Delete project", "Allow once", "Bring into the project". Never "OK", "Yes", "Submit" or "Confirm" for something that has an effect.
 - One verb per operation: Delete is for good, Remove takes out of a list, Archive can be undone, Cancel leaves without a change, Stop ends work.
@@ -44,7 +47,7 @@ People and agents work together on a project. The page shows who works on what, 
 - Text 4.5:1 (24 px and more 3:1), including placeholders and quiet text. Edges of empty fields and boxes to tick, icons with a meaning and the focus ring 3:1. A button with words, a choice with a value and the message box have a thin line only (`--rim`), because their content shows them. Both themes, each measured.
 - Dark: ground not black, text not white, raised surfaces lighter. Changing the theme is not animated.
 - Group with space first, then a line, then a box. No box inside a box, no coloured bar down a side, no gradient, glow or glass. A shadow only on what floats and on the message box, with a thin line at most.
-- Radii are tokens: 6 for small things inside others, 9 for controls, 14 for surfaces, 20 for the message box and the card over it, full for people and counts. Inside a rounded box the inner radius is the outer one less the gap.
+- Radii are tokens: 4 for the smallest (marks, keys, bars), 6 for small things inside others, 9 for controls, 14 for surfaces, 20 for the message box and the card over it, full for people and counts. Inside a rounded box the inner radius is the outer one less the gap.
 - Space comes from 4, 8, 12, 16, 24, 32, 48. Tight inside a group, wide between groups, more above a heading than below.
 
 ## 5. Controls

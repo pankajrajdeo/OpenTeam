@@ -1,4 +1,4 @@
-// The crew in the box: a face for each member. Who gets the message has its name beside it.
+// The team in the box: a face for each member. Who gets the message has its name beside it.
 import { $, h, icon } from '../../../parts/element.js';
 
 const made = new Map();

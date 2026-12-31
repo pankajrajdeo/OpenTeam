@@ -9,7 +9,7 @@
 .prose li::marker { color: var(--quiet); }
 .prose li > :is(ul, ol) { margin-top: var(--s4); } .prose li > :is(* + p, figure, .table, .table-box) { margin-top: 6px; }
 .prose li.task { list-style: none; margin-left: -20px; }
-.prose :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: var(--hover); font-size: .875em; }
+.prose :not(pre) > code { padding: 1px 4px; border-radius: var(--r-xs); background: var(--hover); font-size: .875em; }
 .prose blockquote { padding-left: var(--s16); color: var(--quiet); border-left: 1px solid var(--edge); } .prose :is(blockquote, .alert) > * + * { margin-top: var(--s8); }
 .prose hr { margin: 20px 0; border: 0; border-top: 1px solid var(--line); }
 .prose .host { color: var(--quiet); font-size: var(--t13); }
@@ -19,7 +19,7 @@
 .footnotes { padding-top: var(--s8); border-top: 1px solid var(--line); color: var(--quiet); font-size: var(--t14); }
 .note-ref button { position: relative; padding: 0 2px; border: 0; background: none; color: var(--accent); font-size: inherit; line-height: 1; cursor: pointer; } .note-ref button::after { content: ""; position: absolute; inset: -8px -6px; }
 .no-picture { color: var(--quiet); font-style: italic; }
-.file-link { position: relative; display: inline; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--accent); font: inherit; font-weight: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; text-decoration: underline 1px color-mix(in oklab, currentColor 45%, transparent); text-underline-offset: 3px; }
+.file-link { position: relative; display: inline; padding: 0; border: 0; border-radius: var(--r-xs); background: none; color: var(--accent); font: inherit; font-weight: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; text-decoration: underline 1px color-mix(in oklab, currentColor 45%, transparent); text-underline-offset: 3px; }
 .prose .file-link code { color: inherit; }
 
 /* code */

@@ -91,7 +91,7 @@ export function engine(now = {}, { onAgent = () => {}, words = 'Works with' } = 
 }
 
 // The choice of an account, shown when the program has more than one. onPick gets what is known about the chosen one:
-// { kind, models, note }, or null for the choice of the crew and the usual login.
+// { kind, models, note }, or null for the choice of the team and the usual login.
 export function accountField(harness, value, onPick = () => {}) {
   const select = h('select', { name: 'account' }, h('option', { value: value ?? '' }, value ?? ''));
   const wrap = field('Account', select, ' ');
@@ -101,7 +101,7 @@ export function accountField(harness, value, onPick = () => {}) {
     const choices = found[harness]?.logins ?? {};
     const used = usage.data?.harnesses.find((a) => a.name === harness)?.default ?? null;
     const all = Object.keys(choices);
-    select.replaceChildren(...options([['', used ? `The one of the crew (${used})` : 'The one of the crew'], ['main', 'Usual login'], ...all.map((n) => [n, n])]));
+    select.replaceChildren(...options([['', used ? `The one your team uses (${used})` : 'The one your team uses'], ['main', 'Usual login'], ...all.map((n) => [n, n])]));
     select.value = all.includes(value) || value === 'main' ? value : '';
     const pick = () => {
       const chosen = choices[select.value || used] ?? null;
@@ -184,7 +184,7 @@ export function skills(now = []) {
     const rows = all.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(words)).sort((a, b) => chosen.has(b.name) - chosen.has(a.name));
     finder.hidden = all.length < 8;
     list.replaceChildren(...rows.slice(0, 80).map((s) => tick(chosen.has(s.name), s.name, s.description || 'No description', { onchange: (e) => { chosen[e.target.checked ? 'add' : 'delete'](s.name); tell(); } })[1]),
-      ...(rows.length ? [] : [h('p', { class: 'quiet small' }, all.length ? 'No skill fits.' : 'There is no skill yet. Add one under Settings, Crew, Skills.')]), rows.length > 80 ? h('p', { class: 'quiet small' }, `${rows.length - 80} more. Write a word to find them.`) : '');
+      ...(rows.length ? [] : [h('p', { class: 'quiet small' }, all.length ? 'No skill fits.' : 'There is no skill yet. Add one under Tools, Skills.')]), rows.length > 80 ? h('p', { class: 'quiet small' }, `${rows.length - 80} more. Write a word to find them.`) : '');
   };
   box.addEventListener('toggle', async () => {
     if (!box.open || all) return;

@@ -8,7 +8,7 @@ import { form } from '../../parts/field.js';
 import { bones, failed } from '../../parts/notice.js';
 import { path } from '../../parts/path.js';
 import { markdown } from '../../parts/text.js';
-import { clock, count, label, list, when } from '../../parts/words.js';
+import { clock, count, label, list, when, who, everyone } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { drafts } from '../../app/store.js';
 import { hrefOf } from '../../app/address.js';
@@ -50,7 +50,7 @@ export const branchedRow = (b) => h('li', { class: 'line branched' }, h('p', {},
 
 export function beganRow(m) {
   const { branch } = app.talk;
-  const words = m.text.split(' What was handed out')[0].replace('the person’s', 'your').replaceAll('he lead', 'he crew')
+  const words = m.text.split(' What was handed out')[0].replace('the person’s', 'your').replaceAll('he lead', 'he team')
     .replace(/(begun [^.]*?)(\d\d):(\d\d)\./, (_, from, hour, minute) => `${from}${clock.format(new Date(2000, 0, 1, hour, minute))}.`);       // the clock of this browser
   return h('li', { class: 'line branched' }, h('p', {}, h('span', { dir: 'auto' }, icon('branch', 's'), words), h('a', { href: hrefOf(branch.of) }, 'Open the original'), branch.files ? compareLink(m.home.room.id, 'Compare the two') : ''));
 }
@@ -71,9 +71,9 @@ function side(found, which, act) {
   return h('section', { class: 'way', 'aria-label': which === 'original' ? 'The original' : 'The branch' },
     h('header', {}, h('p', { class: 'quiet' }, which === 'original' ? 'The original, since then' : 'The branch'), h('h3', {}, h('a', { href: hrefOf(it.room), dir: 'auto', onclick: close }, it.name))),
     h('p', { class: 'low num' }, files.length ? [`${count(files.length, 'file')} changed `, plusMinus({ added: sum(files, which, 'added'), removed: sum(files, which, 'removed') })] : 'No files changed',
-      it.who.length ? `, by ${list(it.who.map(label))}` : ''),
+      it.who.length ? `, by ${everyone(it.who)}` : ''),
     it.last ? h('div', { class: 'way-said' }, h('p', { class: 'by' }, face(it.last.sender, 'tiny'), h('b', {}, label(it.last.sender)), when(it.last.at)),
-      h('div', { class: 'prose', dir: 'auto', tabindex: 0, role: 'group', 'aria-label': `Last answer of ${label(it.last.sender)}` }, ...markdown(it.last.cut ? `${it.last.text} …` : it.last.text, fileContext(null)))) : h('p', { class: 'low' }, which === 'original' ? 'Nobody has answered there since.' : 'Nobody has answered here yet.'),
+      h('div', { class: 'prose', dir: 'auto', tabindex: 0, role: 'group', 'aria-label': `Last answer of ${who(it.last.sender)}` }, ...markdown(it.last.cut ? `${it.last.text} …` : it.last.text, fileContext(null)))) : h('p', { class: 'low' }, which === 'original' ? 'Nobody has answered there since.' : 'Nobody has answered here yet.'),
     act);
 }
 
@@ -96,7 +96,7 @@ function fileRow(id, f) {
   return h('li', {}, el);
 }
 
-export async function compare(id) {
+async function compare(id) {
   const box = h('div', { class: 'ways-form' }, bones('Comparing the two', 6));
   dialog('Compare the two ways', box);
   let found;
@@ -106,7 +106,7 @@ export async function compare(id) {
   const work = [...original.work, ...branch.work];
   const mine = files.filter((f) => f.branch);
   const lost = files.filter((f) => f.original && !f.same);
-  const why = found.why ?? (work.length ? `${list([...new Set(work.map((n) => (n === 'The lead' ? 'The crew' : n)))])} ${work.length > 1 ? 'are' : 'is'} at work. The branch can be kept when the work has ended.`
+  const why = found.why ?? (work.length ? `${list([...new Set(work.map((n) => (n === 'The lead' ? 'The team' : n)))])} ${work.length > 1 ? 'are' : 'is'} at work. The branch can be kept when the work has ended.`
     : found.stuck.length ? `The branch cannot be kept as it is: in ${list(found.stuck)} somebody changed the same lines of the original in another way since.` : mine.length ? '' : 'The branch has changed no files, so there is nothing to keep. You can simply go on in either.');
   const effect = why ? h('p', { class: 'low', id: 'keep-why' }, why) : h('p', { class: 'low', id: 'keep-why' }, `“Keep the branch” puts its ${count(mine.length, 'file')} into the original${lost.length ? `, and takes back what the original changed in ${count(lost.length, 'file')} since then` : ''}. You can undo it there. “Keep the original” archives the branch.`);
   const request = crypto.randomUUID();

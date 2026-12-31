@@ -42,7 +42,7 @@ function inside(detail, step) {
 // The person was asked about it and allowed it.
 const wasAsked = (step, room) => step.key != null && (room.approvals ?? []).some((a) => a.turn === step.turn && a.detail.step === step.key && a.state === 'allowed');
 
-export function stepRow(step, room) {
+function stepRow(step, room) {
   const running = step.state === 'running';
   const verb = (running && NOW[step.kind]) || VERBS[step.kind];
   const code = ['command', 'read', 'edit', 'search'].includes(step.kind);

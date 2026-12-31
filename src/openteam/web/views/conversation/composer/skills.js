@@ -1,4 +1,4 @@
-// The skills that the crew may use here, for the list after /. Choosing one writes into the message that it is to be used.
+// The skills that the team may use here, for the list after /. Choosing one writes into the message that it is to be used.
 import { list } from '../../../parts/words.js';
 import { api } from '../../../app/server.js';
 import { setting } from '../compose.js';

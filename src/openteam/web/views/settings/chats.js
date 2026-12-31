@@ -1,4 +1,4 @@
-// Settings > Phone and chat apps: the ways to the crew from elsewhere, each in one row. The page of one app is in chat.js.
+// Settings > Phone and chat apps: the ways to the team from elsewhere, each in one row. The page of one app is in chat.js.
 import { h, icon } from '../../parts/element.js';
 import { brand } from '../../parts/brand.js';
 import { row, rows } from '../../parts/row.js';
@@ -32,7 +32,7 @@ export function draw(at) {
   if (APPS[at.of]) return drawApp(at.of);
   const waits = app.me.questions;
   return [
-    part('Reach your crew', null, h('p', { class: 'quiet' }, 'From elsewhere, while this computer is on. Messages go out from here, so it needs no public address.'),
+    part('Reach your team', null, h('p', { class: 'quiet' }, 'From elsewhere, while this computer is on. Messages go out from here, so it needs no public address.'),
       rows(phone(), notYet(channels) ? '' : Object.entries(APPS).map(([id, one]) => way(address('chat', { of: id }), one.name, one.about, standing(channels.data[id]), brand(id)))), notYet(channels, 'Loading the chat apps') ?? ''),
     part('Let it answer others', null, rows(way(address('agents'), 'Channel agents', 'Answer questions of other people in a channel, from the files you name', waits ? state('yours', `${count(waits, 'question')} to decide`) : '', h('span', { class: 'brand' }, icon('say'))))),
   ];

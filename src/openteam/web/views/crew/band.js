@@ -3,7 +3,7 @@ import { $, h, icon } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
 import { keyed } from '../../parts/keyed.js';
 import { state } from '../../parts/state.js';
-import { clock, label, list, used, visible } from '../../parts/words.js';
+import { clock, label, used, visible, everyone, capital } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { homeOf, rooms, stepsOf } from '../conversation/talk.js';
@@ -35,7 +35,7 @@ function open(id) {
 // The line says first what matters most. On a narrow page the names give way to their number.
 function line(c, shared) {
   const works = c.busy.length;
-  const names = list(c.busy.map(label));
+  const names = capital(everyone(c.busy));
   return [
     c.planned ? state('yours', 'The plan waits for your yes') : c.yours ? state('yours', `${c.yours} ${c.yours === 1 ? 'waits' : 'wait'} for you`) : '',
     c.failed ? state('failed', `${c.failed} failed`) : '',

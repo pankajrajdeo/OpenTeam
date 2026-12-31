@@ -20,7 +20,7 @@
 
 #settings-body .now { color: var(--text); }
 .history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s12); }
-.gone-new { display: grid; gap: 2px; width: 100%; } .gone-new li { padding: var(--s4) var(--s12); overflow-wrap: anywhere; } .gone-new .plus { border-radius: 4px; background: var(--good-tint); color: inherit; } .gone-new .minus { border-radius: 4px; background: var(--bad-tint); color: inherit; text-decoration: line-through; }
+.gone-new { display: grid; gap: 2px; width: 100%; } .gone-new li { padding: var(--s4) var(--s12); overflow-wrap: anywhere; } .gone-new .plus { border-radius: var(--r-xs); background: var(--good-tint); color: inherit; } .gone-new .minus { border-radius: var(--r-xs); background: var(--bad-tint); color: inherit; text-decoration: line-through; }
 
 @media (max-width: 560px) { .sechead:has(> .quiet) { flex-wrap: wrap; } .sechead > .quiet { flex: 1 1 100%; } .uses > li, .facts.terms { grid-template-columns: minmax(0, 1fr); } .finds > li { grid-template-columns: auto minmax(0, 1fr); } .finds > li > .linkish { grid-column: 2; justify-self: start; } }
 @media (pointer: coarse) { .tickrow { min-height: 44px; } }

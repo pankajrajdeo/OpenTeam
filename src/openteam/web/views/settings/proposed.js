@@ -22,5 +22,5 @@ function card(p, tell, added) {
 // `tell` draws what is in it; `added` is called once it is kept.
 export function proposals(kind, tell, added) {
   const mine = (proposed.data ?? []).filter((p) => p.kind === kind);
-  return mine.length ? part('Proposed by the crew', null, app.me.device ? only('This is decided') : h('p', { class: 'quiet' }, 'Nothing of it counts before you add it.'), h('ul', { class: 'rows' }, mine.map((p) => card(p, tell, added)))) : '';
+  return mine.length ? part('Proposed by your team', null, app.me.device ? only('This is decided') : h('p', { class: 'quiet' }, 'Nothing of it counts before you add it.'), h('ul', { class: 'rows' }, mine.map((p) => card(p, tell, added)))) : '';
 }

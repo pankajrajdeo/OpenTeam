@@ -1,4 +1,4 @@
-// Settings > Teams: members who work together again and again. The form of one is in team.js.
+// Settings > Groups: members who work together again and again. The form of one is in team.js.
 import { h } from '../../parts/element.js';
 import { ago, label, list } from '../../parts/words.js';
 import { iconButton, mainButton, plainButton, submitForGood } from '../../parts/button.js';
@@ -20,7 +20,7 @@ import { WAYS, drop, teamForm } from './team.js';
 const past = source('/api/teams');        // the teams once more, each with its last tasks
 export const live = true;
 export const enter = () => { past.load(); };
-export const title = (at) => (at.do === 'new' ? 'New team' : at.of ? label(at.of) : 'Teams');
+export const title = (at) => (at.do === 'new' ? 'New group' : at.of ? label(at.of) : 'Groups');
 
 function remove(team) {
   dialog(`Delete ${label(team.name)}?`, form(async () => {
@@ -28,7 +28,7 @@ function remove(team) {
     drop(team.name);
     close();
     await hooks.reload();
-  }, h('p', {}, 'How they work together is lost. Its members and its conversations stay.'), h('div', { class: 'acts' }, cancel(), submitForGood('Delete team'))));
+  }, h('p', {}, 'How they work together is lost. Its members and its conversations stay.'), h('div', { class: 'acts' }, cancel(), submitForGood('Delete group'))));
 }
 
 // The task is put into the message box again, so the person sees project and access before it starts.
@@ -62,14 +62,14 @@ export function draw(at) {
   const { teams = [], device } = app.me;
   if (!device && (at.of || at.do === 'new')) {
     const team = teams.find((t) => t.name === at.of);
-    if (at.of && !team) return [backTo('teams', 'Teams'), titled(label(at.of)), h('p', {}, 'There is no team with this name any more.')];
+    if (at.of && !team) return [backTo('teams', 'Groups'), titled(label(at.of)), h('p', {}, 'There is no group with this name any more.')];
     return [teamForm(at.do === 'copy' ? { ...team, name: `${team.name.slice(0, 19)}-copy`, copied: team.name } : team ?? {})];
   }
-  const add = () => mainButton('New team', () => go('teams', { do: 'new' }));
+  const add = () => mainButton('New group', () => go('teams', { do: 'new' }));
   return [
-    titled('Teams', device || !teams.length ? '' : add()),
-    device ? only('Teams are changed') : '',
-    teams.length ? [h('p', { class: 'quiet' }, 'Write @ and the name of a team to give it a task. The crew can call on teams too.'), rows(teams.map(line))]
-      : empty('No team yet', 'A team is a few members who work together the same way each time: one builds and the others review, or all answer alone and compare.', device ? '' : add()),
+    titled('Groups', device || !teams.length ? '' : add()),
+    device ? only('Groups are changed') : '',
+    teams.length ? [h('p', { class: 'quiet' }, 'Write @ and the name of a group to give it a task. The lead can call on groups too.'), rows(teams.map(line))]
+      : empty('No group yet', 'A group is a few members who work together the same way each time: one builds and the others review, or all answer alone and compare.', device ? '' : add()),
   ];
 }

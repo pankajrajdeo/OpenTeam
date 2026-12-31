@@ -49,7 +49,7 @@ function places(a, now) {
   const here = () => desk.data.apps[kind.value];
   const at = (box) => (kind.value === 'teams' ? here().channels.find((c) => c.id === box.value) : null);
 
-  // Teams gives a bot every message only with a permission, and Microsoft's own pages disagree about private channels.
+  // Microsoft Teams gives a bot every message only with a permission, and Microsoft's own pages disagree about private channels.
   const heard = h('div', { class: 'stacked', role: 'status' });
   const teamHeard = h('p', { class: 'quiet small', role: 'status' });
   function hear() {
@@ -127,7 +127,7 @@ function answering(a) {
   // Only what is installed here is worth a word; what is not is said where the coding agents stand.
   const cannot = coding.filter((c) => c.why && app.me.harnesses[c.name]?.ok);
   return {
-    box: [members.length ? field('Is it a member of your crew?', member) : '', own, accountField, why, sure,
+    box: [members.length ? field('Is it a member of your team?', member) : '', own, accountField, why, sure,
       cannot.length ? h('details', { class: 'more' }, h('summary', {}, `Why not ${new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(cannot.map((c) => label(c.name)))}?`), cannot.map((c) => h('p', { class: 'quiet small' }, `${label(c.name)}: ${c.why}`))) : ''],
     value: () => ({ member: member.value, account: account.value || null, confirm: confirm.checked, ...(member.value ? {} : { harness: picked.harness.value, model: picked.model.disabled ? null : picked.model.value || null, effort: picked.effort.value || null }) }),
   };
@@ -163,7 +163,7 @@ function reading(a) {
     file.value = '';
   } });
   draw();
-  return { box: [h('p', { class: 'quiet' }, 'It reads a copy of these and nothing else. What may not be quoted is only used for drafts that you or your team check.'), list, said,
+  return { box: [h('p', { class: 'quiet' }, 'It reads a copy of these and nothing else. What may not be quoted is only used for drafts that you or your colleagues check.'), list, said,
     h('div', { class: 'acts' }, projects.length ? button('Folder of a project', () => add({ project: projects[0], sub: '', public: false }), { class: 'low' }) : '', button('File on this computer', () => add({ path: '', public: false }), { class: 'low' }), button('Upload a file', () => file.click(), { class: 'low' }), file)],
   value: () => chosen.map(({ name: _, ...s }) => s) };
 }
@@ -193,7 +193,7 @@ function build(agent, leave) {
   },
   h('div', { class: 'two-up' }, field('Name', name, 'It signs with it.'), field('Chat app', at.kind)), at.where,
   group('It looks at', segments('It looks at', [['every', 'Every new message'], ['mention', 'Only when mentioned']], a.trigger, pick('trigger', at.hear))), at.heard,
-  h('fieldset', {}, h('legend', {}, 'What it does'), choices('What it does', [['answer', 'Answers the question'], ['sort', 'Tells your team what kind of problem it is', 'And who should look at it. It does not answer.']], a.task, pick('task', alone))),
+  h('fieldset', {}, h('legend', {}, 'What it does'), choices('What it does', [['answer', 'Answers the question'], ['sort', 'Tells your colleagues what kind of problem it is', 'And who should look at it. It does not answer.']], a.task, pick('task', alone))),
   part('What it may read', may.box),
   part('Who decides when it is not sure', at.team, h('fieldset', {}, h('legend', {}, 'Before an answer is posted'), choices('Before an answer is posted', [['always', 'They look at each answer first'], ['sure', 'It answers alone when it is sure']], a.review, pick('review', alone)), lookRow, tellRow)),
   part('What it works with', who.box),

@@ -1,5 +1,6 @@
 // Who gets the message, and the sentence that says what happens when it is sent. The usual way needs no sentence.
-import { label, list } from '../../../parts/words.js';
+import { label, list, who } from '../../../parts/words.js';
+import { handle } from '../talk.js';
 import { WAYS, inOrder, parts } from './ways.js';
 
 // The names in the text decide, so nothing else is kept. An open question gets the message, unless it names someone else.
@@ -44,11 +45,11 @@ export function sentence(s) {
   const names = (direct ? s.gets : to).map(label);
   if (s.busy.length && (s.full || to.length)) {
     const at = s.busy.filter((n) => s.gets.includes(n.toLowerCase()));
-    const who = crew ? 'The crew' : list(at.map(label));
+    const subject = crew ? 'The team' : list(at.map(label));
     if (s.now) return at.length ? say(`${list(at.map((n) => (n === 'lead' ? 'The lead' : label(n))))} ${several(at, 'stops and reads', 'stop and read')} it now`, 'when')
-      : say(`Nobody you write to is working. To stop ${label(s.busy[0])}, write to @${s.busy[0]}`, 'when');
+      : say(`Nobody you write to is working. To stop ${who(s.busy[0])}, write to @${handle(s.busy[0])}`, 'when');
     const idle = crew ? [] : names.filter((n) => !at.map(label).includes(n));
-    if (crew || at.length) return say(`${who} ${crew || at.length < 2 ? 'reads' : 'read'} it after this step${idle.length ? `, ${list(idle)} ${several(idle, 'starts', 'start')}` : ''}`, 'when', idle.length ? 'Who is free starts, the others follow' : undefined);
+    if (crew || at.length) return say(`${subject} ${crew || at.length < 2 ? 'reads' : 'read'} it after this step${idle.length ? `, ${list(idle)} ${several(idle, 'starts', 'start')}` : ''}`, 'when', idle.length ? 'Who is free starts, the others follow' : undefined);
   }
   if (team) {
     const members = inOrder(team.members);

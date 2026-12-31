@@ -40,15 +40,15 @@ export function bringButton(roomId, { files, open, unseen, base }, redraw) {
   return { at, el: mainButton(doubt ? 'Bring it in anyway…' : 'Bring into the project…', go, { disabled: at, 'aria-describedby': at ? 'bring-why' : null }) };
 }
 
-// Both sides changed the same lines: the crew puts them together in its copy, and then it can be brought in.
+// Both sides changed the same lines: the team puts them together in its copy, and then it can be brought in.
 export function outcome(roomId, redraw) {
   const one = outcomes.get(roomId);
   if (!one) return '';
   if (!one.conflict) return h('div', { class: 'note good', role: 'status' }, h('p', {}, one.words), button('Close', () => { outcomes.delete(roomId); redraw(); }, { class: 'low', 'aria-label': 'Close this note' }));
-  const settle = button('Have the crew settle it', () => busy(settle, async () => {
+  const settle = button('Have your team settle it', () => busy(settle, async () => {
     try {
       const done = await api(path(roomId), { settle: true });
-      outcomes.set(roomId, { words: done.settled ? 'The present state of the project is in the copy now, and everything fits. You can bring it in.' : 'The crew settles it in its copy. Bring it in when it is done.' });
+      outcomes.set(roomId, { words: done.settled ? 'The present state of the project is in the copy now, and everything fits. You can bring it in.' : 'Your team settles it in its copy. Bring it in when it is done.' });
       hooks.refresh();
     } catch (error) { settle.after(failed(error)); return; }
     redraw();

@@ -1,4 +1,4 @@
-// The form of a team: who takes part, how they work together and where they ask the person.
+// The form of a group: who takes part, how they work together and where they ask the person.
 import { h } from '../../parts/element.js';
 import { label } from '../../parts/words.js';
 import { button, iconButton, submit } from '../../parts/button.js';
@@ -69,7 +69,7 @@ function details(row, agents, i) {
   const account = h('div', { onchange: (e) => { if (e.target.name === 'account') row.account = e.target.value || null; } });
   const kit = h('div', { class: 'stacked' });
   const box = h('details', { open: row.open, ontoggle: () => { row.open = box.open; } }, h('summary', {}, 'Model, task and what it may use'),
-    h('div', { class: 'stacked' }, h('div', { class: 'two-up' }, fields.modelField, fields.effortField, field('Name in the team', h('input', { value: row.name ?? '', maxlength: 24, pattern: '[A-Za-z0-9][A-Za-z0-9_\\-]*', autocomplete: 'off', placeholder: 'Chosen for you', 'aria-label': `Name of member ${i + 1} in the team`, oninput: (e) => { row.name = e.target.value.trim() || null; } })), account),
+    h('div', { class: 'stacked' }, h('div', { class: 'two-up' }, fields.modelField, fields.effortField, field('Name in the group', h('input', { value: row.name ?? '', maxlength: 24, pattern: '[A-Za-z0-9][A-Za-z0-9_\\-]*', autocomplete: 'off', placeholder: 'Chosen for you', 'aria-label': `Name of member ${i + 1} in the group`, oninput: (e) => { row.name = e.target.value.trim() || null; } })), account),
       field('What this one looks at (optional)', h('textarea', { maxlength: 1000, rows: 2, dir: 'auto', oninput: (e) => { row.role = e.target.value.trim() || null; } }, row.role ?? '')), kit));
   const draw = () => {
     box.hidden = !!row.member;
@@ -160,7 +160,7 @@ function build(given, key) {
     rows = rows.map((row, i) => ({ part: row.part, role: row.role, name: row.name, open: row.open, harness: agent || agents[i % agents.length], model: offered.length > 1 ? offered[i % offered.length].id : null }));
     drawRows();
   }
-  const fill = button('Fill with…', () => pick(fill, 'Fill the team with', [...agents.map((n) => ({ title: `Only ${label(n)}`, about: 'With different models, where there are some', act: () => refill(n) })),
+  const fill = button('Fill with…', () => pick(fill, 'Fill the group with', [...agents.map((n) => ({ title: `Only ${label(n)}`, about: 'With different models, where there are some', act: () => refill(n) })),
     agents.length > 1 && { title: 'One program after another', act: () => refill('') }]), { class: 'low', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
 
   const drawWays = () => ways.replaceChildren(choices('How they work', Object.entries(WAYS).map(([id, [title, words]]) => [id, title, words]), team.way, (id) => { team.way = id; fitParts(); drawRows(); drawAsks(); drawMore(); }));
@@ -171,7 +171,7 @@ function build(given, key) {
     if (team.way === 'share') { more.replaceChildren(h('p', { class: 'quiet small' }, 'Shared work has no limits of its own. Those of every conversation count.')); return; }
     more.replaceChildren(
     team.way === 'review' ? choose('Repairs at most', team.rounds, [[1, '1'], [2, '2'], [3, '3']], (v) => { team.rounds = Number(v); }) : '',
-    number('Steps at most', 'turns', team.limits.turns, app.me.limits.turns, 'Then the team asks you whether to go on.', (v) => { team.limits.turns = v; }),
+    number('Steps at most', 'turns', team.limits.turns, app.me.limits.turns, 'Then the group asks you whether to go on.', (v) => { team.limits.turns = v; }),
     number('Minutes at most', 'minutes', team.limits.minutes, app.me.limits.minutes, 'Waiting for you does not count.', (v) => { team.limits.minutes = v; }));
   }
 
@@ -194,14 +194,14 @@ function build(given, key) {
     await hooks.reload();
     leave();
   };
-  return h('div', { class: 'long-form' }, backTo('teams', 'Teams'), titled(old ? `Change ${label(old)}` : 'New team'), form(send,
+  return h('div', { class: 'long-form' }, backTo('teams', 'Groups'), titled(old ? `Change ${label(old)}` : 'New group'), form(send,
     old || given.copied ? '' : starts,
-    h('div', { class: 'two-up' }, field('Name', name, 'One word of up to 24 letters'), field('What it is for (optional)', about, 'The crew reads it when it chooses a team.')),
+    h('div', { class: 'two-up' }, field('Name', name, 'One word of up to 24 letters'), field('What it is for (optional)', about, 'The lead reads it when it chooses a group.')),
     h('section', {}, titled('Members', fill), who, alike,
       button('Add a member', () => { rows.push({ part: 'checks', harness: agents[rows.length % agents.length] }); drawRows(); who.lastElementChild.querySelector('select').focus(); }, { class: 'low' })),
     h('section', {}, titled('How they work'), ways),
     h('section', {}, titled('When they ask you'), asks),
     h('details', { class: 'more' }, h('summary', {}, 'Limits'), more),
     h('p', { class: 'quiet small' }, 'Members change files only as far as the conversation allows it.'),
-    h('div', { class: 'acts foot' }, button('Cancel', leave, { class: 'plain' }), submit(old ? 'Save team' : 'Add team'))));
+    h('div', { class: 'acts foot' }, button('Cancel', leave, { class: 'plain' }), submit(old ? 'Save group' : 'Add group'))));
 }

@@ -1,4 +1,4 @@
-// What the crew remembers: Settings > Memory, and "remember: …" in the message box.
+// What the team remembers: Settings > Memory, and "remember: …" in the message box.
 import { $, h } from '../../parts/element.js';
 import { count, date, label, when } from '../../parts/words.js';
 import { button, iconButton, plainButton, submit, submitForGood } from '../../parts/button.js';
@@ -10,7 +10,7 @@ import { note } from '../../parts/notice.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
-import { act, address, backTo, dropUndo, line, notYet, part, redraw, source, titled, undo, wrongAt } from './page.js';
+import { act, address, dropUndo, line, notYet, part, redraw, source, titled, undo, wrongAt } from './page.js';
 
 const DAY = /\s*\((\d{4}-\d\d-\d\d)(?:, ([^()]{1,60}))?\)$/;
 const OLD = 180 * 86400000;
