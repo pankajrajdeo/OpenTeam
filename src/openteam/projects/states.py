@@ -24,6 +24,7 @@ from .records import LINK, git
 DAYS = 60
 STEP_S = 1               # and one that takes longer than this is not saved after each step
 SAVE_S = 20              # a folder that takes longer to read is not saved each time
+FILES = 5000             # a change with more of them is kept without their names
 BEGUN = "this folder became a git repository since, or was one before"
 CRASHED = "OpenTeam stopped in the middle, so this work and your own edits cannot be told apart"
 WHO = {f"GIT_{role}_{what}": value for role in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "OpenTeam"), ("EMAIL", "openteam@localhost"))}
@@ -80,6 +81,11 @@ def _differ(top: str, a: str, b: str) -> dict[str, tuple]:
         was, now, old, new, _ = head.decode().lstrip(":").split(" ")
         out[os.fsdecode(name)] = tuple(None if mode == "000000" else (mode, what) for mode, what in ((was, old), (now, new)))
     return out
+
+
+def _named(differ: dict[str, tuple]) -> str | None:
+    """What happened to each file, as it is kept with a change. None when there are too many."""
+    return json.dumps({name: "made" if not was else "deleted" if not now else "changed" for name, (was, now) in differ.items()}, ensure_ascii=False) if 0 < len(differ) <= FILES else None
 
 
 def _joined(top: str, now: tuple, was: tuple, to: tuple) -> tuple | None:
@@ -257,7 +263,7 @@ class States:
         if commit and git(row["folder"], "diff-tree", "--quiet", row["before"], commit).returncode == 0:
             self.drop([row])
             return None
-        self.db.update("edits", ident, after=commit, why=row["why"] or why, ended=time.time())
+        self.db.update("edits", ident, after=commit, why=row["why"] or why, ended=time.time(), files=_named(_differ(row["folder"], row["before"], commit)) if commit else None)
         return {**row, "after": commit}
 
     def turn_over(self, turn_id: int, now: dict) -> None:

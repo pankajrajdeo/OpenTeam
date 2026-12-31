@@ -1,43 +1,59 @@
-// At the end of a piece of work: how many commands ran and how many files changed, and how often the person was asked. The line opens the list.
+// At the end of a piece of work: what it took, what changed, where the result is and what was checked. The server tells it from its
+// record (engine/outcome.py), never from what a member says. Three short lines at most.
 import { h } from '../../parts/element.js';
-import { count, label } from '../../parts/words.js';
+import { linkButton } from '../../parts/button.js';
+import { count, label, list } from '../../parts/words.js';
+import { state } from '../../parts/state.js';
 import { rooms } from './talk.js';
-import { stepList } from './steps.js';
+import { GROUP_ICONS, groupOf, shownName } from '../panel/file-names.js';
+import { openFile } from '../panel/viewer.js';
 
-const KEPT = 40;           // the server gives the steps of so many of the last turns of a room
-const RAN = ['done', 'failed'];
+const SOME = 3;            // checks that are named
 const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+const STOOD = { passed: 'passed', failed: 'failed', timeout: 'took too long', unknown: 'ran, but its result is not known' };
 
-// A run with all that worked for it, as [room, run].
-function family(run) {
-  const all = rooms().flatMap((r) => r.runs.map((x) => [r, x]));
-  const out = all.filter(([, x]) => x.id === run.id);
-  for (let i = 0; i < out.length; i++) out.push(...all.filter(([, x]) => x.parent_run === out[i][1].id));
-  return out;
+// "About 6% of Claude’s five hours", when the server could tell it from two readings of the program.
+export function took(run) {
+  const ids = new Set([run.id]);
+  const all = rooms().flatMap((r) => r.runs);
+  for (const id of ids) for (const x of all) if (x.parent_run === id) ids.add(x.id);
+  const shares = rooms().flatMap((r) => r.turns).filter((t) => ids.has(t.run) && t.usage?.share).map((t) => t.usage.share);
+  return shares.length ? `About ${list(shares.map((s) => `${s.percent}% of ${label(s.harness)}’s five hours`))}.` : '';
 }
 
-// { words, groups }, or null when nothing was done or a part of it is too long ago to be counted.
-export function did(run) {
-  const groups = new Map();
-  let commands = 0;
-  let asked = 0;
-  const files = new Set();
-  for (const [room, one] of family(run)) {
-    const known = new Set(room.turns.slice(-KEPT).map((t) => t.id));
-    const turns = new Map(room.turns.filter((t) => t.run === one.id).map((t) => [t.id, t]));
-    if ([...turns.keys()].some((id) => !known.has(id))) return null;
-    asked += (room.approvals ?? []).filter((a) => a.run === one.id && ['allowed', 'denied'].includes(a.state)).length;
-    for (const s of room.steps ?? []) {
-      if (!turns.has(s.turn) || !(s.kind === 'command' ? RAN.includes(s.state) : s.kind === 'edit' && s.state === 'done')) continue;
-      if (s.kind === 'command') commands += 1; else files.add(`${room.room.cwd}/${s.title}`);
-      const key = `${room.room.id}/${turns.get(s.turn).seat}`;
-      if (!groups.has(key)) groups.set(key, { room, seat: turns.get(s.turn).seat, steps: [] });
-      groups.get(key).steps.push(s);
-    }
-  }
-  if (!groups.size) return null;
-  const words = [commands ? `ran ${count(commands, 'command')}` : '', files.size ? `changed ${count(files.size, 'file')}` : ''].filter(Boolean).join(' and ');
-  return { words: `${words[0].toUpperCase()}${words.slice(1)}, ${asked ? `asked you ${times(asked)}` : 'without asking you'}`, groups: [...groups.values()] };
+const files = ({ made, files: n, more, asked }) => {
+  const parts = [n.made ? `made ${n.made < 3 ? list(made.map((f) => f.name)) : count(n.made, 'file')}` : '', n.changed ? `changed ${count(n.changed, 'file')}` : '', n.deleted ? `deleted ${count(n.deleted, 'file')}` : ''].filter(Boolean);
+  if (!parts.length) return more ? 'Files may have changed.' : '';
+  const words = `${list(parts)}${more ? ', and perhaps others' : ''}`;
+  return `${words[0].toUpperCase()}${words.slice(1)}, ${asked ? `asked you ${times(asked)}` : 'without asking you'}.`;
+};
+
+// The file that is most likely the result: a page first, then a document, a table, a picture. One that stands as a card under the answer needs no second button.
+function result(run, made) {
+  const cards = new Set(run.home.messages.filter((m) => m.run === run.id).flatMap((m) => m.files ?? []).map(shownName));
+  const found = made.filter((f) => f.path && groupOf(f.name));
+  if (found.some((f) => cards.has(f.name))) return null;
+  const best = Object.keys(GROUP_ICONS).map((g) => found.filter((f) => groupOf(f.name) === g)).find((g) => g.length) ?? [];
+  return best.find((f) => f.name === 'index.html') ?? best[0];
 }
 
-export const didList = (groups) => h('div', {}, groups.map((g) => [groups.length > 1 ? h('p', { class: 'small' }, h('b', {}, label(g.seat))) : '', stepList(h('ol', { class: 'steps' }), g.steps, g.room)]));
+function checked(checks) {
+  const one = (c) => `${c.name} ${STOOD[c.state]}${c.early ? ' before the last change' : ''}`;
+  const words = checks.slice(0, SOME).map(one);
+  const rest = checks.slice(SOME);
+  if (rest.length) words.push(`${rest.length} more ${rest.every((c) => c.state === 'passed') ? 'passed' : 'ran'}`);
+  return `Checked: ${list(words)}.`;
+}
+
+// The lines below "Done after …". `change` is the button that shows the changes.
+export function didLines(run, change) {
+  const { did } = run;
+  if (!did) return [];
+  const words = files(did);
+  const open = result(run, did.made);
+  const line = did.checks?.length ? checked(did.checks) : did.checks && words && run.state === 'done' ? 'Nothing was checked.' : '';
+  return [
+    words ? h('p', {}, h('span', { dir: 'auto' }, words), open ? linkButton(did.made.length > 1 ? `Open ${open.name}` : 'Open', () => openFile({ room: run.home.room.id, path: open.path }), { 'aria-label': `Open ${open.name}` }) : '', change) : '',
+    line ? h('p', {}, did.checks.some((c) => c.state === 'failed' && !c.early) ? state('failed', line) : h('span', {}, line)) : '',
+  ].filter(Boolean);
+}

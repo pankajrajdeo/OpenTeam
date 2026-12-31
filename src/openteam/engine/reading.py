@@ -17,11 +17,12 @@ from ..projects.opening import OPEN
 from ..system import config
 from ..system.callers import Principal, Refused, _int
 from ..system.config import CHATS
-from . import awake, interrupt, prompts
+from . import awake, interrupt, outcome, prompts
 from .db import ACTIVE
 from .posts import gist
 
 RESULT_CHARS = 20_000     # one answer in team_result; the rest is read with read_transcript
+TOLD = 40                 # the last turns of a room, whose work is told with what it did
 WAIT_S = 45               # clients give up on a call after 60
 
 
@@ -45,6 +46,7 @@ class Reading:
                                            "DESC LIMIT 1 OFFSET 499), 0)", room_id, room_id)
             children = self.db.all("SELECT * FROM rooms WHERE parent_room=? ORDER BY created", room_id)
             changed = {r["run"] for r in self.db.all("SELECT DISTINCT t.run, e.repo FROM edits e JOIN turns t ON t.id=e.turn WHERE t.room=? AND e.after IS NOT NULL", room_id) if records.is_record(r["repo"])}
+            told = {r["id"] for r in runs if not r["parent_run"] and r["ended"]} & {t["run"] for t in turns[-TOLD:]}
             return {
                 "room": {**self.summary(room), "cwd": room["cwd"] if p.scope not in CHATS else None,
                          "origin_ref": room["origin_ref"], "created": room["created"], "branch": room["branch"], "base": room["base"],
@@ -57,6 +59,7 @@ class Reading:
                                                "started", "ended", "error", "until")}, "team": self.core.teams.shown(flow := json.loads(r["flow"] or "null")),
                           "two": comparing.of_run(self.core, r, flow),
                           "quiet": self._quiet(r, turns), "changed": r["id"] in changed, "answers": bool(json.loads(r["policy"]).get("answers")),
+                          **({"did": outcome.of_run(self.core, r)} if r["id"] in told else {}),
                           "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
                                                 "error", "started", "ended")}, **({"behind": self.core.turns.behind(t), "waits": self.core.turns.waits(t), "paused": self.core.lasting.paused(t, offer=True)} if t["state"] == "queued" and p.scope not in CHATS else {}),
@@ -72,7 +75,7 @@ class Reading:
         return {"id": room["id"], "name": room["name"], "origin": room["origin"], "project": room["project"],
                 "state": run["state"] if run else "idle", "ask": run["ask"][:300] if run else None,
                 "seats": [s["name"] for s in self.core._seats(room["id"])],
-                "busy": [t["seat"] for t in self.db.all("SELECT DISTINCT seat FROM turns WHERE room=? AND state='running'", room["id"])], "paused": self._paused(room["id"]), "parent_room": room["parent_room"], "ref": self.core.conversations.ref(room),
+                "busy": [t["seat"] for t in self.db.all("SELECT DISTINCT seat FROM turns WHERE room=? AND state='running'", room["id"])], "paused": self.paused([room["id"]]), "parent_room": room["parent_room"], "ref": self.core.conversations.ref(room),
                 "harnesses": {s["name"]: s["harness"] for s in self.core._seats(room["id"])}, "context": self._context(room["id"]),
                 "models": {s["name"]: [s["model"], s["effort"]] for s in self.core._seats(room["id"])},
                 "in_chat": self.core._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
@@ -80,9 +83,9 @@ class Reading:
                 "access": room["access"], "web": bool(room["web"]), "tasks": self.core.tasks.count(room["id"]), "pull": self.core.pull_watch.brief(room["id"]),
                 "approvals": self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])}
 
-    def _paused(self, room_id: str) -> dict | None:
+    def paused(self, rooms: list[str]) -> dict | None:
         """For the list: nobody works here, because a limit is used up."""
-        turns = self.db.all("SELECT * FROM turns WHERE room=? AND state IN ('queued','running')", room_id)
+        turns = self.db.all(f"SELECT * FROM turns WHERE room IN ({','.join('?' * len(rooms))}) AND state IN ('queued','running')", *rooms)
         waits = [self.core.lasting.paused(t) for t in turns]
         return min(waits, key=lambda w: w["until"]) if waits and all(waits) else None
 

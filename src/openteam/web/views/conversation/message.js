@@ -12,7 +12,7 @@ import { api } from '../../app/server.js';
 import { WORDS, seatOf } from './talk.js';
 import { bring, fail, write } from './compose.js';
 import { doneSteps } from './steps.js';
-import { didList } from './did.js';
+import { didLines, took } from './did.js';
 import { changesPanel } from '../panel/changes.js';
 import { announce } from '../notices.js';
 import { memberPanel } from '../panel/member.js';
@@ -165,15 +165,17 @@ export function endWords(run) {
   return WORDS[run.state] ?? run.state;
 }
 
-export function endRow(run, all) {
+export function endRow(run) {
   const bad = !full(run) && !['done', 'cancelled'].includes(run.state);
   const again = bad && run.asked && !run.parent_run ? () => { write(run.asked); } : null;
-  return h('li', { class: `line${bad ? ' failed' : ''}` }, h('p', {}, bad ? state('failed', endWords(run)) : h('span', {}, endWords(run)),
-    run.edits || run.changed ? linkButton(run.changed ? 'See what changed' : `See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '',       // `changed`: by a command too, so the steps do not say how many
+  const change = (run.did ? run.did.own : run.edits || run.changed) ? linkButton(run.did || run.changed ? 'See what changed' : `See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '';       // `changed`: by a command too, so the steps do not say how many
+  const lines = didLines(run, change);
+  const words = `${endWords(run)}.`;
+  return h('li', { class: `line${bad ? ' failed' : ''}` }, h('p', {}, bad ? state('failed', words) : h('span', {}, words, run.parent_run ? '' : ` ${took(run)}`),
+    lines.length ? '' : change,
     run.findings ? linkButton(`See ${count(run.findings, 'finding')}`, () => changesPanel(run.home.room.id)) : '',
     bad ? h('span', { class: 'why' }, reasonOf(run) || 'The program gave no reason.') : '',
-    again ? plainButton('Write it again', again, { class: 'low' }) : ''),
-    all ? opened(`d${run.id}`, all.words, () => didList(all.groups)) : '');
+    again ? plainButton('Write it again', again, { class: 'low' }) : ''), lines);
 }
 
 const at = (t) => (new Date(t * 1000).toDateString() === new Date().toDateString() ? clock.format(t * 1000) : `${date.format(t * 1000)}, ${clock.format(t * 1000)}`);

@@ -59,6 +59,10 @@ class Runs:
             self.core._deliver(room, run_id, "ack", self.core.turns.full({"room": room}) or "Working on it.")
         return run_id
 
+    def below(self, run: int) -> list[int]:
+        """A run with all that worked for it."""
+        return [r["id"] for r in self.db.all("WITH RECURSIVE f(id) AS (VALUES(?) UNION SELECT r.id FROM main.runs r JOIN f ON r.parent_run=f.id) SELECT id FROM f", run)]
+
     def room_left(self) -> None:
         """Refused when this hour is used up. What was set aside counts too: it was used."""
         most = config.load()["limits"]["runs_per_hour"]

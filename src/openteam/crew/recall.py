@@ -201,7 +201,8 @@ class Recall:
         shared = self.core.tasks.count(room["id"])
         far = [{"who": t["who"] or t["title"], "text": t["progress"]} for t in self.core.tasks.of(room["id"]) if t["state"] == "doing" and t["progress"]]
         place = not busy and any(map(self.core.turns.full, self.db.all(f"SELECT * FROM turns WHERE room IN ({marks}) AND state='queued'", *family)))
-        return {**self._line(room, run), "run": run["id"], "busy": busy, **({"waits": "place"} if place else {}), "since": run["started"], **({"tasks": shared} if shared else {}), **({"progress": far} if far else {}), **({"questions": asks} if asks else {}),
+        paused = None if busy else self.core.reading.paused(family)
+        return {**self._line(room, run), "run": run["id"], "busy": busy, **({"waits": "place"} if place else {}), **({"paused": paused} if paused else {}), "since": run["started"], **({"tasks": shared} if shared else {}), **({"progress": far} if far else {}), **({"questions": asks} if asks else {}),
                 **({"approvals": waits} if waits else {})}
 
     def at_work(self, p) -> dict:

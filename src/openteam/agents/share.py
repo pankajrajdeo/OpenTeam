@@ -33,9 +33,6 @@ class Share:
         finally:
             one[:] = one[0] - 1, time.time()
 
-    def _family(self, run: int) -> list[int]:
-        return [r["id"] for r in self.db.all("WITH RECURSIVE f(id) AS (VALUES(?) UNION SELECT r.id FROM main.runs r JOIN f ON r.parent_run=f.id) SELECT id FROM f", run)]
-
     def _meter(self, harness, login) -> dict | None:
         """The last reading that the program itself gave when it was asked."""
         record = self.accounts.record(harness, login)
@@ -84,7 +81,7 @@ class Share:
                 else:
                     self.first.pop(key)
         for run in self.over.pop((harness, login), []):
-            first, family = self.first.get((run, harness, login)), self._family(run)
+            first, family = self.first.get((run, harness, login)), self.core.runs.below(run)
             marks = ",".join("?" * len(family))
             last = self.db.one(f"SELECT t.id, t.room, t.usage, t.ended FROM main.turns t JOIN seats s ON s.room=t.room AND s.name=t.seat WHERE s.harness=? AND t.run IN ({marks}) "
                                "AND t.ended IS NOT NULL ORDER BY t.ended DESC LIMIT 1", harness, *family)

@@ -4,6 +4,7 @@ import { button } from '../../parts/button.js';
 import { state } from '../../parts/state.js';
 import { count, label, list, ticking, visible, everyone, capital } from '../../parts/words.js';
 import { hrefOf, projectHref } from '../../app/address.js';
+import { waitsFor } from '../settings/limits.js';
 import { STATES } from '../conversation/talk.js';
 
 export const waitsForPerson = (r) => !!(r.questions || r.approvals || r.tasks?.yours);
@@ -19,7 +20,7 @@ function says(r) {
   const theirs = r.people?.filter((t) => t.who) ?? [];
   return [
     mine.length || (!r.people && r.tasks?.yours) ? state('yours', mine.length === 1 ? `Waits for you: ${mine[0].title}` : 'Waits for you') : '',
-    r.busy?.length ? state('doing', r.busy.length > 3 ? `${r.busy.length} at work` : `${capital(everyone(r.busy))} ${r.busy.length === 1 ? 'works' : 'work'}`) : r.state === 'queued' ? state('next', r.waits === 'place' ? 'Waits for a free place' : STATES.queued[1]) : '',
+    r.busy?.length ? state('doing', r.busy.length > 3 ? `${r.busy.length} at work` : `${capital(everyone(r.busy))} ${r.busy.length === 1 ? 'works' : 'work'}`) : r.paused ? state('next', waitsFor(r.paused)) : r.state === 'queued' ? state('next', r.waits === 'place' ? 'Waits for a free place' : STATES.queued[1]) : '',
     theirs.length ? h('span', {}, `Waits for ${list([...new Set(theirs.map((t) => t.who))])}`) : '',
   ];
 }
@@ -33,4 +34,4 @@ export function goingRow(r, { where = false, stop = null } = {}) {
     r.since && r.busy?.length ? ticking(r.since) : '',
     stop && r.active !== false ? button('Stop', (e) => stop(e.currentTarget, r), { class: 'low', 'aria-label': `Stop “${r.name}”` }) : '');
 }
-export const goingSign = (r) => JSON.stringify([r.name, r.state, r.busy, r.tasks, r.progress, r.approvals, r.questions?.map((q) => q.question), r.people, r.project, r.active]);
+export const goingSign = (r) => JSON.stringify([r.name, r.state, r.busy, r.tasks, r.progress, r.approvals, r.questions?.map((q) => q.question), r.people, r.project, r.active, r.paused]);

@@ -15,7 +15,7 @@ import { hrefOf, withArchived } from '../app/address.js';
 import { readArchived, readRooms } from '../app/load.js';
 import { hooks } from '../app/hooks.js';
 import { CHAT, STATES } from './conversation/talk.js';
-import { usage } from './settings/limits.js';
+import { usage, waitsFor } from './settings/limits.js';
 import { pullWord } from './panel/pulls.js';
 import { choosing, drawChoosing } from './choosing.js';
 import { drawFound } from './search.js';
@@ -32,6 +32,7 @@ function says(t) {
   if (t.asks) return state('yours', t.asks > 1 ? `${t.asks} things to allow` : 'Waits for your yes');
   if (t.state === 'needs_input') return state('yours', 'Waits for your answer');
   if (t.yours) return state('yours', t.yours > 1 ? `${t.yours} tasks wait for you` : 'A task waits for you');
+  if (t.paused) return state('next', waitsFor(t.paused));
   return t.state !== 'running' && STATES[t.state] ? state(...STATES[t.state]) : null;
 }
 
