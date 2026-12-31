@@ -1,6 +1,5 @@
 // The keys of the page: the list of them on "?", and the switch that turns off those of one letter.
 import { h } from '../../parts/element.js';
-import { button } from '../../parts/button.js';
 import { close, dialog, dialogOpen } from '../../parts/dialog.js';
 import { store } from '../../app/store.js';
 
@@ -27,8 +26,7 @@ export function showKeys() {
   const on = lettersOn();
   dialog('Keys', h('div', { class: 'keylist' }, KEYS.map(([title, keys]) => h('section', {}, h('h3', {}, title), h('dl', {}, keys.filter(([, , letter]) => on || !letter)
     .map(([names, does]) => h('div', {}, h('dt', {}, names.map((k) => h('kbd', {}, k))), h('dd', {}, does))))))),
-  h('p', { class: 'quiet small' }, on ? '' : 'Keys of one letter are switched off. ', h('a', { href: '#settings=page', onclick: close }, on ? 'Switch keys of one letter off' : 'Switch them on')),
-  h('div', { class: 'acts' }, button('Close', close)));
+  h('p', { class: 'quiet small' }, on ? '' : 'Keys of one letter are switched off. ', h('a', { href: '#settings=page', onclick: close }, on ? 'Switch keys of one letter off' : 'Switch them on')));
 }
 
 document.addEventListener('keydown', (e) => {

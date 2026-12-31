@@ -47,8 +47,8 @@ label.talk { grid-template-columns: 18px minmax(0, 1fr); gap: var(--s12); cursor
 .talk .st { font-weight: 400; } .talk .st.yours > svg { width: 8px; height: 8px; margin: 0 3px; padding: 0; border-radius: var(--r-full); color: transparent; }
 .talk[aria-current] { background: var(--chosen); }
 #foot { padding: var(--s8); }
-#foot .gauge { width: 16px; height: 16px; margin-left: auto; fill: none; stroke-width: 2.5; rotate: -90deg; }
-.gauge circle { stroke: var(--line); } .gauge circle + circle { stroke: var(--edge); } .gauge.near circle + circle { stroke: var(--text); }
+#foot .gauge { width: 16px; height: 16px; margin-left: auto; }
+.gauge { fill: none; stroke-width: 2.5; rotate: -90deg; } .gauge circle { stroke: var(--line); } .gauge circle + circle { stroke: var(--edge); } .gauge.near circle + circle { stroke: var(--text); }
 #list-show { display: none; }
 #foot a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: var(--r); color: inherit; font-weight: 500; text-decoration: none; outline-offset: -2px; }
 #foot a[aria-current] { background: var(--chosen); }
@@ -60,13 +60,17 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
 
 /* the work, with its head */
 .work { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ground); }
-.work > .top { display: flex; align-items: center; gap: var(--s8); min-height: 56px; padding: calc(var(--s8) + env(safe-area-inset-top)) var(--s12) var(--s8) var(--s24); }
+.work > .top { container: top / inline-size; display: flex; align-items: center; gap: var(--s8); min-height: 56px; padding: calc(var(--s8) + env(safe-area-inset-top)) var(--s12) var(--s8) var(--s24); }
 .top .name { flex: 1; min-width: 0; line-height: 1.35; }
 .top h1 { font-size: var(--t16); line-height: 1.35; }
 #about { color: var(--quiet); font-size: var(--t13); } #about:empty { display: none; }
 #about a { position: relative; color: inherit; } #about .i { margin-inline-end: 6px; vertical-align: -3px; } #about a::after { content: ""; position: absolute; inset: -4px -6px -10px; }
 @media (pointer: coarse) { .list h2 a { min-width: 44px; min-height: 44px; } #about a::after { inset: -12px -8px -16px; } }
 .top .back { display: none; }
+/* The name of the conversation comes first: where the column is narrow, the usage is a ring and a number. */
+#usage-open { flex: none; gap: 6px; } #usage-open .gauge { width: 16px; height: 16px; } #usage-open .gauge { display: none; }
+#usage-open .full { display: inline; } #usage-open .short { display: none; font-variant-numeric: tabular-nums; }
+@container top (max-width: 620px) { #usage-open .full { display: none; } #usage-open .gauge, #usage-open .short { display: inline; } }
 .work.scrolled > .top { box-shadow: 0 1px 0 var(--line); position: relative; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
 .col { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24); }
@@ -91,7 +95,6 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
   body[data-view="list"] .work, body:not([data-view="list"]) .side { display: none; }
   .work > .top { padding: calc(var(--s4) + env(safe-area-inset-top)) calc(var(--s8) + env(safe-area-inset-right)) var(--s4) calc(var(--s16) + env(safe-area-inset-left)); }
   .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); }
-  #usage-open .room { display: none; }
   #stop { width: var(--small); padding: 0; } #stop-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }     /* the name of the conversation needs the room */
   .col, .notices:not(:empty) { padding-left: calc(var(--s16) + env(safe-area-inset-left)); padding-right: calc(var(--s16) + env(safe-area-inset-right)); }
 }
