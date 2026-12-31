@@ -18,6 +18,7 @@ import { panelId } from '../../app/address.js';
 import { api } from '../../app/server.js';
 import { active, homeOf, rooms } from '../conversation/talk.js';
 import { blank } from './blank.js';
+import { toolsActs } from '../project/blocked.js';
 import { bringButton, outcome, outcomeOf } from './bring.js';
 import { fold } from '../conversation/message.js';
 import { changed, lookAgain, readChanged, workRoom } from './changed.js';
@@ -166,7 +167,7 @@ function build(box, roomId, run) {
     const all = found.files;
     const { room } = homeOf(roomId) ?? { room: {} };
     keyed(end, [
-      ...(!found.git && !found.kept ? [{ key: 'none', sign: `${found.why}`, make: () => blank('diff', 'Changes are not shown here', found.why ? `OpenTeam keeps no copies of this folder: ${found.why}. So nothing can be compared or undone. What was made here is under Files.` : 'This conversation has no folder of yours to work in. What was made here is under Files.') }]
+      ...(!found.git && !found.kept ? [{ key: 'none', sign: `${found.why}${app.me?.needs_tools}`, make: () => blank('diff', 'Changes are not shown here', found.why ? `OpenTeam keeps no copies of this folder: ${found.why}. So nothing can be compared or undone. What was made here is under Files.` : 'This conversation has no folder of yours to work in. What was made here is under Files.', found.why ? toolsActs() : '') }]
         : !all.length ? [{ key: 'none', sign: `${run}${found.copy}`, make: () => blank('diff', 'No changed files', run ? 'What this work changed has been taken back or changed again since.' : found.copy ? `What your team changes in its separate copy of ${room.project ?? 'the project'} shows up here.` : !found.git ? 'What your team changes in this folder shows up here, and can be undone.' : 'What your team changes, and has not committed, shows up here.') }] : []),
       ...apart(),
       ...(found.cut ? [{ key: 'cut', sign: '', make: () => h('p', { class: 'quiet small' }, 'More was changed than can be shown here.') }] : []),

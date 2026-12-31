@@ -53,6 +53,11 @@ def has_git() -> bool:
     return bool(_program())
 
 
+def needs_apple_tools() -> bool:
+    """Is this a Mac without git, which Apple's command line tools would bring?"""
+    return sys.platform == "darwin" and not has_git()
+
+
 def _without_programs(cwd: str, writes: bool) -> dict | None:
     """The environment in which git uses the programs of the user's own configuration and none of the repository's. A filter
     that is left out makes a command that `writes` fail: without it, git would save or bring back the wrong content."""

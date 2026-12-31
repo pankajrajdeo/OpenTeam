@@ -1,7 +1,9 @@
-// A folder that OpenTeam cannot read: why, and what one can press.
+// What keeps OpenTeam from a folder or its history: why, and what one can press. A folder that it cannot read, or a Mac without
+// Apple's command line tools.
+import { h } from '../../parts/element.js';
 import { busy, button } from '../../parts/button.js';
 import { pick } from '../../parts/menu.js';
-import { badNote } from '../../parts/notice.js';
+import { badNote, note } from '../../parts/notice.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
@@ -25,6 +27,35 @@ export const blockedActs = (p) => {
 export const blockedWords = (p) => (!p.allow ? p.blocked.replace(`The folder ${p.folder} `, 'This folder ') : /click Allow/.test(p.blocked) ? 'macOS is probably asking you now whether OpenTeam may read this folder. Click Allow in its question.'
   : 'macOS has not allowed OpenTeam to read this folder. Switch it on for OpenTeam under Files and Folders.');
 export const blockedNote = (p) => badNote(blockedWords(p), ...blockedActs(p));
+
+/* ---------- Apple's command line tools: undo, changes and separate copies need git ---------- */
+
+let looking = 0;      // while Apple's installer runs, whether git is there yet is asked every few seconds
+
+async function arrived() {
+  await hooks.reload().catch(() => {});
+  if (app.me.needs_tools) return;
+  clearInterval(looking);
+  looking = 0;
+  hooks.refresh();
+  hooks.redraw();
+  announce('Apple’s tools are installed');
+}
+
+// Nothing where git is there, and nothing on a phone. A press opens Apple's own window; OpenTeam installs nothing itself.
+export function toolsActs() {
+  if (!app.me?.needs_tools) return '';
+  const said = h('p', { class: 'small quiet', role: 'status' }, looking ? WAITING : '');
+  const install = button('Install Apple’s tools', () => busy(install, async () => {
+    try { await api('/api/apple-tools', {}); } catch (error) { said.textContent = error.message; return; }
+    said.textContent = WAITING;
+    looking ||= setInterval(arrived, 5000);
+  }), { class: 'low' });
+  return h('div', { class: 'acts' }, install, said);
+}
+const WAITING = 'Press Install in Apple’s window. OpenTeam notices when it is done.';
+
+export const toolsNote = () => note('Undo, changes and separate copies need Apple’s command line tools, which are not on this Mac yet.', toolsActs());
 
 export function pickBlocked(el, name) {
   const p = known(name);

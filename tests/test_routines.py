@@ -321,3 +321,17 @@ def test_interrupt_stops_the_step_and_goes_on_in_the_same_session(stage, repo, h
     assert [m["text"] for m in stage.messages(room, "answer")] == ["Done, with what you said."]
     assert any("stopped to read this" in m["text"] for m in stage.messages(room, "notice"))
     assert stage.core.room(WEB, room)["steps"][0]["state"] == "stopped"
+
+
+def test_do_this_again_is_never_allowed_more_than_the_conversation_was(stage, repo, home):
+    configure(home, repo)
+    stage.start()
+    core = stage.core
+    core.grant("site", "web", hours=1)
+    for chosen, filled in (("read", "read"), ("ask", "ask"), ("write", "ask"), (None, "ask")):     # None: write, by the grant
+        room = core.start_task(WEB, text=f"Sum up the week ({chosen}).", project="site", access=chosen)["room"]
+        stage.finish(room)
+        found = core.routines.again(WEB, room)
+        assert (found["access"], found["text"], found["project"]) == (filled, f"Sum up the week ({chosen}).", "site"), chosen
+    core.set_access(WEB, room, "read")                      # the person took it back since
+    assert core.routines.again(WEB, room)["access"] == "read" and not core.routines.list(WEB)["routines"], "nothing is saved"

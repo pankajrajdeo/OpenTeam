@@ -87,6 +87,21 @@ get_a_program() {
     fi
 }
 
+# A Mac without Apple's command line tools has no git, which undo, changes and separate copies need. Apple's own installer brings it.
+get_apple_tools() {
+    [ "$(uname -s)" = Darwin ] && ! xcode-select -p >/dev/null 2>&1 || return 0
+    say "Apple's command line tools are not on this Mac. OpenTeam needs them to show and undo what changed."
+    if [ -n "$DRY" ]; then say "would ask, then run: xcode-select --install"; return; fi
+    if [ ! -t 0 ] && ! (: </dev/tty) 2>/dev/null; then say "Get them later with: xcode-select --install"; return; fi
+    ask "Install Apple's tools now? Type y for yes:"
+    case "$answer" in
+        y | Y | yes | Yes | YES)
+            if xcode-select --install >/dev/null 2>&1; then say "Press Install in Apple's window. This goes on meanwhile."
+            else say "Apple's installer did not open. Get the tools later with: xcode-select --install"; fi ;;
+        *) say "Left out. You can get them later, also with a button on the page." ;;
+    esac
+}
+
 main() {
     for word in "$@"; do
         case "$word" in
@@ -110,6 +125,7 @@ main() {
     found=""
     for program in claude codex agy; do command -v "$program" >/dev/null 2>&1 && found=1; done
     [ -n "$found" ] || get_a_program
+    get_apple_tools
 
     say "Getting OpenTeam"
     if ! command -v uv >/dev/null 2>&1; then      # https://docs.astral.sh/uv/getting-started/installation/

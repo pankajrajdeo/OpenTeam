@@ -7,7 +7,7 @@ import { ACTIVE, questions, rooms, stepsOf, timeline, waits, working } from './t
 import { did } from './did.js';
 import { doneSteps } from './steps.js';
 import { liveTurn } from './live.js';
-import { endRow, endWords, entry, quietRow, sendingRow } from './message.js';
+import { endRow, endWords, entry, quietRow, repeatable, sendingRow } from './message.js';
 import { announce } from '../notices.js';
 import { backRow, moreOf } from './back.js';
 import { beganRow, branchedRow } from './branches.js';
@@ -96,7 +96,7 @@ export function drawLog() {
     const same = !!before && !count && before.sender === m.sender && before.home === m.home && before.kind === m.kind && !['notice', 'note', 'ask'].includes(m.kind) && m.sender !== 'human' && m.at - before.at < 300;
     const open = waiting[0]?.seq === m.seq;
     const held = waits(m);
-    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(held)}${m.back ? `${m.back.state}${m.back.can_undo}` : ''}${m.branched ? JSON.stringify(m.branched) : ''}`,
+    put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(held)}${m.back ? `${m.back.state}${m.back.can_undo}` : ''}${m.kind === 'notice' ? app.me?.needs_tools : ''}${m.branched ? JSON.stringify(m.branched) : ''}`,
       () => (m.back ? backRow(m) : m.branched ? branchedRow(m.branched) : app.talk.branch?.notices[0] === m.seq ? beganRow(m) : entry(m, { same, last, open, held, turn: count ? turn : null, more: moreOf(m, held, last) })), m.run);
     before = m;
   };
@@ -113,7 +113,7 @@ export function drawLog() {
       for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) { silent.splice(silent.indexOf(s), 1); tell(s); }
       const long = run.started && run.ended - run.started >= 10;
       const work = run.parent_run ? null : did(run);
-      if (run.state !== 'done' || run.edits || run.changed || run.findings || work || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}${run.changed}/${run.findings}${work?.words}`, () => endRow(run, work), run.id); before = null; }
+      if (run.state !== 'done' || run.edits || run.changed || run.findings || work || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}${run.changed}/${run.findings}${work?.words}${repeatable(run)}`, () => endRow(run, work), run.id); before = null; }
     }
   }
   quiet(Infinity);
