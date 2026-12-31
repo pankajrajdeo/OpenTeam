@@ -1,15 +1,19 @@
-"""Antigravity CLI (`agy`)."""
+"""Antigravity CLI (`agy`). Turns that wait for the person are in antigravity_asks.py."""
 from __future__ import annotations
 
 import json
 import os
 import re
+import shlex
+import sys
 from pathlib import Path
 
+from ... import __version__
 from ...engine import acts
 from ...system import config
 from .. import tools as toolbox
 from ..foreign import servers_in, settings_file
+from .antigravity_asks import GUARD, SETTINGS, AntigravityAsks, plain
 from .base import (SERVER, Adapter, Invalid, NoCopy, Parser, Registration, _add, _ask, _capture, _delta, _status, _window, brought, classify,
                    clean_env)
 
@@ -51,9 +55,7 @@ class AntigravityParser(Parser):
             self.say(self.said)
             self.said = ""
             name = str(step.get("tool_name") or info.get("name"))
-            kind, title, detail = acts.describe(self.spec.cwd, name, given)
-            if given.get("ServerName"):
-                title = f"{given['ServerName']}: {given.get('ToolName') or 'tool'}"
+            kind, title, detail = acts.describe(self.spec.cwd, *plain(name, given))
             output = info.get("output")
             state = "done" if done else "failed" if step.get("state") in ("ERROR", "FAILED") else "running"
             self.step(step.get("step_index"), kind, title, state, picture=given.get("Path") if kind == "image" and done else None,
@@ -81,14 +83,23 @@ class AntigravityParser(Parser):
         self.usage = {**turn, "cost_usd": None, "cumulative": total}
 
 
+# A session keeps the tools of the agent that it was made with, so a member that begins by reading must have those for writing too.
+# What it may do with them is decided anew in each turn: by the rules and by the hook.
 AGENT = """---
-name: openteam-reader
-description: read-only seat
+name: openteam-member
+description: a member of a team
+commandExecutionPolicy: off
+subagent: false
 tools:
   - read_file
+  - edit_file
+  - write_file
+  - run_command
+  - search_web
+  - read_url_content
 ---
-You are one member of a team working on a task. Read files in the working folder only: trying to read one elsewhere is
-refused and ends your turn without an answer.
+You are one member of a team working on a task. Each turn tells you whether you may change files and run commands, or only read.
+When you may only read, read files in the working folder only: trying to read one elsewhere is refused and ends your turn without an answer.
 """
 
 
@@ -100,12 +111,12 @@ class Antigravity(Adapter):
     icon = ":large_blue_circle:"
     program = "agy"
     fallbacks = ("~/.gemini/bin",)
-    tested = "1.6.6"
+    tested = "1.6.7"
     own_memory, own_rules = "apart", ("AGENTS.md",)
     efforts = ("none", "low", "medium", "high", "xhigh", "max")
     read_only_by = "rules"
-    read_only = ("Permission rules deny writing, shell, URLs and files outside the working folder; the only tools "
-                 "are read_file and the seat tools, so it cannot list or search folders. A turn that tries to read "
+    read_only = ("Permission rules deny writing, shell, URLs and files outside the working folder, and a hook refuses every tool "
+                 "but read_file and the seat tools, so it cannot list or search folders. A turn that tries to read "
                  "outside ends there. Not an OS sandbox. No web access. Refused in a "
                  "project that brings its own Antigravity hooks, MCP servers, plugins or agents.")
     reads = "can only read files"
@@ -114,8 +125,16 @@ class Antigravity(Adapter):
     tools = True
     paid_env = r"(GEMINI|GOOGLE)_API_KEY$|GOOGLE_GEMINI_BASE_URL$"   # 1.6.6 uses them only where its settings say so, and ours do not
     login, login_check = "agy login", ("models",)
-    parser = AntigravityParser
     forks = "answer"
+    asks = True
+    session_form = "2"       # older sessions of members that only read have no tool for writing
+
+    def parser(self, spec):
+        return AntigravityAsks(spec, self.folder()) if self.served(spec) else AntigravityParser(spec)
+
+    @staticmethod
+    def served(spec):
+        return bool(spec.write and spec.ask)
 
     holds_login = ()
     by_hand = (("logout",), ("login",))
@@ -182,14 +201,25 @@ class Antigravity(Adapter):
         holds the conversations, so it must not be removed."""
         return config.home() / "antigravity"
 
-    def build(self, spec, rundir):
+    def furnish(self) -> Path:
+        """The settings folder, with the files that every turn relies on as they must be."""
         gemini = self.folder()
-        agents = gemini / "config" / "agents"
-        agents.mkdir(parents=True, exist_ok=True, mode=0o700)
-        agent_file = agents / "openteam-reader.md"
-        if not agent_file.exists() or agent_file.read_text() != AGENT:
-            agent_file.write_text(AGENT)
+        guard = gemini / "config" / "openteam_guard.py"
+        hook = {"type": "command", "command": shlex.join([sys.executable, "-I", "-S", str(guard)]), "timeout": 20}
+        for path, text in ((gemini / "config" / "agents" / "openteam-member.md", AGENT), (guard, GUARD),
+                           (gemini / "config" / "hooks.json", json.dumps({"openteam": {"PreToolUse": [{"matcher": ".*", "hooks": [hook]}]}})),
+                           (gemini / "antigravity-cli" / "asks" / "settings.json", json.dumps(SETTINGS))):
+            if not path.exists() or path.read_text() != text:
+                config.write_private(path, text)
+        return gemini
 
+    def build(self, spec, rundir):
+        gemini, env = self.furnish(), self.env(spec)
+        if self.served(spec):
+            # --cli_dir_name: settings of their own for these turns (there is no --settings here), but the same sessions
+            begin = {"jsonrpc": "2.0", "id": "begin", "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {}, "clientInfo": {"name": "openteam", "version": __version__}}}
+            return ([self.binary() or self.program, "acp", "--gemini-dir", str(gemini), "--cli_dir_name", "asks", "--agent", "openteam-member"],
+                    (json.dumps(begin) + "\n").encode(), {**env, "OPENTEAM_TURN": "ask"})
         argv = [self.binary() or self.program, f"--gemini_dir={gemini}", "--no-server",
                 "--input-format", "stream-json", "--output-format", "stream-json", "--print=",
                 "--print-timeout", f"{int(spec.timeout_s) + 30}s"]
@@ -219,19 +249,20 @@ class Antigravity(Adapter):
             if spec.web:
                 allow.append("execute_url(*)")
         else:
-            # There is no read-only mode (plan mode only writes a plan), so rules and an agent with
-            # one tool do it. Without deny rules headless mode writes files and runs commands.
-            deny += ["write_file(*)", "command(*)", "execute_url(*)"]
+            # There is no read-only mode (plan mode only writes a plan), so rules do it, and the hook
+            # beside them. Without deny rules headless mode writes files and runs commands.
+            deny += ["write_file(*)", "command(*)", "execute_url(*)", "read_url(*)"]
             # The default mode, auto, reads outside the folder without asking. accept-edits asks, which headless
             # means no; the deny rules still win over it. The CLI reads a tool's description before calling it.
             allow += [*(f"read_file({Path(folder).resolve()})" for folder in spec.reads), f"read_file({Path(spec.cwd).resolve()})", f"read_file({gemini / 'antigravity-cli' / 'mcp'})"]
-            argv += ["--mode", "accept-edits", "--agent", "openteam-reader"]
+            argv += ["--mode", "accept-edits", "--agent", "openteam-member"]
+            env["OPENTEAM_TURN"] = "read"
         argv += ["--settings", json.dumps({"permissions": {"allow": allow, "deny": deny}})]
         if spec.session_id:
             argv += ["-r", spec.session_id]
         message = {"event": "user", "message": {"role": "user",
                                                 "content": [{"type": "text", "text": spec.prompt}]}}
-        return argv, (json.dumps(message) + "\n").encode(), self.env(spec)
+        return argv, (json.dumps(message) + "\n").encode(), env
 
     def models(self):
         out = _capture([self.binary() or self.program, "models"], clean_env())

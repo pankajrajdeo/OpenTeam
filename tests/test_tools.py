@@ -83,6 +83,10 @@ def test_a_tool_that_is_off_is_told_to_every_cli(tmp_path, harness):
     if harness == "claude":
         assert "mcp__tracker__files_wipe" in argv[argv.index("--disallowedTools") + 1] and argv[argv.index("--allowedTools") + 1] == "mcp__room,mcp__tracker__find"
     elif harness == "antigravity":
+        judged = [adapters.get(harness).parser(spec).judged("call_mcp_tool", {"ServerName": "tracker", "ToolName": t}) for t in ("find", "files/wipe", "add")]
+        assert judged[0] is True and isinstance(judged[1], str) and judged[2][0] == "tool"
+        spec.ask = False
+        argv, *_ = adapters.get(harness).build(spec, tmp_path)
         rules = json.loads(argv[argv.index("--settings") + 1])["permissions"]
         assert "mcp(tracker/files/wipe)" in rules["deny"] and "mcp(tracker/find)" in rules["allow"] and "mcp(tracker/*)" not in rules["allow"]
     else:

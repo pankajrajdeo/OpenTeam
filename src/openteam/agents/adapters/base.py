@@ -352,6 +352,7 @@ class Adapter:
     resume = True             # can it go on in an earlier session?
     forks = "none"            # can it copy a session as it was after one answer ("answer") or one step ("step")? See `fork`
     marks = True              # does it need TurnResult.mark for that, or can it find a turn by its time?
+    session_form = ""         # changed when older sessions lack what a turn needs now: each member then begins a new one
     session_ids = UUID        # what a whole session id looks like; anything else is never given to the CLI
     read_only_by = "none"     # "tools removed", "sandbox" or "rules"; with "none" every seat must be a writer
     read_only = ""            # what that means, in full sentences for people

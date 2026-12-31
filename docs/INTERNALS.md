@@ -26,7 +26,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `crew/peers.py` | Messages between members on different tasks, and the answer of one who has finished |
 | `engine/scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `engine/prompts.py`, `engine/instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
-| `agents/adapters/` | One file per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
+| `agents/adapters/` | One file per harness (Antigravity has a second, `antigravity_asks.py`, for turns that ask): argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
 | `agents/tools.py`, `agents/signin.py`, `agents/foreign.py`, `agents/bring.py` | Tool servers of the person (see Tool servers and skills) |
 | `crew/skills.py`, `crew/skill_sources.py`, `crew/giving.py` | Skills, where new ones come from, and who has what |
 | `engine/runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
@@ -91,6 +91,7 @@ adapters.list_models(harness, refresh=False) -> [{"id", "name", "efforts": [...]
 adapters.validate(harness, model, effort) -> None, or raises Invalid(code, message, allowed)
 adapters.read_only(harness) -> str | None    # what read-only means for this CLI, for people; None: it has no such mode
 adapters.lists_files(harness), adapters.reads_web(harness, write), adapters.writes_confined(harness) -> bool
+adapters.session_form(harness) -> str      # part of the session key: a new one starts new sessions
 adapters.newer(version, tested) -> bool; adapters.labels() -> str    # the products, without the experimental ones
 ```
 
@@ -335,7 +336,7 @@ Everything that starts or stops work goes to the daemon over HTTP, not through `
 
 An event, in `/api/events` and in the database: `{id, room, run, type, data, at}`; the stream sets `event:` to the type and `data:` to the whole object. Times are Unix seconds. A message of kind `notice` or `refused` is sent with type `notice`, every other one with type `message`. `after=0` replays everything kept; without `after` the stream starts at now.
 
-A write from the web page or a chat app needs a grant for that project and door, and a harness with `writes_confined`. `say` while a run is active adds the message to that run instead of refusing. Errors use 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit.
+A write from the web page or a chat app needs a grant for that project and door, and a harness with `writes_confined` or one that `asks`. `say` while a run is active adds the message to that run instead of refusing. Errors use 400 invalid, 401 no token, 403 not allowed, 404 not found, 409 wrong state, 429 a limit.
 
 **Sharing.** A room has a `shared` flag, set with `share: true` in `start_team` and `continue_team` (owner only) or `core.share_room(principal, room, on, door=None) -> {room, shared, door}`. It is shared with one chat app, kept in `shared_door`: the one named, else the one it was in, else the one that is on (`config.chat_is_on`), else Slack. `start_team` returns it as `shared_in`. A room that is in another app is refused with `shared_elsewhere` (409) until it is no longer shared there; then it moves, without its `origin_ref` and its pending deliveries. Shared rooms are visible to that scope and create deliveries, each with its `door`, for results, questions and failures. When a delivery of a room without `origin_ref` is settled as `sent`, its `remote_id` becomes the room's `origin_ref`, so replies in that thread find the room; the origin stays. Sharing an existing room queues one delivery that opens its thread.
 

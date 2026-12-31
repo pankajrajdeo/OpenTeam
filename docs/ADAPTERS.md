@@ -42,7 +42,9 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 | `read_only`, `reads` | The same for people, in sentences, and in a few words for the agent that picks the seats |
 | `lists_files` | Whether a read-only seat can list a folder. If not, its prompt names the files |
 | `web` | `always`, `writing` (only a seat that may write) or `never` |
-| `writes_confined` | Whether the operating system keeps a writing seat in its folder. Only such a seat may write for Slack or the web page. Say `True` only if you tried to get out |
+| `writes_confined` | Whether the operating system keeps a writing seat in its folder. Any other may write for Slack or the web page only if it `asks`. Say `True` only if you tried to get out |
+| `asks` | Whether it can wait for the person before each change and command, see `Parser.ask`. Say `True` only if you saw that every tool waits, also those without a permission rule of their own, and that a no holds |
+| `session_form` | Change it when older sessions lack what a turn needs now. Each member then begins a new session and gets the conversation again |
 | `account_var`, `account_option` | The variable for another login folder, and the option of `openteam install` for it |
 | `private_env` | Variables that change how the CLI behaves. No seat inherits them |
 | `paid_env` | Variables that can make it use, and bill, another account than its login, such as an API key. A turn gets them only from `[env]` or the login itself |
@@ -66,6 +68,20 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 - [ ] Usage is of this turn only, or `None` where the CLI does not say.
 - [ ] No other model is ever used in place of the one asked for.
 - [ ] `tested` names the version you tried, and the comment at each surprising option says what happened without it.
+
+## Antigravity: what was seen
+
+Tried with 1.6.7 on macOS, 2026-12-30. Turns that only read, and those of an agent on this computer with `write`, run `agy -p`. Turns that ask run `agy acp`, the [Agent Client Protocol](https://agentclientprotocol.com). They are in `antigravity_asks.py`.
+
+- Both ways share the sessions. A session of one can go on in the other and keeps its memory. For an unknown id `session/resume` says only that it could not read it; `session/load` says that it is not there.
+- A session keeps the agent, and so the tools, that it was made with; `--agent` is ignored on a resumed one, and a changed agent file too. So members begin with an agent that has the tools for reading and for writing, and the rules and the hook decide in each turn.
+- `agy acp` has no `--settings`. `--cli_dir_name asks` gives these turns a settings file of their own in the same folder.
+- With `toolPermission: strict` it asks for each tool that has a permission rule, also for reading in the folder. `manage_task` has none and typed into a running command unasked, until the hook asked for it. A hook that fails lets the tool pass, so it is never the only net.
+- After a no the prompt ends (`end_turn`), and the agent does not go on. OpenTeam then sends a second prompt that says what was refused and why. A refusal by a rule or a hook does not end it.
+- The prompt also does not end while a command runs in the background, not even after a no. A new prompt gets past that. A server that an agent leaves running holds the turn until its time is up.
+- Model, effort and mode are set with `session/set_config_option`, which answers with what is set now. An unknown model is an error.
+- Its token counts are of one prompt and do not hold the cached part in `inputTokens`.
+- `--sandbox` keeps commands from the network, but they wrote into a folder outside the project (under `/private/tmp`), and the file tools are not in it. It was not tried on Linux.
 
 ## GitHub Copilot CLI: what its documentation says
 
