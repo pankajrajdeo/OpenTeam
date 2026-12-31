@@ -13,7 +13,7 @@ from ..projects.folders import blocked
 from ..system import config
 from ..system.callers import Principal, Refused, _int
 from ..system.config import CHATS
-from . import interrupt, prompts
+from . import awake, interrupt, prompts
 from .db import ACTIVE
 from .posts import gist
 
@@ -65,7 +65,8 @@ class Reading:
         run = self.core._latest(room["id"])
         return {"id": room["id"], "name": room["name"], "origin": room["origin"], "project": room["project"],
                 "state": run["state"] if run else "idle", "ask": run["ask"][:300] if run else None,
-                "seats": [s["name"] for s in self.core._seats(room["id"])], "parent_room": room["parent_room"], "ref": self.core.conversations.ref(room),
+                "seats": [s["name"] for s in self.core._seats(room["id"])],
+                "busy": [t["seat"] for t in self.db.all("SELECT DISTINCT seat FROM turns WHERE room=? AND state='running'", room["id"])], "parent_room": room["parent_room"], "ref": self.core.conversations.ref(room),
                 "harnesses": {s["name"]: s["harness"] for s in self.core._seats(room["id"])},
                 "in_chat": self.core._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
                 "archived": room["archived"], "pinned": room["pinned"],
@@ -238,7 +239,7 @@ class Reading:
                 "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.core.adapters.subs(name), "tools": self.core.adapters.tools(name)}
                               for name, s in self.core._agents().items()},
                 "members": self.core.members(), "teams": self.core.teams.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
-                "lead": self.core._setting("lead"), "keep_awake": self.core._setting("keep_awake", True), "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
+                "lead": self.core._setting("lead"), "keep_awake": self.core._setting("keep_awake", True) if awake.PROGRAM else None, "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
                 "limits": loaded["limits"], "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,
                 "approvals": len(self.core.approvals.pending()), "proposals": self.core.memory.count(), "check_proposals": [w["project"] for w in self.core._setting("check_proposals", [])], "routines_stuck": self.core.routines.stuck(),
                 "questions": 0 if p.device else self.db.value("SELECT count(*) FROM desk_questions WHERE state='waiting' AND channel!=''"),
