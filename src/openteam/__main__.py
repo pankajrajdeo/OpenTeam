@@ -67,9 +67,34 @@ def install_(args):
     from .system import install
 
     folders = {a.name: getattr(args, a.name) for a in adapters.ADAPTERS.values() if a.account_option}
+    install.verbose = args.verbose
     if args.command == "uninstall":
         return install.uninstall(folders, args.dry_run)
-    return install.install(folders, args.dry_run, args.now)
+    failed = install.install(folders, args.dry_run, args.now)
+    if args.dry_run:
+        return failed
+    if args.open:
+        return first_open()
+    print("Ready. `openteam` opens the page.")
+    return failed
+
+
+def first_open():
+    """The end of install.sh: the app where one can be built, else the page in the browser."""
+    from .system import app, install
+
+    if not install.ready():
+        return print("Now start it with `openteam serve`, and open the page with `openteam open`.")
+    if app.compiler():
+        try:
+            if not app.info(app.path()):      # one that is there was brought up to date by the install
+                app.add()
+            if app.show():
+                return print("Ready. OpenTeam is opening. Later you find it with Command and Space: type OpenTeam.")
+        except install.InstallError as error:
+            print(f"The Mac app was left out: {error}", file=sys.stderr)
+    print("Ready. OpenTeam is opening in your browser. Later type `openteam` in Terminal to open it again.")
+    show_page(quiet=True)
 
 
 def begin(args):
@@ -81,18 +106,21 @@ def begin(args):
     running = (install.health() or {}).get("version")
     if running != __version__:
         what = f"Update OpenTeam from {running} to {__version__}?" if running else "Set up OpenTeam on this computer?"
-        print(f"It keeps a copy of itself in {config.home()}, starts when you log in, and adds itself to the coding agents it finds.")
+        print("It starts by itself when you log in, and connects itself with Claude Code, Codex and Antigravity where they are.")
         if input(f"{what} [Y/n] ").strip().lower() not in ("", "y", "yes"):
             return print("Nothing was changed. `openteam install --dry-run` shows each step.")
-        if install.install():
-            return 1
-        for _ in range(40):
-            if install.health():
-                break
-            time.sleep(0.5)
-        else:
+        install.install()          # a program that it could not be connected with is named, and stops nothing
+        if not install.ready():
             return print("Now start it with `openteam serve`, and open the page with `openteam open`.")
-    open_page(argparse.Namespace(no_browser=False))
+        print("Ready. OpenTeam is opening in your browser.")
+        return show_page(quiet=True)
+    show_page()
+
+
+def start(args):
+    from .system import install
+
+    return install.start()
 
 
 def app_(args):
@@ -138,11 +166,16 @@ def routine(args):
 
 
 def open_page(args):
+    show_page(args.no_browser)
+
+
+def show_page(no_browser: bool = False, quiet: bool = False) -> None:
     from .engine import core
 
     link = f"{config.url()}/#code={core.open_core().login_code()}"
-    print(f"{link}\nThe link works once, for ten minutes.")
-    if not args.no_browser:
+    if not quiet:
+        print(f"{link}\nThe link works once, for ten minutes.")
+    if not no_browser:
         import webbrowser
 
         webbrowser.open(link)
@@ -324,14 +357,41 @@ def desk_(args):
     return desk.cli(args)
 
 
+HELP = """People and coding agents as one team.
+
+  openteam              set it up, bring it up to date, or open the page
+  openteam doctor       say what is wrong, and what to do about it
+  openteam app install  build the Mac app: the page in a window of its own
+  openteam uninstall    take it off this computer; your conversations stay
+
+Everything else is on the page. `openteam --help-all` lists every command.
+"""
+
+
+class Short(argparse.ArgumentParser):
+    """`--help` names the few commands that a person needs."""
+
+    def format_help(self) -> str:
+        return HELP
+
+    def format_all(self) -> str:
+        return super().format_help()
+
+
+class HelpAll(argparse.Action):
+    def __call__(self, parser, *_):
+        parser._print_message(parser.format_all(), sys.stdout)
+        parser.exit()
+
+
 def parser() -> argparse.ArgumentParser:
     from .agents import adapters
 
-    top = argparse.ArgumentParser(prog="openteam",
-                                  description="People and coding agents as one team. Without a command: set it up, or open the page.")
+    top = Short(prog="openteam", usage="openteam [COMMAND]", description="People and coding agents as one team. Without a command: set it up, or open the page.")
+    top.add_argument("--help-all", action=HelpAll, nargs=0, help="list every command")
     top.add_argument("--version", action="version", version=__version__)
     top.set_defaults(run=begin)
-    commands = top.add_subparsers(dest="command", metavar="COMMAND")
+    commands = top.add_subparsers(dest="command", metavar="COMMAND", prog="openteam", parser_class=argparse.ArgumentParser)
 
     def add(name, run, help_text):
         sub = commands.add_parser(name, help=help_text, description=help_text)
@@ -348,8 +408,11 @@ def parser() -> argparse.ArgumentParser:
                 sub.add_argument(f"--{a.account_option}", dest=a.name, action="append", default=[], metavar="DIR",
                                  help=f"another {a.account_var} to register with (repeatable)")
         sub.add_argument("--dry-run", action="store_true", help="only say what would be done")
+        sub.add_argument("--verbose", action="store_true", help="say every step, with its files and folders")
         if name == "install":
+            sub.add_argument("--open", action="store_true", help="then build the Mac app where that is possible, and open it")
             sub.add_argument("--now", action="store_true", help="restart even while agents are working")
+    add("start", start, "start the daemon again when it does not answer")
     add("app", app_, "the OpenTeam app for this Mac: a window, a menu bar item and notices").add_argument("action", choices=["install", "remove"])
     add("status", status, "the daemon and recent rooms").add_argument("--limit", type=int, default=15)
     add("doctor", doctor, "check the installation and say how to fix it")
