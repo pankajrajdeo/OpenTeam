@@ -2,8 +2,8 @@
 // through parts/text.js, never as HTML.
 import { $ } from '../parts/element.js';
 import { button } from '../parts/button.js';
-import { lineUp } from '../parts/face.js';
-import { running } from '../parts/words.js';
+import { alsoPrograms, lineUp } from '../parts/face.js';
+import { entitle, running } from '../parts/words.js';
 import { api } from './server.js';
 import { app, named } from './state.js';
 import { hooks } from './hooks.js';
@@ -65,6 +65,8 @@ async function loadState() {
   await Promise.all([readState(), readWaiting()]);
   if (app.me) {
     document.body.classList.toggle('on-phone', !!app.me.device);
+    entitle(app.me.harnesses);
+    alsoPrograms(Object.keys(app.me.harnesses));
     if (lineUp(named().map((m) => m.name))) app.nodes.clear();
     drawFoot();
   }

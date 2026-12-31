@@ -9,7 +9,7 @@ import { api } from '../../app/server.js';
 
 const words = () => new URLSearchParams(location.hash.slice(1));
 export const address = (page, more = {}) => `#${new URLSearchParams({ settings: page, ...more })}`;
-export const place = () => { const at = words(); return { page: at.get('settings') || 'usage', of: at.get('of'), do: at.get('do') }; };
+export const place = () => { const at = words(); return { page: at.get('settings') || 'usage', of: at.get('of'), do: at.get('do'), with: at.get('with') }; };
 export const go = (page, more) => { location.hash = address(page, more); };
 
 export const backTo = (page, title) => h('a', { class: 'way-back', href: address(page) }, icon('back', 's'), title);

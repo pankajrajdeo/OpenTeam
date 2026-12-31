@@ -31,7 +31,8 @@ const SETTINGS = [
   ['Colours', 'Light, dark, or like the system', 'page', 'theme dark light night appearance mode color', () => colours()],
   ['Notices', 'Say when something waits for you', 'notices', 'notification alert push sound night quiet bell'],
   ['Keys of one letter', 'Such as ? for the list of keys', 'page', 'keyboard shortcut key hotkey', () => keySwitch()],
-  ['Coding agents', 'Which programs your team may use', 'page', 'claude codex antigravity copilot version switch off program install', {}, true],
+  ['Agents', 'The programs your team works with', 'programs', 'claude codex antigravity copilot opencode gemini cursor goose pi deep agents langchain langgraph langsmith qwen kimi grok droid cline mistral vibe acp a2a coding agent version switch off program install add harness provider', {}, true],
+  ['An agent of your own', 'By a command or an address', 'programs', 'custom url address command langsmith langgraph a2a acp server', { do: 'own' }, true],
 ];
 
 function all() {

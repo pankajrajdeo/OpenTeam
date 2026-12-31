@@ -25,7 +25,7 @@ export const firstSign = () => [able(), Object.values(app.me?.harnesses ?? {}).m
 
 function program(name) {
   const now = app.me.harnesses[name];
-  const [says, help] = !now?.ok ? [state('failed', now?.off ? 'Switched off' : now?.reason ?? 'Not found here'), now?.off ? h('a', { class: 'b low', href: '#settings=page' }, 'Switch on') : h('a', { class: 'b low', href: HOME[name], target: '_blank', rel: 'noreferrer' }, 'How to install')]
+  const [says, help] = !now?.ok ? [state('failed', now?.off ? 'Switched off' : now?.reason ?? 'Not found here'), now?.off ? h('a', { class: 'b low', href: '#settings=programs' }, 'Switch on') : h('a', { class: 'b low', href: HOME[name], target: '_blank', rel: 'noreferrer' }, 'How to install')]
     : signedOut(name) ? [state('yours', 'Not signed in'), h('a', { class: 'b low', href: '#settings=usage' }, 'Sign in')] : [state('done', 'Ready'), ''];
   return h('li', {}, brand(name), h('b', {}, label(name)), says, help);
 }
@@ -48,6 +48,6 @@ export function firstTeam() {
   return h('section', { class: 'first', 'aria-label': 'Your team' },
     h('h3', {}, 'Your team works with the programs and subscriptions you have'),
     h('ul', {}, Object.keys(STARTERS).map(program)),
-    h('div', { class: 'acts' }, go, h('a', { class: 'b plain', href: '#settings=crew&do=new' }, 'Choose the members myself')),
+    h('div', { class: 'acts' }, go, h('a', { class: 'b plain', href: '#settings=crew&do=new' }, 'Choose the members myself'), h('a', { class: 'b plain', href: '#settings=programs' }, 'Use another agent')),
     trouble ? h('p', { class: 'error', role: 'alert' }, trouble) : '');
 }

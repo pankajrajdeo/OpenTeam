@@ -5,7 +5,7 @@ import { face } from '../../../parts/face.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { form } from '../../../parts/field.js';
 import { pick } from '../../../parts/menu.js';
-import { app, named, ready } from '../../../app/state.js';
+import { app, mayLead, named, ready } from '../../../app/state.js';
 import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
 import { addProject, allowChanges, branches, branchesNow, endChanges } from '../../project/projects.js';
@@ -88,7 +88,7 @@ function leads() {
   const one = (name, about) => ({ title: label(name), about, face: face(name), checked: (lead ?? usual()) === name, act: () => choose({ lead: name === usual() ? null : name }) });
   return [
     { text: 'Answers when you name nobody. Does the work, or shares it among the team.' },
-    ...named().map((m) => one(m.name, label(m.harness))), ...ready().map((n) => one(n)),
+    ...named().filter((m) => mayLead(m.harness)).map((m) => one(m.name, label(m.harness))), ...ready().filter(mayLead).map((n) => one(n)),
     typeof lead === 'object' && lead ? { title: leadWords(lead), about: lead.effort ? `${lead.effort} effort` : '', checked: true } : null,
   ];
 }
@@ -166,7 +166,7 @@ const setAccess = (access) => set('access', { access }, { access });
 
 function web() {
   const on = !!setting().web;
-  return { title: 'Read the web', value: on ? 'On' : 'Off', tip: 'An address can carry out what an agent has read.', icon: 'web', stay: true, act: () => set('web', { on: !on }, { web: !on }) };
+  return { title: 'Read the web', value: on ? 'On' : 'Off', tip: 'Your team may search and open pages. Off for a project whose text must not get out: an address can carry it.', icon: 'web', stay: true, act: () => set('web', { on: !on }, { web: !on }) };
 }
 
 function access() {

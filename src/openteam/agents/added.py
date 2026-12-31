@@ -114,7 +114,7 @@ def _list(call):
 @route("POST", "/api/agents", "web", here=True)
 def _save(call):
     args, saved = call.args, config.saved_agents()
-    if len(saved) >= MOST:
+    if len(saved) >= MOST and not args.get("was"):
         raise refuse("invalid", f"There can be {MOST} agents at most.")
     if args.get("id"):
         name = str(args["id"])

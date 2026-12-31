@@ -6,7 +6,7 @@ import { face } from '../../parts/face.js';
 import { row, rows } from '../../parts/row.js';
 import { state } from '../../parts/state.js';
 import { label, list } from '../../parts/words.js';
-import { app, named } from '../../app/state.js';
+import { app, mayLead, named } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { engineWords, readModels } from './fields.js';
@@ -20,7 +20,7 @@ export function enter(at) {
   if (app.me.device || (!at.of && !at.do)) return undefined;
   if (at.of === 'lead') { const el = document.getElementById('lead'); el?.scrollIntoView({ block: 'center' }); el?.focus(); } else {
     const member = named().find((m) => m.name === at.of);
-    if (member || at.do === 'new') editMember(member ?? null);
+    if (member || at.do === 'new') editMember(member ?? null, at.with ?? undefined);
   }
   return address('crew');
 }
@@ -34,7 +34,7 @@ function member(m) {
 function lead() {
   const { harnesses, lead: now } = app.me;
   const el = h('select', { id: 'lead', 'aria-label': 'Team lead', onchange: (e) => act('lead', () => api('/api/crew', { lead: e.target.value || null }), hooks.reload) }, h('option', { value: '' }, 'Chosen for me'),
-    [...named().map((m) => m.name), ...Object.keys(harnesses).filter((n) => harnesses[n].ok || n === now)].map((n) => h('option', { value: n }, label(n))));
+    [...named().filter((m) => mayLead(m.harness)).map((m) => m.name), ...Object.keys(harnesses).filter((n) => (harnesses[n].ok && mayLead(n)) || n === now)].map((n) => h('option', { value: n }, label(n))));
   el.value = now ?? '';
   return [line('Team lead', 'Answers when you name nobody. Does the work, or shares it among the team and tells you the result.', el), wrongAt('lead')];
 }

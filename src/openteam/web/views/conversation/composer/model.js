@@ -5,7 +5,7 @@ import { brand } from '../../../parts/brand.js';
 import { face } from '../../../parts/face.js';
 import { pick } from '../../../parts/menu.js';
 import { label } from '../../../parts/words.js';
-import { app, named, ready } from '../../../app/state.js';
+import { app, mayLead, named, ready } from '../../../app/state.js';
 import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
 import { big, known, models, nameOf, readModels } from '../../settings/fields.js';
@@ -123,8 +123,9 @@ function items() {
     efforts.length ? { title: 'Effort', value: effort ? big(effort) : 'Default', more: () => [{ text: 'With more effort an answer is more thorough. It takes longer and uses more of your limit.' },
       ...['', ...efforts].map((e) => ({ title: e ? big(e) : 'Default', checked: (effort ?? '') === e, act: () => set(person, { harness, model: model || null, effort: e || null }) }))] } : null,
     person.fixed ? null : { title: 'Provider', value: [brand(harness, 'in'), label(harness)], more: () => [
-      ...ready().map((n) => ({ title: label(n), face: brand(n), checked: n === harness, stay: true, act: () => (n === harness ? null : set(person, { harness: n, model: null, effort: null })) })),
-      ...away.map((n) => ({ title: label(n), about: 'Not ready on this computer', face: brand(n), off: true }))] },
+      ...ready().filter((n) => !person.leads || mayLead(n)).map((n) => ({ title: label(n), face: brand(n), checked: n === harness, stay: true, act: () => (n === harness ? null : set(person, { harness: n, model: null, effort: null })) })),
+      ...(app.me.device ? [] : [...away.map((n) => ({ title: label(n), pill: 'Set up', face: brand(n), act: () => { location.hash = 'settings=programs'; } })),
+        { title: 'Add an agent…', icon: 'plus', foot: true, act: () => { location.hash = 'settings=programs'; } }])] },
   ];
 }
 

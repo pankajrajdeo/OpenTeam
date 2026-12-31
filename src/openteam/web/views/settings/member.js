@@ -20,9 +20,9 @@ async function remove(member) {
   });
 }
 
-export function editMember(member) {
+export function editMember(member, harness) {
   const account = h('div', {});
-  const picked = engine(member ?? {}, { onAgent: (name) => { accounts(); may.draw(name); reach.draw(name); } });
+  const picked = engine(member ?? { harness }, { onAgent: (name) => { accounts(); may.draw(name); reach.draw(name); } });
   const accounts = () => account.replaceChildren(accountField(picked.harness.value, picked.harness.value === member?.harness ? member.account : null, picked.forLogin));
   const [may, own, reach] = [helpers(member?.sub), skills(member?.skills), extras(member)];
   const gone = member ? button('Remove', async () => {

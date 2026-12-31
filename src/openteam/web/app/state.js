@@ -7,4 +7,6 @@ export const app = {
 };
 
 export const ready = () => Object.entries(app.me?.harnesses ?? {}).filter(([, s]) => s.ok).map(([n]) => n);
+// An agent at an address only answers: it has no files here and cannot give work to others.
+export const mayLead = (name) => app.me?.harnesses[name]?.kind !== 'url';
 export const named = () => app.me?.members ?? [];

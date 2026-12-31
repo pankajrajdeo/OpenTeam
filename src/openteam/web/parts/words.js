@@ -8,7 +8,10 @@ export const date = { format: (at) => (new Date(at).getFullYear() === new Date()
 export const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 export const size = (bytes) => (bytes == null ? '' : bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
 export const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-export const label = (name) => ({ lead: 'Team', crew: 'Team', human: 'You', openteam: 'OpenTeam' }[name] ?? (name ? name[0].toUpperCase() + name.slice(1) : ''));
+// The agents that the person added have a name of their own beside the one that is written after @.
+const titles = new Map();
+export const entitle = (agents) => { titles.clear(); for (const [name, a] of Object.entries(agents)) if (a.kind && a.kind !== 'cli') titles.set(name, a.label); };
+export const label = (name) => ({ lead: 'Team', crew: 'Team', human: 'You', openteam: 'OpenTeam' }[name] ?? titles.get(name) ?? (name ? name[0].toUpperCase() + name.slice(1) : ''));
 export const list = (names) => new Intl.ListFormat('en').format(names);
 // The lead answers as "Team". Inside a sentence that is "the team", or "your team" where the page speaks of it to the person.
 export const who = (name, team = 'the team') => (name === 'lead' || name === 'crew' ? team : label(name));
