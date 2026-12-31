@@ -73,7 +73,7 @@ export function approvalCard(a, many) {
     card.removeAttribute('aria-busy');
   };
   const once = mainButton('Allow once', decide(true, 'once'));
-  const acts = h('div', { class: 'acts' }, plainButton('Deny…', () => { acts.hidden = true; deny.hidden = false; why.focus(); }, { class: 'first' }), edit,
+  const acts = h('div', { class: 'acts' }, button('Deny…', () => { acts.hidden = true; deny.hidden = false; why.focus(); }, { class: 'first' }), edit,
     a.scopes.includes('run') && !app.me?.device ? button(a.kind === 'edit' ? 'Allow all changes in this task' : 'Allow it for this task', decide(true, 'run'), { class: 'wide-b' }) : '', once);
   const every = linkButton(h('span', {}, 'Allow this every time for “', h('bdi', {}, detail.routine?.name), '”'), decide(true, 'every'));
   const all = detail.hidden ? whole(a, [...acts.children].slice(1), problem) : '';

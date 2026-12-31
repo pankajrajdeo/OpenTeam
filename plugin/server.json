@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.pankajrajdeo/openteam",
+  "title": "OpenTeam",
+  "description": "Claude Code, Codex and Antigravity as a team, on your own computer and subscriptions.",
+  "repository": {
+    "url": "https://github.com/pankajrajdeo/OpenTeam",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "openteam",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "stdio"
+        }
+      ]
+    }
+  ]
+}

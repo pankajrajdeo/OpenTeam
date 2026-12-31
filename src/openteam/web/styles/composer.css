@@ -45,18 +45,22 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .loud i { width: 3px; height: 20px; border-radius: 2px; background: var(--accent); transform: scaleY(.15); transition: transform var(--press) linear; }
 .attached { display: flex; flex-wrap: wrap; gap: var(--s8); max-height: max(116px, 28dvh); padding: var(--s8) var(--s8) 0; overflow-y: auto; }
 
-/* Below it: where, and how far. */
+/* Below it: where, and how far. Nothing here shrinks: where there is no room, ground.js takes words away one item at a time. */
 .ground { display: flex; gap: var(--s4); padding: 2px var(--s4) 0; }
-.ground button { position: relative; display: flex; min-width: 0; min-height: 28px; align-items: center; padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--text); font-size: var(--t13); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.ground button { position: relative; display: flex; flex: none; min-height: 28px; align-items: center; justify-content: center; padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--text); font-size: var(--t13); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .ground button::after { content: ""; position: absolute; inset: -2px 0 -6px; } .ground button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
-.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } #model .effort { flex: 0 99 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ground .nearly { flex: none; color: var(--you-text); } .ground .on-web { margin-inline-start: 10px; } .ground .far .on-web, .ground .far .on-web svg { color: var(--quiet); } .ground button svg { color: var(--quiet); } #place { flex: none; max-width: 40%; } #access { flex: none; } #model { margin-left: auto; } .ground .chev { margin-inline-start: 6px; } #access.far, #access.far svg { color: var(--far); } #model .effort { color: var(--quiet); }
-@media (max-width: 480px) { .ground { gap: 0; } #place:has(~ #branch:not([hidden])) ~ #access .cut { display: none; } #model { flex: none; max-width: 45%; } .ground .chev { display: none; } #model .effort { display: none; } }
+.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .cut { max-width: 22ch; } #model .effort { color: var(--quiet); } .ground .nearly { flex: none; color: var(--you-text); } .ground .on-web { margin-inline-start: 10px; } .ground .far .on-web, .ground .far .on-web svg { color: var(--quiet); } .ground button svg { color: var(--quiet); } #access.far, #access.far svg { color: var(--far); } #model { margin-left: auto; } .ground .chev { margin-inline-start: 6px; }
+.ground .effort.tiny { display: none; } .ground .tiny .cut { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .ground button.tiny .chev { display: none; } .ground button.tiny { min-width: 32px; } .ground button.tiny .effort { display: none; }
+@media (max-width: 480px) { .ground { gap: 0; } .ground button { padding: 0 6px; } .ground .chev { margin-inline-start: 2px; } }
 
 /* Under the first conversations: what one can ask. */
 .ideas { display: grid; justify-items: start; gap: var(--s12); margin-top: var(--s24); padding: 0 var(--s8); }
-.ideas.spent { visibility: hidden; } .ideas ul { width: 100%; } .ideas li + li { border-top: 1px solid var(--line); }
-.first { width: 100%; } .first h3 { font-weight: 500; } .first li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s12); min-height: 48px; } .first li > b { font-weight: 500; } .first .acts { justify-content: flex-start; margin-top: var(--s8); }
-.ideas li button { width: 100%; min-height: 44px; padding: var(--s8); border: 0; background: none; color: var(--quiet); text-align: start; cursor: pointer; }
+.ideas.spent { visibility: hidden; } .ideas > ul { width: 100%; } .ideas > ul > li + li { border-top: 1px solid var(--line); }
+.getting { width: 100%; padding: var(--s4) var(--s12) var(--s8) var(--s16); border: 1px solid var(--line); border-radius: var(--r-out); }
+.getting header, .getting p { display: flex; align-items: center; gap: var(--s8); min-height: var(--control); } .getting h3 { font-size: var(--t14); font-weight: 600; } .getting header > .b { margin-inline-start: auto; } .getting p { flex-wrap: wrap; justify-content: space-between; }
+.first-run { width: 100%; } .first-run h3 { font-weight: 500; } .first-run li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s12); min-height: 48px; } .first-run li > b { font-weight: 500; } .first-run .acts { justify-content: flex-start; margin-top: var(--s8); }
+.first-run .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s16); margin-top: var(--s12); }
+.ideas > ul > li > button { width: 100%; min-height: 44px; padding: var(--s8); border: 0; background: none; color: var(--quiet); text-align: start; cursor: pointer; }
 
 /* The lists after @ and /, over the box. */
 .mentions { position: absolute; inset: auto auto calc(100% + 6px) 0; z-index: var(--z-float); width: min(420px, 100%); max-height: min(340px, 40dvh); padding: var(--s4); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-out); background: var(--raised); box-shadow: var(--float), 0 0 0 1px light-dark(transparent, var(--line)); }
@@ -67,11 +71,12 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .menu-rows .way-fig { color: inherit; }
 
 /* A new conversation: the question and the box in the middle, nothing else. */
-.work.begins { justify-content: center; } .work.begins > .top { position: absolute; inset: 0 0 auto; }
-.work.begins > .scroll { flex: 0 1 auto; } .work.begins > .dock { margin-bottom: 20vh; } @media (min-height: 700px) { .work.begins .compose-text textarea { min-height: 64px; } }
+.work.begins { overflow-y: auto; } .work.begins > .top { flex: none; margin-bottom: auto; }      /* centred by the two auto margins; taller than the window, it scrolls from the top */
+.work.begins > .scroll { flex: none; overflow: visible; } .work.begins > .dock { flex: none; } .work.begins::after { content: ""; flex: 0 1 20vh; margin-top: auto; }
+@media (min-height: 700px) { .work.begins .compose-text textarea { min-height: 64px; } }
 
 @media (hover: hover) and (pointer: fine) {
-  .ideas li button:hover { color: var(--text); }
+  .ideas > ul > li > button:hover { color: var(--text); }
   .slot:enabled:not(.send):hover, .ground button:hover, button.says:hover { background: var(--hover); } .ground button:hover { color: var(--text); }
   .tile:hover:not([aria-expanded="true"])::before { display: block; }
   .tile:hover:not([aria-pressed="true"]) { background: var(--hover); }
@@ -79,8 +84,8 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 }
 /* A card that waits for the person needs the room. Plus has what is below the box then. */
 @media (max-width: 700px), (max-height: 640px) { .dock:has(.yours-card) :is(.crew-row, .ground, .link-card, .attached) { display: none; } }
-@media (max-height: 480px) { .compose-text textarea { max-height: 84px; } .ground { display: none; } .work.begins > .dock { margin-bottom: 0; } }
-@media (pointer: coarse) { .ground button { min-height: 36px; } .ground button::after { inset: -2px 0 -6px; } button.says::after { inset: -14px 0 0; } }
+@media (max-height: 480px) { .compose-text textarea { max-height: 84px; } .ground { display: none; } .work.begins::after { display: none; } }
+@media (pointer: coarse) { .ground button { min-width: 44px; min-height: 36px; } .ground button::after { inset: -2px 0 -6px; } button.says::after { inset: -14px 0 0; } }
 body.keyboard .compose-text textarea { max-height: calc(var(--seen) * .3); } body.keyboard .ground { display: none; }
 @media (prefers-reduced-motion: reduce) { .tile, .slot, .loud i { transition: none; } .slot:active { transform: none; } }
 @media (forced-colors: active) { .compose-box, .tile { border: 1px solid; } .tile[aria-pressed="true"], .mentions li[aria-selected="true"] { outline: 2px solid Highlight; } .mirror { display: none; } }

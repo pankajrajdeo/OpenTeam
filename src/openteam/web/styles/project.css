@@ -1,7 +1,7 @@
 /* The page of a project with its tabs, what goes on in all of them, and the choice of a folder for a new one. */
 .project-frame { max-width: 1168px; margin: 0 auto; padding: 0 var(--s24) var(--s48); }
 .project-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s12); margin-bottom: var(--s16); border-bottom: 1px solid var(--line); } .project-top .tabs { margin-left: -10px; } .project-top .tabs .st { gap: 4px; }
-.project-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s32); }
+.project-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s32); } #project-body > .note { margin-bottom: var(--s24); }
 .project-frame h2 { font-size: var(--t16); }
 .part-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s12); min-height: 40px; margin-bottom: var(--s4); } .part-head > .b { margin-left: auto; }
 .halves { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--s32) var(--s48); }

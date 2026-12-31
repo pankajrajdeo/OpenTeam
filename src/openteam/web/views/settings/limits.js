@@ -1,7 +1,7 @@
 // What is left of each account: said at the upper right when one comes near its limit, and read by the pages of the settings.
 import { $, h } from '../../parts/element.js';
 import { clock, compact, date, label, list, weekday } from '../../parts/words.js';
-import { meter } from '../../parts/meter.js';
+import { gauge, meter } from '../../parts/meter.js';
 import { app } from '../../app/state.js';
 import { address, source } from './page.js';
 
@@ -30,14 +30,20 @@ export const reached = (login, name) => (login.limits?.hit ? `The limit is reach
 const shown = () => (usage.data?.harnesses ?? []).filter((a) => a.ok);
 const used = (a) => (a.paid ? 0 : a.hit ? 100 : a.tight?.used ?? 0);
 
-// Only when a limit comes near, and then in words. The rest stands in the settings.
+// Only when a limit comes near: in words where there is room, else a ring and the number, with the words as its name. The rest stands in the settings.
 function head() {
   const near = shown().reduce((a, b) => (!a || used(b) > used(a) ? b : a), null);
   const host = $('usage');
   host.hidden = !near || used(near) < 80;
   if (host.hidden) return;
   if (!$('usage-open')) host.replaceChildren(h('button', { type: 'button', id: 'usage-open', class: 'b plain low', popovertarget: 'usage-pop' }));
-  $('usage-open').textContent = near.hit ? `${near.label}: limit reached` : `${near.label}: ${near.tight.used}% used`;
+  const words = near.hit ? `${near.label}: limit reached` : `${near.label}: ${near.tight.used}% used`;
+  const button = $('usage-open');
+  if (button.dataset.words !== words) {
+    button.dataset.words = button.title = words;
+    button.setAttribute('aria-label', words);
+    button.replaceChildren(gauge(near.hit ? 100 : near.tight.used), h('span', { class: 'full' }, words), h('span', { class: 'short' }, near.hit ? 'Limit' : `${near.tight.used}%`));
+  }
   if ($('usage-pop').matches(':popover-open')) popover();
 }
 

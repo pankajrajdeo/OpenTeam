@@ -462,6 +462,8 @@ class Claude(Adapter):
     OTHER_TYPES = ("general-purpose", "claude", "Explore", "Plan", "claude-code-guide", "statusline-setup", "web-fetch", "fork")
 
     def build(self, spec, rundir):
+        # Its documentation says that `--bare`, which does not use the subscription's sign-in, will become the default for `-p`.
+        # There is no option against it (2.1.311). When one appears it goes here; until then accounts.py says what happened.
         servers = {}
         if spec.mcp_url:
             servers[SERVER] = {"type": "http", "url": spec.mcp_url,

@@ -57,15 +57,15 @@ export function firstTeam() {
   const gone = missing();
   const here = Object.keys(STARTERS).filter((n) => app.me.harnesses[n] && !gone.some((p) => p.name === n) && (known || app.me.harnesses[n].ok));
   if (!here.length) {
-    return h('section', { class: 'first', 'aria-label': 'Your team' }, !known ? h('p', { role: 'status' }, state('doing', 'Looking which programs are on this computer'))
+    return h('section', { class: 'first-run', 'aria-label': 'Your team' }, !known ? h('p', { role: 'status' }, state('doing', 'Looking which programs are on this computer'))
       : [h('h3', {}, 'Which of these do you pay for?'), h('p', { class: 'quiet' }, 'Your team works with a subscription you already have. One is enough.'), h('ul', {}, gone.map(offer)), wrongNow()]);
   }
   const names = known ? able() : [];
   const go = names.length ? button(names.length > 1 ? `Make a team of ${names.length}` : `Make ${label(names[0])} a member`, () => begin(names, go), { class: 'main' }) : '';
-  return h('section', { class: 'first', 'aria-label': 'Your team' },
+  return h('section', { class: 'first-run', 'aria-label': 'Your team' },
     h('h3', {}, 'Your team works with the programs and subscriptions you have'),
     h('ul', {}, here.map(program)),
     h('div', { class: 'acts' }, go, h('a', { class: 'b plain', href: '#settings=crew&do=new' }, 'Choose the members myself'), h('a', { class: 'b plain', href: '#settings=programs' }, 'Use another agent')),
-    gone.length ? h('p', { class: 'quiet small' }, `Do you also have ${gone.map((p) => p.plan).join(' or ')}? `, gone.flatMap((p, i) => [i ? ' ' : '', linkButton(`Install ${p.label}`, () => ask(p))])) : '',
+    gone.length ? h('p', { class: 'others quiet small' }, h('span', {}, `Do you also have ${gone.map((p) => p.plan).join(' or ')}?`), gone.map((p) => linkButton(`Install ${p.label}`, () => ask(p)))) : '',
     wrongNow());
 }

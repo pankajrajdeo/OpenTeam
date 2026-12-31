@@ -44,7 +44,7 @@ const headOf = (tool) => [markOf(tool), `Sign in to ${nameOf(tool)}`];
 export async function signIn(tool, then = show) {
   const box = h('div', { class: 'stacked' }, h('p', { role: 'status' }, state('doing', 'Asking the service how to sign in')), h('div', { class: 'acts' }, cancel()));
   dialog(headOf(tool), box);
-  const stop = (message) => box.replaceChildren(h('p', { class: 'error', role: 'alert' }, message), h('div', { class: 'acts' }, button('Close', close), button('Try again', () => signIn(tool, then))));
+  const stop = (message) => box.replaceChildren(h('p', { class: 'error', role: 'alert' }, message), h('div', { class: 'acts' }, button('Try again', () => signIn(tool, then))));
   const here = () => box.isConnected && box.closest('dialog').open;
   let way;
   try { way = await api(`/api/tools/${tool.name}/signin`, {}); } catch (error) {

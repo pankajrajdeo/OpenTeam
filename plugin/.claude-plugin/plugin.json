@@ -1,0 +1,9 @@
+{
+  "name": "openteam",
+  "description": "Call Claude Code, Codex and Antigravity as a team. Needs OpenTeam on this computer.",
+  "author": {
+    "name": "Pankaj Rajdeo"
+  },
+  "repository": "https://github.com/pankajrajdeo/OpenTeam",
+  "license": "Apache-2.0"
+}

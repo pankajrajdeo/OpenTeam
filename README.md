@@ -6,7 +6,7 @@ In OpenTeam, people and coding agents work together as a team on a project. The 
 
 ![A conversation about a shop: who works on which task, one task that waits for you, and a member running the tests](docs/page.png)
 
-OpenTeam contains no model and needs no API key. It starts the command-line tools you already have, signed in as you are, and every turn counts against those plans.
+OpenTeam contains no model and needs no API key. OpenTeam starts the makers' own unchanged programs, signed in by you, and never reads, stores or passes on the sign-in of your Claude, ChatGPT or Google plan. Every turn counts against those plans.
 
 ```
 Web page on your computer or phone ------+
@@ -105,7 +105,19 @@ The agents work in your agent's folder and is read-only unless a seat is given `
 
 Because a seat may be given `write`, some agents ask you before they start or continue a room. In Codex you can approve this for good, which `codex exec` needs because it cannot ask: put `default_tools_approval_mode = "approve"` under `[mcp_servers.openteam]` in its `config.toml`.
 
-**Other agents can join too.** On this computer: OpenCode, Gemini CLI, GitHub Copilot, Cursor, goose, Pi, Deep Agents, Qwen Code, Kimi Code, Grok, Droid, Mistral Vibe, or any command that speaks the [Agent Client Protocol](https://agentclientprotocol.com). Somewhere else: an agent of LangSmith or LangGraph, or any other that speaks [A2A](https://a2a-protocol.org), by its address. Those on this computer run in a sandbox. Only OpenCode and a LangGraph server were tried in real work so far; [the list](docs/ADAPTERS.md#agents-that-a-person-adds) says what was seen of the others, and [SECURITY.md](SECURITY.md#agents-that-you-add) what the sandbox does not protect.
+**Other agents can join too.** On this computer: OpenCode, Gemini CLI (not with a personal Google plan: since June 2026 those [use Antigravity](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)), GitHub Copilot, Cursor, goose, Pi, Deep Agents, Qwen Code, Kimi Code, Grok, Droid, Mistral Vibe, or any command that speaks the [Agent Client Protocol](https://agentclientprotocol.com). Somewhere else: an agent of LangSmith or LangGraph, or any other that speaks [A2A](https://a2a-protocol.org), by its address. Those on this computer run in a sandbox. Only OpenCode and a LangGraph server were tried in real work so far; [the list](docs/ADAPTERS.md#agents-that-a-person-adds) says what was seen of the others, and [SECURITY.md](SECURITY.md#agents-that-you-add) what the sandbox does not protect.
+
+### As a plugin
+
+With OpenTeam installed, the repository is also a plugin that brings the tools and a short skill that says when to call the team. `openteam install` has registered the tools already, so this is for an agent that was set up without it, or for the skill.
+
+```sh
+claude plugin marketplace add pankajrajdeo/OpenTeam && claude plugin install openteam@openteam
+codex plugin marketplace add pankajrajdeo/OpenTeam && codex plugin add openteam@openteam
+git clone https://github.com/pankajrajdeo/OpenTeam && agy plugin install ./OpenTeam/plugin
+```
+
+<!-- mcp-name: io.github.pankajrajdeo/openteam -->
 
 ## Slack, Microsoft Teams and Telegram
 
@@ -148,7 +160,7 @@ What it does not protect against:
 - Read-only is not equally strict everywhere. Codex runs in an operating system sandbox, but its shell can read any file you can read. The others are kept in the folder by tool and permission rules, not by a sandbox. Antigravity cannot list or search folders when read-only, and a turn in which it tries to read elsewhere ends without an answer.
 - Antigravity runs the hooks and MCP servers that a project brings along (`.agents/hooks.json`, `mcp_config.json`, plugins and agents), even for a read-only seat, and has no switch against it. So OpenTeam does not start Antigravity in such a project and says which files are the reason.
 - A command that you allow runs with all your rights, except with Codex, which keeps its workspace sandbox. So does every command of a seat that an agent on this computer started with `write`.
-- A seat with `web` can send out what it has read, inside the address of a page. It is off by default, never on for work from a chat app, and on the page only where you switch it on.
+- A seat with `web` can send out what it has read, inside the address of a page. The web is on for what you begin yourself (on the page, in a routine, from your own coding agent), and you can switch it off for a conversation below the message box. It is off for work from a chat app and for a request from GitHub.
 - Text in your files can mislead an agent. Answers from seats are marked as untrusted, but judge them yourself.
 - Known forms of secrets are removed before anything is stored or posted. Other secrets are not recognised.
 - What is said in Slack, Microsoft Teams or Telegram is stored there, and administrators of Slack or Microsoft Teams may be able to read it.

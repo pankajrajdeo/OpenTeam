@@ -29,7 +29,7 @@ function project(p) {
   const el = row({ title: p.name, about: [h('span', {}, p.folder ?? ''), p.blocked ? h('span', { class: 'error' }, blockedWords(p)) : '',
     h('span', {}, p.checks?.length ? `Checked with ${list(p.checks)}` : 'No checks yet'), open ? h('span', {}, `Changes without asking are allowed until ${clock.format(p.until * 1000)}`) : '', waits ? state('yours', `${count(waits, 'check')} proposed`) : ''],
   end: app.me.device ? '' : h('span', { class: 'acts' }, plainButton('Checks', () => editChecks(p.name), { class: 'low', 'aria-label': `Setup and checks of ${p.name}` }), more) });
-  if (p.blocked) el.append(h('div', { class: 'acts under left' }, blockedActs(p)));
+  if (p.blocked) el.append(h('div', { class: 'acts under' }, blockedActs(p)));
   el.append(wrongAt(`project ${p.name}`));
   return el;
 }

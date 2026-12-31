@@ -5,7 +5,7 @@ dialog:has(.pull-form) { width: min(640px, calc(100vw - 32px)); }
 .pull-line { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s12) var(--s24); } .pull-line .f { flex: 1 1 200px; max-width: 280px; }
 .pull-files { max-height: 320px; min-width: 0; overflow: auto; }
 .sent-file > summary { display: flex; align-items: center; gap: var(--s8); min-height: var(--control); list-style: none; cursor: pointer; outline-offset: -2px; } .sent-file .path { flex: 0 1 auto; }
-.look { display: grid; grid-template-columns: auto minmax(0, 1fr); } .look > :not(svg, h3) { grid-column: 1 / -1; } .look > svg { color: var(--bad); } .look li { overflow-wrap: anywhere; }
+.look { display: grid; grid-template-columns: auto minmax(0, 1fr); } .look > :not(svg, h3) { grid-column: 1 / -1; } .look.bad > svg { color: var(--bad); } .look li { overflow-wrap: anywhere; }
 .pull-end { display: grid; gap: var(--s4); padding-top: var(--s16); border-top: 1px solid var(--line); }
 
 /* What came back: the line under the title, the panel, and the word in the list. */

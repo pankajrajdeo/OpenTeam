@@ -21,7 +21,9 @@ export const blockedActs = (p) => {
   const open = p.allow && app.me.opens ? button('Open System Settings', () => settings().catch((error) => hooks.tell('blocked', error.message)), { class: 'low' }) : '';
   return [open, again];
 };
-export const blockedWords = (p) => (p.allow ? `${p.blocked}${/click Allow/.test(p.blocked) ? '' : ' Switch the folder on for OpenTeam under Files and Folders.'}` : p.blocked);
+// The path stands beside it already, so "this folder" is enough.
+export const blockedWords = (p) => (!p.allow ? p.blocked.replace(`The folder ${p.folder} `, 'This folder ') : /click Allow/.test(p.blocked) ? 'macOS is probably asking you now whether OpenTeam may read this folder. Click Allow in its question.'
+  : 'macOS has not allowed OpenTeam to read this folder. Switch it on for OpenTeam under Files and Folders.');
 export const blockedNote = (p) => badNote(blockedWords(p), ...blockedActs(p));
 
 export function pickBlocked(el, name) {
@@ -29,7 +31,7 @@ export function pickBlocked(el, name) {
   if (!p?.blocked) return;
   pick(el, 'What to do about the folder', [
     { text: blockedWords(p) },
-    p.allow && app.me.opens && { title: 'Open System Settings', about: 'Switch the folder on for OpenTeam under Files and Folders', act: () => settings().catch((error) => hooks.tell('blocked', error.message)) },
+    p.allow && app.me.opens && { title: 'Open System Settings', act: () => settings().catch((error) => hooks.tell('blocked', error.message)) },
     { title: 'Check again', act: () => look(name) },
   ].filter(Boolean));
 }

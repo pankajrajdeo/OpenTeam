@@ -1,0 +1,13 @@
+{
+  "name": "openteam",
+  "owner": { "name": "Pankaj Rajdeo" },
+  "description": "Call Claude Code, Codex and Antigravity as a team from the agent you work in.",
+  "plugins": [
+    {
+      "name": "openteam",
+      "source": "./plugin",
+      "description": "The OpenTeam tools and one skill that says when to use them. OpenTeam itself has to be installed.",
+      "category": "Productivity"
+    }
+  ]
+}
