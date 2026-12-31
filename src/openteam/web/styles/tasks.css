@@ -59,6 +59,14 @@
   margin-top: var(--s4);
   margin-left: -10px;
 }
+.second > div {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  min-height: var(--small);
+  margin-left: 10px;
+  font-size: var(--t14);
+}
 
 .board {
   container: board / inline-size;

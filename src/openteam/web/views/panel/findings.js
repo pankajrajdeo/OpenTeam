@@ -7,13 +7,14 @@ import { face } from '../../parts/face.js';
 import { coded } from '../../parts/text.js';
 import { count, label, list, visible } from '../../parts/words.js';
 import { api } from '../../app/server.js';
+import { hooks } from '../../app/hooks.js';
 import { below, changer, find, keptRemark, remarksOf, tell } from './remarks.js';
 
 const OPEN = ['open', 'still'];
 export const isOpen = (f) => OPEN.includes(f.state);
-const where = (f) => (f.line ? `${f.path}:${f.line}` : (f.path ?? ''));
+export const where = (f) => (f.line ? `${f.path}:${f.line}` : (f.path ?? ''));
 // A member's words go along as a report to check, never as if the person had said them.
-const quoted = (f) =>
+export const quoted = (f) =>
   [f.title, f.why, f.fix && `Smallest repair: ${f.fix}`].filter(Boolean).join('\n').replace(/^/gm, '> ');
 
 export function tally(found) {
@@ -72,11 +73,11 @@ function one(f, view) {
       h('p', { class: 'quiet small' }, f.note ? `You left it as it is: ${f.note}` : 'You left it as it is.'),
     );
   const said = h('p', { class: 'small', role: 'status' });
-  const send = (press, text, to) =>
+  const send = (press, to, work) =>
     busy(press, async () => {
       said.textContent = '';
       try {
-        await tell(text, to);
+        await work();
         said.className = 'small quiet';
         said.textContent = `Sent to ${label(to)}.`;
         return true;
@@ -100,11 +101,15 @@ function one(f, view) {
           return;
         }
         if (
-          await send(
-            e.currentTarget,
-            `About your finding${f.path ? ` at \`${where(f)}\`` : ''}:\n\n${quoted(f)}\n\n${question.value.trim()}`,
-            f.seat,
-          )
+          // To the room of the check, where the member still knows what it saw.
+          await send(e.currentTarget, f.seat, async () => {
+            await api(`/api/rooms/${encodeURIComponent(f.room)}/say`, {
+              text: `About your finding${f.path ? ` at \`${where(f)}\`` : ''}:\n\n${quoted(f)}\n\n${question.value.trim()}`,
+              to: [f.seat],
+              request_id: crypto.randomUUID(),
+            });
+            hooks.refresh();
+          })
         ) {
           asking.hidden = true;
           question.value = '';
@@ -116,7 +121,7 @@ function one(f, view) {
   const who = changer();
   return h(
     'div',
-    { class: 'one' },
+    { class: 'one', tabindex: '-1', 'data-finding': f.id },
     head,
     f.why ? h('p', { class: 'words', dir: 'auto' }, coded(f.why)) : '',
     f.fix
@@ -136,10 +141,12 @@ function one(f, view) {
       button(
         `Ask ${label(who)} to repair it`,
         (e) =>
-          send(
-            e.currentTarget,
-            `Repair what ${label(f.seat)} found${f.path ? ` at \`${where(f)}\`` : ''}. Check it first; these are its words:\n\n${quoted(f)}`,
-            who,
+          send(e.currentTarget, who, () =>
+            tell(
+              `Repair what ${label(f.seat)} found${f.path ? ` at \`${where(f)}\`` : ''}. Check it first; these are its words:\n\n${quoted(f)}`,
+              who,
+              { repairs: [f.id] },
+            ),
           ),
         { class: 'low' },
       ),

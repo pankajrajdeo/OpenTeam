@@ -34,7 +34,7 @@ ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"      # without 0 O 1 I L, which loo
 CODE_S, CODE_TRIES = 600, 5
 APP_PATH = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 # Everything else that changes something is refused to a phone, also a route that is added later.
-PHONE_POSTS = re.compile(r"/api/(thread|link/start|pulls/\d+/(look|seen|ask)|tasks|files|push|stop-everything|rooms/[^/]+/(say|cancel|model)|conversations/[^/]+/(access|web|hours|shelf|rename|looked)|approvals/\d+)")
+PHONE_POSTS = re.compile(r"/api/(thread|link/start|pulls/\d+/(look|seen|ask)|tasks|files|push|stop-everything|rooms/[^/]+/(say|cancel|model|check)|conversations/[^/]+/(access|web|hours|shelf|rename|looked)|approvals/\d+)")
 # What a phone sees before it is paired: the small page for the code, and what installing it needs.
 OPEN_FILES = re.compile(r"(/v/[0-9a-f]{12})?/(views/pair\.js|app/theme\.js|styles/(tokens|base|parts|pair)\.css|assets/icon(-tiny)?\.svg|assets/icon-[\w-]+\.png|manifest\.webmanifest|sw\.js|offline\.html|assets/fonts/[\w.-]+\.woff2)")
 PUSH_HOSTS = re.compile(r"(.+\.push\.apple\.com|fcm\.googleapis\.com|(.+\.)?push\.services\.mozilla\.com)")

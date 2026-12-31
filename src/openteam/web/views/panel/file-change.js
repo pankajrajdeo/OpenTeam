@@ -142,7 +142,9 @@ export function fileView(file, i, all, view) {
     h('div', { class: 'file-head' }, toggle, seen),
     body,
   );
-  show(opened.get(key) ?? (!f.seen && (all < 6 || i < 2 || found() > 0)));
+  // On a phone what was found comes first, and the lines when they are asked for.
+  const listed = view.findings.length > 0 && matchMedia('(max-width: 700px)').matches;
+  show(opened.get(key) ?? (!f.seen && !listed && (all < 6 || i < 2 || found() > 0)));
   const take = (next) => {
     const same = next.patch === f.patch && next.gone === f.gone;
     f = next;

@@ -205,11 +205,13 @@ class Handout:
 
     def _wake(self, run: dict, news: list[dict]) -> None:
         core = self.core
+        if (told := core.reviews.of_work(run, news)) is None:     # a second agent checks the whole result first (review.py)
+            return
         with self.db.tx():
             run = core._run(run["id"])
             if run["state"] not in ("queued", "running", "needs_input"):
                 return
-            seqs, joined = [], next((t for t in reversed(news) if t["checked"] or json.loads(t["files"] or "[]")), None)
+            seqs, joined = told, next((t for t in reversed(news) if t["checked"] or json.loads(t["files"] or "[]")), None)
             for t in news:
                 files = json.loads(t["files"] or "[]")
                 changed = f" Changed and joined: {', '.join(files[:12])}{' and more' if len(files) > 12 else ''}." if files else ""

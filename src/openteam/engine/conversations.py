@@ -38,8 +38,10 @@ class Conversations:
         children = self.db.all("SELECT * FROM rooms WHERE parent_room=?", lead["id"]) if lead else []
         if door in CHATS:
             children = [c for c in children if c["origin"] == door and c["origin_ref"] in (None, ref)]
-        teams = [r for r in own if not r["lead"]] + children
-        return lead, sorted({r["id"]: r for r in teams}.values(), key=lambda r: -r["updated"])
+        teams = {r["id"]: r for r in [r for r in own if not r["lead"]] + children}
+        checks = self.db.all(f"SELECT DISTINCT room FROM reviews WHERE auto<2 AND room IN ({','.join('?' * len(teams))})", *teams) if teams else []
+        last = {r["room"] for r in checks}           # a room in which somebody only checked comes after those that do the work
+        return lead, sorted(teams.values(), key=lambda r: (r["id"] in last, -r["updated"]))
 
     def family(self, room_id: str) -> list[str]:
         """Every room of the conversation that a room belongs to."""
@@ -260,6 +262,7 @@ class Conversations:
             for one in ids:
                 self.core.files.drop(one)
                 self.core.tasks.forget(one)
+                self.core.reviews.forget(one)
                 self.db.run("DELETE FROM pull_events WHERE pull IN (SELECT id FROM pulls WHERE room=?)", one)
                 for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs", "pulls", "seen", "findings", "orders", "backs", "proposals"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)

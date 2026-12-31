@@ -239,6 +239,48 @@
   background: var(--side);
 }
 
+/* the check by a second agent */
+.review {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: var(--s8) 10px;
+  align-items: start;
+}
+.review > div:not(.acts) {
+  display: grid;
+  gap: 2px;
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+}
+.review > svg {
+  margin: 2px 3px;
+  color: var(--quiet);
+}
+.review .came {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s8);
+}
+.review .came b {
+  font-weight: 600;
+}
+.review .found {
+  display: none;
+  gap: var(--s4);
+  margin-top: var(--s8);
+}
+.fill > .loose > .review:not(:last-child) {
+  margin-bottom: var(--s12);
+}
+@container panel (max-width: 559px) {
+  .review > .acts {
+    grid-column: 2;
+  }
+  .review .found {
+    display: grid;
+  }
+}
+
 /* reading in order */
 .step-view {
   padding-bottom: var(--s16);

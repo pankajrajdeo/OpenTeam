@@ -71,15 +71,16 @@ def points(cwd: str, raw) -> list[dict]:
     return out
 
 
-def _of(core, room: str, where: str = "1", *args) -> list[dict]:
+def of(core, room: str, where: str = "1", *args) -> list[dict]:
     """Findings of the whole conversation that a room belongs to."""
     rooms = core.family(room)
     return core.db.all(f"SELECT * FROM findings WHERE room IN ({','.join('?' * len(rooms))}) AND {where} ORDER BY id", *rooms, *args)
 
 
 def to_settle(core, turn: dict) -> list[dict]:
-    """The findings that this member reported and nobody has closed."""
-    return _of(core, turn["room"], "seat=? AND state IN ('open','still')", turn["seat"])
+    """The findings that this member reported and nobody has closed. Who checks a change a second time settles those of the first time, whoever reported them."""
+    again = core.db.value("SELECT flow IS NOT NULL AND json_extract(flow,'$.review.round')>1 FROM runs WHERE id=?", turn["run"])
+    return of(core, turn["room"], "(seat=? OR ?) AND state IN ('open','still')", turn["seat"], bool(again))
 
 
 def settled(core, turn: dict, raw) -> list[dict]:
@@ -94,11 +95,13 @@ def settled(core, turn: dict, raw) -> list[dict]:
 
 def record(core, turn: dict, answer: dict) -> None:
     """When the answer of a checking turn is saved. The caller holds the transaction."""
-    closed = [f for f in _of(core, turn["room"]) if f["state"] == "dismissed"]
+    closed = [f for f in of(core, turn["room"]) if f["state"] == "dismissed"]
     for one in answer.get("settled") or []:
         core.db.run("UPDATE findings SET state=?, note=?, by=? WHERE id=? AND state!='dismissed'", one["state"], one["note"] or None, turn["seat"], one["id"])
-    if answer.get("findings") == "none":            # nothing must be repaired: what it reported in this run is repaired
-        core.db.run("UPDATE findings SET state='repaired', by=? WHERE run=? AND seat=? AND state IN ('open','still')", turn["seat"], turn["run"], turn["seat"])
+    if answer.get("findings") == "none":            # nothing must be repaired: what it reported in this run, or was to look at again, is repaired
+        named = {one["id"] for one in answer.get("settled") or []}
+        again = [f["id"] for f in to_settle(core, turn) if f["id"] not in named and (f["run"] == turn["run"] or f["asked"] or f["weight"] == "must")]
+        core.db.run(f"UPDATE findings SET state='repaired', by=? WHERE id IN ({','.join('?' * len(again)) or 'NULL'})", turn["seat"], *again)
     for one in answer.get("points") or []:
         # What the person has set aside does not come back under the same place or name.
         before = next((f for f in closed if f["path"] == one["path"] and (one["quote"] and f["quote"] == one["quote"] or f["title"] == one["title"])), None)
@@ -113,15 +116,15 @@ def stands(core, turn: dict) -> bool:
     return not rows or any(r["state"] != "dismissed" for r in rows)
 
 
-def _line(f: dict) -> str:
+def line(f: dict) -> str:
     where = f"{f['path']}:{f['line']}" if f["line"] else f["path"] or "no place"
     return f"#{f['id']} ({f['weight']}, by {f['seat']}, {where}) {f['title']}"
 
 
 def told(core, run: dict, seat: str, phase: str | None) -> str:
     """What the prompt of a repair or a check says about the findings so far."""
-    found = _of(core, run["room"])
-    left = [f for f in found if f["state"] in OPEN and (phase != "check" or f["seat"] == seat)]
+    found = of(core, run["room"])
+    left = to_settle(core, {"room": run["room"], "run": run["id"], "seat": seat}) if phase == "check" else [f for f in found if f["state"] in OPEN]
     aside = [f for f in found if f["state"] == "dismissed"]
     out = []
     if phase == "check":
@@ -131,10 +134,10 @@ def told(core, run: dict, seat: str, phase: str | None) -> str:
             out.append("You reported the findings listed below. Say in `settled` for each, by its number, whether it is \"repaired\" or \"still\" there. "
                        "Put only new problems in `points`.")
     if left and phase in ("check", "repair"):
-        out.append(prompts.frame("Findings that are open", "\n".join(_line(f) + (f"\n  {f['why']}" if f["why"] else "") for f in left)))
+        out.append(prompts.frame("Findings that are open", "\n".join(line(f) + (f"\n  {f['why']}" if f["why"] else "") for f in left)))
     if aside and phase in ("check", "repair"):
         out.append("The person decided that the following are not problems. Do not report or repair them.\n" +
-                   prompts.frame("Not problems", "\n".join(_line(f) + (f"\n  The person says: {f['note']}" if f["note"] else "") for f in aside)))
+                   prompts.frame("Not problems", "\n".join(line(f) + (f"\n  The person says: {f['note']}" if f["note"] else "") for f in aside)))
     return "\n\n".join(out)
 
 
@@ -151,7 +154,7 @@ def listed(core, room: str, root: str) -> list[dict]:
     """For the panel of changes. `at` is where the quoted lines stand now; None when they are not in the file any more."""
     files: dict[str, list[str] | None] = {}
     out = []
-    for f in _of(core, room):
+    for f in of(core, room):
         at = None
         if f["quote"] is not None:
             if f["path"] not in files:
@@ -159,7 +162,7 @@ def listed(core, room: str, root: str) -> list[dict]:
             lines, quote = files[f["path"]] or [], f["quote"].split("\n")
             there = [i + 1 for i in range(len(lines)) if lines[i:i + len(quote)] == quote]
             at = min(there, key=lambda n: abs(n - f["line"]), default=None)
-        out.append({**{k: f[k] for k in ("id", "run", "seat", "path", "line", "end", "quote", "title", "why", "fix", "weight", "state", "note")}, "at": at})
+        out.append({**{k: f[k] for k in ("id", "room", "run", "seat", "path", "line", "end", "quote", "title", "why", "fix", "weight", "state", "note")}, "at": at})
     return out
 
 
