@@ -246,6 +246,8 @@ class Core:
                "write": bool(old["write"] and above["write"] and not (silent or without or loose or mute))}
         if new["write"] and (asked or phone):
             new["ask"] = True
+        if above.get("web") is False:       # a routine that does not read the web: nobody it hands work to does
+            new["web"] = False
         if new == old:
             return
         if old["write"] and any(s["write"] for s in seats):

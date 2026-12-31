@@ -299,6 +299,8 @@ ALTER TABLE memory_proposals ADD COLUMN title TEXT;
 ALTER TABLE memory_proposals ADD COLUMN about TEXT;
 ALTER TABLE memory_proposals ADD COLUMN kind TEXT;
 ALTER TABLE memory_proposals ADD COLUMN reason TEXT;
+""", """
+ALTER TABLE routines ADD COLUMN web INTEGER NOT NULL DEFAULT 1;
 """,
 # What each change did to which files, so that the end of a piece of work is told without asking git; and until when the person has looked.
 """

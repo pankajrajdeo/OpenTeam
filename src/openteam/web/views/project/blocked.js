@@ -55,6 +55,9 @@ export function toolsActs() {
 }
 const WAITING = 'Press Install in Apple’s window. OpenTeam notices when it is done.';
 
+// A sentence of the server that tells what to type, where the button stands below it: only what is missing is said.
+export const beside = (words) => (app.me?.device ? words : words.replace(/(tools of Apple are not on this Mac)\. To get them[^]*?press Return/, '$1'));
+
 export const toolsNote = () => note('Undo, changes and separate copies need Apple’s command line tools, which are not on this Mac yet.', toolsActs());
 
 export function pickBlocked(el, name) {
