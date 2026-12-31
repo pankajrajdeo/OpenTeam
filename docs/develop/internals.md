@@ -126,7 +126,7 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `GET /api/groups` | O W | Groups, each with its last five runs |
 | `POST /api/groups`, `/groups/NAME/delete` | O H | Add, change, delete a group |
 | `POST /api/give` `{what, name, members}` | H | Who has a skill or tool |
-| `GET /api/voice?language=`, `POST /api/voice` `{language}` | any signed in; POST: O W | Dictation state; download |
+| `GET /api/voice?language=`, `POST /api/voice` `{language}` or `{remove}` | any signed in; POST: O W | Dictation state; download or remove a model |
 | `GET /api/voice/NAME` | any signed in | A file listed in `server/voice.py` |
 | `POST /api/pictures`, `GET /api/pictures/ID` | POST: H, GET: W | Profile pictures |
 | `POST /api/keep-awake` `{on}`, `/settings-file/show`, `/choose-folder` | O H | Keep awake; show `config.toml` in Finder; folder dialog (macOS) |

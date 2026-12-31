@@ -8,6 +8,7 @@ import { api } from '../../app/server.js';
 import { showKeys } from '../find/keys.js';
 import { noticeRows, readPhone } from './alerts.js';
 import { computerRows } from './computer.js';
+import { readVoice, voiceRows } from './dictation.js';
 import { colours, font, keySwitch, SEND_KEY, sendWith, textSize, textWidth } from './here.js';
 import { sendsWith } from '../../app/send-key.js';
 import { act, address, line, part, wrongAt } from './page.js';
@@ -15,6 +16,7 @@ import { act, address, line, part, wrongAt } from './page.js';
 export const live = true;
 export const enter = (at) => {
   readPhone();
+  if (!app.me?.device) readVoice();
   // An address may point at one part of the page.
   if (at.of) document.getElementById(`set-${at.of}`)?.scrollIntoView({ block: 'start' });
 };
@@ -59,6 +61,7 @@ export function draw() {
           ),
           line('All keys', '', button('Show keys', showKeys, { class: 'low' })),
         ),
+    away ? '' : section('dictation', 'Dictation', voiceRows()),
     section('notices', 'Notices', noticeRows()),
     away
       ? h('p', { class: 'quiet small version' }, `OpenTeam ${app.me.version}`)

@@ -224,7 +224,7 @@ button.says::after {
 .compose-box:has(textarea:focus-visible) {
   border-color: var(--accent);
 }
-.compose-box > .error {
+.compose-box > #error {
   padding: var(--s8) var(--s16) 0;
 }
 .write {

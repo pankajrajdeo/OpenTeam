@@ -102,7 +102,8 @@ class Voice:
             busy = bool(self._busy and self._busy["language"] == language)
             error = self._error
         done = sum(have.values()) + sum(_size(_part(folder() / name)) for name in files if name not in have)
-        return {"language": language, "languages": languages(), "ready": len(have) == len(files), "downloading": busy, "error": error,
+        kept = [{"pack": pack, "languages": pack.split("-"), "bytes": size} for pack, (_, size) in PACKS.items() if _model(pack).is_file()]
+        return {"language": language, "languages": languages(), "kept": kept, "ready": len(have) == len(files), "downloading": busy, "error": error,
                 "bytes": sum(size for _, size in files.values()), "done": done,
                 "pack": next(name for name in files if name.endswith(".tzf.gz"))}
 
@@ -115,6 +116,18 @@ class Voice:
                 self._busy, self._error = {"language": language}, None
                 threading.Thread(target=self._run, args=(files,), daemon=True).start()
         return self.state(language)
+
+    def remove(self, pack: str) -> dict:
+        if pack not in PACKS:
+            raise Refused("not_found", "There is no such speech model.", 404)
+        with self._lock:
+            if self._busy:
+                raise Refused("busy", "A speech model is being downloaded.", 409, next="Try again when it is done.")
+            _model(pack).unlink(missing_ok=True)
+            if not any(_model(other).is_file() for other in PACKS):         # the engine is of no use alone
+                for name in COMMON:
+                    (folder() / name).unlink(missing_ok=True)
+        return self.state()
 
     def _run(self, files: dict) -> None:
         error = None
@@ -135,6 +148,10 @@ class Voice:
         if name not in COMMON and name.removesuffix(".tzf.gz") not in PACKS or not path.is_file():
             raise Refused("not_found", "No such file.", 404)
         return path
+
+
+def _model(pack: str) -> Path:
+    return folder() / f"{pack}.tzf.gz"
 
 
 def _part(target: Path) -> Path:

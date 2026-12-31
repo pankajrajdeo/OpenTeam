@@ -300,6 +300,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/voice":
             if p.scope not in ("owner", "web"):
                 raise Refused("not_allowed", "Only the page can ask for this.", 403)
+            if body.get("remove"):
+                return self._send(200, self.server.voice.remove(str(body["remove"])))
             return self._send(200, self.server.voice.fetch(body.get("language") or "en"))
         self._routed(p, "POST", path, body)
 

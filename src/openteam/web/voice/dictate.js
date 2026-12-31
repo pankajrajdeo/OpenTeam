@@ -1,24 +1,20 @@
 // Dictation in the message box: the words appear where the cursor was.
-import { $, h } from '../parts/element.js';
+import { $ } from '../parts/element.js';
 import { label } from '../parts/words.js';
-import { cancel, close, dialog, dialogOpen } from '../parts/dialog.js';
-import { form } from '../parts/field.js';
 import { store } from '../app/store.js';
 import { app } from '../app/state.js';
 import { api } from '../app/server.js';
 import { people } from '../views/conversation/talk.js';
 import { drawBox, fail, typed } from '../views/conversation/compose.js';
 import { suggest } from '../views/conversation/composer/lists.js';
+import { chooseVoice, language } from './setup.js';
 import { Dictation, correct, supported } from './voice.js';
 import { addToWave, beginWave, waveRuns } from './wave.js';
 
 const ASKING = 3000; // ms until it is said that somebody may have to allow the microphone
+const FORGOTTEN = 2 * 60000; // ms without a new word until the microphone is switched off
 const READY = 'voice'; // the model that was ready last
 const voice = new Dictation();
-
-function language() {
-  return store.get('language') || (navigator.language || 'en').slice(0, 2).toLowerCase();
-}
 
 function put(words) {
   const d = app.dictating;
@@ -78,7 +74,7 @@ export async function dictate() {
   }
   if (!state.ready && app.me?.device)
     return fail('Dictation is set up on the computer first. Until then, use the microphone on your keyboard.');
-  if (!state.ready) return setUpVoice(state);
+  if (!state.ready) return chooseVoice(state, dictate, 'Start dictating');
   dictating(true);
   const mine = app.dictating;
   // The question of the browser or the system is easily overlooked.
@@ -136,8 +132,20 @@ export function leaveDictation() {
   dictating(false);
 }
 
-voice.onwords = put;
-voice.onlevel = addToWave;
+voice.onwords = (words) => {
+  const mine = app.dictating;
+  if (mine && words !== mine.words) Object.assign(mine, { words, spoke: Date.now() });
+  put(words);
+};
+voice.onlevel = (level) => {
+  addToWave(level);
+  const mine = app.dictating;
+  if (!mine || mine.ending) return;
+  // Only an engine that listens can tell that nobody speaks.
+  if (!mine.spoke || !['on', 'muted'].includes(mine.state)) mine.spoke = Date.now();
+  if (Date.now() - mine.spoke > FORGOTTEN)
+    endDictation().then(() => fail('Dictation ended after 2 minutes without speech. What you said is kept.', true));
+};
 voice.onstate = (state) => {
   const mine = app.dictating;
   if (!mine) return;
@@ -154,81 +162,3 @@ voice.onfail = (error) => {
     fail(error.message);
   }
 };
-
-function setUpVoice(state) {
-  const names = new Intl.DisplayNames(undefined, { type: 'language' });
-  const nameOf = (code) => (code === 'ba' ? 'Bashkir' : names.of(code)); // browsers have no name for that one
-  const select = h(
-    'select',
-    { name: 'language' },
-    [...state.languages]
-      .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
-      .map((code) => h('option', { value: code }, nameOf(code))),
-  );
-  select.value = state.language;
-  const size = h('p', { class: 'quiet small' });
-  const bar = h('progress', { max: 1, value: 0, hidden: true, 'aria-label': 'Download' });
-  const button = h('button', { type: 'submit', class: 'b main' }, 'Download');
-  let now = state;
-  const draw = () => {
-    const mb = (n) => Math.max(0, Math.round(n / 1e6));
-    size.textContent = now.ready
-      ? 'Already on this computer.'
-      : bar.hidden
-        ? `Downloads ${mb(now.bytes - now.done)} MB once, from GitHub and Hugging Face.`
-        : `${mb(now.done)} of ${mb(now.bytes)} MB`;
-    bar.value = now.done / now.bytes;
-    button.textContent = now.ready ? 'Start dictating' : bar.hidden ? 'Download' : 'Downloading…';
-  };
-  select.addEventListener('change', async () => {
-    now = await api(`/api/voice?language=${select.value}`);
-    draw();
-  });
-  dialog(
-    'Set up dictation',
-    form(
-      async () => {
-        store.set('language', select.value);
-        if (!now.ready) {
-          bar.hidden = false;
-          select.disabled = true;
-          try {
-            let missed = 0;
-            now = await api('/api/voice', { language: select.value });
-            while (!now.ready) {
-              draw();
-              await new Promise((r) => setTimeout(r, 500));
-              if (!dialogOpen()) return;
-              // The download goes on without this page, so a short break of the way to it changes nothing.
-              const next = await api(`/api/voice?language=${encodeURIComponent(store.get('language'))}`).catch(
-                (error) => {
-                  if (!error.unreachable || ++missed > 20) throw error;
-                },
-              );
-              if (!next) continue;
-              missed = 0;
-              now = next;
-              if (!now.downloading && !now.ready) throw new Error(now.error || 'The download stopped. Try again.');
-            }
-          } finally {
-            bar.hidden = true;
-            select.disabled = false;
-            draw();
-          }
-        }
-        close();
-        dictate();
-      },
-      h(
-        'p',
-        {},
-        'You speak, and the words appear in the message box. Your voice stays on this computer: the page itself turns it into text, with TinyASR, a small model by Telegram.',
-      ),
-      h('label', { class: 'f' }, 'Language you speak', select),
-      size,
-      bar,
-      h('div', { class: 'acts' }, cancel(), button),
-    ),
-  );
-  draw();
-}

@@ -461,7 +461,10 @@ export function openDraft() {
   typed();
 }
 
-export function fail(message) {
+// `mild`: something to know, not something that went wrong.
+export function fail(message, mild = false) {
+  $('error').classList.toggle('quiet', mild);
+  $('error').classList.toggle('error', !mild);
   $('error').textContent = message;
   $('error').hidden = !message;
 }

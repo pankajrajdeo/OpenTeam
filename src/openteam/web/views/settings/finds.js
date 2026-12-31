@@ -126,6 +126,14 @@ const SETTINGS = [
     true,
   ],
   [
+    'Dictation',
+    'The language you speak, and its speech model',
+    'page',
+    'voice speech talk speak microphone mic dictate asr whisper tinyasr transcribe model download',
+    { of: 'dictation' },
+    true,
+  ],
+  [
     'Notices',
     'Say when something waits for you',
     'notices',
@@ -209,7 +217,6 @@ const ANSWERS = [
     'Open a conversation and press the button with three dots at its top.',
     'delete remove erase archive export download history clear conversation chats data',
   ],
-  ['Dictation', 'Press the microphone in the message box.', 'voice speech talk speak microphone mic dictate'],
   [
     'Start with the computer',
     'In OpenTeam for the Mac, choose “Open at login” from the menu at the top of the screen.',
