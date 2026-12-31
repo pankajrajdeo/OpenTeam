@@ -64,7 +64,7 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 - **Search.** The field over the list finds conversations by their names and by what was said in them, and settings that match stand below.
 - **Keys.** Alt Shift N (⌥⇧N on a Mac) goes to the next conversation that waits for you, and / to the message box. A number and Enter answer a question, A and Enter allow something once. ? lists all keys. Enter sends a message and Shift Enter makes a new line. In Settings you can choose ⌘ Enter (Ctrl Enter outside a Mac) to send, and then Enter makes the new line.
 - **Read it your way.** Settings > General has colours, text size, width of text and an easier font, kept for that browser. The system's "Increase contrast" is followed.
-- **Notices.** Under Settings > General choose to be told when something waits for you, when long work has ended, or both, with a sound if you like, and send a test. There too you choose whether Enter or ⌘ Enter (Ctrl Enter) sends.
+- **Notices.** Under Settings > General choose to be told when something waits for you, when long work has ended, or both, with a sound if you like, and send a test.
 - **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo. It works in any folder. Files that are not kept, such as very large ones, are named.
 - **Find it again.** Conversations last. Search also finds words with typing errors.
 - **Dictate.** The microphone turns speech into text on your computer with [TinyASR](https://github.com/dkaraush/tinyasr). The first time it downloads about 35 MB. Your voice is not sent anywhere.
