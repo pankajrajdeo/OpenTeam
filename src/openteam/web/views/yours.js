@@ -12,7 +12,7 @@ export function decisions() {
   const { me } = app;
   const kinds = [
     [me?.proposals, '#settings=memory', 'Something to remember', 'things to remember', 'Proposed by your team'],
-    [me?.questions, '#settings=agents', 'A question to decide', 'questions to decide', me?.device ? 'Decide it on the computer' : 'Asked by a channel agent'],
+    [me?.questions, '#settings=channel-agents', 'A question to decide', 'questions to decide', me?.device ? 'Decide it on the computer' : 'Asked by a channel agent'],
     [me?.check_proposals?.length, '#settings=projects', 'A check to keep', 'checks to keep', 'Proposed by your team'],
     [me?.proposed?.routine, '#settings=routines', 'A routine to add', 'routines to add', 'Proposed by your team'],
     [me?.proposed?.skill, '#settings=skills', 'A skill to add', 'skills to add', 'Proposed by your team'],

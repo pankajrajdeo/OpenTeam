@@ -32,7 +32,7 @@ async function takeBack(names) {
   announce('The team was taken back.');
 }
 
-const change = (act) => h('a', { class: 'b plain low', href: '#settings=crew', onclick: act }, 'Change the team');
+const change = (act) => h('a', { class: 'b plain low', href: '#settings=members', onclick: act }, 'Change the team');
 
 // Under the message box, while the first task is written.
 export function newTeam(names, done) {

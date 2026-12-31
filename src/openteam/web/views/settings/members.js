@@ -22,7 +22,7 @@ export function enter(at) {
     const member = named().find((m) => m.name === at.of);
     if (member || at.do === 'new') editMember(member ?? null, at.with ?? undefined);
   }
-  return address('crew');
+  return address('members');
 }
 
 function member(m) {

@@ -10,7 +10,7 @@ import { ring, state } from '../parts/state.js';
 import { app } from '../app/state.js';
 import { api } from '../app/server.js';
 import { hooks } from '../app/hooks.js';
-import { goingRow, goingSign, waitsForPerson } from './crew/going.js';
+import { goingRow, goingSign, waitsForPerson } from './tasks/going.js';
 import { say, sayBad } from './said.js';
 import { forYou, waitingPart } from './waiting.js';
 import { talks, waitsForYou } from './talks.js';

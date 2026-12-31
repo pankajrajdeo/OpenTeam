@@ -63,7 +63,7 @@ People and agents work together on a project. Every view answers within seconds:
 ## Movement
 
 - Movement explains a change or answers a press. Nothing moves on load, refresh, keyboard use or for things seen a hundred times a day.
-- Only `transform` and `opacity` with tokens: press 100 ms, small things 150 (110 out), dialogs 220 (160 out). The list and panel take 300 to come and 220 to leave. Ease-out. No bounce, scale from 0 or `transition: all`. Press feedback is scale .98.
+- Only `transform` and `opacity` with tokens: press 100 ms, small things 150, dialogs 220 (160 out). The list and panel take 300 to come and 220 to leave. Ease-out. No bounce, scale from 0 or `transition: all`. Press feedback is scale .98.
 - Menus grow from their button, a panel leaves the way it came; every movement can be reversed half way, and no state waits for one to end.
 - Endless movement only while something loads or works, and not off screen. Placeholders only after 300 ms.
 - With reduced motion, fades stay and travel goes.

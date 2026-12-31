@@ -11,7 +11,7 @@ import { active, projectRoom, rooms } from '../conversation/talk.js';
 import { running, stop } from '../head.js';
 import { changed, lookAgain, workRoom } from './changed.js';
 import { changesPanel } from './changes.js';
-import { crewPanel } from './crew.js';
+import { crewPanel } from './team.js';
 import { GROUP_ICONS } from './file-names.js';
 import { allFiles, filesPanel, idOf, openFile } from './files.js';
 import { lookAtTodo } from './todo.js';

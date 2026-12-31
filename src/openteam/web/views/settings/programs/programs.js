@@ -83,7 +83,7 @@ function detail(id) {
       h('dt', {}, 'Memory'), h('dd', {}, 'It may keep a memory of its own that OpenTeam does not see. So it is not started where other people read the answers.'),
       h('dt', {}, 'Members'), h('dd', {}, work(id))),
     a.note ? h('p', { class: 'small quiet' }, `Not tried enough by us: ${a.note}.`) : '',
-    h('div', { class: 'acts under left' }, app.me.harnesses[id]?.ok ? h('a', { class: 'b main', href: address('crew', { do: 'new', with: id }) }, `New member with ${a.label}`) : '', again,
+    h('div', { class: 'acts under left' }, app.me.harnesses[id]?.ok ? h('a', { class: 'b main', href: address('members', { do: 'new', with: id }) }, `New member with ${a.label}`) : '', again,
       a.kind ? plainButton('Change', () => edit(a.kind, a)) : plainButton('Keys', () => keys(a)), plainButton('Remove', () => remove(a), { class: 'bad' }))];
 }
 

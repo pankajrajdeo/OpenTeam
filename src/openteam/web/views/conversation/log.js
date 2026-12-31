@@ -159,7 +159,7 @@ export function drawLive() {
   if (due) return;
   due = requestAnimationFrame(() => {
     due = 0;
-    for (const { room, turn } of working()) {
+    for (const { turn } of working()) {
       if (!lives.has(turn.id)) return hooks.redraw();
       lives.get(turn.id).update();
       }

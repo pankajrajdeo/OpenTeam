@@ -13,8 +13,7 @@ import { api } from '../app/server.js';
 import { hooks } from '../app/hooks.js';
 import { hrefOf } from '../app/address.js';
 import { say, sayBad } from './said.js';
-
-const APPS = { slack: 'Slack', teams: 'Microsoft Teams', telegram: 'Telegram' };
+import { CHAT } from './conversation/talk.js';
 
 // Those that want something from the person: to be run or ignored, or an answer to GitHub that was not sent.
 export const forYou = (project) => (app.waiting ?? []).filter((w) => (w.state === 'waiting' || (w.kind === 'github' && !w.replied)) && (!project || w.project === project));
@@ -45,7 +44,7 @@ async function answer(item) {
 
 function line(item) {
   const github = item.kind === 'github';
-  const where = github ? `on GitHub, #${item.number}` : `in ${APPS[item.door]}`;
+  const where = github ? `on GitHub, #${item.number}` : `in ${CHAT[item.door]}`;
   const run = button('Run', (e) => decide(e.currentTarget, item, 'run'), { class: 'low', 'aria-label': `Run what ${item.who} asked` });
   const drop = button('Ignore', (e) => decide(e.currentTarget, item, 'ignore'), { class: 'low', 'aria-label': `Ignore what ${item.who} asked` });
   const after = [item.room ? h('a', { class: 'b low', href: hrefOf(item.room) }, 'Open') : '',

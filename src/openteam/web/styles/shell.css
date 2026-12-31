@@ -107,7 +107,6 @@ body:is([data-view="settings"], [data-view="project"]) #usage { display: none; }
   body[data-view="list"] .work, body:not([data-view="list"]) .side { display: none; }
   .work > .top { padding: calc(var(--s4) + env(safe-area-inset-top)) calc(var(--s8) + env(safe-area-inset-right)) var(--s4) calc(var(--s16) + env(safe-area-inset-left)); }
   .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); }
-  #stop { width: var(--small); padding: 0; } #stop-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }     /* the name of the conversation needs the room */
   .col, .notices:not(:empty) { padding-left: calc(var(--s16) + env(safe-area-inset-left)); padding-right: calc(var(--s16) + env(safe-area-inset-right)); }
 }
 @media (pointer: coarse) { .head-fold { min-height: 44px; } .head-fold.alone, .head-fold:not([data-fold]) { min-width: 44px; } .talk, #foot a, .always { min-height: 44px; } .item > .b { top: 0; right: 0; opacity: 1; color: var(--quiet); } .item > a:has(+ .b) { padding-right: 44px; } }

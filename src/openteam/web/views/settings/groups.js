@@ -1,4 +1,4 @@
-// Settings > Groups: members who work together again and again. The form of one is in team.js.
+// Settings > Groups: members who work together again and again. The form of one is in group.js.
 import { h } from '../../parts/element.js';
 import { ago, label, list } from '../../parts/words.js';
 import { iconButton, mainButton, plainButton, submitForGood } from '../../parts/button.js';
@@ -15,16 +15,16 @@ import { api } from '../../app/server.js';
 import { STATES, WORDS } from '../conversation/talk.js';
 import { choice, write } from '../conversation/compose.js';
 import { backTo, go, only, source, titled } from './page.js';
-import { WAYS, drop, teamForm } from './team.js';
+import { WAYS, drop, teamForm } from './group.js';
 
-const past = source('/api/teams');        // the teams once more, each with its last tasks
+const past = source('/api/groups');        // the teams once more, each with its last tasks
 export const live = true;
 export const enter = () => { past.load(); };
 export const title = (at) => (at.do === 'new' ? 'New group' : at.of ? label(at.of) : 'Groups');
 
 function remove(team) {
   dialog(`Delete ${label(team.name)}?`, form(async () => {
-    await api(`/api/teams/${encodeURIComponent(team.name)}/delete`, {});
+    await api(`/api/groups/${encodeURIComponent(team.name)}/delete`, {});
     drop(team.name);
     close();
     await hooks.reload();
@@ -51,9 +51,9 @@ function last(team) {
 
 function line(team) {
   const more = iconButton('more', `More for ${label(team.name)}`, () => pick(more, `More for ${label(team.name)}`, [
-    { title: 'Duplicate', act: () => go('teams', { do: 'copy', of: team.name }) }, { title: 'Delete…', bad: true, act: () => remove(team) }]), { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+    { title: 'Duplicate', act: () => go('groups', { do: 'copy', of: team.name }) }, { title: 'Delete…', bad: true, act: () => remove(team) }]), { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   const el = row({ front: face(team.name), title: label(team.name), about: [team.about ? h('span', { dir: 'auto' }, team.about) : '', h('span', {}, `${list(team.members.map((m) => label(m.name)))}. ${WAYS[team.way][0]}.`), team.problem ? h('span', { class: 'error' }, team.problem) : ''],
-    end: app.me.device ? '' : h('span', { class: 'acts' }, plainButton('Change', () => go('teams', { of: team.name }), { class: 'low', 'aria-label': `Change ${label(team.name)}` }), more) });
+    end: app.me.device ? '' : h('span', { class: 'acts' }, plainButton('Change', () => go('groups', { of: team.name }), { class: 'low', 'aria-label': `Change ${label(team.name)}` }), more) });
   el.append(last(team));
   return el;
 }
@@ -62,10 +62,10 @@ export function draw(at) {
   const { teams = [], device } = app.me;
   if (!device && (at.of || at.do === 'new')) {
     const team = teams.find((t) => t.name === at.of);
-    if (at.of && !team) return [backTo('teams', 'Groups'), titled(label(at.of)), h('p', {}, 'There is no group with this name any more.')];
+    if (at.of && !team) return [backTo('groups', 'Groups'), titled(label(at.of)), h('p', {}, 'There is no group with this name any more.')];
     return [teamForm(at.do === 'copy' ? { ...team, name: `${team.name.slice(0, 19)}-copy`, copied: team.name } : team ?? {})];
   }
-  const add = () => mainButton('New group', () => go('teams', { do: 'new' }));
+  const add = () => mainButton('New group', () => go('groups', { do: 'new' }));
   return [
     titled('Groups', device || !teams.length ? '' : add()),
     device ? only('Groups are changed') : '',

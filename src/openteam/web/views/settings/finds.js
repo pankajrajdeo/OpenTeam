@@ -8,11 +8,11 @@ import { colours, keySwitch } from './here.js';
 
 // [title, what it is, page, other words, more of the address or a control]
 const SETTINGS = [
-  ['Members', 'Who works here, with which program and model', 'crew', 'agent people name role model effort team crew'],
-  ['New member', 'Give a program a name, a model and something it is good at', 'crew', 'add member agent create', { do: 'new' }, true],
-  ['Team lead', 'Who answers when you name nobody', 'crew', 'lead leader leads crew first orchestrator manager supervisor coordinator', { of: 'lead' }],
-  ['Groups', 'Members who work together the same way each time', 'teams', 'group team review relay opinion saved'],
-  ['New group', 'Choose who works together and how', 'teams', 'add group team create', { do: 'new' }, true],
+  ['Members', 'Who works here, with which program and model', 'members', 'agent people name role model effort team crew'],
+  ['New member', 'Give a program a name, a model and something it is good at', 'members', 'add member agent create', { do: 'new' }, true],
+  ['Team lead', 'Who answers when you name nobody', 'members', 'lead leader leads crew first orchestrator manager supervisor coordinator', { of: 'lead' }],
+  ['Groups', 'Members who work together the same way each time', 'groups', 'group team review relay opinion saved'],
+  ['New group', 'Choose who works together and how', 'groups', 'add group team create', { do: 'new' }, true],
   ['Accounts', 'Which login your team works with, and what is left of it', 'usage', 'login logout sign in account subscription api key bedrock aws vertex organization company claude codex gemini console plan'],
   ['Usage limits', 'What is used of each account', 'usage', 'limit usage tokens cost quota week hours money spent'],
   ['Projects', 'The folders your team may work in', 'projects', 'folder directory repository path add project'],
@@ -27,7 +27,7 @@ const SETTINGS = [
   ['Microsoft Teams', 'Write to your team from Microsoft Teams', 'chat', 'chat app connect channel bot office', { of: 'teams' }, true],
   ['Telegram', 'Write to your team from Telegram', 'chat', 'chat app connect bot', { of: 'telegram' }, true],
   ['Say yes from a chat app', 'Allow single steps from Slack, Microsoft Teams or Telegram', 'chat', 'decide approve allow permission', {}, true],
-  ['Channel agents', 'Answer questions of other people in a channel', 'agents', 'support questions helper answer bot faq', {}, true],
+  ['Channel agents', 'Answer questions of other people in a channel', 'channel-agents', 'support questions helper answer bot faq', {}, true],
   ['Colours', 'Light, dark, or like the system', 'page', 'theme dark light night appearance mode color', () => colours()],
   ['Notices', 'Say when something waits for you', 'notices', 'notification alert push sound night quiet bell'],
   ['Keys of one letter', 'Such as ? for the list of keys', 'page', 'keyboard shortcut key hotkey', () => keySwitch()],
@@ -41,8 +41,8 @@ function all() {
   return [
     ...SETTINGS.filter(([, , , , , here]) => !(here && away)).map(([title, about, page, words, more]) => ({ title, about, page, words, href: address(page, typeof more === 'function' ? {} : more), control: typeof more === 'function' ? more : null })),
     ...(away ? [] : [
-      ...named().map((m) => own(label(m.name), 'Member', 'crew', `member ${m.name} ${m.role ?? ''}`, { of: m.name })),
-      ...(app.me?.teams ?? []).map((t) => own(label(t.name), 'Group', 'teams', `group team ${t.name} ${t.about ?? ''}`, { of: t.name })),
+      ...named().map((m) => own(label(m.name), 'Member', 'members', `member ${m.name} ${m.role ?? ''}`, { of: m.name })),
+      ...(app.me?.teams ?? []).map((t) => own(label(t.name), 'Group', 'groups', `group team ${t.name} ${t.about ?? ''}`, { of: t.name })),
       ...(app.me?.tools ?? []).map((t) => own(t.name, 'Tool server', 'tools', `tool ${t.about ?? ''}`, { of: t.name })),
     ]),
   ];

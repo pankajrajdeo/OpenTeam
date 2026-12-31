@@ -3,7 +3,7 @@ import { hooks } from '../../app/hooks.js';
 import { app } from '../../app/state.js';
 import { changed, workRoom } from './changed.js';
 import { changesPanel } from './changes.js';
-import { crew, crewPanel } from './crew.js';
+import { crew, crewPanel } from './team.js';
 import { allFiles, filesPanel } from './files.js';
 import { overviewPanel } from './overview.js';
 import './thread.js';

@@ -35,6 +35,6 @@ export function draw(at) {
   return [
     part('Reach your team', null, h('p', { class: 'quiet' }, 'From elsewhere, while this computer is on. Messages go out from here, so it needs no public address.'),
       rows(phone(), notYet(channels) ? '' : Object.entries(APPS).map(([id, one]) => way(address('chat', { of: id }), one.name, one.about, standing(channels.data[id]), brand(id), false))), notYet(channels, 'Loading the chat apps') ?? ''),
-    part('Let it answer others', null, rows(way(address('agents'), 'Channel agents', 'Answer questions of other people in a channel, from the files you name', waits ? state('yours', `${count(waits, 'question')} to decide`) : '', h('span', { class: 'brand' }, icon('say')), false))),
+    part('Let it answer others', null, rows(way(address('channel-agents'), 'Channel agents', 'Answer questions of other people in a channel, from the files you name', waits ? state('yours', `${count(waits, 'question')} to decide`) : '', h('span', { class: 'brand' }, icon('say')), false))),
   ];
 }

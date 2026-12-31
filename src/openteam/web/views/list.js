@@ -2,7 +2,7 @@
 // what is archived. Its sections fold, and the whole list can be hidden.
 import { $, h, icon } from '../parts/element.js';
 import { iconButton, plainButton } from '../parts/button.js';
-import { ago, label, list, everyone, capital } from '../parts/words.js';
+import { ago, list, everyone, capital } from '../parts/words.js';
 import { keyed } from '../parts/keyed.js';
 import { pick } from '../parts/menu.js';
 import { slide, unfold } from '../parts/move.js';
@@ -154,7 +154,7 @@ export function drawList() {
 
 export function drawFoot() {
   const crew = [...named().map((m) => m.name), ...ready().filter((n) => !named().some((m) => m.harness === n))];
-  $('crew-word').textContent = crew.length || !app.me ? 'Settings' : 'Sign in to an agent';
+  $('settings-word').textContent = crew.length || !app.me ? 'Settings' : 'Sign in to an agent';
   drawGauge();
 }
 

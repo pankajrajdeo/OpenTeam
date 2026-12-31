@@ -2,7 +2,7 @@
 // their pages; the others are the settings, in four groups. A page is read when it is opened. An address that worked once goes on
 // working: a page may move, its id stays.
 export const PLACES = {
-  team: { title: 'Team', tabs: ['crew', 'programs', 'teams', 'memory'] },
+  team: { title: 'Team', tabs: ['members', 'programs', 'groups', 'memory'] },
   routines: { title: 'Routines', tabs: ['routines'] },
   tools: { title: 'Tools', tabs: ['tools', 'skills'], here: true },
 };
@@ -14,9 +14,9 @@ export const GROUPS = [
 ];
 
 export const PAGES = {
-  crew: { title: 'Members', group: 'team', load: () => import('./crew.js') },
+  members: { title: 'Members', group: 'team', load: () => import('./members.js') },
   programs: { title: 'Agents', group: 'team', load: () => import('./programs/programs.js') },
-  teams: { title: 'Groups', group: 'team', load: () => import('./teams.js') },
+  groups: { title: 'Groups', group: 'team', load: () => import('./groups.js') },
   memory: { title: 'Memory', group: 'team', load: () => import('./memory.js') },
   routines: { title: 'Routines', group: 'routines', load: () => import('./routines.js') },
   tools: { title: 'Services', group: 'tools', load: () => import('./tools/tools.js') },
@@ -25,7 +25,7 @@ export const PAGES = {
   projects: { title: 'Projects', group: 'projects', load: () => import('./projects.js') },
   chat: { title: 'Phone and chat apps', group: 'chat', load: () => import('./chats.js') },
   phone: { title: 'Your phone', group: 'chat', load: () => import('./phone.js') },
-  agents: { title: 'Channel agents', group: 'chat', load: () => import('./agents/agents.js') },
+  'channel-agents': { title: 'Channel agents', group: 'chat', load: () => import('./channel-agents/agents.js') },
   page: { title: 'General', group: 'page', load: () => import('./browser.js') },
   notices: { title: 'Notices', group: 'page', load: () => import('./browser.js') },
 };

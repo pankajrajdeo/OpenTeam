@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="/styles/changes.css">
 <link rel="stylesheet" href="/styles/checks.css">
 <link rel="stylesheet" href="/styles/pulls.css">
-<link rel="stylesheet" href="/styles/crew.css">
+<link rel="stylesheet" href="/styles/tasks.css">
 <link rel="stylesheet" href="/styles/project.css">
 <link rel="stylesheet" href="/styles/settings.css">
 <link rel="stylesheet" href="/styles/people.css">
@@ -58,7 +58,7 @@
       <h1 id="list-title" class="sr" hidden>Conversations</h1>
       <nav id="places" aria-label="Places">
         <a id="going" class="always" href="#work"></a>
-        <a class="always" href="#settings=crew" data-place="team"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#people"/></svg>Team</a>
+        <a class="always" href="#settings=members" data-place="team"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#people"/></svg>Team</a>
         <a class="always" href="#settings=routines" data-place="routines"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#repeat"/></svg>Routines</a>
         <a class="always" href="#settings=tools" data-place="tools"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#tool"/></svg>Tools</a>
       </nav>
@@ -73,7 +73,7 @@
     </div>
     <div id="list-said" class="list-said" role="status"></div>
     <div id="choosing" class="choosing" role="group" aria-label="The chosen conversations" hidden></div>
-    <div id="foot"><a id="settings-link" href="#settings=usage"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#settings"/></svg><span id="crew-word">Settings</span><span id="gauge-word" class="sr"></span><svg id="gauge" class="gauge" viewBox="0 0 16 16" aria-hidden="true" hidden><circle cx="8" cy="8" r="6"/><circle id="gauge-part" cx="8" cy="8" r="6" pathLength="100" stroke-dasharray="0 100"/></svg></a></div>
+    <div id="foot"><a id="settings-link" href="#settings=usage"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#settings"/></svg><span id="settings-word">Settings</span><span id="gauge-word" class="sr"></span><svg id="gauge" class="gauge" viewBox="0 0 16 16" aria-hidden="true" hidden><circle cx="8" cy="8" r="6"/><circle id="gauge-part" cx="8" cy="8" r="6" pathLength="100" stroke-dasharray="0 100"/></svg></a></div>
   </div>
 
   <main id="main" class="work">
@@ -89,7 +89,7 @@
     <div id="notices" class="notices" role="status"></div>
     <section id="strip" class="strip" aria-label="Pull request" hidden></section>
 
-    <section id="crewband" class="crewband" aria-label="Shared work" hidden></section>
+    <section id="taskband" class="taskband" aria-label="Shared work" hidden></section>
 
     <div id="scroll" class="scroll" tabindex="0" role="region" aria-label="Conversation">
       <div class="col">
@@ -106,7 +106,7 @@
         <p id="kept" class="kept" role="status" hidden></p>
         <div id="asks" class="asks" hidden></div>
         <form id="composer" class="composer" aria-label="Write to your team">
-          <div class="crew-row"><div id="line" hidden></div></div>
+          <div class="team-row"><div id="line" hidden></div></div>
           <div class="compose-box">
             <section id="link" class="link-card" aria-label="From GitHub" hidden></section>
             <ul id="attached" class="attached" aria-label="Files that go with the message" hidden></ul>

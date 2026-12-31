@@ -6,7 +6,7 @@ import { button, copyButton, iconButton } from '../../parts/button.js';
 import { pick } from '../../parts/menu.js';
 import { state } from '../../parts/state.js';
 import { app } from '../../app/state.js';
-import { address, act, notYet, only, part, redraw, titled, wrongAt } from './page.js';
+import { act, notYet, only, part, redraw, titled, wrongAt } from './page.js';
 import { amount, logins, meters, onOrAt, reached, readUsage, usage } from './limits.js';
 import { addLogin, changed, post, removeLogin, signAgain } from './login.js';
 import { byHand } from '../said.js';
@@ -119,17 +119,3 @@ export function draw() {
   ];
 }
 
-/* ---------- on the page of the team ---------- */
-
-// One line for each program: the account the team uses, and its meters.
-function accountLines() {
-  const waits = notYet(usage, 'Reading the accounts');
-  if (waits) return waits;
-  return h('ul', { class: 'rows' }, usage.data.harnesses.filter((a) => a.ok).map((agent) => {
-    const login = agent.logins.find((l) => l.default) ?? agent.logins[0];
-    const hit = reached(login, label(agent.name));
-    return h('li', { class: 'acc' }, h('div', { class: 'r' }, brand(agent.name), h('span', { class: 'what' }, h('b', {}, label(agent.name)), agent.logins.length > 1 ? h('small', {}, `${login.name}, and ${count(agent.logins.length - 1, 'other account')}`) : '')),
-      hit ? h('p', {}, state('failed', hit)) : login.kind === 'subscription' ? meters(login) || h('p', { class: 'quiet small' }, 'What is left was not read yet.') : h('p', { class: 'quiet small' }, `Paid by use. Last 30 days: ${amount(login.spent.month)}`));
-  }));
-}
-const allAccounts = () => h('a', { class: 'b low', href: address('usage') }, 'Manage accounts');

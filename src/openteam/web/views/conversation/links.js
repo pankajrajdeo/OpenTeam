@@ -2,7 +2,7 @@
 import { $, h, icon } from '../../parts/element.js';
 import { brand } from '../../parts/brand.js';
 import { visible } from '../../parts/words.js';
-import { cancel, close, dialog } from '../../parts/dialog.js';
+import { cancel, dialog } from '../../parts/dialog.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';

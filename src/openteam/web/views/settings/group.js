@@ -92,7 +92,7 @@ function build(given, key) {
   team.rounds ??= 2;
   const agents = ready().length ? ready() : Object.keys(app.me.harnesses);
   let rows = team.members.map((m) => ({ ...m }));
-  const leave = () => { drop(key); go('teams'); };
+  const leave = () => { drop(key); go('groups'); };
 
   const name = h('input', { name: 'name', value: team.name, required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'Letters, digits, - and _, beginning with a letter', autocomplete: 'off', spellcheck: 'false', placeholder: 'build…', oninput: () => { team.name = name.value; } });
   const about = h('input', { name: 'about', value: team.about ?? '', maxlength: 200, autocomplete: 'off', dir: 'auto', placeholder: 'Makes a change and has it reviewed…', oninput: () => { team.about = about.value; } });
@@ -190,11 +190,11 @@ function build(given, key) {
   if (rows.length) { drawWays(); drawAsks(); drawMore(); drawRows(); } else { starts.querySelector('button').setAttribute('aria-pressed', 'true'); begin(STARTS[0][1]); }
   const send = async () => {
     const members = rows.map((r) => (r.member ? { member: r.member, part: r.part } : { part: r.part, ...Object.fromEntries(HELD.filter((k) => r[k] === true || r[k]?.length).map((k) => [k, r[k]])), sub: app.me.harnesses[r.harness]?.subs?.ok ? r.sub : null }));
-    await api('/api/teams', { name: name.value.trim(), about: about.value.trim() || null, members, way: team.way, rounds: team.rounds, ask_me: team.ask_me, limits: team.limits, was: old ?? undefined });
+    await api('/api/groups', { name: name.value.trim(), about: about.value.trim() || null, members, way: team.way, rounds: team.rounds, ask_me: team.ask_me, limits: team.limits, was: old ?? undefined });
     await hooks.reload();
     leave();
   };
-  return h('div', { class: 'long-form' }, backTo('teams', 'Groups'), titled(old ? `Change ${label(old)}` : 'New group'), form(send,
+  return h('div', { class: 'long-form' }, backTo('groups', 'Groups'), titled(old ? `Change ${label(old)}` : 'New group'), form(send,
     old || given.copied ? '' : starts,
     h('div', { class: 'two-up' }, field('Name', name, 'One word of up to 24 letters'), field('What it is for (optional)', about, 'The lead reads it when it chooses a group.')),
     h('section', {}, titled('Members', fill), who, alike,

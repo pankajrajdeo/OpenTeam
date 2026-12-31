@@ -8,9 +8,9 @@ import { ago, label, list } from '../../parts/words.js';
 import { api } from '../../app/server.js';
 import { hrefOf } from '../../app/address.js';
 import { STATES } from '../conversation/talk.js';
-import { board, counted, doneWords } from '../crew/board.js';
-import { goingRow, goingSign, waitsForPerson } from '../crew/going.js';
-import { addTask, openTask } from '../crew/task.js';
+import { board, counted, doneWords } from '../tasks/board.js';
+import { goingRow, goingSign, waitsForPerson } from '../tasks/going.js';
+import { addTask, openTask } from '../tasks/task.js';
 import { inWords, needsYou, often } from '../settings/routines.js';
 import { forYou, waitingPart } from '../waiting.js';
 

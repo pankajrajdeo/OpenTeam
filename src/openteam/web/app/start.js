@@ -18,7 +18,7 @@ import { tell } from '../views/notices.js';
 import { drawPanel, drawPanelLive, followPanel } from '../views/panel/frame.js';
 import '../views/panel/tabs.js';
 import { drawStrip } from '../views/panel/pulls.js';
-import { drawBand } from '../views/crew/band.js';
+import { drawBand } from '../views/tasks/band.js';
 import { drawStart } from '../views/conversation/start.js';
 import { drawLive, drawLog } from '../views/conversation/log.js';
 import { drawAsks } from '../views/conversation/asks.js';

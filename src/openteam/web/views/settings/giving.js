@@ -11,7 +11,7 @@ export const having = (what, name) => named().filter((m) => m[what]?.includes(na
 export function giving(what, name, done = () => {}) {
   const members = named();
   const problem = h('p', { class: 'error', role: 'alert', hidden: true });
-  if (!members.length) return h('p', { class: 'quiet' }, 'There is no member with a name yet. ', h('a', { href: '#settings=crew' }, 'Add one'), ', then give it to them here.');
+  if (!members.length) return h('p', { class: 'quiet' }, 'There is no member with a name yet. ', h('a', { href: '#settings=members' }, 'Add one'), ', then give it to them here.');
   const ticks = members.map((m) => {
     const able = what === 'skills' || app.me.harnesses[m.harness]?.tools;
     const tick = h('input', { type: 'checkbox', value: m.name, disabled: !able });

@@ -122,7 +122,7 @@ function connected(name, s) {
     s.linked ? line(`Also tell me in ${called} when something waits`, 'Questions, things to allow and finished long work, also of conversations begun on this page. Your first answer counts, wherever you give it. One chat app at a time.',
       toggle(`Also tell me in ${called}`, s.tell, () => send(name, 'tell', { on: !s.tell }))) : '',
     !s.linked || (codes[name] && s.code_waiting) ? linking(name, s) : name === 'slack' ? slackChannels() : '',
-    name === 'teams' && s.linked ? part('In a team or a group chat', null, h('p', { class: 'quiet' }, 'Write @OpenTeam project and its name in a channel to connect it to a project. A ', h('a', { href: address('agents') }, 'channel agent'), ' can answer other people there.'), addToTeam(), everyMessage()) : '',
+    name === 'teams' && s.linked ? part('In a team or a group chat', null, h('p', { class: 'quiet' }, 'Write @OpenTeam project and its name in a channel to connect it to a project. A ', h('a', { href: address('channel-agents') }, 'channel agent'), ' can answer other people there.'), addToTeam(), everyMessage()) : '',
   ];
 }
 

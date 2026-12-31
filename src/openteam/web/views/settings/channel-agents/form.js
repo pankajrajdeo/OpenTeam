@@ -3,7 +3,7 @@ import { h } from '../../../parts/element.js';
 import { label } from '../../../parts/words.js';
 import { button, iconButton, linkButton, submit } from '../../../parts/button.js';
 import { choices, segments } from '../../../parts/choice.js';
-import { field, form } from '../../../parts/field.js';
+import { field, form, group } from '../../../parts/field.js';
 import { app, ready } from '../../../app/state.js';
 import { api } from '../../../app/server.js';
 import { upload } from '../../panel/viewer.js';
@@ -26,13 +26,12 @@ const check = (name, words, on, about = '') => {
   box.checked = on;
   return [h('label', { class: 'pick' }, box, h('span', {}, words), about ? h('small', {}, about) : ''), box];
 };
-const group = (words, control) => h('div', { class: 'f' }, h('span', { class: 'label', 'aria-hidden': 'true' }, words), control);
 
 // A form that was begun stays as it is when the person looks at another page meanwhile.
 const begun = new Map();
 export function agentForm(agent) {
   const key = agent?.id ?? '';
-  if (!begun.has(key)) begun.set(key, build(agent, () => { begun.delete(key); if (agent) go('agents', { of: agent.id }); else go('agents'); }));
+  if (!begun.has(key)) begun.set(key, build(agent, () => { begun.delete(key); if (agent) go('channel-agents', { of: agent.id }); else go('channel-agents'); }));
   return begun.get(key);
 }
 
@@ -186,7 +185,7 @@ function build(agent, leave) {
     .map(([key, words, hint]) => [key, h('input', { type: 'number', name: key, min: key === 'remind_hours' ? 0 : 1, required: true, inputmode: 'numeric', value: a[key] }), words, hint]);
   const part = (title, ...content) => h('section', { class: 'stacked' }, titled(title), content);
 
-  return h('div', { class: 'long-form' }, backTo('agents', 'Channel agents'), titled(agent ? `Change ${a.name}` : 'New channel agent'), form(async () => {
+  return h('div', { class: 'long-form' }, backTo('channel-agents', 'Channel agents'), titled(agent ? `Change ${a.name}` : 'New channel agent'), form(async () => {
     await api(agent ? `/api/desk/agents/${a.id}` : '/api/desk/agents', { name: name.value, ...at.value(), ...now, ...who.value(), tell_waiting: tell.checked, second_look: look.checked, sources: may.value(), ...Object.fromEntries(numbers.map(([key, input]) => [key, Number(input.value)])) });
     await load();
     leave();

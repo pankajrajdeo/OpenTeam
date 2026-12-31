@@ -5,15 +5,14 @@ import { face } from '../../parts/face.js';
 import { ticking, visible, who, capital } from '../../parts/words.js';
 import { hooks } from '../../app/hooks.js';
 import { active, approvals, phase, stepsOf } from '../conversation/talk.js';
-import { own } from '../conversation/steps.js';
+import { WORKS, own } from '../conversation/steps.js';
 import { stop } from '../head.js';
 import { memberPanel } from './member.js';
 import { panelId } from '../../app/address.js';
 import { todo } from './todo.js';
-import { crew } from './crew.js';
+import { crew } from './team.js';
 
 const small = matchMedia('(max-width: 860px)');
-const DOES = { read: 'Reads', edit: 'Changes', search: 'Searches', command: 'Runs', tool: 'Uses', image: 'Looks at', web: 'Looks up' };
 
 // To the card over the message box, where the answer is given.
 export function toAsks() {
@@ -27,7 +26,7 @@ function doing(one) {
   if (task) return task.title;
   const { t, r } = one.now;
   const step = own(stepsOf(r, t.id)).findLast((s) => s.state === 'running');
-  if (step && DOES[step.kind]) return step.says ?? `${DOES[step.kind]} ${visible(step.title)}`;
+  if (step && WORKS[step.kind]) return step.says ?? `${WORKS[step.kind]} ${visible(step.title)}`;
   return capital(phase(active(r)) ?? 'working');
 }
 

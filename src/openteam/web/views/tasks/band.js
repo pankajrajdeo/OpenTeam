@@ -4,11 +4,11 @@ import { button } from '../../parts/button.js';
 import { keyed } from '../../parts/keyed.js';
 import { unfold, unfolded } from '../../parts/move.js';
 import { state } from '../../parts/state.js';
-import { clock, label, used, visible, everyone, capital } from '../../parts/words.js';
+import { clock, used, visible, everyone, capital } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { homeOf, rooms, stepsOf } from '../conversation/talk.js';
-import { own } from '../conversation/steps.js';
+import { WORKS, own } from '../conversation/steps.js';
 import { lookAtTodo, todo } from '../panel/todo.js';
 import { memberPanel } from '../panel/member.js';
 import { board, counted, doneWords } from './board.js';
@@ -16,14 +16,13 @@ import { addTask, openTask } from './task.js';
 
 const chosen = new Map();        // conversation: open or shut, as the person left it
 
-const DOES = { read: 'Reads', edit: 'Changes', search: 'Searches', command: 'Runs', image: 'Looks at', web: 'Reads', tool: 'Uses' };
 // What the member of a task does at this moment, and whether it waits for a yes.
 function now(task) {
   const room = task.child_room && homeOf(task.child_room);
   if (!room || !['doing', 'joining'].includes(task.state)) return {};
   const turn = room.turns.findLast((t) => t.state === 'running');
-  const step = turn && own(stepsOf(room, turn.id)).findLast((s) => DOES[s.kind]);
-  return { ask: (room.approvals ?? []).some((a) => a.state === 'pending'), step: step ? (step.state === 'running' && step.says) || `${DOES[step.kind]} ${visible(step.title)}` : '' };
+  const step = turn && own(stepsOf(room, turn.id)).findLast((s) => WORKS[s.kind]);
+  return { ask: (room.approvals ?? []).some((a) => a.state === 'pending'), step: step ? (step.state === 'running' && step.says) || `${WORKS[step.kind]} ${visible(step.title)}` : '' };
 }
 
 const again = () => { lookAtTodo(true); hooks.refresh(); };
@@ -50,16 +49,16 @@ let parts = null;
 function build() {
   const all = board(open, 'h2');
   const words = h('span', { class: 'sum' });
-  const fold = h('button', { type: 'button', class: 'fold', 'aria-controls': 'crewboard', onclick: () => { chosen.set(app.id, !unfolded(parts.box)); drawBand(); } }, icon('chevron', 's'), words);
+  const fold = h('button', { type: 'button', class: 'fold', 'aria-controls': 'taskboard', onclick: () => { chosen.set(app.id, !unfolded(parts.box)); drawBand(); } }, icon('chevron', 's'), words);
   const add = button([icon('plus', 's'), 'Add a task'], () => { const { tasks } = todo(); addTask({ room: tasks[0].room, project: tasks[0].project, tasks, done: again }); }, { class: 'plain low' });
   const spent = h('p', { class: 'small quiet' });
-  const box = h('div', { id: 'crewboard', role: 'region', 'aria-label': 'Who does what', tabindex: '0' }, all.el, h('div', { class: 'acts' }, add), spent);
+  const box = h('div', { id: 'taskboard', role: 'region', 'aria-label': 'Who does what', tabindex: '0' }, all.el, h('div', { class: 'acts' }, add), spent);
   parts = { all, words, fold, box, spent };
-  $('crewband').append(fold, box);
+  $('taskband').append(fold, box);
 }
 
 export function drawBand() {
-  const el = $('crewband');
+  const el = $('taskband');
   const home = app.view === 'talk' && app.talk && rooms().find((r) => r.room.tasks);
   if (home) lookAtTodo();
   const tasks = home ? todo().tasks : [];

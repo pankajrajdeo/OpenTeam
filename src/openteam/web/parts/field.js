@@ -10,6 +10,9 @@ export function field(words, control, hint = '') {
   return h('div', { class: 'f' }, h('label', { for: control.id }, words), control, about);
 }
 
+// The same for a control that carries its own name, such as segments: the words over it are only seen.
+export const group = (words, control) => h('div', { class: 'f' }, h('span', { class: 'label', 'aria-hidden': 'true' }, words), control);
+
 export const search = (name, placeholder, more = {}) => h('span', { class: 'with-i' }, icon('search', 's'), h('input', { type: 'search', 'aria-label': name, placeholder, autocomplete: 'off', ...more }));
 
 // An error that belongs to one field of a form: throw wrong('name', 'There is …').

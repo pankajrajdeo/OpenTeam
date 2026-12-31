@@ -11,7 +11,7 @@ import { panelId } from '../../app/address.js';
 import { stepsOf } from '../conversation/talk.js';
 import { own, stepList, summary } from '../conversation/steps.js';
 import { Writing } from '../conversation/writing.js';
-import { actOf, crew, crewPanel, program, rights, room } from './crew.js';
+import { actOf, crew, crewPanel, program, rights, room } from './team.js';
 import { todo } from './todo.js';
 import { fileContext } from './viewer.js';
 

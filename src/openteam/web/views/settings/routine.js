@@ -4,15 +4,15 @@ import { label } from '../../parts/words.js';
 import { submit } from '../../parts/button.js';
 import { choices, segments, toggle } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
-import { field, form } from '../../parts/field.js';
+import { field, form, group } from '../../parts/field.js';
 import { app, named, ready } from '../../app/state.js';
 import { branches } from '../project/projects.js';
 import { api } from '../../app/server.js';
 import { line } from './page.js';
+import { CHAT } from '../conversation/talk.js';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const OFTEN = [['minutes', 'Every few minutes'], ['hours', 'Every few hours'], ['day', 'Every day'], ['weekdays', 'Monday to Friday'], ['week', 'Every week'], ['once', 'Once']];
-const CHATS = { slack: 'Slack', teams: 'Microsoft Teams', telegram: 'Telegram' };
 const LOOKS = [['', 'Run each time'], ['files', 'Only when files changed', 'Nobody is woken while they stay as they are.'],
   ['git', 'Only when a branch has new commits', 'It fetches them first. Your files are not touched.'],
   ['command', 'Only when a command says something new', 'The command runs on this computer with your rights. Use one that only reads.']];
@@ -24,7 +24,6 @@ const select = (name, value, options, more = {}) => {
   return el;
 };
 const number = (name, value, min, max) => h('input', { name, type: 'number', min, max, step: 1, value, inputmode: 'numeric' });
-const group = (words, control) => h('div', { class: 'f' }, h('span', { class: 'label', 'aria-hidden': 'true' }, words), control);
 // What is out of sight is not sent and not checked.
 const show = (el, on) => { el.hidden = !on; for (const x of el.querySelectorAll('input, textarea, select')) x.disabled = !on; };
 
@@ -68,7 +67,7 @@ export function editRoutine(routine, done) {
   const offer = () => {
     const kept = post.value;
     const fit = chats.filter((c) => !c.project || c.project === project.value);
-    post.replaceChildren(h('option', { value: '' }, 'Nowhere else'), ...fit.map((c) => h('option', { value: c.id }, c.project ? `The channel of ${c.project} in ${CHATS[c.app]} (${c.id.split(':')[1].slice(0, 12)})` : `Your chat in ${CHATS[c.app]}`)));
+    post.replaceChildren(h('option', { value: '' }, 'Nowhere else'), ...fit.map((c) => h('option', { value: c.id }, c.project ? `The channel of ${c.project} in ${CHAT[c.app]} (${c.id.split(':')[1].slice(0, 12)})` : `Your chat in ${CHAT[c.app]}`)));
     post.value = fit.some((c) => c.id === kept) ? kept : '';
     postBox.hidden = !chats.length;
   };

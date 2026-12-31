@@ -1,4 +1,4 @@
-/* The crew: accounts with what is left of them, what was used, the form of a team. */
+/* The team: accounts with what is left of them, what was used, the form of a group. */
 .acc { padding: var(--s12) 0; } .acc > .r { min-height: var(--small); padding: 0; } .acc > * + * { margin-top: var(--s8); } .rows > .acc > :is(p, .more) { margin-bottom: 0; }
 .meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--s12) var(--s24); } .meters small { display: block; margin-top: var(--s4); font-size: var(--t13); }
 .chart ol { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: var(--s4); height: 120px; border-bottom: 1px solid var(--line); }

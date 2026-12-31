@@ -21,7 +21,7 @@ export const placeOf = (a) => `${APPS[a.app].name}, ${a.channel ? channelName(a.
 export const turn = (a) => send(`agent ${a.id}`, `/api/desk/agents/${a.id}/on`, { on: !a.on });
 export const standing = (a) => (a.on ? state('done', 'On') : a.problems.length ? state('yours', count(a.problems.length, 'thing'), ' missing') : state('next', 'Off'));
 
-const remove = (a) => dialog(`Delete ${a.name}?`, form(async () => { await api(`/api/desk/agents/${a.id}/delete`, {}); close(); go('agents'); await load(); },
+const remove = (a) => dialog(`Delete ${a.name}?`, form(async () => { await api(`/api/desk/agents/${a.id}/delete`, {}); close(); go('channel-agents'); await load(); },
   h('p', {}, 'Its questions and everything it learned are deleted. What it posted stays in the channel.'), h('div', { class: 'acts' }, cancel(), submitForGood('Delete channel agent'))));
 
 function change(one) {
@@ -52,8 +52,8 @@ function trying(a) {
 export function drawAgent(a) {
   const asked = desk.data.recent.filter((q) => q.agent === a.id);
   return [
-    backTo('agents', 'Channel agents'),
-    titled(a.name, button('Change', () => go('agents', { of: a.id, do: 'change' })), plainButton('Delete', () => remove(a), { class: 'bad' })),
+    backTo('channel-agents', 'Channel agents'),
+    titled(a.name, button('Change', () => go('channel-agents', { of: a.id, do: 'change' })), plainButton('Delete', () => remove(a), { class: 'bad' })),
     a.problems.length ? h('div', { class: 'awaits' }, state('yours', 'Before it can work'), h('ul', { class: 'bullets' }, a.problems.map((p) => h('li', {}, p)))) : '',
     line(a.on ? 'It is on' : 'It is off', `${placeOf(a)}. ${does(a)}.`, toggle(`${a.name} is on`, a.on, () => turn(a))), wrongAt(`agent ${a.id}`),
     h('dl', { class: 'facts' }, h('dt', {}, 'It asks'), h('dd', {}, a.core ? `Your colleagues in ${channelName(a.app, a.core)}` : 'You, on this page'),
@@ -64,4 +64,4 @@ export function drawAgent(a) {
     asked.length ? part('Asked lately', null, h('ul', { class: 'rows' }, asked.map(recent))) : '',
   ];
 }
-export const agentAddress = (a) => address('agents', { of: a.id });
+export const agentAddress = (a) => address('channel-agents', { of: a.id });

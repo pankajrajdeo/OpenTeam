@@ -1,7 +1,7 @@
 // What a member does, step by step: while it goes on, and folded into one line afterwards.
 import { h, icon } from '../../parts/element.js';
 import { copyButton, linkButton } from '../../parts/button.js';
-import { count, lasted, output, ticking, visible } from '../../parts/words.js';
+import { lasted, output, ticking, visible } from '../../parts/words.js';
 import { diffView, plusMinus } from '../../parts/diff.js';
 import { failed } from '../../parts/notice.js';
 import { ring } from '../../parts/state.js';
@@ -20,8 +20,9 @@ const details = new Map();          // `id/state` of a step: its details
 
 const WANTED = { read: 'Wanted to read', edit: 'Wanted to change', search: 'Wanted to search', tool: 'Wanted to use', image: 'Wanted to look at' };      // not allowed, so not done
 const VERBS = { command: '', read: 'Read', edit: 'Changed', search: 'Searched', web: '', tool: 'Used', plan: '', think: '', agent: '', image: 'Looked at', say: '' };
-const NOW = { read: 'Reads', edit: 'Changes', search: 'Searches', tool: 'Uses', image: 'Looks at' };
-const DOES = { ...NOW, command: 'Runs', agent: 'Waits for' };
+const NOW = { read: 'Reads', edit: 'Changes', search: 'Searches', tool: 'Uses', image: 'Looks at', web: 'Looks up' };
+export const WORKS = { ...NOW, command: 'Runs' };      // in the one line about a member
+const DOES = { ...WORKS, agent: 'Waits for' };
 
 // What a running step is about, for the one line of a member at work. Where the server knows what a command is for, it says so
 // (`says`), and the command itself stands in the step.
@@ -77,7 +78,6 @@ function stepRow(step, room) {
 /* ---------- sub-agents: threads inside a turn ---------- */
 
 export const kidsOf = (step, all) => all.filter((s) => s.parent === step.key);
-const inAll = (step, all) => kidsOf(step, all).reduce((n, s) => n + 1 + (s.kind === 'agent' ? inAll(s, all) : 0), 0);
 const newest = (step, all) => kidsOf(step, all).findLast((s) => s.kind !== 'think' && s.kind !== 'agent');
 export const engineOf = (step) => [step.model, step.effort && `${step.effort} effort`].filter(Boolean).join(', ');
 
