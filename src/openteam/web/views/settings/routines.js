@@ -275,7 +275,7 @@ export function waiting(r, go = (path, body) => send(r, path, body), card = fals
       : '',
     app.me.device
       ? h('p', { class: 'quiet small' }, 'This is decided on the computer that OpenTeam runs on.')
-      : h('div', { class: 'acts' }, acts),
+      : h('div', { class: 'acts' }, card ? [...acts].reverse() : acts),
   );
 }
 

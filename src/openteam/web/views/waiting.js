@@ -103,7 +103,7 @@ export function asked(item, leave = null) {
         ? after
         : app.me?.device
           ? h('span', { class: 'small quiet' }, 'Decide this on your computer.')
-          : [run, drop],
+          : [drop, run],
   };
 }
 

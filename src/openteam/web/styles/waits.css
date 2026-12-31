@@ -20,6 +20,10 @@
 .waits-card .yours-card > .acts {
   padding: var(--s4) var(--s16) var(--s12);
 }
+/* The answers of every kind of card stand at its right, the one that goes on last. */
+.waits-card .acts:not(.left) {
+  justify-content: flex-end;
+}
 /* Over the work of a card: the project and the conversation as one quiet line, with the way to it at the end. */
 .waits-card .yours-card > .from {
   display: flex;
@@ -111,7 +115,7 @@
 .waits-card .awaits > p {
   overflow-wrap: anywhere;
 }
-.waits-card .awaits > .cut {
+.waits-card .awaits > :is(.cut, .acts) {
   justify-self: stretch;
 }
 @media (max-width: 700px) {
