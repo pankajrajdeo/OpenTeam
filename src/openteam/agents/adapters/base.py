@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from ...system import config, unit
+from ...system.redact import know, know_named
 from .asked import as_question, choices, chosen
 
 
@@ -138,6 +139,7 @@ def clean_env() -> dict:
             continue
         env[key] = value
     env.update({key: str(value) for key, value in config.load()["env"].items()})
+    know_named("env", env)
     return env
 
 
@@ -594,7 +596,9 @@ def _secrets(entry: dict) -> dict:
     """Keys that the person typed on the page, from the file of that login (mode 600)."""
     try:
         found = json.loads(Path(entry["secrets"]).expanduser().read_text())
-        return {str(k): str(v) for k, v in found.items()}
+        keys = {str(k): str(v) for k, v in found.items()}
+        know(f"login:{entry['secrets']}", keys.values())
+        return keys
     except (KeyError, OSError, ValueError, AttributeError):
         return {}
 

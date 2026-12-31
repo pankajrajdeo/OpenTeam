@@ -14,7 +14,8 @@ from openteam.agents import fence
 from openteam.server import mcp
 from openteam.server.http import WEB
 from openteam.system.callers import OWNER
-from openteam.system.redact import redact
+from openteam.system.processes import failure
+from openteam.system.redact import know, know_named, marked, redact
 from stage import Client, git, until
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -130,7 +131,10 @@ def test_redaction():
             ("DB_PASSWORD=Fake!2026pass", "2026"), ("Authorization: Bearer fake1234567", "fake1234567"), ("Authorization: Basic YWxpY2U6cGFz", "YWxp"),
             ("curl -s -u alice:Fake!2026pass https://x", "2026"), ("X-API-Key: 0123456789abcdef0123456789abcdef", "abcdef"), ("Cookie: session=0123456789abcdef", "0123"),
             ("redis://:FakePassword123@cache", "Fake"),
-            ("tool login --password hunter2hunter2", "hunter2"), ("x --api-key=abcdEFGH1234abcdEFGH1234", "abcdEFGH"), ("mysql -u me -pMyPassw0rd!x db", "MyPassw0rd"), ("AccountKey=AbCdEfGhIjKlMnOp0123+/==", "AbCd"), ("https://x/y?sig=AbCdEf1234567890abcd%3D&a=1", "AbCd")):
+            ("tool login --password hunter2hunter2", "hunter2"), ("x --api-key=abcdEFGH1234abcdEFGH1234", "abcdEFGH"), ("mysql -u me -pMyPassw0rd!x db", "MyPassw0rd"), ("AccountKey=AbCdEfGhIjKlMnOp0123+/==", "AbCd"), ("https://x/y?sig=AbCdEf1234567890abcd%3D&a=1", "AbCd"),
+            ("https://discord.com/api/webhooks/123456789012345678/" + "aB1-" * 16, "aB1-aB1"), ("see https://contoso.webhook.office.com/webhookb2/" + "a1b2" * 4 + "@" + "c3d4" * 4 + "/IncomingWebhook/" + "e5f6" * 8 + "/" + "a1b2" * 4, "e5f6e5f6"),
+            ("https://hooks.slack.com/triggers/T012AB3C4/987654/" + "a1B2" * 6, "a1B2"), ("r8_" + "aB3" * 12 + "a", "aB3aB3"), ("tskey-auth-kAbCdEf1CNTRL-" + "abcdEFGH0123" * 2, "abcdEFGH"), ("shpat_" + "0a" * 16, "0a0a0a"),
+            ("MTIzNDU2Nzg5MDEyMzQ1Njc4.GabcDe." + "aB3_" * 8, "aB3_aB3_")):
         assert secret not in redact(text) and redact(redact(text)) == redact(text), redact(text)
     started = time.monotonic()
     redact("token_" * 20_000 + "!")
@@ -139,6 +143,22 @@ def test_redaction():
                   "commit 0123456789abcdef0123456789abcdef01234567", "sk-learn is a library", 'token_url = "https://oauth2.example.com/token"', "Authorization: Bearer ${TOKEN}",
                   "deploy --token $DEPLOY_TOKEN", "pip install --pass-through-errors", "mysql -p db"):
         assert redact(plain) == plain
+    # A value that has no shape is removed because it is known, in the spellings in which it turns up in logs.
+    know("test", ["correct horse 7", "pa$$ w0rd&x"])
+    know_named("test-env", {"DEPLOY_TOKEN": "Bearer 0123abcdWXYZ", "LANG": "en_US.UTF-8", "TOKEN_URL": "https://auth.example.com"})
+    try:
+        said = 'a correct horse 7 b "correct%20horse%207" pa%24%24+w0rd%26x {"k": "pa$$ w0rd&x"} 0123abcdWXYZ en_US.UTF-8 https://auth.example.com'
+        assert redact(said) == 'a [secret removed] b "[secret removed]" [secret removed] {"k": "[secret removed]"} [secret removed] en_US.UTF-8 https://auth.example.com'
+        assert [hidden for _, hidden in marked("x correct horse 7 y")] == [False, True, False]
+    finally:
+        know("test", [])
+        know_named("test-env", {})
+    assert redact("correct horse 7") == "correct horse 7"
+    # What a failed child says outside: what happened and one line, never the command line, a query or a key.
+    boom = subprocess.CalledProcessError(2, ["tool", "--password", "hunter2hunter2", "https://x.example/a?token=abc"], stderr="line one")
+    assert failure(boom, "fatal: no such ref\nnext line https://x.example/a?token=abc") == "it ended with the exit code 2: fatal: no such ref"
+    assert failure(subprocess.TimeoutExpired(["curl", "-u", "me:pw"], 30)) == "it took longer than 30 seconds"
+    assert failure(RuntimeError("Command '['git', 'push', 'https://me:pw123456@x/y']' failed at https://x/y?key=1\nmore")) == "The command failed at https://x/y"
 
 
 # ---- processes --------------------------------------------------------------------------------------

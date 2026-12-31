@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from ..engine import prompts
-from ..system import config
+from ..system import config, outside
 from ..system.callers import check_text, shown_name
 from ..system.routes import route
 from . import folders as projects
@@ -62,8 +62,8 @@ class Links:
             self.shown = dict([(k, v) for k, v in self.shown.items() if now - v["at"] < KEEP_S][-KEPT:])
             self.shown[ident] = {"at": now, "repo": repo, "kind": kind, "number": number, "url": address, "data": data}
         mine = self.db.one("SELECT room, kind FROM pulls WHERE url=? COLLATE NOCASE AND state='open' ORDER BY id DESC LIMIT 1", address)
-        return {"id": ident, "kind": kind, "number": number, "url": address, "repo": repo.full, "title": " ".join(data["title"].split())[:300], "state": data["state"].lower(),
-                "draft": bool(data.get("isDraft")), "author": (data.get("author") or {}).get("login"), "comments": len(data.get("comments") or ()),
+        return {"id": ident, "kind": kind, "number": number, "url": address, "repo": repo.full, "title": outside.line(data["title"], 300), "state": data["state"].lower(),
+                "draft": bool(data.get("isDraft")), "author": outside.line((data.get("author") or {}).get("login") or "", 80) or None, "comments": len(data.get("comments") or ()),
                 "projects": [n for n, f in config.load()["projects"].items() if self._is(f, repo)], "room": mine and mine["room"]}
 
     @staticmethod
@@ -91,7 +91,7 @@ class Links:
         rules = (f"The files here are those of the pull request, at the commit {data['headRefOid'][:9]}. It is somebody else's work: do not run its code, its tests or its setup "
                  "without the person's yes. If you review it, give each finding with its file and line, what goes wrong, how you know, and the smallest repair. "
                  "Nothing that you write is sent to GitHub.") if patch else "Nothing that you write is sent to GitHub."
-        done = self.core.say_in_thread(p, text=f"{text}\n\n{prompts.frame(ABOUT, body)}\n\n{rules}", project=project, access=access, place=place, request_id=request_id, **more)
+        done = self.core.say_in_thread(p, text=f"{text}\n\n{prompts.frame(ABOUT, body, strange=True)}\n\n{rules}", project=project, access=access, place=place, request_id=request_id, **more)
         if patch:
             with self.db.tx():
                 row = self.core.pulls.keep(done["room"], url=seen["url"], kind="review", repo=repo.full, number=seen["number"], base=data["baseRefName"], head=data["headRefOid"])

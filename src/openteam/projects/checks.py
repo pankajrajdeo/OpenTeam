@@ -17,7 +17,7 @@ from pathlib import Path
 from ..agents import adapters
 from ..system import config
 from ..system.callers import check_text
-from ..system.processes import kill_group, start_time
+from ..system.processes import failure, kill_group, start_time
 from ..system.redact import redact
 from ..system.routes import route
 from . import folders as projects
@@ -250,7 +250,7 @@ class ProjectChecks:
             proc = subprocess.Popen(["/bin/sh", "-c", command, "openteam"], cwd=room["cwd"], env={**adapters.clean_env(), "OPENTEAM_CHILD": "openteam"},
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         except OSError as error:
-            out += str(error).encode()
+            out += failure(error).encode()
         else:
             self.db.update("check_runs", row, pid=proc.pid, pid_started=start_time(proc.pid))
 

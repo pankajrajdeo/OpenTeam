@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import time
 
-from ..system import config
+from ..system import config, outside
 from ..system.callers import Principal, Refused, check_text
 from ..system.config import CHATS
 from ..system.redact import redact
@@ -35,7 +35,7 @@ def saved(door: str) -> dict:
 
 
 def _name(who) -> str:
-    return " ".join(str(who or "").split())[:40] or "somebody"
+    return outside.line(who, 40) or "somebody"
 
 
 def _lines(earlier) -> list[list[str]]:
@@ -47,7 +47,7 @@ def _lines(earlier) -> list[list[str]]:
 def quoted(earlier) -> str:
     """The earlier lines of a thread, as they stand behind the person's words."""
     lines = _lines(earlier)
-    return "\n\n" + prompts.frame("Earlier lines of this thread", "\n".join(f"{who}: {text}" for who, text in lines), EARLIER) if lines else ""
+    return "\n\n" + prompts.frame("Earlier lines of this thread", "\n".join(f"{who}: {text}" for who, text in lines), EARLIER, strange=True) if lines else ""
 
 
 class Waiting:
@@ -62,7 +62,9 @@ class Waiting:
     def add(self, kind: str, *, key: str, channel: str, ref: str, who: str, text: str, project: str, door=None, names=(), earlier=(), data=None) -> int | None:
         """Keep one. None: this place has as many waiting as it may."""
         self.expire()
-        text = redact(text.strip())
+        seen = outside.tidy(text.strip())
+        notes = outside.notes(seen, outside.steers(seen.text))      # told to the person on the card; the agent is told again in the frame
+        text = redact(seen.text)
         text = text if len(text) <= TEXT else f"{text[:TEXT]}\n[cut after {TEXT} of {len(text)} characters]"
         with self.db.tx():
             found = self.db.value("SELECT id FROM waiting WHERE key=?", key)
@@ -72,7 +74,7 @@ class Waiting:
                 return None
             ident = self.db.insert("waiting", kind=kind, door=door, channel=channel, ref=ref, key=key, who=_name(who), text=text, project=project,
                                    names=json.dumps([str(n)[:40] for n in names][:8]), earlier=json.dumps(_lines(earlier)),
-                                   data=json.dumps(data or {}), at=self.clock())
+                                   data=json.dumps({**(data or {}), **({"notes": notes} if notes else {})}), at=self.clock())
             self._changed()
             return ident
 
@@ -99,7 +101,7 @@ class Waiting:
         data = json.loads(row["data"])
         return {**{k: row[k] for k in ("id", "kind", "door", "who", "text", "project", "state", "room", "at", "ref")},
                 "channel": row["channel"].partition(":")[2] if row["kind"] == "chat" else None, "until": row["at"] + KEEP_S,
-                "url": data.get("url"), "number": data.get("number"), "title": data.get("title"), "replied": row["replied"]}
+                "url": data.get("url"), "number": data.get("number"), "title": data.get("title"), "replied": row["replied"], "notes": data.get("notes") or []}
 
     def _visible(self, p: Principal, row: dict) -> bool:
         if p.scope == "web":
@@ -182,7 +184,7 @@ class Waiting:
         members = self.core.thread(asked, row["ref"])["members"]
         known = {m.lower() for m in members}
         to = [n for n in json.loads(row["names"]) if n.lower() in known] or None
-        text = f"{head}\n\n{prompts.frame(title + ' of ' + row['who'], row['text'], COLLEAGUE)}{quoted(json.loads(row['earlier']))}"
+        text = f"{head}\n\n{prompts.frame(title + ' of ' + row['who'], row['text'], COLLEAGUE, strange=True)}{quoted(json.loads(row['earlier']))}"
         done = self.core.say_in_thread(asked, origin_ref=row["ref"], text=text, to=to, project=project, access=access, place=place, web=False,      # a stranger wrote it
                                        request_id=f"waiting:{row['id']}")
         return done["room"]

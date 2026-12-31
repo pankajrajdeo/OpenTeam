@@ -7,7 +7,7 @@ import { badNote, note } from '../../../parts/notice.js';
 import { diffView } from '../../../parts/diff.js';
 import { api } from '../../../app/server.js';
 import { backTo, redraw, scrollUp, titled } from '../page.js';
-import { contents, programs } from './contents.js';
+import { contents, programs, steering } from './contents.js';
 import { changed, show, skills, where } from './data.js';
 
 const place = (source) =>
@@ -105,6 +105,7 @@ function one(box, look, s) {
           `${count(look.links, 'link')} to other places ${look.links === 1 ? 'was' : 'were'} left out.`,
         )
       : '',
+    steering(s),
     programs(s),
     problem,
     h(

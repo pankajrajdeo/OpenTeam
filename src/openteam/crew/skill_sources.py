@@ -20,6 +20,8 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 from urllib.parse import quote, unquote, urlsplit
 
+from ..system import outside
+
 MAX_FILES = 300                 # of one skill
 MAX_BYTES = 10_000_000          # of one skill, unpacked
 MAX_SKILLS = 40                 # in one place
@@ -51,6 +53,20 @@ class Trouble(Exception):
 
 def is_program(path: str, file: File) -> bool:
     return file.runs or file.data.startswith(MAGIC) or PurePosixPath(path).suffix.lower() in PROGRAMS
+
+
+def warnings(files: dict[str, File]) -> list[str]:
+    """What the person should know before saying yes to this skill: hidden characters in its texts (the preview could not show them), and
+    sentences that aim at the agent. A skill is text that members follow, so it is held to the same eye as any text from outside."""
+    seen, found, left = outside.Tidy("", 0), [], 1_000_000
+    for path, file in files.items():
+        if left > 0 and path.lower().endswith((".md", ".txt", ".markdown")) and not file.runs:
+            text = file.data[:left].decode("utf-8", "replace")
+            left -= len(text)
+            one = outside.tidy(text)
+            seen = outside.Tidy("", seen.hidden + one.hidden)
+            found += [r for r in outside.steers(one.text) if r not in found]
+    return outside.notes(seen, found, kept=True)
 
 
 def _inside(name: str) -> str:

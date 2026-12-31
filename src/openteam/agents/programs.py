@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 
 from ..system.callers import refuse
-from ..system.processes import end_group
+from ..system.processes import end_group, failure
 from ..system.routes import route
 from . import adapters
 
@@ -65,7 +65,7 @@ class Programs:
                     code, said = self._run(now, [shell, str(script)], adapter.installer_env, INSTALL_S)
                     problem = "" if not code and adapter.binary() else f"The installer of {adapter.maker} did not finish. {said}".strip()
         except (OSError, subprocess.SubprocessError) as error:
-            log.warning("%s could not be installed: %s", adapter.name, type(error).__name__)
+            log.warning("%s could not be installed: %s", adapter.name, failure(error))
             problem = "The installer could not be started on this computer."
         adapters.available(refresh=True)
         if not problem and now["state"] == "working":
@@ -86,8 +86,7 @@ class Programs:
         except subprocess.TimeoutExpired:
             end_group(proc)
             return 1, "It took too long."
-        lines = [line.strip() for line in said.splitlines() if line.strip()]
-        return proc.returncode, lines[-1][:300] if lines else ""
+        return proc.returncode, failure(said=said, last=True, limit=300)
 
     @staticmethod
     def _connect(adapter) -> None:

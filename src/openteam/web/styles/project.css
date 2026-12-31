@@ -373,6 +373,16 @@ dialog > .seg {
   display: grid;
   gap: var(--s4);
 }
+.waiting-rows .care {
+  display: flex;
+  gap: var(--s8);
+  align-items: flex-start;
+  color: var(--you-text);
+}
+.waiting-rows .care > svg {
+  flex: none;
+  margin-top: 0.15em;
+}
 @media (pointer: coarse) {
   .waiting-rows .what > small > a {
     justify-self: start;

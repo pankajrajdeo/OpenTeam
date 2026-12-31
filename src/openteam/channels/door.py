@@ -8,7 +8,7 @@ import time
 import urllib.parse
 
 from ..projects import files
-from ..system import config, redact
+from ..system import config, outside, redact
 from .calls import Down, Refused, api, fetch, too_large, upload
 from .formatting import action, count_of, lasted, names_in, pick_project, short_line, step_words, visible
 from .waiting_cards import WaitingCards
@@ -68,6 +68,10 @@ class Bot(WaitingCards):
         """One message for the team. `new` says that it begins its thread. `only` is the one project of the channel it
         was written in, `usual` the project when the text names none. Returns True."""
         request_id = f"{self.name}:{channel}:{message}"
+        seen = outside.tidy(text)       # what is pasted from elsewhere can hold characters that nobody sees
+        if seen.hidden:
+            text = seen.text
+            self.say(channel, f"{seen.hidden} hidden character{'s were' if seen.hidden != 1 else ' was'} taken out of your message.", thread)
         here = {"rooms": []} if new else self.thread_of(channel, thread)
         command = re.sub(r"^@(?:team|crew)\s+", "", text.lower()).strip(" .!")
         if command == "help":

@@ -72,7 +72,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `system/install.py`, `unit.py`, `app.py`, `client.py` | launchd and systemd, registration, doctor; `unit.py` is the Linux part: the user unit, desktop and WSL detection, the browser in WSL; the Mac app (`macapp/*.swift`); the command line's calls to the daemon |
 | `system/checkup.py` | "Check everything" in the settings (the doctor) and the question for a newer version |
 | `system/acts.py` | Steps as people see them; judging commands; files whose change needs its own yes |
-| `system/redact.py`, `trust.py`, `processes.py`, `watch.py` | Secret patterns; certificates; process groups; `openteam watch` |
+| `system/redact.py`, `outside.py`, `trust.py`, `processes.py`, `watch.py` | Secret patterns, and `know`/`know_named` (values that are known as secrets, in four spellings, longest first; fed by `tools.known`, `clean_env`, a login's `keys.json`, a sign-in header); text of others (`tidy` takes out hidden characters, `quote` breaks `$name`, `@file`, `/command`, `steers` names injection phrases; `prompts.frame(strange=True)`, `waiting.add`, `skill_sources.warnings` use them); certificates; process groups and `failure()` (what a failed child may say: no command line, query or key, one line); `openteam watch` |
 | `__main__.py` | The `openteam` command |
 
 ## HTTP API
@@ -448,7 +448,7 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - `pullwatch` polls (2 minutes while checks run, else 10, slower after refusals; stops when merged, closed or idle 3 days). It works out state without a model; `pull_events` is unique by `key`, and `told` is set in the transaction that starts a run. Automatic wake (`pulls.auto`, off) only for a failed check or a member's or collaborator's non-bot comment: once per failure and commit, 3 per commit, 10 comments, 5 without the person. Nothing is sent by it.
 - A link read by `links` is kept one hour; `start` uses exactly that text, framed as GitHub's. A pull request copy (`openteam/review/N-…`, ref `refs/openteam/pull-N`) is a stranger's: every change needs a yes, no checks or setup, no `.worktreeinclude`, no pull request from it. A review is always `COMMENT`.
 - `acts.sends_out` flags usual ways out (`detail.sends`); it decides nothing.
-- `waiting`: at most 20 per channel, 7 days; `run` uses the person's rights in that place. `github_in` polls every three minutes, insiders only. Quoted earlier lines: at most six.
+- `waiting`: at most 20 per channel, 7 days; `run` uses the person's rights in that place. `github_in` polls every three minutes, insiders only. Quoted earlier lines: at most six. A card has `notes` (hidden characters taken out, phrases that steer an agent); a skill preview has `warnings`.
 
 ## Phone, Mac app, MCP revisions, files
 

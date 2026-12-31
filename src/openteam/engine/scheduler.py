@@ -13,6 +13,7 @@ import time
 from ..agents.adapters import TurnResult, TurnSpec
 from ..crew import stall
 from ..system import config
+from ..system.processes import failure
 from . import pause, runner
 from .awake import Awake
 from .core import Core
@@ -157,7 +158,7 @@ class Scheduler:
                                                                else core.approvals.ask(turn_id, gone=cancel.is_set, **asked)))
             except Exception as error:
                 log.exception("turn %s failed inside OpenTeam", turn_id)
-                result = TurnResult("failed", error=f"internal error: {type(error).__name__}: {error}")
+                result = TurnResult("failed", error=f"internal error: {type(error).__name__}: {failure(error)}")
             now_tree = core.turn_tree(turn_id)
             core.states.turn_over(turn_id, now_tree)
             if self.stopping.is_set() and result.status == "cancelled":

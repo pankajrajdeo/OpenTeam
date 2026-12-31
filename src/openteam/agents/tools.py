@@ -27,7 +27,7 @@ from .. import __version__
 from ..system import config
 from ..system.callers import refuse
 from ..system.processes import end_group
-from ..system.redact import redact
+from ..system.redact import know_named, redact
 from ..system.routes import route
 from . import foreign, signin
 
@@ -53,6 +53,7 @@ def known() -> dict[str, dict]:
             out[name] = checked(name, entry)
         except Exception:      # a slip in config.toml must not stop a turn
             continue
+    know_named("tools", [pair for entry in out.values() for part in ("headers", "env", "client") for pair in (entry.get(part) or {}).items()])
     return out
 
 
@@ -142,6 +143,7 @@ def of_seat(names, *, write: bool, asks: bool, lasts: float = 0) -> tuple[dict[s
                 continue
         else:
             key = signin.header(name, entry, lasts)
+            know_named(f"signin:{name}", key)
         if key is None:
             withheld[name] = "the person must sign in to it again, under Tools > Services"
             continue
@@ -285,6 +287,7 @@ def attempt(name: str, entry: dict) -> list[dict]:
             raise refuse("not_reached", str(getattr(error, "message", "gh is not signed in on this computer.")), 502) from None
     else:
         key = signin.header(name, entry)
+        know_named(f"signin:{name}", key)
     if key:
         entry = {**entry, "headers": {**entry["headers"], **key}}
     try:

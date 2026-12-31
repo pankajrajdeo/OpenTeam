@@ -1,6 +1,6 @@
 // What others ask for and nobody has said yes to: a colleague's message in a project channel, a comment or label on GitHub.
 // Shown under "At work" and on the tab "Work" of its project. Nothing starts before "Run".
-import { h } from '../parts/element.js';
+import { h, icon } from '../parts/element.js';
 import { brand } from '../parts/brand.js';
 import { busy, button, submit } from '../parts/button.js';
 import { cancel, close, dialog } from '../parts/dialog.js';
@@ -93,6 +93,9 @@ export function asked(item, leave = null) {
     title: `${item.who} asks ${where}`,
     about: [
       clamped(`asked-${item.id}`, item.text),
+      item.notes?.length
+        ? h('span', { class: 'care' }, icon('warn'), `Read this one with care. ${item.notes.join(' ')}`)
+        : '',
       item.url ? h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title || item.url) : '',
     ],
     acts:

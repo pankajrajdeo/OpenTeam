@@ -11,10 +11,10 @@
 
 - **Read only is not equally strict.** Codex's shell can read every file that you can read.
 - **A command that you allow runs with your rights**, and so does what it starts.
-- **Text in a file or on a web page can mislead an agent.** Answers of agents are marked as untrusted, but judge them yourself.
+- **Text in a file or on a web page can mislead an agent.** Answers of agents are marked as untrusted, but judge them yourself. Text from GitHub, chat colleagues and skill sources is cleaned of hidden characters, its calls (`$name`, `@file`, `/command`) are broken, and phrases aimed at the agent are named to you and to it. That lowers the risk; it does not remove it.
 - **A web address can carry out what an agent has read.** See [The web](#the-web).
 - **Programs that run as you** can read the tokens in `~/.openteam`.
-- **Secrets are recognised only in known forms.** Others are stored and shown like any text.
+- **Secrets are recognised only in known forms**, and as exact values only where OpenTeam holds them (logins, tool servers, `[env]`). Others are stored and shown like any text.
 - **What an agent reads goes to its vendor**, under the terms of your own account.
 
 ## Report a problem

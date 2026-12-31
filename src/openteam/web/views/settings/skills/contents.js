@@ -1,8 +1,11 @@
 // What is in a skill: its text and its files. All of it is shown as text; nothing in it is opened or run.
 import { h } from '../../../parts/element.js';
 import { count, visible } from '../../../parts/words.js';
-import { note } from '../../../parts/notice.js';
+import { caution, note } from '../../../parts/notice.js';
 import { size } from '../../../parts/words.js';
+
+// What the skill does to a reader that its text alone does not show: hidden characters, sentences aimed at an agent.
+export const steering = (s) => (s.warnings?.length ? caution(`Read it with care. ${s.warnings.join(' ')}`) : '');
 
 export function programs(s) {
   const n = s.files.filter((f) => f.program).length;

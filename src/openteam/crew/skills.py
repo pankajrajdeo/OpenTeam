@@ -117,7 +117,7 @@ def _preview(path: str, files: dict[str, sources.File], source: dict, known: dic
     last = path.split("/")[-1] or source.get("path", "").rstrip("/").split("/")[-1] or source.get("url", "").split("/")[-1] or source.get("name", "").removesuffix(".zip")
     head = _head(text[:20_000], last)
     there = known.get(head["name"])
-    return {**head, "path": path, "text": text[:200_000], "cut": len(text) > 200_000, "files": _files(files), "folder": _slug(head["name"]),
+    return {**head, "path": path, "text": text[:200_000], "cut": len(text) > 200_000, "files": _files(files), "warnings": sources.warnings(files), "folder": _slug(head["name"]),
             "there": there and there["from"], "problem": None if _slug(head["name"]) else "Its name has no letter or digit. Give it another name in SKILL.md."}
 
 

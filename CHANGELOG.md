@@ -16,6 +16,7 @@ The first version.
 - Organizations: projects with one goal, and what the team remembers for all of them and for each group; nothing crosses between two of them.
 - The first minute: the page opens at once and you can write while the agents are still being asked; a message waits and goes when it is known who can take it. `openteam doctor` says how long the page took.
 - "Waits for you": everything that wants an answer as cards in one list, on the computer and on the phone.
+- Secrets: chat webhook addresses and the keys of more services are removed, and so is every key you gave OpenTeam by its exact value. Text from GitHub, chat colleagues and skill sources loses hidden characters, calls nothing, and says when it tries to give an agent orders. A failed program no longer shows its command line.
 
 **Files and pages**
 

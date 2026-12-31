@@ -17,7 +17,7 @@ from dataclasses import replace
 
 from ..agents.adapters import Invalid, NoCopy, TurnResult, TurnSpec, get
 from ..system.config import ConfigError, home
-from ..system.processes import kill_group, start_time
+from ..system.processes import failure, kill_group, start_time
 
 log = logging.getLogger("openteam")
 
@@ -122,8 +122,10 @@ def run_turn(spec: TurnSpec, *, on_start=None, on_session=None, cancel: threadin
     try:
         rundir.mkdir(parents=True, mode=0o700)
         return _run(spec, rundir, on_start, on_session, cancel, on_step, on_text, on_limits, on_ask)
-    except (Invalid, ConfigError, OSError) as error:  # a bad account or folder ends this turn only
+    except (Invalid, ConfigError) as error:  # a bad account or folder ends this turn only
         return TurnResult("failed", error=str(error))
+    except OSError as error:
+        return TurnResult("failed", error=failure(error))
     finally:
         shutil.rmtree(rundir, ignore_errors=True)
 
@@ -163,7 +165,7 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
         proc = subprocess.Popen(argv, cwd=spec.cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, start_new_session=True)
     except OSError as error:
-        return TurnResult("failed", error=f"could not start {spec.harness}: {error}")
+        return TurnResult("failed", error=f"could not start {spec.harness}: {failure(error)}")
 
     outbox: queue.Queue = queue.Queue()
     outbox.put(stdin)

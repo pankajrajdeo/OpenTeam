@@ -140,7 +140,7 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 - **Changing files.** Agents only read, unless you turned on Say yes, or gave a grant on the computer, such as `openteam grant --project my-app --write --door slack --expires 8h` (`--door teams` or `telegram` for the others). Nothing sent in a chat app can give a grant. Without Say yes, of Claude Code, Codex and Antigravity only Codex can then make changes, because a sandbox keeps it in the folder.
 - **No web.** Members do not read the web for work from a chat app.
 - **Limits.** `runs_per_day` under `[slack]`, `[teams]` or `[telegram]` in the config (40 by default).
-- **Privacy.** Passwords and keys of common kinds are removed from replies, and a post that still seems to hold one is held back. Other secrets are not recognised. Replies can quote your project files, and the chat service stores them.
+- **Privacy.** Passwords and keys of many kinds, chat webhook addresses, and every key you gave OpenTeam (a login, a tool server, `[env]`) are removed from replies, and a post that still seems to hold one is held back. Other secrets are not recognised. Replies can quote your project files, and the chat service stores them.
 
 ## Away, or keeping your plan
 
@@ -158,7 +158,7 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 - **A command that you allow runs with all your rights**, except with Codex, which keeps its sandbox. So does every command of a member that an agent on this computer started with `write`.
 - **Read only is not equally strict.** Codex can read any file that you can read.
 - **The web** is on for work you begin on the page, in a routine or from your own agent. Switch it off below the message box. An address can carry out what an agent has read.
-- **Text in your files can mislead an agent.** Judge answers yourself.
+- **Text in your files can mislead an agent.** Judge answers yourself. Text that others wrote (an issue, a comment, a colleague's message, a skill from the internet) is cleaned first: hidden and direction-changing characters are taken out, `$name`, `@file` and `/command` in it call nothing, and a card or skill that tries to give an agent orders says so in a line above it.
 - **Every task has limits**: 6 members, 24 steps and 30 minutes by default. In a separate copy and for shared work it goes on for 4 hours without a word from you; you can choose 1 to 24. Reaching a limit is reported.
 - **After a crash or restart** work goes on. In your own folder, or when something may already have been sent out, OpenTeam shows what changed and asks you.
 - **Your Mac stays awake while somebody works** (you can switch that off). A closed lid still means sleep, and the work goes on afterwards.

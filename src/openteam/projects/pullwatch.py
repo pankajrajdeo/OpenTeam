@@ -186,7 +186,7 @@ class PullWatch:
             rules = "The person asks why this check fails. Find the cause in the log and the files, and explain it in a few sentences with the file and line. Change nothing."
         else:
             rules = RULES
-        return f"{head}\n\n{prompts.frame('What GitHub says', (chr(10) * 2).join(parts))}\n\n{rules}"
+        return f"{head}\n\n{prompts.frame('What GitHub says', (chr(10) * 2).join(parts), strange=True)}\n\n{rules}"
 
     def told(self, about: dict) -> None:
         """A turn began with these. The caller holds the transaction, the same one in which the run begins."""

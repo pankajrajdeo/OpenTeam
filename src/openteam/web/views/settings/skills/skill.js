@@ -8,7 +8,7 @@ import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { api } from '../../../app/server.js';
 import { backTo, titled } from '../page.js';
 import { giving, having } from '../giving.js';
-import { contents, programs } from './contents.js';
+import { contents, programs, steering } from './contents.js';
 import { changed, origin, read, show, skills } from './data.js';
 
 function remove(s) {
@@ -70,7 +70,7 @@ export function paintSkill(box, name) {
   const fill = async () => {
     try {
       const all = await api(`/api/skills/one?name=${encodeURIComponent(name)}`);
-      inside.replaceChildren(...[programs(all), ...contents(all)].filter(Boolean));
+      inside.replaceChildren(...[steering(all), programs(all), ...contents(all)].filter(Boolean));
     } catch (error) {
       inside.replaceChildren(failed(error, fill));
     }

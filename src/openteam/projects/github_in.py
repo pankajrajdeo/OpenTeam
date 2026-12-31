@@ -13,7 +13,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from ..system import config
+from ..system import config, outside
 from ..system.callers import Principal, Refused, check_text
 from ..system.routes import route
 from . import folders as projects
@@ -135,7 +135,7 @@ class GitHubIn:
                 continue
             number = int(c["issue_url"].rsplit("/", 1)[1])
             issue = github.ask("api", f"repos/{repo.slug}/issues/{number}", "--hostname", repo.host)
-            title = " ".join(str(issue.get("title")).split())[:200]
+            title = outside.line(issue.get("title"), 200)
             words = CALLED.sub("", body, count=1).strip()
             yield {"key": key, "who": user.get("login"), "text": f"{words}\n\n(A comment on #{number}, \"{title}\".)",
                    "data": {"number": number, "title": title, "url": c["html_url"]}}
@@ -154,7 +154,7 @@ class GitHubIn:
             may = github.ask("api", f"repos/{repo.slug}/collaborators/{who}/permission", "--hostname", repo.host)
             if (may.get("role_name") or may.get("permission")) not in MAY_LABEL:
                 continue
-            title = " ".join(str(issue.get("title")).split())[:200]
+            title = outside.line(issue.get("title"), 200)
             author = (issue.get("user") or {}).get("login")
             yield {"key": key, "who": who, "text": f"{who} put the label {LABEL} on #{number}, \"{title}\", opened by {author}:\n\n{(issue.get('body') or '(no text)').strip()}",
                    "data": {"number": number, "title": title, "url": issue["html_url"]}}

@@ -22,6 +22,7 @@ from pathlib import Path
 from ..system import config
 from ..system.callers import refuse
 from ..system.processes import end_group
+from ..system.redact import know
 from ..system.routes import route
 from . import adapters
 from .adapters import newer
@@ -510,6 +511,7 @@ class Accounts:
             if keys:
                 entry["secrets"] = str(folder / "keys.json")
                 config.write_private(folder / "keys.json", json.dumps(keys))
+                know(f"login:{entry['secrets']}", keys.values())
             if kind in ("bedrock", "vertex") or keys:
                 self._save(harness, name, entry)
                 return {"state": "done", "harness": harness, "name": name}
