@@ -26,7 +26,7 @@ export function announce(words) {
 // The disk is getting full: first a quiet note, and when almost nothing is left one that must be read. The way out is in Settings.
 export function diskNote(disk) {
   const free = disk && size(disk.free);
-  const way = (words) => h('a', { class: 'b low', href: '#settings=page&of=computer' }, words);
+  const way = (words) => h('a', { class: 'b low', href: '#settings=page&of=data' }, words);
   tell(
     'disk',
     disk?.level === 1

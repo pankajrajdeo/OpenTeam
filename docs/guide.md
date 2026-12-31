@@ -167,7 +167,7 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 
 ## Backups and room
 
-- **A backup a day**, once there is something to keep and something changed. A day each for two weeks, then a week each for two months, in `~/.openteam/backups`, or in the folder that `[backup] folder` of `config.toml` names (a folder on another disk or in a cloud folder is safer than the same disk). Settings > General > This computer says when the last one was made, makes one now, and says when one failed and why.
+- **A backup a day**, once there is something to keep and something changed. A day each for two weeks, then a week each for two months, in `~/.openteam/backups`, or in the folder that `[backup] folder` of `config.toml` names (a folder on another disk or in a cloud folder is safer than the same disk). Settings > General > Your data says when the last one was made, makes one now, and says when one failed and why.
 - **A backup holds** conversations, memory, projects, tools and settings. It does not hold keys, sign-ins, the files attached to messages, the saved earlier states of your files or logs.
 - **Put a backup back** (Settings > General, or `openteam restore`): conversations and settings go back to how they were. It waits while anybody is at work, makes a backup of now first, and keeps who may sign in and write as it is. The page offers Undo for a moment; the backup of now stays in the list.
 - **Room.** Old output of commands and reads in conversations that were quiet for 30 days is taken out by itself when the database is over 1 GB. "Free room" shows first how much it would free, then does it and makes the file smaller. Answers, changes and failed steps stay.

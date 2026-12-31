@@ -1,4 +1,4 @@
-// Settings > General > This computer: the backups, putting one back, and the space that OpenTeam uses. Routes that the server
+// Settings > General > Your data: the backups, putting one back, and the space that OpenTeam uses. Routes that the server
 // does not have (404) leave the rows out.
 import { h } from '../../parts/element.js';
 import { busy, button } from '../../parts/button.js';

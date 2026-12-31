@@ -755,7 +755,8 @@ export function changesPanel(roomId, run) {
     update: () => update(),
   });
 }
-hooks.panels.changes = (room, run) => changesPanel(room, /^\d+$/.test(run) ? Number(run) : run || undefined);
+hooks.panels.changes = (room, run) =>
+  changesPanel(room || workRoom()?.room.id || app.id, /^\d+$/.test(run) ? Number(run) : run || undefined);
 
 // j and k go from file to file, v marks the one that has the focus, anywhere in the panel.
 document.addEventListener('keydown', (e) => {

@@ -1,4 +1,4 @@
-// Settings > General > This computer: is something wrong, is there a newer OpenTeam, where everything is kept and what
+// Settings > General > This computer and Your data: is something wrong, is there a newer OpenTeam, where everything is kept and what
 // leaves the computer. A server without these routes answers 404, and then the button is not offered.
 import { h } from '../../parts/element.js';
 import { busy, button, copyButton } from '../../parts/button.js';
@@ -128,9 +128,8 @@ function whereRow() {
   );
 }
 
-export const computerRows = () => [
-  checkRow(),
-  versionRow(),
+export const computerRows = () => [checkRow(), versionRow()];
+export const dataRows = () => [
   whereRow(),
   wrongAt('home'),
   backupRows(),

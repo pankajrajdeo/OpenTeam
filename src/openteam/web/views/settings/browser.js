@@ -8,7 +8,7 @@ import { api } from '../../app/server.js';
 import { showKeys } from '../find/keys.js';
 import { noticeRows, readPhone } from './alerts.js';
 import { readBackups } from './backups.js';
-import { computerRows } from './computer.js';
+import { computerRows, dataRows } from './computer.js';
 import { readVoice, voiceRows } from './dictation.js';
 import { colours, font, keySwitch, SEND_KEY, sendWith, textSize, textWidth } from './here.js';
 import { sendsWith } from '../../app/send-key.js';
@@ -89,5 +89,6 @@ export function draw() {
           wrongAt('awake'),
           computerRows(),
         ),
+    away ? '' : section('data', 'Your data', dataRows()),
   ];
 }

@@ -190,7 +190,7 @@ const SETTINGS = [
     'What leaves this computer',
     'page',
     'private data telemetry tracking analytics collect send security training',
-    { of: 'computer' },
+    { of: 'data' },
     true,
   ],
   [
@@ -198,7 +198,7 @@ const SETTINGS = [
     'The folder with your conversations and settings',
     'page',
     'data storage folder directory files backup location disk finder path home',
-    { of: 'computer' },
+    { of: 'data' },
     true,
   ],
   [
@@ -206,7 +206,7 @@ const SETTINGS = [
     'A backup a day, one now, or put one back',
     'page',
     'backup restore copy save recover recovery lost undo history database export import archive',
-    { of: 'computer' },
+    { of: 'data' },
     true,
   ],
   [
@@ -214,7 +214,7 @@ const SETTINGS = [
     'Take old output out of OpenTeam’s data and make it smaller',
     'page',
     'disk space storage size clean cleanup free up reclaim shrink vacuum compact full',
-    { of: 'computer' },
+    { of: 'data' },
     true,
   ],
   [
