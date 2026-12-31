@@ -1,5 +1,5 @@
 name: An agent CLI changed its options
-description: A turn fails at once, or an agent can do more or less than before, after an update of its CLI.
+description: A member's work fails at once, or an agent can do more or less than before, after an update of its CLI.
 labels: [adapter]
 body:
   - type: markdown
@@ -20,7 +20,7 @@ body:
   - type: textarea
     id: error
     attributes:
-      label: What the room or `openteam doctor` says
+      label: What the conversation or `openteam doctor` says
       render: text
     validations: {required: true}
   - type: textarea

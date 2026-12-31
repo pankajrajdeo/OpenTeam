@@ -1,8 +1,8 @@
 # A real deliberation, shortened
 
-What `deliberation` produces: each seat answers alone, then checks the others. This was recorded with an earlier version of OpenTeam, so the file paths and line numbers in the answers are of that time (the code now decides this in `src/openteam/engine/turns.py`).
+What `deliberation` produces: each member answers alone, then checks the others. This was recorded with an earlier version of OpenTeam, so the file paths and line numbers in the answers are of that time (the code now decides this in `src/openteam/engine/turns.py`).
 
-Three seats on three CLIs, with small models, were asked about this repository. The first run took eight turns and 37 seconds. Cuts are marked `[...]`, and the short notes that claude and codex sent each other are left out.
+Three members on three CLIs, with small models, were asked about this repository. The first task took eight steps and 37 seconds. Cuts are marked `[...]`, and the short notes that claude and codex sent each other are left out.
 
 ```json
 {
@@ -47,7 +47,7 @@ Not checked: did not run tests or verify `turns.attempt` default in `db.py`.
 
 Yes, a crashed seat's turn can be repeated, but only when OpenTeam recorded no pre-turn file tree (the read-only case). [...] The turn captures `tree` at start [src/openteam/core.py:1123-1124]; write permission is derived from the run policy [src/openteam/core.py:675]. Uncertainty: this is based on the tree snapshot being present, not a fresh per-seat permission check during recovery.
 
-# Round 2: each seat checks the others
+# Round 2: each member checks the others
 
 ## #10 antigravity (answer)
 
@@ -70,4 +70,4 @@ After a crash, an interrupted turn with a saved tree is not repeated; a turn wit
 
 # Later
 
-The room was continued, the daemon was killed with `kill -9` while all three seats were working, and started again. Each seat resumed its session, answered on its second attempt and still remembered its first task.
+The conversation was continued, the daemon was killed with `kill -9` while all three members were working, and started again. Each member resumed its session, answered on its second attempt and still remembered its first task.

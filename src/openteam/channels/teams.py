@@ -18,6 +18,9 @@ import time
 import urllib.parse
 
 from . import deskdoor, door
+from .calls import Down, Refused, download
+from .formatting import before_colon, flat_tables, pages
+from .saved import Store, link_code, new_code
 from .project_channel import ProjectChannel
 from .teams_places import Places
 
@@ -44,7 +47,7 @@ HELP = """Send me a task. The replies to it are a conversation with your team.
 • Where Microsoft Teams has no threads in this chat, the whole chat is one conversation. Quote an older message of mine to go on with that one.
 • `remember: ` and a sentence keeps it for every member and every later conversation.
 • `done 3: what came out` ticks off a task that the team left for you.
-• `rooms` lists recent rooms, and `status` shows what is running. In a conversation it shows that one.
+• `conversations` lists recent conversations, and `status` shows what is running. In a conversation it shows that one.
 • `stop` stops the work of this conversation.
 • `projects` lists the projects you can name.
 Attach a file to your message and the team reads it. A pasted picture has to be attached as a file.
@@ -63,8 +66,10 @@ I need three things:
    *.service.signalr.net and smba.trafficmanager.net.
 The bot uses the "socket mode" delivery method, which Microsoft lists as a public preview."""
 
-_store = door.Store("teams")
+_store = Store("teams")
 _load, _save, _only_one = _store.load, _store.save, _store.only_one
+off = _store.off
+_note = functools.partial(_store.note, log=log)
 
 
 # ---- text ----------------------------------------------------------------------------------------------------
@@ -123,7 +128,7 @@ def adaptive(card):
 
 def to_teams(text):
     """Markdown to a list of Microsoft Teams messages in "extendedmarkdown". Nothing an agent writes can hide where a link goes."""
-    return door.pages(text, _style, PART, PARTS, PART // 2, "\n\n_Shortened. The rest is on the OpenTeam page on your computer._")
+    return pages(text, _style, PART, PARTS, PART // 2, "\n\n_Shortened. The rest is on the OpenTeam page on your computer._")
 
 
 # ---- the connection ------------------------------------------------------------------------------------------
@@ -277,12 +282,12 @@ class Bot(Places, ProjectChannel, door.Bot):
             activity = self.inbox.get(timeout=TICK if wait is None else wait)
         if not _load().get("on"):
             return
-        with contextlib.suppress(door.Down):
+        with contextlib.suppress(Down):
             self.catch_up()                # before anything newer
         if activity is not None:
             try:
                 self.handle(activity)
-            except door.Down:              # a channel agent has to get it
+            except Down:              # a channel agent has to get it
                 self.inbox.put(activity)
             except Exception as e:         # one odd message does not end the process
                 log.warning("a message was not understood: %s", _reason(e))
@@ -293,8 +298,8 @@ class Bot(Places, ProjectChannel, door.Bot):
             self.deliver()
             self.desk.deliver()
             self.look_around()
-        except door.Down as e:
-            log.warning("the daemon does not answer: %s", e)
+        except Down as e:
+            log.warning("OpenTeam does not answer: %s", e)
         except Exception as e:
             self.quiet_until = time.time() + (_later(e) or 5)
             log.warning("Microsoft Teams: %s", _reason(e))
@@ -322,7 +327,7 @@ class Bot(Places, ProjectChannel, door.Bot):
         if any(a.content_type != FILE_INFO for a in attached):
             text = None
         elif not attached:
-            code = door.link_code(text)
+            code = link_code(text)
         if code:
             return self.link(who, link, seen, code)
         if link.get("user") != user:
@@ -386,7 +391,7 @@ class Bot(Places, ProjectChannel, door.Bot):
         elif not s.get("flat"):
             thread, new = root, True
         else:                              # no threads here: the chat goes on with its current conversation
-            fresh = not s.get("current") or door.before_colon(text, self.projects())[0]
+            fresh = not s.get("current") or before_colon(text, self.projects())[0]
             thread, new = (seen, True) if fresh else (s["current"], False)
         ids = self.receive_files([(a.name or "file", None, functools.partial(self.fetch_file, a)) for a in attached])
         return self.act(chat, thread, seen, text, new, usual=s.get("project"), files=ids)
@@ -395,14 +400,14 @@ class Bot(Places, ProjectChannel, door.Bot):
         content = attachment.content if isinstance(attachment.content, dict) else {}
         url = urllib.parse.urlsplit(str(content.get("downloadUrl") or ""))
         if url.scheme != "https" or not (url.hostname or "").endswith(FILE_HOSTS):
-            raise door.Refused("That file is not kept by Microsoft 365, so I did not fetch it.")
-        return door.download(url.geturl())[0]      # the address is its own permission
+            raise Refused("That file is not kept by Microsoft 365, so I did not fetch it.")
+        return download(url.geturl())[0]      # the address is its own permission
 
     def choose(self, chat, root, wanted):
         known = {n.lower(): n for n in self.projects()}
         name = known.get(wanted.lower())
         if not name and wanted.lower() != "none":
-            raise door.Refused(f"There is no project `{wanted}`. Projects: {', '.join(known.values()) or 'none; add one on your computer'}.")
+            raise Refused(f"There is no project `{wanted}`. Projects: {', '.join(known.values()) or 'none; add one on your computer'}.")
         _save(project=name, current=None)
         return self.say(chat, (f"New conversations now work in the project `{name}`." if name else
                                "New conversations now work without a project: the team can talk, but reads no files.")
@@ -449,7 +454,7 @@ class Bot(Places, ProjectChannel, door.Bot):
             return None
         found = (s.get("places") or {}).get(channel)
         if not found:
-            raise door.Refused("OpenTeam is not in that channel any more.")
+            raise Refused("OpenTeam is not in that channel any more.")
         return found
 
     def edit(self, channel, ts, text):
@@ -486,7 +491,7 @@ class Bot(Places, ProjectChannel, door.Bot):
         return channel == s["link"]["channel"] or channel in (s.get("channels") or {})
 
     def post_delivery(self, d, channel, thread):
-        text = door.flat_tables(self.wording(d, thread, "Reply to answer."))
+        text = flat_tables(self.wording(d, thread, "Reply to answer."))
         if d["kind"] == "said":
             text = f"**{d['sender']}**\n\n{text}"
         # Microsoft Teams cannot be asked what arrived. After an attempt that broke off, what was surely posted is not posted again,
@@ -542,38 +547,38 @@ def setup():
     print("Connecting to Microsoft to check them. This can take half a minute.")
     try:
         done = connect(**values, sdk=sdk)
-    except door.Refused as e:
+    except Refused as e:
         raise SystemExit(str(e)) from None
     print("\nThe bot can connect. The values are saved for this user only.\nRun `openteam teams on` if it is not running yet. Then "
           f"open the chat with OpenTeam in Microsoft Teams and send it this within ten minutes:\n\n   link {done['code']}\n")
 
 
 def connect(client_id, tenant_id, client_secret, sdk=None):
-    """Connect once with the bot's three values and save them. Returns {code}. Raises door.Refused with words for
+    """Connect once with the bot's three values and save them. Returns {code}. Raises Refused with words for
     the person."""
     s = _load()
     values = {"client_id": str(client_id or "").strip().lower(), "tenant_id": str(tenant_id or "").strip().lower(),
               "client_secret": str(client_secret or "").strip()}
     for key in ("client_id", "tenant_id"):
         if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", values[key]):
-            raise door.Refused(f"That does not look right: {key.upper()} has the form 00000000-0000-0000-0000-000000000000.")
+            raise Refused(f"That does not look right: {key.upper()} has the form 00000000-0000-0000-0000-000000000000.")
     if not values["client_secret"]:
-        raise door.Refused("CLIENT_SECRET is needed.")
+        raise Refused("CLIENT_SECRET is needed.")
     if sdk is None:
         try:
             sdk = _sdk()
         except SystemExit as e:
-            raise door.Refused(str(e)) from None
+            raise Refused(str(e)) from None
     connection = Connection(sdk, values["client_id"], values["tenant_id"], values["client_secret"], lambda activity: None)
     try:
         end = time.time() + CONNECT_S
         while not connection.up.is_set() and not connection.over.is_set() and time.time() < end:
             time.sleep(0.05)
         if not connection.up.is_set():
-            raise door.Refused(f"The bot could not connect. {connection.problem or 'Microsoft did not answer in time.'}\nNothing was saved.")
+            raise Refused(f"The bot could not connect. {connection.problem or 'Microsoft did not answer in time.'}\nNothing was saved.")
     finally:
         connection.stop()
-    code, waiting = door.new_code()
+    code, waiting = new_code()
     same = all(s.get(k) == values[k] for k in ("client_id", "tenant_id"))
     _save(**values, on=True, code=waiting, problem=None, link=s.get("link") if same else None,
           **({} if same else {"channels": {}, "places": {}, "in_teams": {}, "people": {}, "desk_at": {}}))
@@ -587,10 +592,6 @@ def link_status():
 def on():
     if not _load().get("on"):
         _save(on=True, flat=None)       # maybe the account has threads by now
-
-
-def off():
-    _save(on=False)
 
 
 def run():
@@ -627,11 +628,3 @@ def _serve(sdk, client_id, tenant_id, secret, pause=30):
             again = time.time() + pause
             while current() and time.time() < again:
                 time.sleep(TICK)
-
-
-def _note(problem):
-    """For `status` and `doctor`."""
-    if _load().get("problem") != problem:
-        _save(problem=problem)
-        if problem:
-            log.warning("%s", problem)

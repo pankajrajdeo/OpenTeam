@@ -89,12 +89,12 @@ The agent calls `start_team`, goes on working, and collects the answers with `te
 }
 ```
 
-- `parallel` (the default): every seat answers alone.
-- `deliberation`: each answers alone, then one round in which each checks the others' claims. The answer ends with what was confirmed and what is still disputed. It takes twice the turns. [A real example](second-opinion-example.md).
+- `parallel` (the default): every member answers alone.
+- `deliberation`: each answers alone, then one round in which each checks the others' claims. The answer ends with what was confirmed and what is still disputed. It takes twice as many steps. [A real example](second-opinion-example.md).
 
-The agents work in your agent's folder and are read-only unless a seat is given `write`. They see nothing of your conversation, so the task must say everything. Each run is saved as a room with an id such as `r-1a2b3c4d`. Ask your agent to continue that room, and each seat still knows what it did.
+The agents work in your agent's folder and are read-only unless a member is given `write`. They see nothing of your conversation, so the task must say everything. Each task is saved as a conversation with an id such as `r-1a2b3c4d`. Ask your agent to continue that conversation, and each member still knows what it did.
 
-Some agents ask you before they start a room. In Codex you can approve it for good (`codex exec` needs this, as it cannot ask): put `default_tools_approval_mode = "approve"` under `[mcp_servers.openteam]` in its `config.toml`.
+Some agents ask you before they start a conversation. In Codex you can approve it for good (`codex exec` needs this, as it cannot ask): put `default_tools_approval_mode = "approve"` under `[mcp_servers.openteam]` in its `config.toml`.
 
 The other tools are `list_models`, `continue_team`, `team_status`, `read_transcript`, `team_cancel`, `list_teams`, `project_overview`, `recall`, `remember`, `take_task` and `finish_task`.
 
@@ -132,11 +132,11 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 
 - **Read only is the default.** One member at a time may change files in a folder, and only in a folder that you named. The home folder itself and hidden folders in it are refused.
 - **You choose how far they go.** "Ask before changes" waits for your yes at every change and every command that does more than look. "Work without asking" needs a grant made on the computer for a limited time: the switch on the page, or `openteam grant --project my-app --write --door web`. No message can give one.
-- **A command that you allow runs with all your rights**, except with Codex, which keeps its sandbox. So does every command of a seat that an agent on this computer started with `write`.
+- **A command that you allow runs with all your rights**, except with Codex, which keeps its sandbox. So does every command of a member that an agent on this computer started with `write`.
 - **Read only is not equally strict.** Codex can read any file that you can read.
 - **The web** is on for work you begin on the page, in a routine or from your own agent. Switch it off below the message box. An address can carry out what an agent has read.
 - **Text in your files can mislead an agent.** Judge answers yourself.
-- **Every run has limits**: 6 seats, 24 turns and 30 minutes by default. In a separate copy and for shared work it goes on for 4 hours without a word from you; you can choose 1 to 24. Reaching a limit is reported.
+- **Every task has limits**: 6 members, 24 steps and 30 minutes by default. In a separate copy and for shared work it goes on for 4 hours without a word from you; you can choose 1 to 24. Reaching a limit is reported.
 - **After a crash or restart** work goes on. In your own folder, or when something may already have been sent out, OpenTeam shows what changed and asks you.
 - **Your Mac stays awake while somebody works** (you can switch that off). A closed lid still means sleep, and the work goes on afterwards.
 
@@ -149,19 +149,19 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 | `openteam` | Set it up, bring it up to date, or open the page |
 | `openteam install`, `uninstall` | Set up or remove it. `--claude-profile DIR` and `--codex-home DIR` add more logins |
 | `openteam doctor` | Check everything and say how to fix it |
-| `openteam start`, `status` | Start it again; show recent rooms |
+| `openteam start`, `status` | Start it again; show recent conversations |
 | `openteam open` | The web page, signed in |
 | `openteam app install`, `remove` | The [Mac app](mac-app.md) |
-| `openteam watch [ROOM]`, `tail [ROOM]` | See a conversation at work, or follow it |
-| `openteam export ROOM` | A room as Markdown, or `--json` |
-| `openteam share ROOM` | Show a room in a chat app (`--door slack`, `teams` or `telegram`); `--off` hides it |
+| `openteam watch [ID]`, `tail [ID]` | See a conversation at work, or follow it |
+| `openteam export ID` | A conversation as Markdown, or `--json` |
+| `openteam share ID` | Show a conversation in a chat app (`--door slack`, `teams` or `telegram`); `--off` hides it |
 | `openteam grant` | List write grants. `--project NAME --write --door web` makes one (8 hours, or `--expires`); `--revoke` takes it back. Without `--door` it is for Slack |
 | `openteam group list`, `group run NAME "TASK"` | Your groups (`--project NAME`, `--access read\|ask\|write`) |
 | `openteam routine list`, `run NAME`, `pause NAME` | Routines; `pause NAME --off` lets one run again |
 | `openteam slack`, `teams`, `telegram` with `setup`, `on`, `off`, `status` | Chat apps |
 | `openteam remote on`, `off`, `status` | The page on your [phone](phone.md) |
 | `openteam desk list`, `on`, `off`, `check` | [Channel agents](channel-agents.md), by name |
-| `openteam prune --days 30`, `delete ROOM` | Remove old rooms |
+| `openteam prune --days 30`, `delete ID` | Remove old conversations |
 | `openteam serve`, `stdio` | What the system and the agents start |
 
 ## Configuration

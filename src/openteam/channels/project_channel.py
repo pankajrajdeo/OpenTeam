@@ -1,7 +1,8 @@
 """The team in a channel that the linked person connected to a project. Shared by Slack and Microsoft Teams."""
 import re
 
-from .door import Refused, names_in
+from .calls import Refused
+from .formatting import names_in
 
 
 class ProjectChannel:

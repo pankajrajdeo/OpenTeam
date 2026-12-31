@@ -21,6 +21,9 @@ import urllib.parse
 import urllib.request
 
 from . import deskdoor, door
+from .calls import Down, Refused, download, multipart
+from .formatting import before_colon, flat_tables, pages
+from .saved import Store, link_code, new_code
 
 log = logging.getLogger("openteam.telegram")
 
@@ -31,7 +34,7 @@ PART, PARTS = 3900, 3  # UTF-16 units per message (Telegram takes 4096), message
 HOURS = 4              # a new message goes on with the latest conversation if that is younger than this
 TOKEN = re.compile(r"\d{3,}:[A-Za-z0-9_-]{30,}")
 COMMANDS = {"new": "Start a new conversation", "status": "What is running", "stop": "Stop work",
-            "rooms": "Recent rooms", "projects": "The projects you can name", "help": "How to use this bot"}
+            "conversations": "Recent conversations", "projects": "The projects you can name", "help": "How to use this bot"}
 
 HELP = """Send me a task.
 • The lead of the team reads it and asks others if it helps.
@@ -42,12 +45,14 @@ HELP = """Send me a task.
 • /status shows what is running, and /stop stops it. Sent as a reply, they mean that conversation.
 • `remember: ` and a sentence keeps it for every member and every later conversation.
 • `done 3: what came out` ticks off a task that the team left for you.
-• /rooms lists recent rooms, and /projects the projects you can name.
+• /conversations lists recent conversations, and /projects the projects you can name.
 Send a photo or a document and the team reads it; files they share come back here.
 This chat is not end-to-end encrypted: it passes through Telegram's servers."""
 
-_store = door.Store("telegram")
+_store = Store("telegram")
 _load, _save, _only_one = _store.load, _store.save, _store.only_one
+off = _store.off
+_note = functools.partial(_store.note, log=log)
 
 
 # ---- text ----------------------------------------------------------------------------------------------------
@@ -97,7 +102,7 @@ def to_html(text):
 
 def to_telegram(text):
     """Markdown cut into messages that fit. `to_html` formats each when it is sent."""
-    return door.pages(text, lambda line, code: line, PART, PARTS, 1000,
+    return pages(text, lambda line, code: line, PART, PARTS, 1000,
                       "\n_Shortened. The rest is on the OpenTeam page on your computer._", size=_units)
 
 
@@ -117,7 +122,7 @@ def _scrub(text):
 
 def call(token, method, wait=15, upload=None, **params):
     """`upload` is (field, file name, bytes), for the methods that take a file."""
-    data, kind = door.multipart(params, *upload) if upload else (json.dumps(params).encode(), "application/json")
+    data, kind = multipart(params, *upload) if upload else (json.dumps(params).encode(), "application/json")
     request = urllib.request.Request(f"{API}/bot{token}/{method}", data=data, headers={"Content-Type": kind})
     try:
         with urllib.request.urlopen(request, timeout=wait) as reply:
@@ -200,8 +205,8 @@ class Bot(door.Bot):
             self.progress()
             self.deliver()
             self.desk.deliver()
-        except door.Down as e:
-            log.warning("the daemon does not answer: %s", e)
+        except Down as e:
+            log.warning("OpenTeam does not answer: %s", e)
         except Exception as e:
             self.quiet_until = time.time() + (_later(e) or 5)
             log.warning("Telegram: %s", self.reason(e))
@@ -228,9 +233,9 @@ class Bot(door.Bot):
                     self.handle(update["message"])
                 elif update.get("callback_query"):
                     self.pressed(update["callback_query"])
-            except door.Down as e:           # not confirmed: Telegram gives it again when the daemon is back
+            except Down as e:           # not confirmed: Telegram gives it again when the daemon is back
                 self.poll_after = time.time() + 5
-                return log.warning("the daemon does not answer: %s", e)
+                return log.warning("OpenTeam does not answer: %s", e)
             except Exception as e:           # one odd message does not end the process
                 log.warning("a message was not understood: %s: %s", type(e).__name__, self.reason(e))
             _save(offset=update["update_id"] + 1, offset_at=time.time())
@@ -247,7 +252,7 @@ class Bot(door.Bot):
         who = {"user": sender["id"], "channel": str(chat["id"])}
         text = (message.get("text") or "").strip()
         start = re.fullmatch(r"/start\s+(\w{4}-\w{4})", text)       # the link that setup shows sends this
-        code = start[1].upper() if start else door.link_code(text)
+        code = start[1].upper() if start else link_code(text)
         if code:
             self.link(s, who, number, date, code)
         elif (s.get("link") or {}) == who:
@@ -255,9 +260,9 @@ class Bot(door.Bot):
             try:
                 try:
                     self.take(s, who["channel"], message, text)
-                except door.Refused as e:
+                except Refused as e:
                     self.say(who["channel"], str(e), f"{s['bot_id']}-{number}")
-            except door.Down:
+            except Down:
                 raise
             except Exception as e:           # Telegram failed; the room itself is safe and its result still comes
                 log.warning("could not reply: %s", self.reason(e))
@@ -339,7 +344,8 @@ class Bot(door.Bot):
                 return self.say(chat, "Your next message starts a new conversation.", None)
         command = re.match(r"/(\w+)(?:@\w+)?(?=\s|$)", text)
         if command:
-            name = "help" if command[1].lower() == "start" else command[1].lower()
+            name = command[1].lower()
+            name = {"start": "help", "rooms": "conversations"}.get(name, name)
             if name not in COMMANDS:
                 return self.say(chat, f"I do not know /{command[1]}. /help lists what I know.", None)
             text = name                      # words after a command are not a task
@@ -351,12 +357,12 @@ class Bot(door.Bot):
         current = s.get("current") or {}
         if new:
             thread, fresh = own, True
-        elif re.sub(r"^@(?:team|crew)\s+", "", text.lower()).strip(" .!") in COMMANDS:
-            thread, fresh = quoted, not quoted          # without a reply a command means all rooms
+        elif re.sub(r"^@(?:team|crew)\s+", "", text.lower()).strip(" .!") in (*COMMANDS, "rooms"):
+            thread, fresh = quoted, not quoted          # without a reply a command means all conversations
         elif quoted:
             thread, fresh = quoted, False
         elif (current.get("thread", "").startswith(f"{s['bot_id']}-") and self.date - current["at"] < HOURS * 3600
-              and not door.before_colon(text, self.projects())[0]):
+              and not before_colon(text, self.projects())[0]):
             thread, fresh = current["thread"], False
         else:
             thread, fresh = own, True
@@ -385,10 +391,10 @@ class Bot(door.Bot):
     def fetch_file(self, ident):
         try:
             path = self.call("getFile", file_id=ident)["file_path"]
-            data, _ = door.download(f"{API}/file/bot{self.token}/{urllib.parse.quote(path)}")
+            data, _ = download(f"{API}/file/bot{self.token}/{urllib.parse.quote(path)}")
         except Failed as e:
             if "too big" in str(e):
-                raise door.Refused("That file is larger than 20 MB, which is the most Telegram hands to a bot.") from None
+                raise Refused("That file is larger than 20 MB, which is the most Telegram hands to a bot.") from None
             raise
         except OSError as e:                      # the address holds the token
             raise Failed(f"Telegram cannot be reached: {type(e).__name__}") from None
@@ -488,7 +494,7 @@ class Bot(door.Bot):
         return channel == _load()["link"]["channel"]
 
     def post_delivery(self, d, channel, thread):
-        text = door.flat_tables(self.wording(d, thread, "Reply to answer."))
+        text = flat_tables(self.wording(d, thread, "Reply to answer."))
         if d["kind"] == "said":
             text = f"**{d['sender']}**\n\n{text}"
         # Telegram cannot be asked what arrived. After an attempt that broke off, what was surely posted is not posted
@@ -520,19 +526,19 @@ class Bot(door.Bot):
 
 def connect(token):
     """Check a token from @BotFather with Telegram and save it. Returns what the person needs to link:
-    {bot, code, url, topics}. Used by `setup`, and fit for a page. Raises door.Refused with words for the person."""
+    {bot, code, url, topics}. Used by `setup`, and fit for a page. Raises Refused with words for the person."""
     token, s = (token or "").strip(), _load()
     if not TOKEN.fullmatch(token):
-        raise door.Refused("That does not look like a bot token. @BotFather shows it as numbers, a colon and letters.")
+        raise Refused("That does not look like a bot token. @BotFather shows it as numbers, a colon and letters.")
     try:
         me = call(token, "getMe")
         if call(token, "getWebhookInfo").get("url"):
-            raise door.Refused(_problem(Failed("webhook", 409)) + " Nothing was saved.")
+            raise Refused(_problem(Failed("webhook", 409)) + " Nothing was saved.")
     except Failed as e:
-        raise door.Refused(f"{_problem(e)} Nothing was saved.") from None
+        raise Refused(f"{_problem(e)} Nothing was saved.") from None
     with contextlib.suppress(Failed):         # only the menu in the app
         call(token, "setMyCommands", commands=[{"command": c, "description": d} for c, d in COMMANDS.items()])
-    code, waiting = door.new_code()
+    code, waiting = new_code()
     same = s.get("bot_id") == me["id"]
     _save(token=token, bot_id=me["id"], bot=me["username"], on=True, code=waiting, problem=None,
           since=s["since"] if same and s.get("on") else int(time.time()) - 60, link=s.get("link") if same else None,
@@ -551,7 +557,7 @@ def setup():
     keep = " (Enter keeps the saved one)" if saved else ""
     try:
         done = connect(getpass(f"Bot token{keep}: ").strip() or saved)
-    except door.Refused as e:
+    except Refused as e:
         raise SystemExit(str(e)) from None
     if done["topics"]:
         print("\nThis bot has topics turned on. Turn them off in @BotFather's Mini App: OpenTeam does not use them.")
@@ -567,10 +573,6 @@ def link_status():
 def on():
     if not _load().get("on"):
         _save(on=True, since=int(time.time()), problem=None)      # what was sent while it was off is never run
-
-
-def off():
-    _save(on=False)
 
 
 def run():
@@ -591,11 +593,3 @@ def _serve(token):
     bot = Bot(token)
     while (s := _load()).get("on") and s.get("token") == token:
         bot.step()
-
-
-def _note(problem):
-    """For `status` and `doctor`."""
-    if _load().get("problem") != problem:
-        _save(problem=problem)
-        if problem:
-            log.warning("%s", problem)

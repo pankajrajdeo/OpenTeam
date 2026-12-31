@@ -29,13 +29,13 @@ The bot answers "Linked". From now on it listens only to you.
 | `@team ...` | Goes to the lead |
 | a reply in the thread | Goes on with that conversation, or answers its question |
 | `stop` in the thread | Stops the work |
-| `status`, `rooms`, `projects`, `help` | What is running, recent rooms, projects, this list |
+| `status`, `conversations`, `projects`, `help` | What is running, recent conversations, projects, this list |
 
 Eyes on your message mean that it was received. Members answer under their own names.
 
 Attach files to your message and the team reads them (up to 10 files of 50 MB each). Pictures and files that members show are posted in the thread.
 
-To continue a room that you started on the computer, run `openteam share ROOM` there. It gets its own thread, and your replies continue it if its folder is one of your projects. Other rooms stay invisible to Slack. A room can be in one chat app at a time (`--door slack` if you also use [Microsoft Teams](teams.md)).
+To continue a conversation that you started on the computer, run `openteam share ID` there. It gets its own thread, and your replies continue it if its folder is one of your projects. Other conversations stay invisible to Slack. A conversation can be in one chat app at a time (`--door slack` if you also use [Microsoft Teams](teams.md)).
 
 ### A channel for a project
 

@@ -3,6 +3,9 @@ and the person gets it privately with "Run" and "Ignore". The press is theirs; t
 """
 import logging
 
+from .calls import Down, Refused
+from .formatting import CODE, CODE_LINES, names_in, visible
+
 log = logging.getLogger("openteam.door")
 
 NOTED = "Noted. It waits until the person who runs OpenTeam here takes it up."
@@ -15,7 +18,6 @@ class WaitingCards:
 
     def colleague(self, channel, thread, msg, who, text, earlier=()):
         """A message in a project channel from somebody else. True when it is for the team, so that it was kept."""
-        from .door import names_in
         names = names_in(text)
         if not names:
             return False
@@ -30,7 +32,6 @@ class WaitingCards:
 
     def follow_waiting(self):
         """Tell the person of what waits, and bring the cards up to date."""
-        from .door import CODE, CODE_LINES, Refused, visible
         home = (self.store.load().get("link") or {}).get("channel")
         if not home:
             return
@@ -77,7 +78,6 @@ class WaitingCards:
                     self.follow(channel, thread, item["room"])
 
     def press_waiting(self, ident, choice, channel):
-        from .door import Down, Refused
         card = self.store.load().get("cards", {}).get(f"w:{ident}")
         if not card or card["channel"] != channel:
             return "This is no longer open. Look at the OpenTeam page on your computer."

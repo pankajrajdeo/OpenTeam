@@ -41,7 +41,7 @@ The bot answers "Linked". From now on it works only for you.
 | `my-app: why does the login test fail?` | A new conversation in the project `my-app` |
 | `@codex is that right?` | Goes straight to Codex. Also `@claude`, `@antigravity`, `@team` (the lead), or several |
 | `stop` | Stops the work of this conversation |
-| `status`, `rooms`, `projects`, `help` | What is running, recent rooms, projects, this list and the limits |
+| `status`, `conversations`, `projects`, `help` | What is running, recent conversations, projects, this list and the limits |
 
 Type names as plain words. A member's name stands in bold above what it says.
 
@@ -49,7 +49,7 @@ Type names as plain words. A member's name stands in bold above what it says.
 
 **Conversations.** If your chat has [threads](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/agent-chat-threads) (another Microsoft preview), each new message starts a conversation. If not, the whole chat is one conversation; `project NAME` or `my-app: ...` starts a new one, and quoting one of the bot's messages goes back to an older one.
 
-To continue a room that you started on the computer, run `openteam share ROOM --door teams` there. A room can be in one chat app at a time (`--off` takes it out).
+To continue a conversation that you started on the computer, run `openteam share ID --door teams` there. A conversation can be in one chat app at a time (`--off` takes it out).
 
 ## Progress, approvals and permissions
 

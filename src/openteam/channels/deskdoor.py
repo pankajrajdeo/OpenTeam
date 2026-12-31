@@ -7,7 +7,7 @@ the message that a post answers. `mention(user)` names a person so that they are
 import logging
 import time
 
-from . import door
+from .calls import Down, Refused
 
 log = logging.getLogger("openteam.door")
 
@@ -20,7 +20,7 @@ class Link:
     def refresh(self):
         try:
             self.watch = self.bot.api("GET", "/api/desk/door")
-        except door.Refused:      # the daemon was not restarted since an update: nothing to watch yet
+        except Refused:      # the daemon was not restarted since an update: nothing to watch yet
             self.watch = {"listen": [], "core": [], "off": []}
         return self.watch
 
@@ -28,7 +28,7 @@ class Link:
         return {*self.watch["listen"], *self.watch["core"], *self.watch["off"]}
 
     def heard(self, **message):
-        """True when the message was for a channel agent. `door.Down` means: give it again."""
+        """True when the message was for a channel agent. `Down` means: give it again."""
         if str(message["channel"]) not in self.channels():
             return False
         return self.bot.api("POST", "/api/desk/door/message", **message)["mine"]
@@ -40,9 +40,9 @@ class Link:
     def press(self, data, channel, user):
         try:
             note = self.bot.api("POST", "/api/desk/door/press", channel=channel, user=str(user), data=data)["note"]
-        except door.Refused as e:
+        except Refused as e:
             return str(e)
-        except door.Down:
+        except Down:
             return "OpenTeam on your computer is not answering. Please try again in a minute."
         return note
 

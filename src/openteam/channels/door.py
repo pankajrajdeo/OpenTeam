@@ -1,329 +1,24 @@
-"""What the chat apps share: the client of the local /api, saved state and linking, names and commands, and the
-delivery of posts. A door decides no policy and never touches the database.
+"""What the chat apps share: the Bot, with a person's commands and the delivery of posts, cards and files. A door
+decides no policy and never touches the database.
 """
 import contextlib
-import fcntl
-import hashlib
-import hmac
-import json
 import logging
-import os
 import re
-import secrets
 import time
-import unicodedata
-import urllib.error
 import urllib.parse
-import urllib.request
 
-from ..agents import adapters
 from ..projects import files
 from ..system import config, redact
-from ..system.callers import called
+from .calls import Down, Refused, api, fetch, too_large, upload
+from .formatting import action, count_of, lasted, names_in, pick_project, short_line, step_words, visible
 from .waiting_cards import WaitingCards
 
 log = logging.getLogger("openteam.door")
 
-CODE_TTL = 600        # seconds a link code is valid
-CODE_TRIES = 5
 ACTIVE = ("queued", "running", "needs_input")
-ALIASES = {alias: a.name for a in adapters.ADAPTERS.built_in.values() for alias in a.aliases}
-CODE, CODE_LINES = 2500, 40     # of an action in a card; what is longer is allowed on the page only
 STEPS_SHOWN, PLAN_SHOWN = 3, 15
-VERBS = {"command": "Ran", "read": "Read", "edit": "Changed", "search": "Searched", "web": "Looked up", "agent": "Asked",
-         "image": "Looked at"}
-SAID = {"Read", "Ran", "Edited", "Changed", "Searched", "Looked", "Used", "Wrote", "Created", "Fetched", "Asked", "Deleted"}
 RESULTS = {"allowed": "Allowed once.", "denied": "Denied.", "expired": "Nobody answered in time, so it was refused.",
            "void": "No longer needed: the work that asked has ended."}
-
-
-# ---- saved state: tokens, link, and what was already handled -------------------------------------------------
-
-class Store:
-    """NAME.json in the OpenTeam folder (mode 0600)."""
-
-    def __init__(self, name):
-        self.name = name
-
-    def path(self, end):
-        return config.home() / f"{self.name}{end}"
-
-    def load(self):
-        try:
-            return json.loads(self.path(".json").read_text())
-        except FileNotFoundError:
-            return {}
-
-    def save(self, **changes):
-        """Merge. The lock keeps `setup`, `on` and `off` from racing with `run`."""
-        config.home().mkdir(mode=0o700, parents=True, exist_ok=True)
-        with open(self.path(".json.lock"), "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            state = {**self.load(), **changes}
-            config.write_private(self.path(".json"), json.dumps(state))
-        return state
-
-    @contextlib.contextmanager
-    def only_one(self):
-        """Yields True for the one process of this door, False if another holds the place."""
-        config.home().mkdir(mode=0o700, parents=True, exist_ok=True)
-        with open(self.path(".run.lock"), "w") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                yield False
-            else:
-                yield True
-
-    def status(self, configured):
-        """`configured` names the value that only `setup` saves."""
-        s = self.load()
-        with self.only_one() as free:
-            running = not free
-        code = s.get("code") or {}
-        return {"configured": bool(s.get(configured)), "on": bool(s.get("on")), "linked": bool(s.get("link")),
-                "running": running, "code_waiting": bool(code) and time.time() < code["until"]}
-
-    def try_code(self, code):
-        """True for the waiting code, False for a wrong one, None when no code is waiting."""
-        waiting = self.load().get("code") or {}
-        if not waiting or time.time() >= waiting["until"] or waiting["tries"] >= CODE_TRIES:
-            return None
-        if hmac.compare_digest(waiting["hash"], hashlib.sha256(code.encode()).hexdigest()):
-            return True
-        self.save(code={**waiting, "tries": waiting["tries"] + 1})
-        return False
-
-
-def new_code():
-    """(the code to show, what to save)"""
-    letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    code = "-".join("".join(secrets.choice(letters) for _ in range(4)) for _ in range(2))
-    return code, {"hash": hashlib.sha256(code.encode()).hexdigest(), "until": time.time() + CODE_TTL, "tries": 0}
-
-
-def link_code(text):
-    found = re.fullmatch(r"link\s+(\w{4}-\w{4})", text, re.I)
-    return found and found[1].upper()
-
-
-# ---- the local API -------------------------------------------------------------------------------------------
-
-class Refused(Exception):
-    """The daemon said no. The text is meant for the person."""
-
-
-class Down(Exception):
-    """The daemon did not answer."""
-
-
-_local = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # never through a proxy
-
-
-def api(door, method, path, **body):
-    data = json.dumps(body).encode() if body else None
-    return json.loads(_send(door, method, path, data, {"Content-Type": "application/json"}) or b"null")
-
-
-def fetch(door, ident):
-    """The bytes of a file that the daemon keeps."""
-    return _send(door, "GET", f"/api/files/{ident}", None, {})
-
-
-def upload(door, name, data):
-    """Hand a file that the person sent to the daemon. Returns its id."""
-    headers = {"Content-Type": "application/octet-stream", "X-File-Name": urllib.parse.quote(name)}
-    return json.loads(_send(door, "POST", "/api/files", data, headers))["id"]
-
-
-def _send(door, method, path, data, headers):
-    try:
-        token = os.environ.get("OPENTEAM_TOKEN") or (config.home() / f"{door}-token").read_text().strip()
-    except FileNotFoundError:
-        raise Down(f"no {door}-token yet") from None
-    request = urllib.request.Request(config.url() + path, method=method, data=data,
-                                     headers={"Authorization": f"Bearer {token}", **headers})
-    for pause in (0.5, 1, 2, None):     # repeating a POST is safe: each carries a request_id
-        try:
-            with _local.open(request, timeout=15) as reply:
-                return reply.read()
-        except urllib.error.HTTPError as e:
-            if e.code < 500:
-                try:
-                    error = json.loads(e.read())["error"]
-                except (ValueError, KeyError, TypeError):
-                    error = {"message": f"The daemon refused this ({e.code})."}
-                allowed = error.get("allowed")
-                extra = [error.get("next"), f"Allowed: {', '.join(map(str, allowed))}" if allowed else None]
-                raise Refused("\n".join(filter(None, [error.get("message"), *extra]))) from None
-            problem = e
-        except (OSError, ValueError) as e:
-            problem = e
-        if pause:
-            time.sleep(pause)
-    raise Down(str(problem))
-
-
-def multipart(fields, name, filename, data):
-    """(body, content type) of a form with one file."""
-    edge = secrets.token_hex(16)
-    out = [f'--{edge}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields.items()]
-    filename = re.sub(r'[\r\n"\\]', "_", filename)
-    out.append(f'--{edge}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
-               "Content-Type: application/octet-stream\r\n\r\n".encode())
-    return b"".join([*out, data, f"\r\n--{edge}--\r\n".encode()]), f"multipart/form-data; boundary={edge}"
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):      # a redirect would take the token to another host
-        return None
-
-
-def download(url, headers=None, wait=60):
-    """(bytes, content type) of a file at a chat app. Stops after the size that files.py takes."""
-    opener = urllib.request.build_opener(_NoRedirect)
-    with opener.open(urllib.request.Request(url, headers=headers or {}), timeout=wait) as reply:
-        data = reply.read(files.MAX_FILE + 1)
-        if len(data) > files.MAX_FILE:
-            raise Refused(too_large("That file"))
-        return data, reply.headers.get_content_type()
-
-
-def too_large(name, most=None):
-    return f"{name} is larger than {(most or files.MAX_FILE) // 1_000_000} MB, so I did not take it."
-
-
-# ---- text ----------------------------------------------------------------------------------------------------
-
-def pages(text, style, part, most, width, cut, size=len):
-    """Markdown to a list of messages: at most `most` of `part` characters, each with its code fences closed.
-    `style(line, code)` writes one line in the way of the chat app, and `size` counts as it does."""
-    parts, now, fence = [], "", False
-    lines = [line[i:i + width] for line in text.strip().split("\n") for i in range(0, max(len(line), 1), width)]
-    for line in lines:
-        mark = line.lstrip().startswith("```")
-        line = style("```" if mark and not fence else line, fence or mark)     # some apps would print the language name
-        if size(now) + size(line) > part and now.strip("`\n"):
-            parts.append(now + ("\n```" if fence else ""))
-            now = "```" if fence else ""
-        fence ^= mark
-        now += ("\n" if now else "") + line
-    parts.append(now + ("\n```" if fence else ""))
-    if len(parts) > most:
-        parts = parts[:most]
-        parts[-1] += cut
-    return parts
-
-
-def split_tables(text):
-    """Markdown as [("text", str) | ("table", rows)], the tables of code blocks left alone."""
-    lines, out, plain, fence, i = text.split("\n"), [], [], False, 0
-
-    def cells(line):
-        return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-
-    while i < len(lines):
-        line = lines[i]
-        fence ^= line.lstrip().startswith("```")
-        rule = lines[i + 1].strip() if i + 1 < len(lines) else ""
-        if not fence and "|" in line and "|" in rule and "-" in rule and re.fullmatch(r"[|:\- ]+", rule):
-            rows, i = [cells(line)], i + 2
-            while i < len(lines) and "|" in lines[i] and lines[i].strip():
-                rows.append(cells(lines[i]))
-                i += 1
-            width = len(rows[0])
-            rows = [[re.sub(r"\*\*|`", "", c) for c in (row + [""] * width)[:width]] for row in rows]
-            if "\n".join(plain).strip():
-                out.append(("text", "\n".join(plain)))
-            out.append(("table", rows))
-            plain = []
-            continue
-        plain.append(line)
-        i += 1
-    if "\n".join(plain).strip() or not out:
-        out.append(("text", "\n".join(plain)))
-    return out
-
-
-def aligned(rows):
-    """A table as a code block with columns under each other, for apps without tables."""
-    widths = [max(len(row[n]) for row in rows) for n in range(len(rows[0]))]
-    lines = ["  ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip() for row in rows]
-    lines.insert(1, "  ".join("-" * w for w in widths))
-    return "```\n" + "\n".join(lines) + "\n```"
-
-
-def flat_tables(text):
-    return "\n".join(part if kind == "text" else aligned(part) for kind, part in split_tables(text))
-
-
-def visible(text):
-    """Characters that hide or reorder text are written out, so that what is allowed is what is read."""
-    def show(c):
-        hidden = c not in "\n\t " and (unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Zl", "Zp", "Zs") or c in "\u115f\u1160\u3164\uffa0")
-        return f"\u27e8U+{ord(c):04X}\u27e9" if hidden else c
-    return "".join(map(show, text))
-
-
-def _line(text, most=90):
-    text = " ".join(str(text).replace("`", "'").split())
-    return text if len(text) <= most else text[:most - 1] + "\u2026"
-
-
-def step_words(step):
-    """One step in plain words: "Read price.py", "Ran pytest: failed"."""
-    title, verb = _line(step.get("title") or step["kind"]), VERBS.get(step["kind"], "Used")
-    if title.split(" ", 1)[0] not in SAID:
-        title = f"{verb} {title}"
-    end = {"failed": ": failed", "denied": ": not allowed", "stopped": ": stopped", "running": " \u2026"}
-    return title + end.get(step.get("state"), "")
-
-
-def lasted(seconds):
-    s = max(0, int(seconds))
-    if s < 60:
-        return f"{s} s"
-    return f"{s // 60} min {s % 60} s" if s < 3600 else f"{s // 3600} h {s % 3600 // 60} min"
-
-
-def _count(n, word):
-    return f"{n} {word}{'' if n == 1 else 's'}"
-
-
-def action(approval):
-    """(what would be done as text, whether all of it is there)"""
-    detail = approval.get("detail") or {}
-    body = detail.get("command") or ""
-    if detail.get("diff"):
-        body = "\n".join(filter(None, [str(detail.get("path") or ""), str(detail["diff"])]))
-    if not body:
-        rest = {k: v for k, v in detail.items() if k not in ("step", "edited", "hidden", "touches", "alarm", "fold", "does") and v}
-        body = "\n".join(f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, indent=1)}" for k, v in rest.items())
-    body = visible(str(body))
-    whole = not detail.get("hidden") and not detail.get("secret") and len(body) <= CODE and body.count("\n") < CODE_LINES and not re.search(r"\[[^\]\n]{0,40} removed\]|characters left out", body)
-    return "\n".join(body[:CODE].split("\n")[:CODE_LINES]), whole
-
-
-def names_in(text):
-    """The @names of a message, lower case. Addresses and paths such as me@site.org or @types/node do not count."""
-    found = [n.lower() for n in re.findall(r"(?<![\w@./-])@([A-Za-z][\w-]*)(?![\w/@-]|\.\w)", text)]
-    return list(dict.fromkeys(called(ALIASES.get(n, n)) for n in found))
-
-
-def before_colon(text, names):
-    """`name: task` with a known project name. Returns (project or None, task)."""
-    head, _, rest = text.partition(":")
-    name = next((n for n in names if head.strip().lower() == n.lower() and rest.strip()), None)
-    return (name, rest.strip()) if name else (None, text)
-
-
-def pick_project(text, names):
-    """`name: task`, or a single known project name anywhere in the text. Returns (project or None, task)."""
-    name, task = before_colon(text, names)
-    if name:
-        return name, task
-    found = [n for n in names if re.search(rf"(?<![\w./-]){re.escape(n)}(?![\w/-]|\.\w)", text, re.I)]
-    return (found[0] if len(found) == 1 else None), text
 
 
 # ---- a conversation with the team ----------------------------------------------------------------------------
@@ -381,12 +76,12 @@ class Bot(WaitingCards):
             names = self.projects()
             return self.say(channel, "\n".join(f"• `{n}`" for n in names) or
                             "No projects are configured. Add one on your computer.", thread)
-        if command == "rooms":
+        if command in ("conversations", "rooms"):
             rooms = self.rooms(only)
             rooms.sort(key=lambda r: r["state"] not in ACTIVE)      # stable: active first, then the most recent
             names = {"needs_input": "waiting for you", "done": "finished"}
-            return self.say(channel, "\n".join(f"• {(r.get('name') or 'Room')[:80]}: {names.get(r['state'], r['state'])}"
-                                               for r in rooms[:15]) or "No rooms yet.", thread)
+            return self.say(channel, "\n".join(f"• {(r.get('name') or 'Conversation')[:80]}: {names.get(r['state'], r['state'])}"
+                                               for r in rooms[:15]) or "No conversations yet.", thread)
         if command in ("status", "stop"):
             mine = {r["id"] for r in here["rooms"]}
             rooms = [r for r in here["rooms"] or self.rooms(only) if r.get("parent_room") not in mine]   # a lead's teams are shown with it
@@ -399,7 +94,7 @@ class Bot(WaitingCards):
             if command == "status":
                 return self.say(channel, "\n\n".join(self.describe(r, named=not here["rooms"])[0] for r in rooms[:10]), thread)
             if len(rooms) > 1 and not here["rooms"]:
-                return self.say(channel, f"{len(rooms)} rooms are running. {self.which_to_stop}", thread)
+                return self.say(channel, f"{len(rooms)} conversations are running. {self.which_to_stop}", thread)
             for room in rooms:
                 self.api("POST", f"/api/rooms/{room}/cancel", request_id=f"{request_id}:{room}")
             return True                     # the daemon queues a post about the end of the run
@@ -508,11 +203,11 @@ class Bot(WaitingCards):
         if waits and not finished:
             head = f"Waiting for your yes{project}{took}."
         if named:
-            head = f"**{(data['room'].get('name') or 'Room')[:80]}**\n{head}"
+            head = f"**{(data['room'].get('name') or 'Conversation')[:80]}**\n{head}"
         if state == "done" and steps:         # the whole of it in one line
             changed = {s["title"] for s in steps if s["kind"] == "edit" and s["state"] == "done"}
             helped = sum(s["kind"] == "agent" for s in steps)
-            words = [_count(len(steps) - helped, "step"), *([_count(helped, "sub-agent")] if helped else []), *([f"{_count(len(changed), 'file')} changed"] if changed else []),
+            words = [count_of(len(steps) - helped, "step"), *([count_of(helped, "sub-agent")] if helped else []), *([f"{count_of(len(changed), 'file')} changed"] if changed else []),
                      lasted((run.get("ended") or time.time()) - (run.get("started") or began or time.time()))]
             return f"{head.replace(took, '') if took else head}\n{' · '.join(words)}", True
         lines = [head]
@@ -526,18 +221,18 @@ class Bot(WaitingCards):
                     what = " ".join(filter(None, [seat.get("harness"), seat.get("model")]))
                     helped = [s["state"] for s in team.get("steps", []) if s["run"] == last and s["seat"] == seat["name"] and s["kind"] == "agent"]
                     busy = helped.count("running")
-                    more = f", {_count(len(helped), 'sub-agent')}{f' ({busy} at work)' if busy else ''}" if helped else ""
+                    more = f", {count_of(len(helped), 'sub-agent')}{f' ({busy} at work)' if busy else ''}" if helped else ""
                     lines.append(f"• {seat['name']}{f' ({what})' if what else ''}: {turns[seat['name']]}{more}")
         if listed and not finished:
             for t in listed[:PLAN_SHOWN]:
                 word = "for you" if t["yours"] else t["word"]
-                lines.append(f"{chr(0x2611) if t['state'] == 'done' else chr(0x2610)} {t['number']}. {_line(t['title'], 90)} ({t['who'] or 'a person'}, {word})")
+                lines.append(f"{chr(0x2611) if t['state'] == 'done' else chr(0x2610)} {t['number']}. {short_line(t['title'], 90)} ({t['who'] or 'a person'}, {word})")
             if len(listed) > PLAN_SHOWN:
                 lines.append(f"+{len(listed) - PLAN_SHOWN} more tasks")
         elif not finished:
             for item in plan[:PLAN_SHOWN]:
                 done = str(item.get("state", "")).lower() in ("done", "completed", "complete")
-                lines.append(f"{chr(0x2611) if done else chr(0x2610)} {_line(item.get('text', ''), 100)}")
+                lines.append(f"{chr(0x2611) if done else chr(0x2610)} {short_line(item.get('text', ''), 100)}")
             if len(plan) > PLAN_SHOWN:
                 lines.append(f"+{len(plan) - PLAN_SHOWN} more in the plan")
         out = "\n".join(lines)
@@ -546,7 +241,7 @@ class Bot(WaitingCards):
             many = len({s["seat"] for s in steps}) > 1
             earlier = len(steps) - STEPS_SHOWN
             recent = [f"{s['seat']}: {step_words(s)}" if many else step_words(s) for s in steps[-STEPS_SHOWN:]]
-            out += "\n\n" + "\n".join([*([f"+{_count(earlier, 'earlier step')}"] if earlier > 0 else []), *recent])
+            out += "\n\n" + "\n".join([*([f"+{count_of(earlier, 'earlier step')}"] if earlier > 0 else []), *recent])
         return self.checked(out, "What is going on"), finished
 
     def progress(self):
@@ -559,7 +254,7 @@ class Bot(WaitingCards):
             try:
                 text, finished = self.describe(room, p["began"])
             except Refused:                # the room was deleted
-                text, finished = "This room no longer exists.", True
+                text, finished = "This conversation no longer exists.", True
             if text != p["text"]:
                 try:
                     self.edit(p["channel"], p["ts"], self.parts(text)[0])
@@ -631,7 +326,7 @@ class Bot(WaitingCards):
             if not self.decides():
                 return True, self.post(channel, thread, f"Something waits for your yes. Open the OpenTeam page on your computer: {self.page(d['room'])}")
             body, whole = action(found)
-            title = _line(visible(found["title"]), 300)
+            title = short_line(visible(found["title"]), 300)
             project = f" in `{data['room']['project']}`" if data["room"].get("project") else ""
             says = (found.get("detail") or {}).get("touches")
             text = f"**{found['seat']}** asks to do this{project}:\n{title}" + (f"\n{says}." if says else "")
@@ -652,11 +347,11 @@ class Bot(WaitingCards):
                              and m["run"] == d["run"] and m["text"] in d["text"]), None)
             if not question:
                 return False, None
-            options = [_line(visible(o), 200) for o in question["options"]]
+            options = [short_line(visible(o), 200) for o in question["options"]]
             text = self.wording(d, thread, "Choose one, or reply with your own words.")
             buttons = [(f"{n}. {o}", f"q:{question['seq']}:{n - 1}", "") for n, o in enumerate(options, 1)]
             card = {"text": text, "code": None, "foot": None, "buttons": buttons}
-            return True, self.put_card(f"q:{question['seq']}", d, channel, thread, card, options=question["options"], title=_line(question["text"], 300))
+            return True, self.put_card(f"q:{question['seq']}", d, channel, thread, card, options=question["options"], title=short_line(question["text"], 300))
         return False, None
 
     def put_card(self, key, d, channel, thread, card, **more):
@@ -707,7 +402,7 @@ class Bot(WaitingCards):
             return f"**{RESULTS.get(found and found['state'], RESULTS['void'])}**{where}\n{card['title']}"
         answers = [m for m in data.get("messages", []) if m.get("reply_to") == int(ident) and m["kind"] != "question"]
         if answers:
-            return f"{card['title']}\n**Answered:** {_line(answers[-1]['text'], 300)}"
+            return f"{card['title']}\n**Answered:** {short_line(answers[-1]['text'], 300)}"
         run = data["runs"][-1] if data["runs"] else None
         asked = next((m for m in data.get("messages", []) if m["seq"] == int(ident)), None)
         if not run or run["state"] not in ACTIVE or (asked and asked.get("run") != run["id"]):

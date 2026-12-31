@@ -15,8 +15,10 @@ import urllib.parse
 
 from ..agents import adapters  # noqa: F401
 from ..system import config  # noqa: F401  the tests use `config` and `pick_project` from here
-from . import deskdoor, door  # noqa: F401
-from .door import Down, Refused, names_in, pick_project  # noqa: F401
+from . import deskdoor, door
+from .calls import Down, Refused, download
+from .formatting import aligned, names_in, pages, pick_project, split_tables  # noqa: F401
+from .saved import Store, link_code, new_code
 from .project_channel import ProjectChannel
 
 log = logging.getLogger("openteam.slack")
@@ -52,14 +54,16 @@ HELP = """Send me a task. Its thread is the conversation about it.
 • Start with a project name to choose the folder, for example `my-app: why does the login test fail?`
 • `remember: ` and a sentence keeps it for every member and every later conversation.
 • `done 3: what came out` ticks off a task that the team left for you.
-• `rooms` lists recent rooms, and `status` shows what is running. In a thread it shows that room.
+• `conversations` lists recent conversations, and `status` shows what is running. In a thread it shows that one.
 • `stop` stops the work of this thread.
 • `projects` lists the projects you can name.
 • Send a file with your message and the team reads it. Pictures and files they share are posted in the thread."""
 
 
-_store = door.Store("slack")
+_store = Store("slack")
 _load, _save, _only_one = _store.load, _store.save, _store.only_one
+off = _store.off
+_note = _store.note
 
 
 # ---- text ----------------------------------------------------------------------------------------------------
@@ -85,7 +89,7 @@ def _style(line, code):
 
 def to_slack(text):
     """Markdown to a list of Slack messages. Escaping & < > makes mentions and disguised links impossible."""
-    return door.pages(text, _style, PART, PARTS, 1000, "\n_Shortened. The rest is on the OpenTeam page on your computer._")
+    return pages(text, _style, PART, PARTS, 1000, "\n_Shortened. The rest is on the OpenTeam page on your computer._")
 
 
 def _sections(mrkdwn):
@@ -121,7 +125,7 @@ def table_block(rows):
 
 def _messages(text):
     """[(text, blocks or None)] of one reply. A table is a message of its own: Slack takes one per message."""
-    pieces = door.split_tables(text)
+    pieces = split_tables(text)
     if all(kind == "text" for kind, _ in pieces):
         return [(part, None) for part in to_slack(text)]
     out = []
@@ -130,7 +134,7 @@ def _messages(text):
             out += [(part, None) for part in to_slack(piece)]
         else:
             block = table_block(piece)
-            parts = to_slack(door.aligned(piece))
+            parts = to_slack(aligned(piece))
             out += [(parts[0], [block])] if block else [(part, None) for part in parts]
     return out
 
@@ -199,7 +203,7 @@ class Bot(ProjectChannel, door.Bot):
             self.desk.deliver()
             _note(None)
         except Down as e:
-            log.warning("the daemon does not answer: %s", e)
+            log.warning("OpenTeam does not answer: %s", e)
         except Exception as e:
             self.quiet_until = time.time() + (_later(e) or 5)
             log.warning("Slack: %s", _reason(e))
@@ -324,7 +328,7 @@ class Bot(ProjectChannel, door.Bot):
             return
         raw, me = event.get("text") or "", s.get("bot_user")
         text = _plain(raw.replace(f"<@{me}>", "@team") if me else raw)
-        code = door.link_code(text)
+        code = link_code(text)
         direct = event.get("channel_type", "im") == "im" and who["channel"] not in s.get("channels", {})
         if code and direct:
             return self.link(s, who, ts, code)
@@ -405,7 +409,7 @@ class Bot(ProjectChannel, door.Bot):
         url = found.get("url_private_download") or found.get("url_private") or ""
         if not url.startswith(FILE_HOSTS):
             raise Refused("That file is kept outside Slack, so I did not fetch it. Attach the file itself.")
-        data, kind = door.download(url, {"Authorization": f"Bearer {self.web.token}"})
+        data, kind = download(url, {"Authorization": f"Bearer {self.web.token}"})
         if kind == "text/html" and found.get("mimetype") != "text/html":       # Slack's sign-in page
             raise Refused("Slack did not hand over the file. The app needs to be updated: see Settings, Phone and chat apps on the OpenTeam page.")
         return data
@@ -509,7 +513,7 @@ def client(token):
 
 def connect(app, bot):
     """Check the two tokens with Slack and save them. Returns {code, bot, workspace}. Used by `setup` and by the
-    settings page; raises door.Refused with words for the person."""
+    settings page; raises Refused with words for the person."""
     app, bot, s = (app or "").strip(), (bot or "").strip(), _load()
     if not app.startswith("xapp-") or not bot.startswith("xoxb-"):
         raise Refused("Those do not look right: the app-level token starts with xapp- and the bot token with xoxb-.")
@@ -519,7 +523,7 @@ def connect(app, bot):
         web.apps_connections_open(app_token=app)
     except Exception as e:
         raise Refused(f"Slack did not accept the tokens: {_reason(e)}") from None
-    code, waiting = door.new_code()
+    code, waiting = new_code()
     same = s.get("team") == me["team_id"] and s.get("bot_token") == bot
     scopes = str((getattr(me, "headers", None) or {}).get("x-oauth-scopes") or "")
     _save(bot_token=bot, app_token=app, team=me["team_id"], bot_user=me.get("user_id"), on=True, problem=None,
@@ -564,10 +568,6 @@ def on():
         _save(on=True, since=time.time(), problem=None)      # what was sent while Slack was off is never run
 
 
-def off():
-    _save(on=False)
-
-
 def run():
     """Stay connected until stopped. Survives sleep, network loss and restarts of the daemon."""
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
@@ -582,12 +582,6 @@ def run():
                 bot = Bot(client(s["bot_token"]))
                 _serve(bot, SocketModeClient, s["bot_token"], s["app_token"])
             time.sleep(TICK)
-
-
-def _note(problem):
-    """For `status`, `doctor` and the settings page."""
-    if _load().get("problem") != problem:
-        _save(problem=problem)
 
 
 def _serve(bot, SocketModeClient, bot_token, app_token, patience=60):

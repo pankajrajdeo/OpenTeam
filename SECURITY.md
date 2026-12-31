@@ -5,7 +5,7 @@
 - **Agents only read by default.** They change files only when you asked for it, one at a time in a folder, and only in a folder that was named.
 - **From a chat app or the page, changing files needs your yes** for each change, or a grant made on the computer. No message can give one.
 - **Your sign-ins stay yours.** OpenTeam starts the makers' own unchanged programs, signed in by you, and never reads, stores or passes on the sign-in of your Claude, ChatGPT or Google plan. If a sign-in page shows a code, you give it to the program itself, in a Terminal window. Keys you give it for a company cloud or an added agent, and sign-ins to tool servers, are kept (see [Keys](#keys-network-and-storage)).
-- **The page is served to this computer only** (127.0.0.1), and every request about your rooms needs a token.
+- **The page is served to this computer only** (127.0.0.1), and every request about your conversations needs a token.
 
 ## What it does not protect against
 
@@ -21,11 +21,11 @@
 
 Report in private: [open a security advisory](https://github.com/pankajrajdeo/OpenTeam/security/advisories/new). Say which version you use, what you did and what could happen. Please do not open a public issue before there is a fix. Only the latest version gets fixes.
 
-These count above all: a read-only agent that writes, runs a command or reads outside its folder in a way that this page does not name; a message from a chat app or the web page that gets write access without a grant; a token or a prompt that others can read; a page or a program without a token that reaches the daemon.
+These count above all: a read-only agent that writes, runs a command or reads outside its folder in a way that this page does not name; a message from a chat app or the web page that gets write access without a grant; a token or a prompt that others can read; a page or a program without a token that reaches OpenTeam.
 
 ## What each agent can read, write and run
 
-The options are set in [`agents/adapters/`](src/openteam/agents/adapters/) and the tests check them on every turn, also when a session is resumed.
+The options are set in [`agents/adapters/`](src/openteam/agents/adapters/) and the tests check them on every turn, also when a session is resumed. A turn is one go of one agent: it starts, works and answers.
 
 ### Read only (the default)
 
@@ -37,7 +37,7 @@ The options are set in [`agents/adapters/`](src/openteam/agents/adapters/) and t
 | Added agent, on this computer | The project, and programs and settings on this computer. Not your other documents or other programs' logins | Its own folders and a temporary one | **Commands, with network** | The operating system's sandbox, see [Agents that you add](#agents-that-you-add) |
 | Added agent, by address | **Nothing here.** What is written to it leaves this computer | Nothing | Nothing | It gets only text |
 
-For Antigravity the deny rules win over the mode, and a hook of OpenTeam refuses every tool but `read_file` and the seat's own tools. The default mode is not used, because it reads files anywhere. Antigravity runs with its own settings folder. It is not started in a project that brings its own hooks, MCP servers, plugins or agents, because it would run them without asking.
+For Antigravity the deny rules win over the mode, and a hook of OpenTeam refuses every tool but `read_file` and the member's own tools. The default mode is not used, because it reads files anywhere. Antigravity runs with its own settings folder. It is not started in a project that brings its own hooks, MCP servers, plugins or agents, because it would run them without asking.
 
 ### An agent that may write
 
@@ -92,7 +92,7 @@ With `web`, an agent can read web pages: `WebFetch,WebSearch` for Claude Code (o
 
 ### Rights only shrink while work is under way
 
-A lead never gives a room or task more than its own run has: not to write, not to skip the question, not to read the web. Every door that takes part counts: after a message from a chat app without a grant the rest of the run is read-only, and after a message from a phone every further change waits for a yes. **Not protected:** the step running at that moment ends with the rights it began with. Stop it if that matters.
+A lead never gives a conversation or task that it starts more than its own work has: not to write, not to skip the question, not to read the web. Every door that takes part counts: after a message from a chat app without a grant the rest of that work is read-only, and after a message from a phone every further change waits for a yes. **Not protected:** the step running at that moment ends with the rights it began with. Stop it if that matters.
 
 ## Agents that you add
 
@@ -176,7 +176,7 @@ An agent, or whoever made a repository, can write programs into its `.git/config
 
 ## Channel agents
 
-A [channel agent](docs/channel-agents.md) lets people who are not you put text in front of an agent. It runs Claude Code read-only (as above, with no web) in a private copy of the named sources, with one tool, `submit_answer`. Code checks each quoted passage, and a second run without file access checks each sentence against them before an answer goes out without a person (you can switch this off). Answering without a person happens only if you chose it, and then sees only sources marked public. An answer is held back when it names a link, a web or mail address or an @name that is not in its cited sources. After `fix: …` the new draft always comes back to you, and your words are not in any later prompt for the asker.
+A [channel agent](docs/channel-agents.md) lets people who are not you put text in front of an agent. It runs Claude Code read-only (as above, with no web) in a private copy of the named sources, with one tool, `submit_answer`. Code checks each quoted passage, and a second pass without file access checks each sentence against them before an answer goes out without a person (you can switch this off). Answering without a person happens only if you chose it, and then sees only sources marked public. An answer is held back when it names a link, a web or mail address or an @name that is not in its cited sources. After `fix: …` the new draft always comes back to you, and your words are not in any later prompt for the asker.
 
 **Not protected:** the check proves that a quoted passage exists, not that the answer follows from it. A wrong answer with a true quote can be posted, even with a telephone number that is in no source. A draft made with internal sources can repeat them in other words: read it. Secrets of unknown forms are not removed from the copy. Questions and answers are kept in the database for the days you set.
 
@@ -201,12 +201,12 @@ A colleague's message in a project channel, and (if you switch it on for a proje
 ## Keys, network and storage
 
 - **Company cloud keys** are in `~/.openteam/logins/claude/NAME/keys.json`, readable only by you. Claude Code gets them in the environment of its turns, so an agent that may run commands can read them, and read-only Codex can read the file. A single sign-on profile leaves no key. `ANTHROPIC_*`, `AWS_*`, `CLAUDE_CODE_USE_*` and the API keys `OPENAI_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY` and `GOOGLE_API_KEY` are not passed on from OpenTeam's environment, unless the login or `[env]` in `config.toml` asks.
-- **Tokens** are in `~/.openteam`. **Every program that runs as you can read them.** An agent's token works only during its turn and for its seat. It is in the environment, sent over input, or (Antigravity) in a private file removed after the turn; never in arguments, and neither is the prompt. Agents do not see your own MCP servers and cannot start rooms; only a lead can, within its limits.
+- **Tokens** are in `~/.openteam`. **Every program that runs as you can read them.** An agent's token works only during its turn and for its member. It is in the environment, sent over input, or (Antigravity) in a private file removed after the turn; never in arguments, and neither is the prompt. Agents do not see your own MCP servers and cannot start conversations; only a lead can, within its limits.
 - **The page's cookie** lasts 30 days after its last use. Cookies do not know ports, so your browser also sends it to other servers on 127.0.0.1.
 - **The Mac app** is built from source on your computer and signed ad hoc. It has the rights of the page, gets a one-time link from `openteam open`, keeps no token of its own and never logs the link. Its window keeps the sign-in cookie until you quit (after a crash, until it ends). Only OpenTeam's addresses load in it. Another program running as you could change the app.
 - **Phone access** is off until you switch it on. It adds a listener on 127.0.0.1:8791 meant to be reached only through `tailscale serve`; see [docs/phone.md](docs/phone.md). A program running as you can imitate Tailscale there, and can read your token files anyway.
 - **Chat apps** connect out from your computer, and only the linked person can give work. Replies are stored by Slack, Microsoft or Telegram, and files agents share are posted and stored there; files you send are fetched only from the app's own hosts. In Microsoft Teams channels your team only reads; people are known by Entra object id, never by name, and people of another organisation are never taken for yours. Names and ids of up to 500 people are kept in `~/.openteam/teams.json`. With permission for every message, whoever has the bot's secret can read the teams and chats where it is. Telegram bot chats are not end-to-end encrypted.
-- **Rooms** are kept in an unencrypted database until you run `openteam prune` or `delete`. Known forms of secrets are removed first.
+- **Conversations** are kept in an unencrypted database until you run `openteam prune` or `delete`. Known forms of secrets are removed first.
 - **Going back** sets aside, it does not delete. Set-aside text stays in the database, reaches no agent of the conversation and goes when you delete the conversation. **Not protected:** a file attached to a set-aside message stays in the attachments folder, which members of the conversation may read. The coding agents keep their old session in their own folders.
 - **Copies of your files** for undo: in a git repository they are in its own git store, never pushed by OpenTeam, for 60 days or until you delete the conversation. In other folders they are in `~/.openteam/records`, readable only by you, not encrypted, for 60 days, also of files you deleted meanwhile; they go when you delete the last conversation in that folder, and what only one deleted conversation needed goes after some hours. Removing a project keeps them, and backups of your home folder hold them.
   - Not copied: hidden files, names that look like keys or passwords (`.env`, `*.pem`, `passwords.xlsx`), files over 50 MB, cloud-only files and repositories inside the folder. No link is followed out of the folder. **Not protected:** a key in a file with an ordinary name is copied. Your git settings and hooks have no effect on the copies.

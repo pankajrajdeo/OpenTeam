@@ -16,7 +16,8 @@ from ..agents import adapters
 from ..system import config, install
 from ..system.callers import Refused
 from ..system.routes import route
-from . import door
+from . import calls
+from .saved import new_code
 
 APPS = "(slack|teams|telegram)"
 # What `setup` saved, forgotten by Disconnect.
@@ -98,7 +99,7 @@ def _connect(call, name):
     module = app(name)
     try:
         done = module.connect(*given)
-    except door.Refused as error:
+    except calls.Refused as error:
         raise refuse(_hidden(str(error), given), "not_accepted") from None
     except Exception as error:       # its text may quote what was sent
         raise refuse(f"That could not be checked ({type(error).__name__}). Look at your network and try again.", "not_accepted") from None
@@ -122,7 +123,7 @@ def _code(call, name):
     saved = module._load()
     if not saved.get(CONFIGURED[name]):
         raise refuse(f"Connect {config.app_name(name)} first.")
-    code, waiting = door.new_code()
+    code, waiting = new_code()
     module._save(code=waiting)
     start(name)
     url = f"https://t.me/{saved['bot']}?start={code}" if name == "telegram" else None

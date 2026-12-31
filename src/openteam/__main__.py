@@ -149,7 +149,7 @@ def status(args):
     print(f"openteam {state.get('version', __version__)} at {config.url()}")
     rooms = get(f"/api/rooms?limit={args.limit}")
     if not rooms:
-        print("No rooms yet.")
+        print("No conversations yet.")
     for room in rooms:
         print(printable(f"{room['id']}  {room.get('state') or '-':<11} {clock(room.get('updated_at'))}  "
                         f"{room.get('name', '')}  [{', '.join(room.get('seats') or [])}]"))
@@ -170,7 +170,7 @@ def routine(args):
     what = "resume" if args.action == "pause" and args.off else args.action
     with request(f"/api/routines/{urllib.parse.quote(args.name, safe='')}/{what}", body={}) as reply:
         done = json.load(reply)
-    print(printable(f"Started in room {done['room']}." if what == "run" else "Paused." if what == "pause" else "Running again on its times."))
+    print(printable(f"Started in conversation {done['room']}." if what == "run" else "Paused." if what == "pause" else "Running again on its times."))
     return 0
 
 
@@ -201,7 +201,7 @@ def describe(event: dict) -> str | None:
         return f"  {data.get('seat')} {data.get('state')}{error}"
     if kind == "run":
         extra = data.get("question") or data.get("summary") or ""
-        return f"run {data.get('run')} {data.get('state')}" + (f": {extra}" if extra else "")
+        return f"work {data.get('run')} {data.get('state')}" + (f": {extra}" if extra else "")
     return None
 
 
@@ -248,7 +248,7 @@ def export(args):
         print(json.dumps(data, indent=1))
         return
     room = data.get("room") or {}
-    print(printable(f"# {room.get('name', args.room)}\n\nRoom {args.room}, {room.get('cwd', '')}\n"))
+    print(printable(f"# {room.get('name', args.room)}\n\nConversation {args.room}, {room.get('cwd', '')}\n"))
     for seat in data.get("seats") or []:
         print(printable(f"- {seat['name']}: {seat['harness']} {seat.get('model') or ''}".rstrip()))
     for message in data.get("messages") or []:
@@ -290,13 +290,13 @@ def share(args):
 
 def team_(args):
     if args.action == "list":
-        for team in get("/api/teams"):
+        for team in get("/api/groups"):
             who = ", ".join(f"{m['name']} ({' '.join(filter(None, [m['harness'], m.get('model')]))}, {m['part']})" for m in team["members"])
             print(printable(f"{team['name']}  {team['about'] or ''}\n  {who}" + (f"\n  {team['problem']}" if team["problem"] else "")))
         return
     if not args.name or not args.task:
         raise Failed('name the group and its task: openteam group run NAME "task"')
-    found = next((t["name"] for t in get("/api/teams") if t["name"].lower() == args.name.lower()), None)
+    found = next((t["name"] for t in get("/api/groups") if t["name"].lower() == args.name.lower()), None)
     if not found:
         raise Failed(f"there is no group {args.name!r}; `openteam group list` shows them")
     ident = str(uuid.uuid4())
@@ -308,7 +308,7 @@ def team_(args):
 def prune(args):
     from .engine import core
 
-    print(f"removed {core.open_core().prune(args.days)} rooms idle for {args.days} days or more")
+    print(f"removed {core.open_core().prune(args.days)} conversations idle for {args.days} days or more")
 
 
 def delete(args):
@@ -407,10 +407,10 @@ def parser() -> argparse.ArgumentParser:
         sub.set_defaults(run=run)
         return sub
 
-    add("serve", serve, "run the daemon in the foreground")
+    add("serve", serve, "run OpenTeam in the foreground")
     add("stdio", stdio, "the MCP bridge that clients start")
     for name, text in (("install", "install and register with the clients found"),
-                       ("uninstall", "undo install; rooms are kept")):
+                       ("uninstall", "undo install; conversations are kept")):
         sub = add(name, install_, text)
         for a in adapters.ADAPTERS.values():
             if a.account_option:
@@ -421,17 +421,17 @@ def parser() -> argparse.ArgumentParser:
         if name == "install":
             sub.add_argument("--open", action="store_true", help="then build the Mac app where that is possible, and open it")
             sub.add_argument("--now", action="store_true", help="restart even while agents are working")
-    add("start", start, "start the daemon again when it does not answer")
+    add("start", start, "start OpenTeam again when it does not answer")
     add("app", app_, "the OpenTeam app for this Mac: a window, a menu bar item and notices").add_argument("action", choices=["install", "remove"])
-    add("status", status, "the daemon and recent rooms").add_argument("--limit", type=int, default=15)
+    add("status", status, "whether OpenTeam answers, and recent conversations").add_argument("--limit", type=int, default=15)
     add("doctor", doctor, "check the installation and say how to fix it")
     add("open", open_page, "open the web page, signed in").add_argument("--no-browser", action="store_true")
     sub = add("watch", watch_, "see a conversation at work: each member, its sub-agents and what they do now")
-    sub.add_argument("room", nargs="?", help="a room id from `openteam status`; without one, the latest that is at work")
+    sub.add_argument("room", nargs="?", metavar="ID", help="a conversation id from `openteam status`; without one, the latest that is at work")
     sub.add_argument("--once", action="store_true", help="print it once and end")
-    add("tail", tail, "follow a room, or everything new").add_argument("room", nargs="?")
-    sub = add("export", export, "print a room as Markdown")
-    sub.add_argument("room")
+    add("tail", tail, "follow a conversation, or everything new").add_argument("room", nargs="?", metavar="ID")
+    sub = add("export", export, "print a conversation as Markdown")
+    sub.add_argument("room", metavar="ID")
     sub.add_argument("--json", action="store_true")
     sub = add("grant", grant, "allow the web page or a chat app to write in a project for a while")
     sub.add_argument("--project")
@@ -439,8 +439,8 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument("--door", choices=["web", *config.CHATS], default="slack")
     sub.add_argument("--expires", type=hours, default=8.0, metavar="TIME", help="30m, 8h (default) or 2d")
     sub.add_argument("--revoke", action="store_true")
-    sub = add("share", share, "show a room in Slack, Microsoft Teams or Telegram")
-    sub.add_argument("room")
+    sub = add("share", share, "show a conversation in Slack, Microsoft Teams or Telegram")
+    sub.add_argument("room", metavar="ID")
     sub.add_argument("--door", choices=config.CHATS, help="which one; default: the one that is on")
     sub.add_argument("--off", action="store_true")
     sub = add("routine", routine, "tasks that run by themselves")
@@ -462,10 +462,10 @@ def parser() -> argparse.ArgumentParser:
         sub.add_argument("--project", help="the project it works in; without one it reads no files")
         sub.add_argument("--access", choices=["read", "ask", "write"], default="read",
                          help="read (default): Read only. ask: Ask before changes, on the page. write: Work without asking, for its working member")
-    add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
-    add("delete", delete, "delete rooms").add_argument("room", nargs="+")
-    for name, text in (("slack", "talk to your rooms from Slack"), ("teams", "talk to your rooms from Microsoft Teams (a preview)"),
-                       ("telegram", "talk to your rooms from Telegram")):
+    add("prune", prune, "remove old conversations").add_argument("--days", type=int, default=30)
+    add("delete", delete, "delete conversations").add_argument("room", nargs="+", metavar="ID")
+    for name, text in (("slack", "talk to your team from Slack"), ("teams", "talk to your team from Microsoft Teams (a preview)"),
+                       ("telegram", "talk to your team from Telegram")):
         sub = add(name, chat_, text)
         sub.add_argument("action", choices=["setup", "on", "off", "status", "run"])
         sub.add_argument("--dry-run", action="store_true")

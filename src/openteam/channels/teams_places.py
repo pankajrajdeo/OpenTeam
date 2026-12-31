@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-from . import door
+from .calls import Refused, download
 
 log = logging.getLogger("openteam.teams")
 
@@ -145,7 +145,7 @@ class Places:
         at = (int(number) + 1) / 1000 if number.isdigit() and len(number) == 13 else time.time()
         try:
             mine = self.api("POST", "/api/desk/door/message", channel=channel, at=at, **message)["mine"]
-        except door.Refused as e:
+        except Refused as e:
             log.warning("a channel agent did not take a message: %s", e)
             mine = True
         if not self.connection.missed:     # else this may be newer than something not read yet
@@ -183,7 +183,7 @@ class Places:
         if not isinstance(found, str):
             return found
         if any((a.content_type or "") != "text/html" for a in activity.attachments or []):
-            raise door.Refused("Microsoft Teams does not give a bot the files of a channel, so nothing was run. Send the file in our own chat.")
+            raise Refused("Microsoft Teams does not give a bot the files of a channel, so nothing was run. Send the file in our own chat.")
         earlier = self.lines(channel, root, msg) if root != msg and not self.thread_of(channel, root)["rooms"] else None
         return self.act(channel, root, msg, text, root == msg, found, access="read", earlier=earlier)
 
@@ -332,4 +332,4 @@ class Places:
             with urllib.request.urlopen(f"{LOGIN}/{s['tenant_id']}/oauth2/v2.0/token", form, timeout=20) as reply:
                 found = json.load(reply)
             self.token = (found["access_token"], time.time() + int(found.get("expires_in", 3600)) - 300)
-        return json.loads(door.download(GRAPH + path.replace(" ", "%20"), {"Authorization": f"Bearer {self.token[0]}"}, 20)[0])
+        return json.loads(download(GRAPH + path.replace(" ", "%20"), {"Authorization": f"Bearer {self.token[0]}"}, 20)[0])

@@ -23,11 +23,11 @@ The bot answers "Linked". From now on it listens only to you, in your private ch
 | `my-app: why does the login test fail?` | A new conversation in the project `my-app` |
 | `@codex is that right?` | Goes straight to Codex. Also `@claude`, `@antigravity`, or several |
 | `/stop`, `/status` | As a reply: that conversation. Otherwise: whatever is running |
-| `/rooms`, `/projects`, `/help` | Recent rooms, projects, this list |
+| `/conversations`, `/projects`, `/help` | Recent conversations, projects, this list |
 
 Eyes on your message mean that it was received. Forwarded messages are not run.
 
-Send a photo or document with a caption saying what to do (up to 20 MB). Files that members show are sent to the chat (up to 50 MB). To continue a room from the computer, run `openteam share ROOM --door telegram` there. A room can be in one chat app at a time.
+Send a photo or document with a caption saying what to do (up to 20 MB). Files that members show are sent to the chat (up to 50 MB). To continue a conversation from the computer, run `openteam share ID --door telegram` there. A conversation can be in one chat app at a time.
 
 ## Progress, approvals and permissions
 

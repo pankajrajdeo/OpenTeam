@@ -62,7 +62,8 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 |---|---|
 | `server/http.py`, `mcp.py`, `bridge.py` | `/api`, `/mcp`, `/health` and the page; MCP tools; `openteam stdio` |
 | `server/remote.py`, `qr.py`, `voice.py` | Phones; the pairing QR; dictation model |
-| `channels/door.py`, `settings.py` | What the chat apps share; their page under Settings |
+| `channels/door.py`, `settings.py` | The bot that the chat apps share: commands, posts, cards, files; their page under Settings |
+| `channels/saved.py`, `calls.py`, `formatting.py` | Their saved state and link codes; HTTP to `/api` and for files; the words of a message |
 | `channels/slack.py`, `teams.py`, `telegram.py` | The process of each chat app |
 | `channels/teams_places.py`, `project_channel.py`, `deskdoor.py`, `waiting_cards.py` | Teams channels; a project's channel; channel agents; others' requests |
 | `system/config.py`, `callers.py`, `routes.py` | `config.toml` and paths; `Principal` and `Refused` (uses no other module); the `@route` table |
