@@ -57,7 +57,7 @@ class Reading:
                           "quiet": self._quiet(r, turns), "changed": r["id"] in changed, "answers": bool(json.loads(r["policy"]).get("answers")),
                           "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
-                                                "error", "started", "ended")}, **({"behind": self.core.turns.behind(t), "waits": self.core.turns.waits(t)} if t["state"] == "queued" and p.scope not in CHATS else {}),
+                                                "error", "started", "ended")}, **({"behind": self.core.turns.behind(t), "waits": self.core.turns.waits(t), "paused": self.core.lasting.paused(t, offer=True)} if t["state"] == "queued" and p.scope not in CHATS else {}),
                            "usage": json.loads(t["usage"] or "{}"),
                            **{k: json.loads(t[k] or "[]") for k in ("seqs", "told")}} for t in turns],
                 "steps": self.core.steps.of_room(room_id), "approvals": self.core.approvals.of_room(room_id),
@@ -70,13 +70,19 @@ class Reading:
         return {"id": room["id"], "name": room["name"], "origin": room["origin"], "project": room["project"],
                 "state": run["state"] if run else "idle", "ask": run["ask"][:300] if run else None,
                 "seats": [s["name"] for s in self.core._seats(room["id"])],
-                "busy": [t["seat"] for t in self.db.all("SELECT DISTINCT seat FROM turns WHERE room=? AND state='running'", room["id"])], "parent_room": room["parent_room"], "ref": self.core.conversations.ref(room),
+                "busy": [t["seat"] for t in self.db.all("SELECT DISTINCT seat FROM turns WHERE room=? AND state='running'", room["id"])], "paused": self._paused(room["id"]), "parent_room": room["parent_room"], "ref": self.core.conversations.ref(room),
                 "harnesses": {s["name"]: s["harness"] for s in self.core._seats(room["id"])}, "context": self._context(room["id"]),
                 "models": {s["name"]: [s["model"], s["effort"]] for s in self.core._seats(room["id"])},
                 "in_chat": self.core._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
                 "archived": room["archived"], "pinned": room["pinned"],
                 "access": room["access"], "web": bool(room["web"]), "tasks": self.core.tasks.count(room["id"]), "pull": self.core.pull_watch.brief(room["id"]),
                 "approvals": self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])}
+
+    def _paused(self, room_id: str) -> dict | None:
+        """For the list: nobody works here, because a limit is used up."""
+        turns = self.db.all("SELECT * FROM turns WHERE room=? AND state IN ('queued','running')", room_id)
+        waits = [self.core.lasting.paused(t) for t in turns]
+        return min(waits, key=lambda w: w["until"]) if waits and all(waits) else None
 
     def _context(self, room_id: str) -> dict:
         """How much of what its model can hold each member has used, after its latest turn that told it. A session that was lost holds nothing."""

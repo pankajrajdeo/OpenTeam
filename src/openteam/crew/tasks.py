@@ -16,13 +16,14 @@ import re
 import threading
 import time
 
+from ..engine import lasting
 from ..projects import folders as projects
 from ..system import config
 from ..system.callers import _text, called, refuse
 from . import used
 from .handout import SETTLED, Handout
 from .joining import Joining
-from .routines import ROOM_AGAIN, _time as clock
+from .routines import _time as clock
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -30,8 +31,6 @@ log = logging.getLogger("openteam")
 
 MOST = 12               # tasks in one plan
 TOTAL = 40              # tasks in one conversation
-WAITS = 3               # how often work goes on by itself after a limit, without a word of the person
-AGAIN_S = 30 * 60       # until then, when nobody says when a limit ends
 TRIES = 3               # how often a lead may have the same task done again; then a person has to look at it
 WORDS = {"planned": "waits for the person's yes", "open": "not begun", "doing": "at work", "joining": "being joined", "done": "done",
          "failed": "failed", "stopped": "stopped", "dropped": "left out"}
@@ -486,7 +485,7 @@ class Tasks(Handout, Joining):
             else:
                 self._lead_ended(run, state)
                 return False
-        seat = self.core.accounts.stopped_by_limit(run["id"]) if task["room"] and task["waits"] < WAITS else None
+        seat = self.core.accounts.stopped_by_limit(run["id"]) if task["room"] and task["waits"] < lasting.WAITS else None
         if seat:
             self._pause(task, seat, waits=task["waits"] + 1)
             return True
@@ -502,32 +501,21 @@ class Tasks(Handout, Joining):
 
     def _pause(self, task: dict, seat: dict, **more) -> None:
         """A limit is used up: the task waits until it has room again. That is no failure, so the lead is not woken."""
-        core, known = self.core, self.core.accounts.full_until(seat["harness"], seat["account"])
-        at, run = known or time.time() + AGAIN_S, core._active(task["room"])
+        core, (known, at) = self.core, self.core.lasting.again_at(seat)
+        run = core._active(task["room"])
         told = any(t["id"] != task["id"] and t["seat"] and self._waits(t) and self._login(json.loads(t["seat"])) == self._login(seat) for t in self.of(task["room"]))
         self.db.update("tasks", task["id"], state="open", not_before=at, told=1, ended=None, error=None, **more)
         if run:
             until = run["until"] and run["until"] + (0 if told else at - time.time())      # a pause does not count
             self.db.update("runs", run["id"], until=until, deadline=max(run["deadline"], until or 0, at + config.load()["limits"]["minutes"] * 60))
             if not told:
-                self._say_paused(run, seat, known, at)
+                core.lasting.say_full(run, seat, known, at)
         self._changed(task["room"])
 
-    def _say_paused(self, run: dict, seat: dict, known: float | None, at: float) -> None:
-        name = self.core.accounts.called(seat["harness"], seat["account"])
-        text = f"Paused: the limit of {name} is used up until {clock(at)}. The work goes on by itself then." if known else \
-            f"Paused: the limit of {name} is used up, and it does not say until when. The work is tried again at {clock(at)}."
-        self.core._message(run["room"], run["id"], "openteam", "notice", text)
-        self.core._deliver(run["room"], run["id"], "notice", text)
-
     def _lead_ended(self, run: dict, state: str) -> None:
-        """The run of a lead is over. If a limit ended it in the middle of the shared work, it goes on when there is room again.
-        Else the person gets what the list says, beside what the lead says."""
+        """The run of a lead is over: the person gets what the list says, beside what the lead says."""
         core, tasks = self.core, self.of(run["room"])
         settled = any((t["ended"] or 0) >= run["started"] for t in tasks)
-        seat = core.accounts.stopped_by_limit(run["id"])
-        if seat and (settled or any(t["kind"] == "member" and t["state"] not in SETTLED for t in tasks)) and self._goes_on(run, seat):
-            return
         if settled and state != "cancelled":
             facts = self._facts(run["room"], tasks)
             core._message(run["room"], run["id"], "openteam", "notice", facts, ["human"])
@@ -554,20 +542,6 @@ class Tasks(Handout, Joining):
         """Should the person look twice before they bring the result in?"""
         kept = json.loads(self.db.value("SELECT checked FROM rooms WHERE id=?", room) or "null")
         return any(t["state"] == "failed" for t in tasks) or any(c["state"] == "failed" for c in (kept or {}).get("checks", []))
-
-    def _goes_on(self, run: dict, seat: dict) -> bool:
-        """Set the lead's next look for the time at which the limit ends. Not more than WAITS times without the person."""
-        core = self.core
-        waited = self.db.value("SELECT count(*) FROM checks WHERE room=? AND note=? AND created>coalesce((SELECT max(at) FROM messages WHERE room=? AND sender='human'),0)",
-                               run["room"], ROOM_AGAIN, run["room"])
-        if waited >= WAITS:
-            return False
-        known = core.accounts.full_until(seat["harness"], seat["account"])
-        at, policy = known or time.time() + AGAIN_S, run["policy"]
-        self.db.insert("checks", room=run["room"], seat="lead", note=ROOM_AGAIN, at=at, door=policy["door"], write=int(policy["write"]), ask=int(bool(policy.get("ask"))),
-                       state="open", created=time.time())
-        self._say_paused(run, seat, known, at)
-        return True
 
     def forget(self, room: str) -> None:
         self.db.run("DELETE FROM tasks WHERE room=?", room)

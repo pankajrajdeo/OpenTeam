@@ -22,8 +22,8 @@ class Awake:
 
     def works(self) -> bool:
         """Is anything under way, or does it go on by itself soon? What waits for the person does not count."""
-        return bool(self.core.db.value("SELECT EXISTS (SELECT 1 FROM turns WHERE state IN ('queued','running')) OR EXISTS (SELECT 1 FROM tasks WHERE room IS NOT NULL "
-                                       "AND (state IN ('doing','joining') OR (state='open' AND not_before BETWEEN ? AND ?)))", time.time(), time.time() + SOON_S))
+        return bool(self.core.db.value("SELECT EXISTS (SELECT 1 FROM turns WHERE state='running' OR (state='queued' AND coalesce(not_before,0)<=?)) OR EXISTS (SELECT 1 FROM tasks WHERE room IS NOT NULL "
+                                       "AND (state IN ('doing','joining') OR (state='open' AND not_before BETWEEN ? AND ?)))", time.time() + SOON_S, time.time(), time.time() + SOON_S))
 
     def look(self) -> None:
         wanted = bool(PROGRAM) and self.core._setting("keep_awake", True) and self.works()

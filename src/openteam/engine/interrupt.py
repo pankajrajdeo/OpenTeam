@@ -22,10 +22,11 @@ ADDED = "Before you started, the person added this. It counts too."
 def tell(core, run: dict, seats: list[str], seq: int, stop: list[int], now: bool) -> bool:
     """Give message `seq` to these members of an active run. Without `now` it waits for the step they are on.
     False when the run has no turns left. The caller holds the transaction and ends the processes of `stop`."""
-    if not now:
-        return all([core._queue(run, seat, "inbox", [seq]) for seat in seats])
     ok = True
     for seat in seats:
+        if not now and not _paused(core, run, seat):
+            ok = core._queue(run, seat, "inbox", [seq]) and ok
+            continue
         turns = core.db.all("SELECT * FROM turns WHERE run=? AND seat=? AND state IN ('running','queued') ORDER BY id", run["id"], seat)
         running = next((t for t in turns if t["state"] == "running"), None)
         queued = next((t for t in turns if t["state"] == "queued"), None)
@@ -37,6 +38,11 @@ def tell(core, run: dict, seats: list[str], seq: int, stop: list[int], now: bool
         else:
             ok = core._queue(run, seat, "inbox", [seq]) and ok
     return ok
+
+
+def _paused(core, run: dict, seat: str) -> bool:
+    """Did a used-up limit stop this member in the middle? Then what the person writes goes into that same turn, which tries it again."""
+    return bool(core.db.one("SELECT 1 FROM turns WHERE run=? AND seat=? AND state='queued' AND error LIKE 'quota:%'", run["id"], seat))
 
 
 def _replace(core, run: dict, old: dict, seq: int, stop: list[int]) -> None:

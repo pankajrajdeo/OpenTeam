@@ -130,3 +130,71 @@ def test_nobody_goes_on_when_it_is_in_vain(stage, repo, home):
     assert core.lasting.in_vain(room) is None
     core.db.run("UPDATE turns SET error='no such model'")
     assert core.lasting.in_vain(room) == "the same error came 3 times: no such model"
+
+
+def used_up(stage, harness, seconds):
+    """The login of this program is at its limit from now on, for this long."""
+    stage.core._set(f"limits:{harness}:", {"hit": {"at": time.time(), "until": time.time() + seconds, "window": "5 hours"}})
+    return TurnResult("quota", error="usage limit reached")
+
+
+def waiting(stage, room):
+    return until(lambda: next((t["paused"] for t in stage.core.room(OWNER, room)["turns"] if t.get("paused")), None))
+
+
+def test_a_used_up_limit_pauses_a_conversation_and_it_goes_on_once_as_the_same_member(stage, repo, home):
+    """In the person's own folder too: what was allowed stays allowed, nothing more, and no other login is taken."""
+    configure(home, repo)
+    config = home / "config.toml"
+    config.write_text(config.read_text() + f'\n[accounts.codex]\nsecond = "{home}"\n')
+    stage.core.grant("site", "web", hours=1)
+
+    def act(seat, spec, tools):
+        Path(spec.cwd, "half.py").write_text("x")
+        return used_up(stage, "codex", 1.5)
+    stage.act = act
+    room = stage.core.say_in_thread(WEB, origin_ref="web:1", text="change it", to=["codex"], project="site", access="ask")["room"]
+    stage.start()
+    paused = waiting(stage, room)
+    assert paused["harness"] == "codex" and paused["known"] and paused["instead"] == {"name": "claude", "harness": "claude"}
+    session = stage.core.db.value("SELECT session_id FROM seats")
+    stage.stop()
+    again = Stage(home).start()                          # OpenTeam starts anew meanwhile
+    try:
+        assert again.core.room(OWNER, room)["runs"][-1]["state"] == "running" and not again.turns
+        assert again.finish(room)["state"] == "done"
+        [(seat, spec)] = again.turns
+        assert (seat, spec.account, spec.session_id, spec.write, spec.ask) == ("codex", None, session, True, True)
+        assert "Look at what is there first" in spec.prompt and again.core.claim() is None
+        assert [m["text"][:29] for m in again.messages(room, "notice")] == ["Paused: the limit of Codex is"]
+    finally:
+        again.stop()
+
+
+def test_the_person_ends_the_waiting_for_a_limit(stage, repo, home):
+    """With "Stop", by putting the conversation away, with a new message, or with another program instead."""
+    core = stage.core
+    stage.act = lambda seat, spec, tools: used_up(stage, "codex", 3600) if seat == "codex" else "done"
+    configure(home, repo)
+    stage.start()
+
+    def ask(n, *to, text="look"):
+        return core.say_in_thread(WEB, origin_ref=f"web:{n}", text=text, to=list(to), project="site")["room"]
+
+    def states(room):
+        return [r["state"] for r in core.room(OWNER, room)["runs"]]
+    for n, end in enumerate((lambda room: core.cancel(WEB, room), lambda room: core.shelf.put(WEB, room, archived=True), lambda room: ask(2, "claude", text="something else"))):
+        room = ask(n, "codex")
+        waiting(stage, room)
+        end(room)
+        assert states(room) == ["cancelled"]
+    assert "You wrote something new" in stage.messages(room, "notice")[-1]["text"]
+    room, before = ask(5, "codex"), stage.seats().count("codex")
+    waiting(stage, room)
+    core.say(WEB, room, text="and this")                 # it is tried again with it at once, in the same turn
+    until(lambda: stage.seats().count("codex") == before + 2)
+    assert "and this" in stage.prompts("codex")[-1] and waiting(stage, room)
+    other = core.lasting.instead(WEB, room, core.room(OWNER, room)["runs"][-1]["id"], "codex")["room"]
+    assert stage.finish(other)["state"] == "done" and states(room) == ["cancelled"] and "look" in stage.prompts("claude")[-1]
+    used_up(stage, "claude", 3600)
+    assert "instead" not in waiting(stage, ask(6, "codex"))         # nobody else has room, and a second login of the same program is never named
