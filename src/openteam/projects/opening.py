@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ..system import config
 from ..system.callers import Refused
 from ..system.routes import route
 from .files import PICTURES, picture
@@ -74,6 +75,10 @@ def _open(call):
     core, args = call.core, call.args
     if not OPEN:
         raise Refused("not_here", "This works only on a Mac.")
+    if args.get("what") == "home":           # where OpenTeam keeps everything; nothing of the request goes into the command
+        if _run(OPEN, str(config.home())):
+            raise Refused("not_opened", f"The Finder did not open {config.shown_home()}.", 409)
+        return {"opened": config.shown_home()}
     if args.get("file"):
         row = core.db.one("SELECT * FROM files WHERE id=?", str(args["file"]))
         path = row and core.files.path(row)

@@ -470,7 +470,7 @@ def notify(core, kind: str, room: str) -> None:
         found = core.db.one("SELECT * FROM rooms WHERE id=?", room)
     name = (found or {}).get("name") or "a conversation"
     before = core.__dict__.get("notice")
-    core.notice = {"id": max(int(time.time() * 1000), before["id"] + 1 if before else 0), "title": "OpenTeam needs you",
+    core.notice = {"id": max(int(time.time() * 1000), before["id"] + 1 if before else 0), "kind": "ended" if kind == "ended" else "waits", "title": "OpenTeam needs you",
                    "body": f"{NOTICES[kind]}: {name[:80]}",
                    "room": room, "url": f"/#room={room}"}
     rows = core.db.all("SELECT id, push, seen FROM devices WHERE push IS NOT NULL AND seen>?", time.time() - WEB_SESSION_S)
