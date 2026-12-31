@@ -400,12 +400,11 @@ class Terminals:
                 return None
             shell.closing = True
             self.shells.pop(shell.id, None)
-            if shell.fd is not None:
-                os.close(shell.fd)
-                shell.fd = None
+            fd, shell.fd = shell.fd, None
             self._changed()
         self._wake()
-        end = threading.Thread(target=kill_group, args=(shell.proc.pid, shell.proc), daemon=True)
+        hang_up = (lambda: os.close(fd)) if fd is not None else None
+        end = threading.Thread(target=kill_group, args=(shell.proc.pid, shell.proc, hang_up), daemon=True)
         end.start()
         log.info("terminal %s closed", shell.id)
         return end

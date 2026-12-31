@@ -60,7 +60,7 @@ def test_a_service_gets_the_environment_of_the_persons_shell_and_no_variable_of_
     shell.chmod(0o755)
     for key, value in {"SHELL": str(shell), "PATH": "/usr/bin:/bin", "npm_config_prefix": "/build", "NODE_OPTIONS": "--inspect", "OAUTH_REFRESH_TOKEN": "r", "NPM_TOKEN": "mine"}.items():
         monkeypatch.setenv(key, value)
-    monkeypatch.setattr(shellenv, "_kept", (0.0, {}))
+    monkeypatch.setattr(shellenv, "_kept", (float("-inf"), {}))
     monkeypatch.setattr(shellenv, "service", lambda: False)
     plain = adapters.clean_env()
     assert plain["PATH"] == "/usr/bin:/bin" and "NVM_DIR" not in plain, "started by a person, it has what that person's Terminal gave it"

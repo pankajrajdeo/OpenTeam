@@ -23,7 +23,7 @@ OWN = ("HOME", "USER", "LOGNAME", "SHELL", "TMPDIR")      # who and where the da
 LEAVE = ("_", "SHLVL", "PWD", "OLDPWD", "TERM", "TERM_PROGRAM", "TERM_SESSION_ID")      # of that shell itself, not of the person's computer
 
 _lock = threading.Lock()
-_kept: tuple[float, dict] = (0.0, {})
+_kept: tuple[float, dict] = (float("-inf"), {})      # not 0: this clock begins when the computer starts
 
 
 def service() -> bool:

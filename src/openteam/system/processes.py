@@ -164,11 +164,14 @@ class _Tree:
         return not self.look()
 
 
-def kill_group(pgid: int, proc: subprocess.Popen | None = None) -> None:
+def kill_group(pgid: int, proc: subprocess.Popen | None = None, hang_up=None) -> None:
     """Stop a whole tree: TERM, wait, then KILL what is left. Then look again, because a child that left the group of its parent, or
-    began a new process meanwhile, still runs, and it may hold a dev server or a tool server of the run."""
+    began a new process meanwhile, still runs, and it may hold a dev server or a tool server of the run. `hang_up` closes the terminal of a shell. It is called once
+    it is known what the shell started: when the shell has gone, nothing leads to its background jobs any more."""
     tree = _Tree(pgid)
     living = tree.look()
+    if hang_up:
+        hang_up()
     for sig in (signal.SIGTERM, signal.SIGKILL):
         tree.send(sig, living)
         if tree.over(living, proc, GRACE_S):

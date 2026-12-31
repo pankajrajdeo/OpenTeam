@@ -113,10 +113,11 @@ def test_always_allow_covers_the_like_of_it_only_and_can_be_taken_back(stage, pr
         card = pending(stage)
         assert "always" not in card["detail"] and not {"room", "project"} & set(card["scopes"]), text
         assert (card["detail"].get("danger") is not None) == (text != "a chain") == ("run" not in card["scopes"]), text
+        if text == "a delete outside":      # the next one comes as soon as this is answered
+            [found] = stage.core.allowances.of_project("site")
+            assert found["words"] == "git commit" and found["scope"] == "room"
+            stage.core.allowances.remove(found["id"])
         answer(stage, False)
-    [found] = stage.core.allowances.of_project("site")
-    assert found["words"] == "git commit" and found["scope"] == "room"
-    stage.core.allowances.remove(found["id"])
     pending(stage)                                                  # taken back: the next one asks again
     answer(stage, False)
     stage.finish(room)

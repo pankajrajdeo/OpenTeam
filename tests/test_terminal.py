@@ -31,7 +31,7 @@ def stream(port, page, **headers):
 
 
 def test_a_terminal_is_the_pages_own_in_the_project_and_stops_with_all_it_started(site, monkeypatch):
-    monkeypatch.setenv("SHELL", "/bin/sh")
+    monkeypatch.setenv("SHELL", "/bin/dash" if os.path.exists("/bin/dash") else "/bin/sh")      # it tells its background jobs nothing when it goes
     home = Path(os.environ["OPENTEAM_HOME"])
     (home / "config.toml").write_text(f'[projects]\nshop = "{site.repo}"\n')
     git(site.repo, "init", "-q")
