@@ -14,7 +14,7 @@ from ..system import config
 from ..system.callers import Principal, Refused, _text
 from ..system.config import CHATS
 from ..system.redact import redact
-from . import interrupt, prompts
+from . import interrupt, prompts, waiting
 from .posts import SPOKEN_CHARS, gist
 
 
@@ -73,7 +73,7 @@ class Conversations:
                     "checks": self.core.routines.checks([r["id"] for r in found + teams]), "pulls": self.core.pull_watch.of([r["id"] for r in found + teams], unsent)}
 
     def say_in_thread(self, p: Principal, *, origin_ref=None, text=None, to=None, project=None, request_id=None, files=None, access=None,
-                      place=None, lead=None, now=False, web=False, way=None) -> dict:
+                      place=None, lead=None, now=False, web=False, way=None, earlier=None) -> dict:
         """`crew` is the lead. Other names go straight to these members: to the thread's latest team that has them all,
         or else to a new team of just them. With a `way` they work together as a saved team would. Without names it goes to whoever asked something, else to the lead, else to
         the team this thread is about, else to a new lead."""
@@ -82,6 +82,8 @@ class Conversations:
         lead, teams = self._thread(p.scope, origin_ref)
         if origin_ref.startswith(("web:", "room:")) if p.scope in CHATS else not (lead or teams or origin_ref.startswith("web:")):
             raise Refused("not_found", "No such conversation.", 404)
+        if earlier and not (lead or teams):       # work that starts from a reply: what was said before goes along, quoted
+            text += waiting.quoted(earlier)
         if not to or to == ["crew"]:
             around = ([lead] if lead else []) + teams
             asking = lead if to else next((r for r in around if (self.core._latest(r["id"]) or {}).get("state") == "needs_input"),

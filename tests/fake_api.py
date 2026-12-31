@@ -12,6 +12,7 @@ class FakeApi:
     def __init__(self, door="slack"):
         self.door = door
         self.rooms, self.deliveries, self.posts, self.done, self.refuse, self.down = {}, [], [], {}, None, False
+        self.waiting = []
         api = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -64,6 +65,8 @@ class FakeApi:
             rooms = [self.short(r) for r in self.rooms.values() if query["origin_ref"] == r["origin_ref"]]
             return 200, {"rooms": rooms, "waiting": any(r["state"] == "needs_input" for r in rooms),
                          "members": ["claude", "codex", "antigravity"]}
+        if parts == ["waiting"]:
+            return 200, list(self.waiting)
         room = self.rooms.get(parts[1])
         if not room:
             return 404, {"error": {"code": "not_found", "message": "No such room."}}
@@ -71,6 +74,11 @@ class FakeApi:
                      "children": [self.short(r) for r in self.rooms.values() if r["parent_room"] == parts[1]]}
 
     def act(self, parts, body):
+        if parts == ["waiting"]:            # a colleague's message is kept for the person
+            item = {"id": len(self.waiting) + 1, "kind": "colleague", "state": "waiting", "who": body["who"], "text": body["text"],
+                    "channel": body["channel"], "names": body.get("names") or []}
+            self.waiting.append(item)
+            return item
         if parts == ["thread"]:
             old = [r["id"] for r in self.rooms.values() if r["origin_ref"] == body["origin_ref"]]
             if old:

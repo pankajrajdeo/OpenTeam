@@ -60,8 +60,9 @@ class Scheduler:
         while not self.stopping.is_set():
             try:
                 self.core.pull_watch.tick()
+                self.core.github_in.tick()
             except Exception:
-                log.exception("looking at the pull requests failed; it goes on")
+                log.exception("looking at GitHub failed; it goes on")
             self.stopping.wait(PULLS_S)
 
     def _timer(self) -> None:

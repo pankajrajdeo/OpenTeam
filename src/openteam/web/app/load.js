@@ -24,6 +24,7 @@ export const readRooms = newest(() => api(`/api/rooms?limit=${app.limit}`), (roo
   // A message brings an archived conversation back without a word about it.
   if (rooms && app.archived) app.archived = app.archived.filter((x) => !rooms.some((r) => r.id === x.id));
 });
+export const readWaiting = newest(() => api('/api/waiting'), (items) => { app.waiting = items ?? app.waiting; });
 export const readArchived = newest(() => api('/api/rooms?archived=1&limit=500'), (rooms, error) => { app.archived = rooms ?? app.archived; app.archivedError = error; });
 
 const talk = newest(async () => {

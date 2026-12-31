@@ -72,6 +72,8 @@ if args[:2] == ["auth", "status"]:
     end(code=1, error=f"You are not logged into any accounts on {option('--hostname')}")
 if args[:2] == ["api", "user"]:
     finish(state["login"])
+if args[:2] == ["auth", "token"]:
+    finish(state.get("token", "gho_standin" + "0" * 20))
 if args[0] == "api":
     path = next(a for a in args[1:] if a.startswith("repos/")).partition("?")[0]
     slug, rest = re.fullmatch(r"repos/([^/]+/[^/]+)/?(.*)", path).groups()
@@ -84,6 +86,21 @@ if args[0] == "api":
         pull, sent = one(here["pulls"], found[1]), json.loads(given)
         pull.setdefault("sent", []).append(sent)
         finish({"id": 9000 + len(pull["sent"]), "html_url": f"{pull['url']}#pullrequestreview-{9000 + len(pull['sent'])}"})
+    # Issues, what is said on them and who labelled them.
+    if rest == "issues/comments":
+        finish([here.get("talk", [])])
+    if rest == "issues":
+        finish([i for i in here["issues"].values() if "openteam" in i.get("labels", [])])
+    if found := re.fullmatch(r"issues/(\d+)", rest):
+        finish(one(here["issues"], found[1]))
+    if found := re.fullmatch(r"issues/(\d+)/events", rest):
+        finish([one(here["issues"], found[1]).get("events", [])])
+    if found := re.fullmatch(r"collaborators/([^/]+)/permission", rest):
+        finish({"role_name": here.get("may", {}).get(found[1], "none")})
+    if found := re.fullmatch(r"issues/(\d+)/comments", rest):
+        issue, sent = one(here["issues"], found[1]), json.loads(given)
+        issue.setdefault("sent", []).append(sent["body"])
+        finish({"id": 7000 + len(issue["sent"]), "html_url": f"{issue['html_url']}#issuecomment-{7000 + len(issue['sent'])}"})
     if found := re.fullmatch(r"actions/jobs/(\d+)/logs", rest):
         finish(here.get("logs", {}).get(found[1], ""))
     end(code=1, error="gh: Not Found (HTTP 404)")

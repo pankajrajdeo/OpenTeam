@@ -39,7 +39,7 @@ MANIFEST = {
         "app_home": {"home_tab_enabled": False, "messages_tab_enabled": True, "messages_tab_read_only_enabled": False},
         "bot_user": {"display_name": "OpenTeam", "always_online": False}},
     "oauth_config": {"scopes": {"bot": ["chat:write", "chat:write.customize", "channels:history", "channels:read", "groups:history", "groups:read",
-                                        "im:history", "im:read", "im:write", "reactions:write", "files:read", "files:write"]}},
+                                        "im:history", "im:read", "im:write", "reactions:write", "files:read", "files:write", "users:read"]}},
     "settings": {
         "event_subscriptions": {"bot_events": ["message.channels", "message.groups", "message.im"]}, "interactivity": {"is_enabled": True},
         "org_deploy_enabled": False, "socket_mode_enabled": True, "token_rotation_enabled": False}}
@@ -328,9 +328,15 @@ class Bot(ProjectChannel, door.Bot):
         direct = event.get("channel_type", "im") == "im" and who["channel"] not in s.get("channels", {})
         if code and direct:
             return self.link(s, who, ts, code)
+        thread, channel = event.get("thread_ts") or ts, who["channel"]
+        if link and link.get("user") != who["user"] and not direct and channel in s.get("channels", {}):
+            def keep():
+                return self.colleague(channel, thread, ts, self.name_of(who["user"]), text, self.lines(channel, thread, ts))
+            if text and self.attempt(keep, channel, thread):
+                _save(seen=[*_load().get("seen", []), ts][-500:])
+            return
         if link.get("user") != who["user"] or (direct and link != who):
             return
-        thread, channel = event.get("thread_ts") or ts, who["channel"]
 
         def work():
             found = None if direct else self.in_channel(channel, text, thread, thread != ts)
@@ -354,6 +360,30 @@ class Bot(ProjectChannel, door.Bot):
         except Exception as e:
             log.warning("could not reply: %s", _reason(e))
 
+    def name_of(self, user):
+        """How somebody is called there. An app made before it could ask says so in neutral words."""
+        try:
+            found = self.web.users_info(user=user)["user"]
+            return (found.get("profile") or {}).get("display_name") or found.get("real_name") or found.get("name") or "a colleague"
+        except Exception as e:
+            if _later(e) is not None:
+                raise
+            return "a colleague"
+
+    def lines(self, channel, thread, ts):
+        """The last few messages of a thread before this one, as [who, text]."""
+        if thread == ts:
+            return []
+        try:
+            found = self.web.conversations_replies(channel=channel, ts=thread, limit=100)["messages"]
+        except Exception as e:
+            if _later(e) is not None:
+                raise
+            return []
+        before = [m for m in found if float(m["ts"]) < float(ts) and m.get("text")][-6:]
+        names = {u: self.name_of(u) for u in {m.get("user") for m in before if not m.get("bot_id") and m.get("user")}}
+        return [["OpenTeam" if m.get("bot_id") else names.get(m.get("user"), "somebody"), _plain(m["text"])] for m in before]
+
     def take(self, event, text, ts, thread, only=None):
         """One message for the crew. `only` is the project of the channel it was written in. Returns True."""
         channel = event["channel"]
@@ -367,8 +397,9 @@ class Bot(ProjectChannel, door.Bot):
         if only:          # read only unless the person chose otherwise for this channel on the computer
             access = _load().get("access", {}).get(channel, "read")
             access = access if self.decides() else "read"
+        earlier = self.lines(channel, thread, ts) if only and thread != ts and not self.thread_of(channel, thread)["rooms"] else None
         return self.act(channel, thread, ts, text or "Please look at the attached file.", thread == ts, only,
-                        files=ids, access=access)
+                        files=ids, access=access, earlier=earlier)
 
     def fetch_file(self, found):
         url = found.get("url_private_download") or found.get("url_private") or ""

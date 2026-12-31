@@ -107,8 +107,13 @@ class Places:
                            mentioned=mentioned, title=place["name"]):
             return
         link, key = s.get("link") or {}, f"{channel}:{activity.id}"
-        if user == link.get("user") and key not in s.get("seen", []):
-            if self.attempt(lambda: self.for_crew(channel, activity, root), channel, root):
+        if link and key not in s.get("seen", []):
+            def work():
+                if user == link.get("user"):
+                    return self.for_crew(channel, activity, root)
+                return channel in (s.get("channels") or {}) and self.colleague(
+                    channel, root, activity.id, sender.name or "", self.typed(activity, "@crew"), self.lines(channel, root, activity.id))
+            if self.attempt(work, channel, root):
                 self.store.save(seen=[*self.store.load().get("seen", []), key][-500:])
 
     def met(self, activity, channel, user, all):
@@ -179,7 +184,30 @@ class Places:
             return found
         if any((a.content_type or "") != "text/html" for a in activity.attachments or []):
             raise door.Refused("Teams does not give a bot the files of a channel, so nothing was run. Send the file in our own chat.")
-        return self.act(channel, root, msg, text, root == msg, found, access="read")
+        earlier = self.lines(channel, root, msg) if root != msg and not self.thread_of(channel, root)["rooms"] else None
+        return self.act(channel, root, msg, text, root == msg, found, access="read", earlier=earlier)
+
+    def lines(self, channel, root, msg):
+        """The last few messages of a post before this reply, as [who, text]. Only where Teams lets the bot read all."""
+        place = self.saved("places").get(channel) or {}
+        group = (self.saved("in_teams").get(place.get("team")) or {}).get("group")
+        if root == msg or not place.get("all") or not group:
+            return []
+        path = "/teams/{}/channels/{}/messages/{}".format(*(urllib.parse.quote(x, safe="") for x in (group, channel, root)))
+        try:
+            found = [self.graph(path), *self.graph(f"{path}/replies?$top=50")["value"]]
+        except (OSError, ValueError, KeyError) as e:
+            log.warning("cannot read the thread: %s", getattr(e, "code", None) or type(e).__name__)
+            return []
+        out = []
+        for m in sorted(found, key=lambda m: m.get("createdDateTime", "")):
+            body, who = m.get("body") or {}, m.get("from") or {}
+            if str(m.get("id")) == str(msg):
+                break
+            text = words(body.get("content")) if body.get("contentType") == "html" else body.get("content") or ""
+            if text and m.get("messageType") == "message":
+                out.append([(who.get("user") or {}).get("displayName") or ("OpenTeam" if who.get("application") else "somebody"), text])
+        return out[-6:]
 
     # ---- outgoing
 
