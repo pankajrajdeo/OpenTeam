@@ -5,7 +5,7 @@ import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form } from '../../parts/field.js';
 import { state } from '../../parts/state.js';
 import { markdown } from '../../parts/text.js';
-import { label, lasted, list, visible, when } from '../../parts/words.js';
+import { label, lasted, list, used, visible, when } from '../../parts/words.js';
 import { app, named, ready } from '../../app/state.js';
 import { hrefOf } from '../../app/address.js';
 import { api } from '../../app/server.js';
@@ -52,6 +52,7 @@ function facts(task, all, told) {
     task.error && kind !== 'done' ? h('p', { class: 'error' }, visible(task.error)) : '',
     task.result ? h('section', { class: 'task-result' }, h('h3', {}, 'What came of it'), h('div', { class: 'prose', dir: 'auto' }, markdown(task.result))) : '',
     task.files.length ? h('p', { class: 'small', dir: 'auto' }, h('b', {}, 'Changed: '), list(task.files.slice(0, 8)), task.files.length > 8 ? ` and ${task.files.length - 8} more` : '', task.word === 'done, not checked' ? '. Nobody checked it yet.' : '') : '',
+    used(task.used) ? h('p', { class: 'small quiet' }, used(task.used)) : '',
     told && talk ? h('p', { class: 'small quiet' }, 'From ', talk) : '',
   ];
 }

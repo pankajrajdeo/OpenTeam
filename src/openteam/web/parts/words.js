@@ -45,6 +45,14 @@ export const ticking = (from) => h('time', { 'data-since': from }, running(from)
 export const tokens = (u) => [u.input != null && `${compact.format(u.input)} read`, u.cached ? `${compact.format(u.cached)} of it cached` : '', u.output != null && `${compact.format(u.output)} written`,
   u.helpers ? `${compact.format(u.helpers)} by sub-agents` : '', u.cost_usd >= 0.01 ? `about $${u.cost_usd.toFixed(2)} if it were paid by use` : ''].filter(Boolean).join(', ');
 
+// What a piece of work used. Some programs do not tell it, and that is said and not guessed.
+export function used(u) {
+  if (!u || !(u.parts || u.input || u.output)) return '';
+  const { untold, parts } = u;
+  const told = parts && untold === parts ? 'not told by the program' : tokens({ ...u, input: u.input || null, output: u.output || null }) || 'not told yet';
+  return `Tokens: ${told}.${untold && untold < parts ? ` Not told for ${untold} of ${parts} answers.` : ''} Work: ${lasted(0, u.seconds)}.`;
+}
+
 // Characters that are not seen, or that turn the order of a line around, are written out: what is approved must be what is read.
 export const visible = (text) => String(text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, (c) => `\u27e8U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}\u27e9`);
 // In a text for reading only what turns letters around by force: Arabic, Hebrew and joined emoji need the others.

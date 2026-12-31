@@ -22,6 +22,7 @@ from ..projects.folders import tree
 from ..projects.links import REVIEW, strange
 from ..system import config
 from ..system.callers import OWNER, Principal, Refused, _text
+from . import used
 from .routines import ROOM_AGAIN, _time as clock
 from ..system.redact import redact
 from ..system.routes import route
@@ -174,7 +175,7 @@ class Tasks:
             core._room(p, room)
             top = self.db.one(f"SELECT room FROM tasks WHERE room IN ({','.join('?' * len(family))}) LIMIT 1", *family)
             tasks = self.of(top["room"]) if top else []
-            return {"tasks": [self.shown(t, tasks) for t in tasks], "doubt": bool(top) and self._doubt(top["room"], tasks)}
+            return {"tasks": self._with_used([self.shown(t, tasks) for t in tasks]), "used": used.of_rooms(self.db, core.family(top["room"])) if top else None, "doubt": bool(top) and self._doubt(top["room"], tasks)}
         core._allow(p, "owner", "web")
         rows = self.db.all("SELECT t.*, r.name talk FROM tasks t LEFT JOIN rooms r ON r.id=t.room WHERE t.project=? AND (t.state NOT IN "
                            "('done','dropped','failed','stopped') OR t.ended>?) ORDER BY t.room IS NOT NULL, t.room, t.number, t.id", project, time.time() - 14 * 86400)
@@ -182,7 +183,11 @@ class Tasks:
         for row in rows:
             by_room.setdefault(row["room"], []).append(row)
         whole = {room: self.of(room) if room else [] for room in by_room}
-        return {"crew": self.crew(project), "tasks": [{**self.shown(t, whole[t["room"]]), "talk": t["talk"]} for t in rows]}
+        return {"crew": self.crew(project), "tasks": self._with_used([{**self.shown(t, whole[t["room"]]), "talk": t["talk"]} for t in rows])}
+
+    def _with_used(self, tasks: list[dict]) -> list[dict]:
+        found = used.of_tasks(self.db, [t["id"] for t in tasks])
+        return [{**t, "used": found.get(t["id"])} for t in tasks]
 
     def count(self, room: str) -> dict | None:
         tasks = self.of(room)
@@ -205,6 +210,11 @@ class Tasks:
     @staticmethod
     def _for(task: dict) -> str:
         return task["who"] or ("the person" if task["kind"] == "person" else "the crew")
+
+    def _runs(self, ident: int, run: int, **values) -> None:
+        """This run is the work on a task from now on. The earlier ones stay its own, for what it used."""
+        self.db.update("tasks", ident, child_run=run, **values)
+        self.db.update("runs", run, task=ident)
 
     def _changed(self, room: str | None) -> None:
         self.core._event("task", room or "", None, {"room": room, **(room and self.count(room) or {})})      # no room: a task that stays on the list of its project
@@ -375,7 +385,7 @@ class Tasks:
             made = core.say_in_thread(p, origin_ref=f"web:task-{ident}-{task['tries']}", text=said, to=[task["who"]] if task["who"] else None, project=task["project"],
                                       request_id=f"task-{ident}-{task['tries']}")
             with self.db.tx():
-                self.db.update("tasks", ident, state="doing", child_room=made["room"], child_run=made["run"], started=time.time(), ended=None, error=None, tries=task["tries"] + 1)
+                self._runs(ident, made["run"], state="doing", child_room=made["room"], started=time.time(), ended=None, error=None, tries=task["tries"] + 1)
             return made
         with self.db.tx():
             return self._do(p, self.db.one("SELECT * FROM tasks WHERE id=?", ident), do, **more)
@@ -472,7 +482,7 @@ class Tasks:
                 self._changed(run["room"])
             last = self._of_child(run["room"])
             if last and last["room"] and state == "done" and last["state"] in ("done", "failed", "stopped"):   # the person went on with the member: that work counts too
-                self.db.update("tasks", last["id"], child_run=run["id"])
+                self._runs(last["id"], run["id"])
                 task = self.db.one("SELECT * FROM tasks WHERE id=?", last["id"])
             else:
                 self._lead_ended(run, state)
@@ -698,7 +708,7 @@ class Tasks:
                                            access=room["access"], branch=where["branch"], base=where["base"], web=room["web"])
                 names = [s["name"] for s in core._seats(child)]
                 begun = core._begin(child, "lead", self._told(room, task), names, "parallel", rules, before, parent_run=run["id"])
-                self.db.update("tasks", task["id"], state="doing", child_room=child, child_run=begun, started=time.time(), ended=None, not_before=None)
+                self._runs(task["id"], begun, state="doing", child_room=child, started=time.time(), ended=None, not_before=None)
                 self._changed(room["id"])
         except Refused as error:
             if error.code == "limit_hour":
@@ -882,7 +892,7 @@ class Tasks:
             if core.peers.answering([child["id"]]):           # the task stays to be joined, so this is tried again
                 return
             begun = core._begin(child["id"], "lead", ask, [s["name"] for s in core._seats(child["id"])], "parallel", rules, before, parent_run=run["id"])
-            self.db.update("tasks", task["id"], state="doing", child_run=begun, repairs=task["repairs"] + 1, onto=None)
+            self._runs(task["id"], begun, state="doing", repairs=task["repairs"] + 1, onto=None)
             self.asks.pop(task["id"], None)
             self._changed(task["room"])
 

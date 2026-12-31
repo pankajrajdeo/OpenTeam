@@ -261,6 +261,8 @@ ALTER TABLE tasks ADD COLUMN progress_at REAL;
 ALTER TABLE tasks ADD COLUMN taken REAL;
 ALTER TABLE tasks ADD COLUMN taken_from TEXT;
 ALTER TABLE runs ADD COLUMN task INTEGER;
+UPDATE runs SET task=(SELECT id FROM tasks WHERE child_run=runs.id);
+CREATE INDEX runs_task ON runs(task);
 ALTER TABLE routines ADD COLUMN allowed TEXT;
 CREATE TABLE proposals (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, data TEXT NOT NULL, project TEXT, by TEXT NOT NULL, room TEXT NOT NULL,

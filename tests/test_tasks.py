@@ -242,6 +242,8 @@ def test_a_used_up_limit_is_a_pause_and_no_failure(stage, repo, home):
     assert ran == [1] and stage.seats().count("lead") == 1
     stage.finish(room, 20)
     assert sorted(ran) == [1, 1, 2, 3] and {t["state"] for t in listed(stage, room).values()} == {"done"} and stage.seats().count("lead") == 2
+    spent = listed(stage, room)[1]["used"]
+    assert (spent["input"], spent["output"], spent["parts"], spent["untold"]) == (10, 2, 2, 1)           # both runs of it count, and what was not told is said
     assert len([m for m in stage.messages(room, "notice") if m["text"].startswith("Paused: the limit of Codex is used up until")]) == 1
 
 
