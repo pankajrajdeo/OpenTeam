@@ -86,7 +86,7 @@ def lines(found: dict, title=lambda name: name) -> str:
         out += ["**They agree on**\n" + "\n".join(f"- {row['text']}" + (f" ({title(row['changed'])} thought otherwise before the check.)" if row["changed"] else "") for row in found["agree"])]
     if found["differ"]:
         out += ["**They differ on**\n" + "\n".join("- " + "\n  ".join(
-            f"{title(n)}: {' '.join(filter(None, [s['text'], s['why'] and (f'Why: ' if s['text'] else '') + s['why']])) or 'does not agree.'}" for n, s in row["sides"].items()) for row in found["differ"])]
+            f"{title(n)}: {' '.join(filter(None, [s['text'], s['why'] and ('Why: ' if s['text'] else '') + s['why']])) or 'does not agree.'}" for n, s in row["sides"].items()) for row in found["differ"])]
     elif found["agree"]:
         out += ["They found no difference."]
     return "\n\n".join(out + ([f"{found['left']} {'statement was' if found['left'] == 1 else 'statements were'} not compared."] if found["left"] else []))

@@ -54,6 +54,8 @@ class Steps:
                 file = None
         now, key = time.time(), str(step["key"])
         with self.db.tx():
+            if self.db.value("SELECT state FROM main.turns WHERE id=?", turn_id) != "running":
+                return                  # it ended meanwhile, and its steps are closed
             old = self.db.one("SELECT * FROM steps WHERE turn=? AND key=?", turn_id, key)
             detail = {**(json.loads(old["detail"]) if old else {}), **_clean(step.get("detail") or {})}
             state = step.get("state") or (old["state"] if old else "running")
