@@ -75,7 +75,7 @@ export function approvalCard(a, many) {
   const once = mainButton('Allow once', decide(true, 'once'));
   const acts = h('div', { class: 'acts' }, plainButton('Deny…', () => { acts.hidden = true; deny.hidden = false; why.focus(); }, { class: 'first' }), edit,
     a.scopes.includes('run') && !app.me?.device ? button(a.kind === 'edit' ? 'Allow all changes in this task' : 'Allow it for this task', decide(true, 'run'), { class: 'wide-b' }) : '', once);
-  const every = linkButton(['Allow this every time for “', h('bdi', {}, detail.routine?.name), '”'], decide(true, 'every'));
+  const every = linkButton(h('span', {}, 'Allow this every time for “', h('bdi', {}, detail.routine?.name), '”'), decide(true, 'every'));
   const all = detail.hidden ? whole(a, [...acts.children].slice(1), problem) : '';
   const deny = h('div', { class: 'deny', hidden: true }, field(`Tell ${label(a.seat)} why not (optional)`, why),
     h('div', { class: 'acts' }, plainButton('Back', () => { deny.hidden = true; acts.hidden = false; once.focus(); }), button('Deny', decide(false))));
