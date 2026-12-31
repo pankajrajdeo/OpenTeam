@@ -241,9 +241,11 @@ button.says::after {
 .compose-text {
   grid-area: text;
 }
-#mic,
-#meter {
+#mic {
   grid-area: mic;
+}
+#wave {
+  grid-area: 2 / 2 / 3 / 4;
 }
 #send {
   grid-area: send;
@@ -358,21 +360,34 @@ button.says::after {
   cursor: default;
   transform: none;
 }
-.loud {
+.talks .tiles {
+  display: none;
+}
+.wave {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
-  width: var(--slot);
+  gap: var(--s12);
+  min-width: 0;
   height: var(--slot);
+  padding: 0 var(--s8);
 }
-.loud i {
-  width: 3px;
-  height: 20px;
-  border-radius: 2px;
-  background: var(--accent);
-  transform: scaleY(0.15);
-  transition: transform var(--press) linear;
+.wave canvas {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  color: var(--accent);
+  mask-image: linear-gradient(to right, transparent, #000 48px);
+}
+.wave p {
+  flex: 1;
+  margin: 0;
+  font-size: var(--t13);
+  line-height: 1.35;
+}
+.wave time {
+  color: var(--quiet);
+  font-size: var(--t13);
+  font-variant-numeric: tabular-nums;
 }
 .attached {
   display: flex;
@@ -852,9 +867,6 @@ body.keyboard .ground {
 @media (prefers-reduced-motion: reduce) {
   .tile,
   .slot,
-  .loud i {
-    transition: none;
-  }
   .slot:active {
     transform: none;
   }
@@ -868,6 +880,9 @@ body.keyboard .ground {
     border: 1px solid;
   }
   .tile[aria-pressed='true'],
+  .wave canvas {
+    color: Highlight;
+  }
   .mentions li[aria-selected='true'] {
     outline: 2px solid Highlight;
   }

@@ -55,6 +55,7 @@ export function sentence(s) {
     return say(
       {
         wait: 'Getting the microphone ready…',
+        ask: 'Waiting for the microphone. Your browser or your Mac may be asking you to allow it.',
         on: s.touch ? 'Listening' : 'Listening. Enter ends it, Escape discards it.',
         end: 'Writing down the last words…',
       }[s.voice],

@@ -16,8 +16,7 @@ import { didLines, took } from './did.js';
 import { changesPanel } from '../panel/changes.js';
 import { announce } from '../notices.js';
 import { memberPanel } from '../panel/member.js';
-import * as viewer from '../panel/viewer.js';
-import { fileCards, fileContext } from '../panel/viewer.js';
+import { fileCards, fileContext, selectable } from '../panel/viewer.js';
 import { beside, toolsActs } from '../project/blocked.js';
 
 export const said = (m) =>
@@ -261,8 +260,8 @@ export function entry(m, { same, last, open, turn, held, more }) {
   const cards = below(m);
   const answer =
     !open && prose(key, m.text ?? '', m.kind === 'question' || m.home.room.lead ? 0 : last ? 14 : 5, contextOf(m));
-  // Words selected in a finished answer can be asked about, where the viewer offers it.
-  if (m.kind === 'answer' && answer) viewer.selectable?.(answer, `${label(m.sender)}’s answer`);
+  // Words selected in a finished answer can be asked about.
+  if (m.kind === 'answer' && answer) selectable(answer, `${label(m.sender)}’s answer`);
   const name = seat
     ? h(
         'button',

@@ -347,7 +347,7 @@ function shape() {
 let can = false; // whether the arrow sends now
 let stops = null; // since when the same place is "Stop"
 function drawSend(full, whole) {
-  const busy = app.sending.has(app.id ?? '');
+  const busy = app.sending.has(app.id ?? '') || !!app.dictating?.ending;
   const work = stoppable().filter((s) => !s.waits);
   const mode = app.dictating
     ? 'done'
@@ -416,7 +416,7 @@ export function drawBox() {
               : 'Message, read after this step';
   $('plus').hidden = $('mic').hidden = !!app.dictating;
   $('plus').disabled = $('mic').disabled = !app.me;
-  $('voice-cancel').hidden = $('meter').hidden = !app.dictating;
+  $('voice-cancel').hidden = $('wave').hidden = !app.dictating;
   drawLink();
   drawQuotes();
   drawText();

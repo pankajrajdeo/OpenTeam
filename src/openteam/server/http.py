@@ -120,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Permissions-Policy", "microphone=(self), camera=(), geolocation=()")
         # Together these let the page share memory between the threads of the speech engine.
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
-        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.send_header("Cross-Origin-Embedder-Policy", self._embedder())
         self.send_header("Cache-Control", "private, max-age=31536000, immutable" if keep else "no-store")
         if cookie:
             self.send_header("Set-Cookie", cookie)
@@ -129,6 +129,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(data)
+
+    def _embedder(self) -> str:
+        """The looser of the two lets a preview load Tailwind from its own host. Safari does not know it."""
+        agent = self.headers.get("User-Agent") or ""
+        return "credentialless" if "Chrome/" in agent or "Firefox/" in agent else "require-corp"
 
     def _check(self):
         # Host stops DNS rebinding; Origin stops other pages, also those on another local port.
@@ -173,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
                          if found.framed else "default-src 'none'; style-src 'unsafe-inline'; sandbox")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.send_header("Cross-Origin-Embedder-Policy", self._embedder())
         self.send_header("Cache-Control", "private, max-age=86400")
         self.end_headers()
         with open(found.path, "rb") as file:

@@ -10,7 +10,9 @@ import { people } from '../views/conversation/talk.js';
 import { drawBox, fail, typed } from '../views/conversation/compose.js';
 import { suggest } from '../views/conversation/composer/lists.js';
 import { Dictation, correct, supported } from './voice.js';
+import { addToWave, beginWave, waveRuns } from './wave.js';
 
+const ASKING = 3000;
 const voice = new Dictation();
 
 function language() {
@@ -49,6 +51,7 @@ function dictating(on) {
   $('announce').textContent = on ? 'Dictation started.' : 'Dictation ended.';
   suggest();
   drawBox();
+  if (on) beginWave();
   box.focus();
 }
 
@@ -72,6 +75,12 @@ export async function dictate() {
   if (!state.ready) return setUpVoice(state);
   dictating(true);
   const mine = app.dictating;
+  // The question of the browser or the system is easily overlooked.
+  const asking = setTimeout(() => {
+    if (app.dictating !== mine || mine.state !== 'wait' || waveRuns()) return;
+    mine.state = 'ask';
+    drawBox();
+  }, ASKING);
   try {
     if ((await voice.start(state.pack, state.language)) && app.dictating === mine) {
       mine.state = 'on';
@@ -81,6 +90,8 @@ export async function dictate() {
     if (app.dictating !== mine) return;
     dictating(false);
     fail(error.message);
+  } finally {
+    clearTimeout(asking);
   }
 }
 
@@ -109,12 +120,7 @@ export function dropDictation() {
 }
 
 voice.onwords = put;
-voice.onlevel = (level) => {
-  const size = Math.min(1, Math.sqrt(level) * 2.6);
-  [...$('meter').querySelectorAll('i')].forEach((bar, i) => {
-    bar.style.transform = `scaleY(${Math.max(0.15, size * [0.55, 0.85, 1, 0.8, 0.5][i])})`;
-  });
-};
+voice.onlevel = addToWave;
 voice.onfail = (error) => {
   if (app.dictating) {
     dictating(false);

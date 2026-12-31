@@ -7,8 +7,11 @@ import { addresses, ending } from './file-names.js';
 // The same hosts as FRAME_POLICY in server/http.py, which is what keeps to them. Here they only decide what is named.
 const LIBRARIES = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'unpkg.com', 'cdn.tailwindcss.com'];
 const HOSTS = { style: [...LIBRARIES, 'fonts.googleapis.com'], script: LIBRARIES, picture: [] };
-// On the list, but the browser still refuses it: it sends no header that lets an isolated page load it.
-const REFUSED = ['cdn.tailwindcss.com'];
+// Safari and the Mac app refuse Tailwind's own host, which sends no header for an isolated page. The browser build of
+// version 4 stands in there: it knows nearly all the same names, but not the settings of the page (tailwind.config).
+const TAILWIND = 'cdn.tailwindcss.com';
+const STAND_IN = 'https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4';
+const refuses = !/Chrome\/|Firefox\//.test(navigator.userAgent); // the same question as in server/http.py
 
 const PICTURES = {
   png: 'image/png',
@@ -99,6 +102,7 @@ export async function assemble(text, { room, path } = {}) {
   const folder = path ? path.split('/').slice(0, -1) : [];
   const doc = new DOMParser().parseFromString(text, 'text/html');
   let changed = false;
+  let stood = false; // Tailwind 4 in place of the page's own
 
   const lost = (ref, web) => {
     let name = ref.split(/[?#]/)[0].split('/').pop() || ref;
@@ -119,7 +123,11 @@ export async function assemble(text, { room, path } = {}) {
     } catch {
       return null;
     }
-    if (!HOSTS[kind].includes(url.host) || REFUSED.includes(url.host)) return null;
+    if (!HOSTS[kind].includes(url.host)) return null;
+    if (url.host === TAILWIND && refuses) {
+      stood = true;
+      return STAND_IN;
+    }
     url.protocol = 'https:';
     return url.href;
   };
@@ -174,7 +182,7 @@ export async function assemble(text, { room, path } = {}) {
     if (WEB.test(ref)) {
       const url = allowed(kind, ref);
       if (!url) lost(ref, true);
-      else if (!/^https:/i.test(ref)) {
+      else if (!/^https:/i.test(ref) || url === STAND_IN) {
         el.setAttribute(attribute, url);
         changed = true;
       }
@@ -208,5 +216,6 @@ export async function assemble(text, { room, path } = {}) {
   }
 
   const html = changed ? `${doc.doctype ? '<!doctype html>\n' : ''}${doc.documentElement.outerHTML}` : text;
-  return { html, words: words(missing) };
+  const other = stood ? 'Tailwind 4 stands in for the version of this page, so colours and spacing may differ.' : '';
+  return { html, words: [words(missing), other].filter(Boolean).join(' ') };
 }
