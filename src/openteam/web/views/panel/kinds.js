@@ -190,7 +190,12 @@ function text(view, data) {
   if (kind === 'svg' || kind === 'mmd') {
     both(
       view,
-      () => h('div', { class: 'pad' }, diagram(kind === 'svg' ? 'svg' : 'mermaid', data.text, { large: true })),
+      () =>
+        h(
+          'div',
+          { class: 'pad' },
+          diagram(kind === 'svg' ? 'svg' : 'mermaid', data.text, { large: true, toggled: false }),
+        ),
       data,
       'html',
     );

@@ -51,7 +51,7 @@ export function frame(kind, text, { title = 'Preview', heard } = {}) {
 }
 
 /** A drawing with its source behind it. */
-export function diagram(kind, text, { large = false } = {}) {
+export function diagram(kind, text, { large = false, toggled = true } = {}) {
   const name = kind === 'svg' ? 'SVG picture' : 'Diagram';
   let svg = null;
   const source = make(
@@ -93,7 +93,7 @@ export function diagram(kind, text, { large = false } = {}) {
     make('a', { href: url, download: 'diagram.svg' }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   });
-  const tools = make('span', {}, toggle, save);
+  const tools = make('span', {}, toggled ? toggle : '', save); // a file has its own Preview and Source above
   if (!large)
     tools.append(
       make('button', {
