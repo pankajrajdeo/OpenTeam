@@ -203,6 +203,8 @@ async function start() {
   $('find-key').textContent = /Mac|iP/.test(navigator.platform) ? '⌘\u202fK' : 'Ctrl K';
   route(true);
   await Promise.all([loadState(), readRooms(), readArchived()]);
+  // Nothing is in the list yet: on a small screen, where the list is a page of its own, the first task is what one comes for.
+  if (small.matches && app.view === 'list' && app.me && app.rooms && !app.rooms.length && !app.archived?.length) location.replace('#new');
   draw();
   if ($('gate').hidden) listen(live);
 }

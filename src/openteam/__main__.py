@@ -461,7 +461,7 @@ def parser() -> argparse.ArgumentParser:
         sub.add_argument("task", nargs="?")
         sub.add_argument("--project", help="the project it works in; without one it reads no files")
         sub.add_argument("--access", choices=["read", "ask", "write"], default="read",
-                         help="read (default) changes nothing; ask waits on the page for your yes to each change; write lets its working member change files")
+                         help="read (default): Read only. ask: Ask before changes, on the page. write: Work without asking, for its working member")
     add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
     add("delete", delete, "delete rooms").add_argument("room", nargs="+")
     for name, text in (("slack", "talk to your rooms from Slack"), ("teams", "talk to your rooms from Microsoft Teams (a preview)"),

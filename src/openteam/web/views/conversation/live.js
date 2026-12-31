@@ -15,7 +15,8 @@ import { fileContext } from '../panel/viewer.js';
 
 const LAST = 5;          // steps in sight; those before them are one press away
 
-export function liveTurn(room, turn) {
+// `says`: the one line for a turn whose text is not shown while it is written, because it goes through what was said before.
+export function liveTurn(room, turn, says = '') {
   const see = () => memberPanel(room.room.id, turn.seat);
   const earlier = linkButton('', see, { class: 'earlier' });
   const list = h('ol', { class: 'steps' });
@@ -28,15 +29,15 @@ export function liveTurn(room, turn) {
   let agents = false;
   // Closed to begin with; with sub-agents it begins open, because their threads are reached there.
   const isOpen = () => app.open.has(`at${turn.id}`) || (agents && !app.open.has(`shut${turn.id}`));
-  const now = h('button', { type: 'button', class: 'now-line', 'aria-controls': box.id, onclick: () => {
+  const line = h('button', { type: 'button', class: 'now-line', 'aria-controls': box.id, onclick: () => {
     const open = !isOpen();
     app.open.delete(`${open ? 'shut' : 'at'}${turn.id}`);
     app.open.add(`${open ? 'at' : 'shut'}${turn.id}`);
     update();
   } }, sign, word, ticking(turn.started ?? Date.now() / 1000), more);
-  const el = h('li', { class: 'msg live' }, face(turn.seat),
+  const el = h('li', { class: `msg live${says ? ' checks' : ''}` }, face(turn.seat),
     h('header', {}, h('button', { type: 'button', class: 'who cut', title: `See the work of ${label(turn.seat)}`, onclick: see }, label(turn.seat))),
-    h('div', { class: 'body' }, now, box, text));
+    h('div', { class: 'body' }, line, box, text));
   let plan = null;
   const update = () => {
     const home = homeOf(room.room.id) ?? room;
@@ -53,18 +54,18 @@ export function liveTurn(room, turn) {
     list.hidden = !rest.length;
     earlier.hidden = rest.length <= LAST;
     earlier.textContent = `${count(rest.length - LAST, 'earlier step')}`;
-    writing.set(home.live?.[turn.id]?.text ?? '');
+    if (!says) writing.set(home.live?.[turn.id]?.text ?? '');
     agents = steps.some((s) => s.kind === 'agent');
     const some = !!(plan || rest.length);
     const open = some && isOpen();
     unfold(box, open);
-    now.disabled = !some;
+    line.disabled = !some;
     more.classList.toggle('none', !some);
-    if (some) now.setAttribute('aria-expanded', String(open)); else now.removeAttribute('aria-expanded');
+    if (some) line.setAttribute('aria-expanded', String(open)); else line.removeAttribute('aria-expanded');
     const waits = (home.approvals ?? []).some((a) => a.turn === turn.id && a.state === 'pending');
     const running = steps.findLast((s) => s.state === 'running' && s.kind !== 'think' && s.kind !== 'plan');
-    const says = waits ? 'Waits for you' : writing.text ? 'Writes the answer' : running ? doing(running) : steps.length ? 'Works' : 'Thinks';
-    if (word.textContent !== says) word.textContent = says;
+    const now = waits ? 'Waits for you' : says ? says : writing.text ? 'Writes the answer' : running ? doing(running) : steps.length ? 'Works' : 'Thinks';
+    if (word.textContent !== now) word.textContent = now;
     if (sign.dataset.waits !== String(waits)) { sign.dataset.waits = String(waits); sign.replaceChildren(waits ? '' : ring()); }
   };
   update();

@@ -19,7 +19,7 @@ OpenTeam is an independent project. It is not affiliated with or endorsed by Ant
 
 ## Install
 
-You need a Mac and a Claude, ChatGPT or Google AI subscription. One is enough; two different ones make a better team than two copies of one. Open Terminal (Command and Space, then type Terminal), paste this and press Return:
+You need a Mac and a Claude, ChatGPT or Google AI subscription. One is enough. With two different ones, they can check each other. Open Terminal (Command and Space, then type Terminal), paste this and press Return:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/pankajrajdeo/OpenTeam/main/install.sh | sh
@@ -59,6 +59,7 @@ If something does not work, `openteam doctor` checks the agents, their sign-in, 
 `openteam open` opens `http://127.0.0.1:8790`, signed in by a link that works once.
 
 - **Ask the team, or one of them.** Without a name your message goes to the lead, who answers it or calls the others. `@team` also goes to the lead. `@ada` or `@codex` goes straight to that member.
+- **Get a second opinion.** Press "Second opinion" under the message box, or choose it as the first task. Two members with different programs answer the same question on their own and then check each other. You see both answers side by side, and below them what they agree on and where they differ. It uses about twice as much of each limit, and two can still be wrong in the same way.
 - **Share the work.** For something larger the team makes a plan, and a board shows who does what, what comes next and what waits for you. You can add a task, take one yourself, or stop one member.
 - **Choose where they work.** Pick the project, and whether they look only, ask first, or change files. A separate copy of the project keeps your own files undisturbed until you take the changes over.
 - **See everything they do.** Each step, each changed file with its differences, and each answer in Markdown with tables, formulas and pictures. PDF, Word, Excel, CSV and images open beside the conversation.
@@ -152,8 +153,8 @@ The same team in a one-to-one chat with a bot: `openteam teams setup`, then `ope
 
 [SECURITY.md](SECURITY.md) says what each agent can read, write and run, with the exact options.
 
-- **Read-only is the default.** One member at a time may change files in a folder, and only in a folder that you named. Two never change the same one at once, whichever conversations they belong to. The home folder itself and hidden folders in it are refused.
-- **You choose how far they go.** With "Asks first", every change waits for your yes, and so does every command that does more than look. Changes without a question need a grant, made on the computer itself and for a limited time: the switch on the page, or `openteam grant --project my-app --write --door slack --expires 8h` (or `--door teams` for Microsoft Teams, `--door telegram`, `--door web`). No message can give one. Codex then works in its sandbox; Claude Code and Antigravity have none that keeps them in the folder, so they change files by themselves and still ask before each command; GitHub Copilot stays read-only. When the grant ends, so does the right, also in work that began earlier.
+- **"Read only" is the default.** One member at a time may change files in a folder, and only in a folder that you named. Two never change the same one at once, whichever conversations they belong to. The home folder itself and hidden folders in it are refused.
+- **You choose how far they go.** With "Ask before changes", every change waits for your yes, and so does every command that does more than look. "Work without asking" needs a grant, made on the computer itself and for a limited time: the switch on the page, or `openteam grant --project my-app --write --door slack --expires 8h` (or `--door teams` for Microsoft Teams, `--door telegram`, `--door web`). No message can give one. Codex then works in its sandbox; Claude Code and Antigravity have none that keeps them in the folder, so they change files by themselves and still ask before each command; GitHub Copilot stays read-only. When the grant ends, so does the right, also in work that began earlier.
 - **Chat apps cannot say yes until you allow it**, under Settings > Phone and chat apps. A command that would send out a file with keys can be allowed only on the computer, and only once.
 - **Members do not see your other MCP servers**, only the tools you gave them. Each has a token that works only during its turn.
 - **Every run is bounded**: 6 seats, 24 turns and 30 minutes by default. In a separate copy and for shared work it is 4 hours without a word of yours, and you can choose 1 to 24 for a conversation. Reaching a limit is reported, never hidden.

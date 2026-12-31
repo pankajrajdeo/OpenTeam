@@ -42,7 +42,7 @@ export function crew() {
 }
 
 export const program = (one) => `${[label(one.seat.harness), one.last?.t.model ?? one.seat.model, one.seat.effort && `${one.seat.effort} effort`].filter(Boolean).join(', ')}.`;
-export const rights = (one) => `${one.leads ? 'Leads, ' : ''}${one.seat.write ? 'may change files' : 'only reads'}.`.replace(/^./, (c) => c.toUpperCase());
+export const rights = (one) => `${one.leads ? 'Leads, ' : ''}${one.seat.write ? 'may change files' : 'read only'}.`.replace(/^./, (c) => c.toUpperCase());
 
 // How much of what its model can hold this conversation takes, when its program says so.
 export function room(one) {

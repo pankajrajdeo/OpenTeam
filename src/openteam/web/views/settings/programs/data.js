@@ -38,3 +38,6 @@ export function health(a) {
   if (!a.ok) return state('failed', spoken(a.reason ?? 'Not found on this computer'));
   return seen ? state('done', 'Works') : state('next', 'Not tried yet');
 }
+
+// The added agents that were used in real work. Every other one says "Beta".
+export const TRIED = new Set(['opencode']);

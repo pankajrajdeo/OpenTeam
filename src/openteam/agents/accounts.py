@@ -600,11 +600,11 @@ class Accounts:
                 if (entry.get("kind") or "subscription") == "subscription":
                     self.want([(harness, name)], force=True)
             else:
+                if made:        # before anybody hears that it failed
+                    shutil.rmtree(entry["dir"], ignore_errors=True)
                 if flow["state"] == "waiting":
                     lines = [line.strip() for line in ESCAPES.sub("", seen).splitlines() if line.strip() and "https://" not in line]
                     flow.update(state="failed", message=(lines[-1][:300] if lines else "The sign-in command ended without a result."))
-                if made:
-                    shutil.rmtree(entry["dir"], ignore_errors=True)
         proc.stdin.close()
         proc.stdout.close()
 

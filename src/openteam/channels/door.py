@@ -297,7 +297,7 @@ def action(approval):
     if detail.get("diff"):
         body = "\n".join(filter(None, [str(detail.get("path") or ""), str(detail["diff"])]))
     if not body:
-        rest = {k: v for k, v in detail.items() if k not in ("step", "edited", "hidden") and v}
+        rest = {k: v for k, v in detail.items() if k not in ("step", "edited", "hidden", "touches", "alarm", "fold", "does") and v}
         body = "\n".join(f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, indent=1)}" for k, v in rest.items())
     body = visible(str(body))
     whole = not detail.get("hidden") and not detail.get("secret") and len(body) <= CODE and body.count("\n") < CODE_LINES and not re.search(r"\[[^\]\n]{0,40} removed\]|characters left out", body)
@@ -633,10 +633,11 @@ class Bot(WaitingCards):
             body, whole = action(found)
             title = _line(visible(found["title"]), 300)
             project = f" in `{data['room']['project']}`" if data["room"].get("project") else ""
-            text = f"**{found['seat']}** asks to do this{project}:\n{title}"
+            says = (found.get("detail") or {}).get("touches")
+            text = f"**{found['seat']}** asks to do this{project}:\n{title}" + (f"\n{says}." if says else "")
             if redact.redact(f"{title}\n{body}") != f"{title}\n{body}":
                 text, body, whole, title = f"**{found['seat']}** asks to do this{project}, and it seems to contain a secret.", "", False, ""
-            buttons = [("Deny", f"a:{found['id']}:0", "danger")]
+            buttons = [("Don't allow", f"a:{found['id']}:0", "danger")]
             foot = None
             if whole:
                 buttons.insert(0, ("Allow once", f"a:{found['id']}:1", "primary"))

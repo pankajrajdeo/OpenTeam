@@ -21,15 +21,15 @@ export const branchesNow = (project) => known.get(project);
 export function allowChanges(project, done = () => {}) {
   const hours = h('select', { name: 'hours' }, [1, 4, 8, 24].map((n) => h('option', { value: n }, n === 1 ? '1 hour' : `${n} hours`)));
   hours.value = '8';
-  dialog(`Allow changes in ${project} without asking?`, form(async (data) => {
+  dialog(`Work without asking in ${project}?`, form(async (data) => {
     await api(`/api/projects/${encodeURIComponent(project)}/allow`, { hours: +data.get('hours') });
     close();
     await hooks.reload();
     done();
   }, caution('Codex may then change files and run commands in this folder without asking you, because a sandbox keeps it there. Claude changes files of the project without asking, and asks you before each command that does more than look. Agents that can do neither only read.'),
-  h('p', {}, 'It counts for conversations on this page in which you choose “Changes allowed”, and ends by itself.'),
+  h('p', {}, 'It counts for conversations on this page in which you choose “Work without asking”, and ends by itself.'),
   h('label', { class: 'f' }, 'For how long', hours),
-  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Allow changes'))));
+  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Work without asking'))));
 }
 
 export const endChanges = async (project) => { await api(`/api/projects/${encodeURIComponent(project)}/allow`, { hours: 0 }); await hooks.reload(); };

@@ -4,6 +4,7 @@ import { mainButton } from '../../../parts/button.js';
 import { toggle } from '../../../parts/choice.js';
 import { empty } from '../../../parts/notice.js';
 import { row, rows } from '../../../parts/row.js';
+import { beta, betaNote } from '../../../parts/beta.js';
 import { app } from '../../../app/state.js';
 import { backTo, go, notYet, only, part, titled, wrongAt } from '../page.js';
 import { agentAddress, does, drawAgent, placeOf, readLearned, standing, turn } from './agent.js';
@@ -30,7 +31,7 @@ const one = (a) => {
 export function draw(at) {
   if (app.me.device) return [titled('Channel agents'), only('Channel agents are set up')];
   const { data } = desk;
-  const head = [backTo('chat', 'Phone and chat apps'), titled('Channel agents', data?.agents.length ? mainButton('New channel agent', () => go('agents', { do: 'new' })) : '')];
+  const head = [backTo('chat', 'Phone and chat apps'), titled(['Channel agents', beta()], data?.agents.length ? mainButton('New channel agent', () => go('agents', { do: 'new' })) : ''), betaNote('A channel agent')];
   const waits = notYet(desk, 'Loading the channel agents');
   if (waits) return [head, waits];
   if (at.do === 'new') return [agentForm(null)];

@@ -55,7 +55,7 @@ Turn and run states: `queued`, `running`, `needs_input` (runs only), `done`, `fa
 ## 4. How a run works
 
 - **parallel**: every seat answers independently and sees no one else.
-- **deliberation**: exactly one independent round and one checking round. In the second, each seat sees the others' answers, checks the claims, answers again in full and ends with "Confirmed" and "Still disputed" lists.
+- **deliberation**: exactly one independent round and one checking round. In the second, each seat sees the others' answers, checks the claims, answers again in full and ends with "Confirmed" and "Still disputed" lists. With two members on the page these lists are data: each hands in its statements, then its verdict on those of the other, and code joins them. No third model judges.
 - **review** (groups only): one builds, the others check its answer and the changed files, and what they find is repaired and checked again. It ends when nothing is found, or after the set number of repairs, and then says what is left.
 - **relay** (groups only): plan, work, check, one after another, each with what was written before.
 

@@ -14,6 +14,7 @@ import { api } from '../../app/server.js';
 import { act, address, notYet, only, part, source, titled, wrongAt } from './page.js';
 import { loadProposed, proposals } from './proposed.js';
 import { DAYS, editRoutine } from './routine.js';
+import { byHand } from '../said.js';
 
 const OUTCOME = { done: 'Done', failed: 'Failed', timeout: 'Ran out of time', lost: 'Interrupted', cancelled: 'Stopped', deleted: 'Conversation deleted', running: 'Working', starting: 'Starting', looking: 'Looking', nothing: 'Nothing new', limit: 'Left out, because the limit was used up' };
 const CHECK = { passed: 'passed', failed: 'failed', timeout: 'ran out of time', stopped: 'stopped', running: 'running', lost: 'not known' };
@@ -122,7 +123,7 @@ function standing(r) {
 function routine(r) {
   const waits = needsYou(r);
   const stays = WAITS.includes(r.paused) || r.paused === 'done';      // only a decision or a change moves it on
-  const about = [[often(r.when), looksAt(r.look)].filter(Boolean).join(', '), [r.to ? label(r.to) : 'The team', r.project && `in ${r.project}`, r.project && r.access === 'ask' && 'asks before changes'].filter(Boolean).join(', ')];
+  const about = [[often(r.when), looksAt(r.look)].filter(Boolean).join(', '), [r.to ? label(r.to) : 'The team', r.project && `in ${r.project}`, r.project && (r.access === 'ask' ? 'Ask before changes' : 'Read only')].filter(Boolean).join(', ')];
   const more = iconButton('more', `More for ${r.name}`, () => pick(more, `More for ${r.name}`, [
     !stays && { title: 'Run now', act: () => send(r, 'run') },
     !stays && (r.paused ? { title: 'Go on', act: () => send(r, 'resume') } : r.next && { title: 'Pause', act: () => send(r, 'pause') }),
@@ -144,7 +145,7 @@ const cancelCheck = (c, after) => plainButton('Cancel', async (e) => {
 // All that would be kept of a proposed one, in the words of the form.
 const fields = (p) => [h('dl', { class: 'facts' }, [
   ['When', often(p.when)], ['Who does it', p.to ? label(p.to) : 'The team'], ['Project', p.project ?? 'No project'],
-  ['What it may do', p.access === 'ask' ? 'Ask before each change' : 'Read only'], ['Where it works', !p.project ? 'In no folder' : p.place === 'copy' ? 'In a separate copy' : 'In the project folder'],
+  ['What it may do', p.access === 'ask' ? 'Ask before changes' : 'Read only'], ['Where it works', !p.project ? 'In no folder' : p.place === 'copy' ? 'In a separate copy' : 'In the project folder'],
   ['Conversation', p.same ? 'Always the same' : 'A new one each time'],
 ].map(([name, value]) => [h('dt', {}, name), h('dd', { dir: 'auto' }, value)])), h('div', { class: 'quoted', tabindex: '0', role: 'region', 'aria-label': `What to do: ${p.name}` }, h('p', { class: 'told', dir: 'auto' }, visible(p.text)))];
 
@@ -154,11 +155,11 @@ export function draw() {
   const add = () => mainButton('New routine', () => editRoutine(null, read));
   return [
     titled('Routines', here && data?.routines.length ? add() : ''),
-    h('p', { class: 'quiet' }, 'Tasks that run by themselves at the times you choose. They only read, or ask you before each change.'),
+    h('p', { class: 'quiet' }, 'Tasks that run by themselves at the times you choose. Each is “Read only” or “Ask before changes”.'),
     here ? '' : only('Routines are changed'),
     notYet(routines, 'Loading the routines') ?? [
       proposals('routine', fields, routines.load),
-      data.full ? note(`${data.full} runs began by themselves in the last 24 hours, and the rest wait. If that is too few, raise auto_per_day under [limits] in config.toml.`) : '',
+      data.full ? [note(`${data.full} runs began by themselves in the last 24 hours, and the rest wait.`), byHand()] : '',
       data.routines.length ? rows([...data.routines].sort((a, b) => needsYou(b) - needsYou(a)).map(routine)) : empty('No routine yet', 'Let somebody run the tests each morning, or look for outdated packages each week, and read the result when you come.', here ? add() : ''),
       data.checks.length ? part('Looked at again later', null, h('p', { class: 'quiet' }, 'A member wants to come back to something by itself.'),
         rows(data.checks.map((c) => row({ title: checkWords(c), about: [h('span', { dir: 'auto' }, c.note), h('a', { href: `#room=${encodeURIComponent(c.room)}` }, c.name)], end: here ? cancelCheck(c, routines.load) : '' })))) : '',
