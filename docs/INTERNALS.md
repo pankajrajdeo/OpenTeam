@@ -285,6 +285,8 @@ Groups, members and coding agents share one set of names: `core.crew.name_free`.
 An adapter declares `login_env(entry)`, `limits(entry)`, `limits_in(event)`, `identity(entry)` and the sign-in attributes beside them. `limits` returns `{plan, windows: [{name, used, resets_at}]}` from a command of the CLI that calls no model. Whoever reads an adapter's event stream calls `accounts.seen(core, harness, spec.account, event)`; `core.finish_turn` calls `accounts.turned`, which marks a limit that was hit, notes the login in the turn's usage (`login`) and reads the limits again after five minutes at the soonest. The newest record of each login is in the settings table as `limits:HARNESS:LOGIN`.
 
 `GET /api/usage` (also from a paired phone) gives limits and use, without folders or addresses. Every route under `/api/logins` is for the page on this computer.
+A subscription turn that ends with `auth` sets `refused` in the login's record until a turn is done. `GET /api/usage` then has `limits.refused` and says in `limits.note` what happened, and that the program was updated when it is newer than the last one tried. `openteam doctor` prints it as a FIX line.
+
 ## Chat apps from the page
 
 `channels/settings.py`, all scope `web` and `here`: `GET /api/channels` (state of each app, never a token), `POST /api/channels/APP/connect|code|start|disconnect|decide|install`, `GET /api/channels/slack/channels`, `POST /api/channels/slack/channels/ID` `{project, access: read|ask}`. `connect` calls `slack.connect(app_token, bot_token)`, `teams.connect(client_id, tenant_id, client_secret)` or `telegram.connect(token)`, which the command line uses too. A job is started or stopped only by the installed OpenTeam (`channels.installed()`); elsewhere the page names the command. `install` runs pip for `install.SDKS`, after the click only.
@@ -386,6 +388,10 @@ A turn keeps its `pid` until its process has ended, also when it is cancelled, a
 `install.daemon_python()` is `venv/bin/openteamd`, the copy of the interpreter that launchd starts. `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
 
 `server/mcp.py` checks the types of all arguments against the tool schemas, so `"false"` is refused and never read as true.
+
+**MCP revisions.** `/mcp` and `openteam stdio` serve both kinds of client. One that begins with `initialize` gets the revisions up to 2025-11-25 as before. A request of 2026-07-28 is known by `io.modelcontextprotocol/protocolVersion` in `params._meta` (or by `server/discover`, or that version in the header) and needs no handshake: it has to carry that and `clientCapabilities`; the methods are `server/discover`, `tools/list` and `tools/call`; every result has `resultType`, the two lists also `ttlMs: 0` and `cacheScope: private`. Over HTTP the headers `MCP-Protocol-Version`, `Mcp-Method` and, for a call, `Mcp-Name` must repeat the body (the bridge adds them), and a refused request has status 400, or 404 for an unknown method. The bridge sends nothing more for a request of this revision that was cancelled.
+
+`plugin/` is what other programs install from the repository (`.claude-plugin/marketplace.json` at the root names it): the manifests, the MCP server as `openteam install` registers it, the skill `call-the-team`, and `server.json` for the MCP Registry. There is no `.agents/plugins/` in the repository, because Antigravity is not started in a project that has one.
 
 ## Files on the page
 

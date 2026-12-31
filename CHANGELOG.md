@@ -10,6 +10,8 @@ The first public version.
 - Everybody has a face: 103 ready-made pictures to choose from, or one of your own, for each member, the Team lead and yourself.
 - Other agents can join the team: OpenCode, Gemini CLI, Pi and more from a list, any program that speaks ACP, and any agent behind an address that speaks A2A, such as one on LangSmith. OpenCode and a local LangGraph server were tried with real turns, the others were not yet.
 - `openteam` alone sets everything up after one yes, or opens the page.
+- MCP clients of the revision 2026-07-28 work too, beside the older ones. The repository is also a plugin for Claude Code and Codex, and `plugin/` one for Antigravity.
+- When a turn cannot use the sign-in of a plan, the page and `openteam doctor` say so, also after an update of the program.
 - Members read the web in what you begin yourself. You switch it off for a conversation below the message box.
 - You write to your team in one conversation; `@team` goes to the lead. Members who work the same way each time make a group.
 - Claude Code, Codex and Antigravity together in a saved room, in parallel or with one checking round. Rooms can be continued days later.
