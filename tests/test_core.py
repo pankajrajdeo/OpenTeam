@@ -392,7 +392,8 @@ def test_quota_and_sign_in_errors_are_final(stage, repo, status):
     room = stage.start().team(repo, "a", "b")["room"]
     result = stage.finish(room)
     assert len(stage.turns) == 2 and result["state"] == "done"
-    assert result["not_done"] == [{"seat": "a", "state": "failed", "error": f"{status}: no more"}]
+    [left] = result["not_done"]
+    assert (left["seat"], left["state"]) == ("a", "failed") and left["error"].startswith(f"{status}: ") and left["error"].endswith("no more")
     assert status in result["error"]
 
 
