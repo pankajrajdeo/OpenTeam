@@ -22,7 +22,7 @@ from .db import ACTIVE
 HOURS = (1, 2, 4, 8, 12, 24)
 PAUSES = (60, 300, 900)   # after a failure that passes: how long it waits, each time once for one turn
 IN_VAIN = 3               # the same error so many times
-PASSES = re.compile(r"overloaded|temporarily unavailable|service unavailable|bad gateway|gateway time.?out|internal server error|\b(?:500|502|503|504|529)\b|"
+PASSES = re.compile(r"overloaded|temporarily limiting requests|at capacity|high demand|temporarily unavailable|service unavailable|bad gateway|gateway time.?out|internal server error|\b(?:500|502|503|504|529)\b|"
                     r"connection (?:\w+ )?(?:reset|refused|closed|lost|error|failed|aborted)|connection timed out|network (?:error|is unreachable)|stream disconnected|"
                     r"fetch failed|ECONN\w+|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|could not resolve", re.I)
 GOES_ON = 2               # how often one turn that could change files goes on by itself after it was cut off

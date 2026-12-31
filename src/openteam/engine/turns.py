@@ -27,6 +27,7 @@ log = logging.getLogger("openteam")
 # Where a turn belongs: the project it takes a place of, and the conversation.
 PLACE = "coalesce(r.project, r.cwd) project, coalesce(r.parent_room, r.id) talk"
 ATTEMPTS = 2              # for read-only turns
+FULL = "The limit of this account is used up. Wait until it has room again, or choose another account or model for this member. "
 INTERRUPTED = ("An earlier attempt at this turn was interrupted and its outcome is unknown. Some of the work may "
                "already be done: check before you repeat anything.")
 
@@ -338,7 +339,7 @@ class Turns:
                 return
             else:
                 state = status if status in ("timeout", "cancelled") else "failed"
-                self.fail(turn, state, f"{status}: {error}" if status in ("quota", "auth") else error, now_tree)
+                self.fail(turn, state, f"{status}: {FULL if status == 'quota' else ''}{error}" if status in ("quota", "auth") else error, now_tree)
             self.core.advance(turn["run"], now_tree)
 
     def _commit(self, turn: dict, answer: dict, denied=()) -> None:

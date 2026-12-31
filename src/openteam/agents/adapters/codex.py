@@ -323,6 +323,7 @@ class CodexAsks(CodexParser):
             self.usage = {**_delta(total, self.spec), "cost_usd": None, "cumulative": total,
                           **self.room(last.get("totalTokens"), counted.get("modelContextWindow"))}
         elif method == "account/rateLimits/updated":
+            self.limited = bool((params.get("rateLimits") or {}).get("rateLimitReachedType"))
             self.on_limits(params)
         elif method == "mcpServer/startupStatus/updated":
             name, state = params.get("name"), params.get("status")

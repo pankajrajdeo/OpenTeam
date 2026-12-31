@@ -113,7 +113,9 @@ def clean_env() -> dict:
 def classify(message: str) -> str:
     """quota and auth are final: the core never retries them or changes model."""
     text = message.lower()
-    if re.search(r"usage limit|rate.?limit|hit your .{0,20}limit|quota|out of credits|insufficient credits"
+    if "not your usage limit" in text:        # the service itself is short of room
+        return "failed"
+    if re.search(r"usage limit|rate.?limit|(hit|reached) your .{0,40}(limit|budget)|quota|out of (usage |extra )?(credits|usage)|insufficient credits"
                  r"|too many requests|\b429\b|resource.?exhausted", text):
         return "quota"
     if re.search(r"not logged in|not signed in|please (run )?/?(log|sign).?in|authentication (failed|error|timed out)"
@@ -128,6 +130,21 @@ SPOILED = re.compile(r"signature.{0,40}thinking|thinking.{0,40}(signature|cannot
                      r"|could not process (image|pdf|document)|(image|pdf|media|audio)( data| file)?\b.{0,60}(not valid|corrupted|malformed|not represent a valid|unsupported)"
                      r"|image (exceeds|dimensions exceed)|tool_(use|result).{0,80}without|unexpected .?tool_use_id|subscription_sharing_unsupported_capability"
                      r"|prompt is too long|ran out of room in the model|exceeds? the context window|context.length.exceeded", re.I | re.S)
+
+
+# What the person can do about an error that a CLI tells in its own words, which stay behind it: `lasting.PASSES` looks for some of them.
+HELP = tuple((re.compile(pattern, re.I | re.S), words) for pattern, words in (
+    (r"requires? a newer version|needs a newer (version|claude|codex)|or newer is required|older than the minimum version",
+     "{label} on this computer is too old for this model. Update {label}, then send your message again."),
+    (r"not supported when using codex with|may not exist or you may not have access|(model|context) .{0,80}is not available (on|for|with) your|requires usage credits"
+     r"|not have access to (the )?(\S+ )?model|to use codex with your chatgpt plan",
+     "This account cannot use the model that was chosen. Choose another model for this member, or another account."),
+    (r"already has an active writer", "This conversation is open in another window of {label}. Close it there, then send your message again.")))
+
+
+def advised(label: str, error: str) -> str:
+    words = next((words for pattern, words in HELP if pattern.search(error)), None)
+    return f"{words.format(label=label)} {label} says: {error}" if words else error
 
 
 def _add(*values):
@@ -171,6 +188,7 @@ class Parser:
         self.text = ""
         self.error: str | None = None
         self.status: str | None = None
+        self.limited = False               # did the CLI say in this turn, beside its error, that a limit is used up?
         self.denied: list[str] = []
         self.mcp: bool | None = None
         self.usage: dict = {}
@@ -296,8 +314,12 @@ class Parser:
                 error = "the seat tool server did not connect"
             else:
                 status, error = "done", None
-        if status == "failed" and SPOILED.search(error or ""):
+        if status == "failed" and self.limited:
+            status = "quota"
+        elif status == "failed" and SPOILED.search(error or ""):
             status, error = "session_lost", f"it holds something that the model does not take any more: {error}"
+        elif status == "failed":
+            error = advised(ADAPTERS[self.spec.harness].label, error or "")
         return TurnResult(status=status, text=self.text[:MAX_TEXT], session_id=self.session_id,
                           model_used=self.model, usage=self.usage, error=error, denied=self.denied,
                           mcp_connected=self.mcp, began=self.began, mark=self.mark if self.finished else None)

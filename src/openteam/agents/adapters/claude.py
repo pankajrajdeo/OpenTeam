@@ -68,8 +68,10 @@ class ClaudeParser(Parser):
         elif kind == "control_request":
             self.permission(str(event.get("request_id")), event.get("request") or {})
         elif kind == "rate_limit_event":
+            info = event.get("rate_limit_info") or {}
+            self.limited = info.get("status") == "rejected" and not info.get("isUsingOverage")
             self.on_limits(event)
-        elif kind == "result":
+        elif kind == "result" and (event.get("origin") or {}).get("kind") != "task-notification":    # that one answers a notice, not the prompt
             self.result(event)
 
     def helper(self, what, event):
@@ -222,7 +224,7 @@ class ClaudeParser(Parser):
                 self.status = "session_lost"
             elif code in (401, 403):
                 self.status = "auth"
-            elif code == 429:
+            elif code == 429 and "not your usage limit" not in self.error:
                 self.status = "quota"
             else:
                 self.status = classify(self.error)
@@ -435,11 +437,12 @@ class Claude(Adapter):
         # makes an unknown session id produce a result line, not only stderr
         env["CLAUDE_CODE_STARTUP_FAILURE_RESULTS"] = "1"
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"      # it is the person's own, and is written unseen
+        env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"  # a command or sub-agent that runs on would end with the turn, and its news with it
+        env["CLAUDE_CODE_NO_MODEL_FALLBACK"] = "1"        # another model than the chosen one is never taken unasked
         if spec.write and spec.ask:
             env["CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR"] = "1"   # each command starts in the folder: acts.only_looks counts on it
         if spec.sub:
-            env.update(CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION="40", CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=str(spec.sub["depth"]), CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=str(spec.sub["at_once"]),
-                       CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1")   # one that runs on would be lost with the end of the turn
+            env.update(CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION="40", CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=str(spec.sub["depth"]), CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=str(spec.sub["at_once"]))
             if spec.sub["model"] != "any":   # goes before what a call or a type names
                 env.update(CLAUDE_CODE_SUBAGENT_MODEL=self.helper_model(spec), CLAUDE_CODE_SUBAGENT_MODEL_FORCE="1")
         return env
