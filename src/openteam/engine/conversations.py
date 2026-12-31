@@ -227,7 +227,7 @@ class Conversations:
                 self.core.files.drop(one)
                 self.core.tasks.forget(one)
                 self.db.run("DELETE FROM pull_events WHERE pull IN (SELECT id FROM pulls WHERE room=?)", one)
-                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs", "pulls", "seen", "findings", "orders", "backs"):
+                for table in ("events", "deliveries", "messages", "turns", "runs", "seats", "tokens", "steps", "approvals", "checks", "check_runs", "pulls", "seen", "findings", "orders", "backs", "proposals"):
                     self.db.run(f"DELETE FROM {table} WHERE room=?", one)
                 folder = self.db.value("SELECT cwd FROM main.rooms WHERE id=?", one)
                 self.db.run("DELETE FROM rooms WHERE id=?", one)

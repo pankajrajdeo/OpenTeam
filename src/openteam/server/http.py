@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from .. import __version__  # noqa: F401
 from ..agents import accounts, bring, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
-from ..crew import desk, memory, orders, recall, routines, saved_teams, skills, tasks  # noqa: F401
+from ..crew import desk, memory, orders, proposals, recall, routines, saved_teams, skills, tasks  # noqa: F401
 from ..engine import approvals, awake, steps  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler

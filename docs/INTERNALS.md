@@ -20,6 +20,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `crew/members.py` | `core.crew`: named members, which agents may be used, who leads, and the check of seats (`_roster`) |
 | `crew/saved_teams.py` | Saved teams: the list, who may be in them, the ways of working and the questions to the person (see Saved teams). `channels/teams.py` is Microsoft Teams |
 | `crew/tasks.py` | Shared work: the crew of a project, its lead, and the list of tasks (see Shared work) |
+| `crew/proposals.py` | Routines and skills that a member proposes, until the person says yes or no |
 | `crew/peers.py` | Messages between members on different tasks, and the answer of one who has finished |
 | `engine/scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `engine/prompts.py`, `engine/instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
@@ -370,6 +371,8 @@ On the page:
 **Looking first** (`crew/looks.py`). A routine with `look` asks no model at its time. `look` is `{"kind": "files", "paths"}`, `{"kind": "git", "ref"}` or `{"kind": "command", "run"}`; `looks.look(folder, spec, seen)` gives `{same, seen, told}` or refuses with `look_failed`. The history entry is `looking`, then `nothing` (entries in a row are one row with `looks`), `failed`, or a run whose prompt holds `told` inside a frame. `seen` moves only when that run has started, and the first look only remembers. Only a routine that looks first may run every 5 to 59 `minutes`. `look` is taken from the page on this computer alone, and a command runs outside every sandbox with the person's rights. A fetch is refused when the repository's own settings could start a program.
 
 **Goals** (`crew/goals.py`). A routine with `until` (`{done_when, most, runs, still, last, said, next, word}`) stays in one conversation. Its runs have `policy.goal`, and only there does `submit_result` take `goal` (`going`, `reached`, `blocked`). After a run that ended `done`, `goals.ran` counts it and pauses the routine as `reached`, `blocked`, `circles` (3 runs of a member that may change files with the same files before and after and no task touched) or `most`. Only the person goes on or ends it, with `goals.decide` from the page of this computer (`done` is the end); `resume` and `run` refuse with `decide`. A check of the project runs by itself after `reached` only where `core.checks.automatic(project)` exists and says so.
+
+**Proposed by a member** (`crew/proposals.py`). The tools `propose_routine` and `propose_skill` put a row into `proposals`; nothing reads that table but the page. A routine is for the project of its conversation, asks before changes only where the run may change files, and works in a separate copy where the conversation does. `_seen` looks at that again for the page and at the yes, so rights that were taken back in between are gone. Five may wait from one conversation; they go with it when it is deleted. `me.proposed` has the counts, `GET /api/proposals` all of it, `POST /api/proposals/ID` `{keep}` the answer: the page on this computer only, not the owner's token, which a coding agent has.
 
 | Route | Purpose |
 |---|---|

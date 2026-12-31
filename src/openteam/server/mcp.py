@@ -176,6 +176,18 @@ CHECK_BACK = _tool(
     "takes a while, such as a long job or a deployment. At most 3 wait in one conversation; the person sees and may cancel them. "
     "Not for waiting on something you can be told about: when a task ends you are woken anyway.",
     ["in_minutes", "note"], IN_ROOM, in_minutes=_n("From 5 to 1440."), note=_s("What to check, understandable on its own."))
+WHEN = {"type": "object", "required": ["every"], "additionalProperties": False, "description": "How often, such as {\"every\": \"weekdays\", \"at\": \"09:00\"}.", "properties": {
+    "every": _s("hours, day, weekdays, week or once.", enum=["hours", "day", "weekdays", "week", "once"]), "at": _s("The time of day, such as 09:00. For all but hours."),
+    "hours": _n("For hours: how many lie between, 1 to 168."), "day": _n("For week: 0 is Monday, 6 is Sunday."), "date": _s("For once: the day, such as 2026-03-31.")}}
+PROPOSE_ROUTINE = _tool("propose_routine", "Propose a task that runs by itself at set times, when the person asks for one, or when you have done the same thing for them several "
+                        "times. The person sees all of it and decides; nothing runs before. It works in the project of this conversation and never with more "
+                        "rights.", ["name", "text", "when"], IN_ROOM, name=_s("A few words, such as Morning check."), text=_s("The task, understandable without this conversation."),
+                        when=WHEN, to=_s("Who does it: a member, or crew. Default: you."), access=_s("read (default), or ask: it asks before each change.", enum=["read", "ask"]),
+                        same=_b("True when it goes on in one conversation each time. Default: a new one."))
+PROPOSE_SKILL = _tool("propose_skill", "Propose a way of working that should be done the same way each time, as a skill for the crew: when the person asks for one, or when you had "
+                      "to find out something laborious that will be needed again. The person reads all of it and decides; no member has it before. For a single "
+                      "fact use `remember`.", ["name", "about", "text"], IN_ROOM, name=_s("Short, in small letters with hyphens, such as release-notes."),
+                      about=_s("One sentence: what it is for and when to use it. Members choose it by that."), text=_s("The instructions, in Markdown: the steps, what to watch for, how to check."))
 PROGRESS = _tool("progress", "Say in one line how far your task is, such as \"3 of 5 pages done, now the tests\". The person sees it at the task; nobody is woken, and you "
                  "go on at once. You get the last line back if you are interrupted. Say what is finished, not what you intend.", ["text"], IN_ROOM,
                  text=_s(f"At most {progress.MOST} characters."))
@@ -219,8 +231,10 @@ TOOLS = {
     "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR] + [REMEMBER],
     # A lead never waits, and names projects instead of folders.
     "lead": [_without(t, "wait_seconds", "cwd", "share", *(["project"] if t in (OVERVIEW, RECALL) else [])) for t in COORDINATOR] + [
-        PLAN_TASKS, CHANGE_TASK, PROGRESS, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, PROPOSE_CHECK, CHECK_BACK, ORDER, LEAD_SUBMIT],
-    "seat": [MESSAGE, PROGRESS, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), PROPOSE_CHECK, CHECK_BACK, ORDER, SUBMIT],
+        PLAN_TASKS, CHANGE_TASK, PROGRESS, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, PROPOSE_CHECK, PROPOSE_ROUTINE, PROPOSE_SKILL,
+        CHECK_BACK, ORDER, LEAD_SUBMIT],
+    "seat": [MESSAGE, PROGRESS, READ_ROOM, _without(RECALL, "project"), ASK_USER, SHARE, _without(REMEMBER, "project"), PROPOSE_CHECK, PROPOSE_ROUTINE, PROPOSE_SKILL,
+             CHECK_BACK, ORDER, SUBMIT],
     "desk": [desk.SUBMIT],         # a channel agent has this one and nothing else
 }
 
@@ -328,6 +342,10 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         return progress.note(core, p, **args)
     elif name == "propose_check":
         return core.checks.propose(p, **args)
+    elif name == "propose_routine":
+        return core.proposals.routine(p, **args)
+    elif name == "propose_skill":
+        return core.proposals.skill(p, **args)
     elif name == "check_back":
         return core.routines.check_back(p, **args)
     elif name == "order_changes":

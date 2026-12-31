@@ -60,12 +60,14 @@ function proposals() {
   const { me } = app;
   const one = (n, href, single, many, from) => {
     const title = n === 1 ? single : `${n} ${many}`;
-    return n ? [{ key: href, sign: title, make: () => h('li', { class: 'item' }, h('a', { class: 'talk', href }, h('span', { class: 'cut' }, title), h('span', { class: 'under' }, state('yours', from)))) }] : [];
+    return n ? [{ key: single, sign: title, make: () => h('li', { class: 'item' }, h('a', { class: 'talk', href }, h('span', { class: 'cut' }, title), h('span', { class: 'under' }, state('yours', from)))) }] : [];
   };
   return [
     ...one(me?.proposals, '#settings=memory', 'Something to remember', 'things to remember', 'Proposed by the crew'),
     ...one(me?.questions, '#settings=agents', 'A question to decide', 'questions to decide', 'Asked by a channel agent'),
     ...one(me?.check_proposals?.length, '#settings=projects', 'A check to keep', 'checks to keep', 'Proposed by the crew'),
+    ...one(me?.proposed?.routine, '#settings=routines', 'A routine to add', 'routines to add', 'Proposed by the crew'),
+    ...one(me?.proposed?.skill, '#settings=skills', 'A skill to add', 'skills to add', 'Proposed by the crew'),
     ...one(me?.routines_stuck, '#settings=routines', 'A routine waits for you', 'routines wait for you', 'Paused until you look at it'),
   ];
 }

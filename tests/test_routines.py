@@ -8,7 +8,7 @@ from stage import SLACK, WEB, Stage, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
 from openteam.agents.adapters import TurnResult
-from openteam.crew import goals
+from openteam.crew import goals, skills
 from openteam.engine import interrupt
 from openteam.system import routes
 from openteam.system.callers import OWNER, Principal, Refused
@@ -351,6 +351,33 @@ def test_a_check_back_never_gets_more_rights_than_its_run_had(stage, repo, home)
     stage.core.routines.tick()
     stage.finish(room)
     assert [spec.write for _, spec in stage.turns] == [False, False]
+
+
+def test_what_a_member_proposes_waits_for_the_page_and_never_gets_more_rights(stage, repo, home):
+    """Neither counts before the yes; the yes is the person's on this computer; and a routine keeps to what its conversation may do then."""
+    configure(home, repo)
+    core, said = stage.core, []
+
+    def act(seat, spec, tools):
+        said.append(core.proposals.routine(tools.p, name="Links", text="Look for dead links.", when={"every": "day", "at": "09:00"}, access="ask"))
+        said.append(core.proposals.skill(tools.p, name=f"notes-{len(said)}", about="How notes are written.", text="1. Read the log.\n2. Write."))
+        return "ok"
+    stage.act = act
+    stage.start()
+    for access in ("read", "ask"):
+        room = core.start_task(WEB, text="Look.", project="site", access=access)["room"]
+        stage.finish(room)
+    assert [s.get("access") for s in said] == ["read", None, "ask", None]
+    waiting = core.proposals.list()
+    assert [(w["kind"], w.get("access"), w["project"]) for w in waiting] == [("routine", "read", "site"), ("skill", None, "site"), ("routine", "ask", "site"), ("skill", None, "site")]
+    assert not core.routines.list(WEB)["routines"] and "notes-1" not in skills.find()
+    assert routes.find("POST", "/api/proposals/1")[1:3] == (("web",), True)      # not a chat, a phone, or the owner's token that a coding agent has
+    core.set_access(WEB, room, "read")                      # the person took it back in between
+    assert core.proposals.settle(WEB, waiting[2]["id"], True) == {"kept": True, "name": "Links"}
+    core.proposals.settle(WEB, waiting[1]["id"], True)
+    assert (one(stage)["name"], one(stage)["access"]) == ("Links", "read") and skills.find()["notes-1"]["from"] == "OpenTeam"
+    core.proposals.settle(WEB, waiting[3]["id"], False)
+    assert "notes-3" not in skills.find() and [w["name"] for w in core.proposals.list()] == ["Links"]
 
 
 # ---- search -----------------------------------------------------------------------------------------

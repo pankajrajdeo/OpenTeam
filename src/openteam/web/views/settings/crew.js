@@ -42,13 +42,13 @@ function lead() {
 const names = (all, none) => (all.length > 4 ? `${all.slice(0, 3).join(', ')} and ${all.length - 3} more` : all.length ? list(all) : none);
 
 function shared() {
-  const { teams = [], projects, tools = [], proposals, check_proposals: checks = [], device } = app.me;
+  const { teams = [], projects, tools = [], proposals, proposed, check_proposals: checks = [], device } = app.me;
   const to = (page, title, about, waits) => row({ href: address(page), title, about: [h('span', {}, about), waits ? state('yours', waits) : ''], end: icon('right', 's') });
   return rows(
     to('teams', 'Teams', names(teams.map((t) => label(t.name)), 'Members who work together the same way each time')),
     to('projects', 'Projects', names(projects.map((p) => p.name), 'The folders the crew may work in'), checks?.length ? `${count(checks.length, 'check')} to decide` : ''),
     device ? '' : to('tools', 'Tools', names(tools.map((t) => t.name), 'Other services the members can use')),
-    device ? '' : to('skills', 'Skills', 'Instructions for one kind of work'),
+    device ? '' : to('skills', 'Skills', 'Instructions for one kind of work', proposed?.skill ? `${count(proposed.skill, 'skill')} to add, or not` : ''),
     to('memory', 'Memory', 'What every member knows when it begins', proposals ? `${count(proposals, 'thing')} to remember, or not` : ''),
   );
 }
