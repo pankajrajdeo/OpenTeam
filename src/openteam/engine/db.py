@@ -317,6 +317,11 @@ CREATE TABLE reviews (
 CREATE INDEX reviews_project ON reviews(project, state, found);
 CREATE INDEX reviews_home ON reviews(home);
 ALTER TABLE findings ADD COLUMN asked TEXT;
+""",
+# Projects that work toward one goal (crew/organizations.py). What is remembered for one is kept under its id, so a new name moves nothing.
+"""
+CREATE TABLE organizations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, goal TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL);
 """]
 
 # What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this

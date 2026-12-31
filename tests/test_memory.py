@@ -224,3 +224,64 @@ def test_the_rules_of_the_repository_reach_a_member_whose_cli_does_not_read_them
     (tmp_path / "secret").write_text("not yours")
     (tmp_path / "paper" / "AGENTS.md").symlink_to(tmp_path / "secret")
     assert memory.rules(str(tmp_path / "paper"), ()) is None
+
+
+def test_an_organization_gives_its_goal_and_lines_to_its_projects_and_changes_nothing_elsewhere(stage):
+    m, orgs = stage.core.memory, stage.core.organizations
+    m.add("everywhere", "Builds are slow.")
+    alone = {"id": "x", "parent_room": None, "cwd": str(config.load()["projects"]["everywhere"]), "project": "everywhere", "shared": 0, "origin": "web",
+             "shared_door": None, "origin_ref": None}
+    today = m.told(alone)
+    orgs.save(WEB, name="Lung", goal="Make the atlas usable by any researcher.", projects=["paper"])
+    orgs.save(WEB, name="Own", goal="Ship my tools.", projects=["tool"])
+    assert m.told(alone) == today                                  # a project of none: byte for byte as before
+    came = []
+    stage.act = lambda seat, spec, tools: came.append(tools.call("remember", text="Patient data never leaves the cluster.", where="organization")) or "done"
+    say(stage, "claude", "That is the rule.")
+    [one] = waiting(stage)
+    assert (came[0]["kept"], one["reason"], one["level"], one["place"], one["project"]) == (False, "wide", "organization", "Lung", None)
+    stage.act = lambda seat, spec, tools: "done"
+    assert "never leaves" not in say(stage, "codex", "Look.", "web:2")[1]         # in no prompt before the yes
+    m.settle(one["id"], True)
+    m.add("paper", "Figures are PDF.")
+    prompt = say(stage, "codex", "Look.", "web:3")[1]
+    order = [prompt.index(x) for x in ("### Lung, the organization", "Goal: Make the atlas", "never leaves the cluster", "### paper (", "Figures are PDF.")]
+    assert order == sorted(order) and "the project over the group" in prompt
+    tool = say(stage, "codex", "Look.", "web:4", project="tool")[1]
+    assert "Ship my tools." in tool and "never leaves" not in tool and "atlas" not in tool
+    orgs.save(WEB, was="Lung", name="LungMAP", goal="Make the atlas usable.")
+    assert "~ goal of LungMAP: Make the atlas usable." in say(stage, "codex", "Again.", "web:3")[1]
+
+
+def test_nothing_of_one_organization_reaches_another_and_a_tied_group_stays_in_its_own(stage):
+    core, orgs = stage.core, stage.core.organizations
+    orgs.save(WEB, name="Lung", goal="Make the atlas usable.", projects=["paper", "everywhere"])
+    orgs.save(WEB, name="Own", goal="Ship my tools.", projects=["tool"])
+    lung = memory.key("organization", orgs.find("Lung")["id"])
+    core.memory.add(lung, "Patient data never leaves the cluster.")
+    core.memory.write_note(lung, "data-access", title="Where the data lives", text="On the cluster only.")
+    core.groups.save(WEB, name="pair", members=[{"harness": "codex", "part": "works"}], way="parallel", organization="Lung")
+    stage.start()
+    refused("other_organization", core.say_in_thread, WEB, origin_ref="web:9", text="Look.", to=["pair"], project="tool")
+    asked = []
+    stage.act = lambda seat, spec, tools: asked.append(tools.call("remember", text="The builder runs the tests first.", where="group")) or "done"
+    stage.finish(core.say_in_thread(WEB, origin_ref="web:1", text="Work.", to=["pair"], project="paper")["room"])
+    [one] = waiting(stage)
+    assert not asked[0]["kept"] and one["level"] == "group"
+    core.memory.settle(one["id"], True)
+    stage.act = lambda seat, spec, tools: "done"
+    stage.finish(core.say_in_thread(WEB, origin_ref="web:2", text="Again.", to=["pair"], project="everywhere")["room"])
+    assert "runs the tests first" in stage.turns[-1][1].prompt and "never leaves the cluster" in stage.turns[-1][1].prompt
+
+    seen = []
+
+    def look(seat, spec, tools):
+        seen.append(str(tools.call("recall", query="cluster data tests")))
+        seen.append(refused("not_found", tools.call, "recall", note="Lung/data-access").code)
+        seen.append(refused("no_group", tools.call, "remember", text="Mine.", where="group").code)
+        return "done"
+    stage.act = look
+    say(stage, "claude", "Look.", "web:5", project="tool")
+    overview = str(core.recall.overview(WEB, project="tool"))
+    assert "cluster" not in seen[0] + overview and "tests first" not in seen[0] and "atlas" not in overview and "Ship my tools." in overview
+    assert seen[1:] == ["not_found", "no_group"] and "never leaves the cluster" in str(core.recall.recall(WEB, query="cluster", project="paper"))

@@ -30,7 +30,8 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `members.py`, `groups.py`, `comparing.py`, `giving.py` | Named members and seat checks; groups; "Check each other"; who has a skill or tool |
 | `tasks.py`, `handout.py`, `joining.py` | Shared work: the list, starting and waking, joining finished work |
 | `peers.py`, `terminal.py`, `progress.py`, `used.py` | Messages between tasks; a task in the person's terminal; how far; what it used |
-| `memory.py`, `notes.py`, `gate.py`, `recall.py` | What the team remembers and may save; looking up earlier work |
+| `memory.py`, `inside.py`, `notes.py`, `gate.py`, `recall.py` | What the team remembers and may save, its copy in the repository; looking up earlier work |
+| `organizations.py` | Projects with one goal; which organization and group a conversation is in, decided only here |
 | `routines.py`, `looks.py`, `goals.py`, `standing.py`, `proposals.py` | Tasks that run by themselves; what they look at first; goals; commands allowed every time; proposals |
 | `skills.py`, `skill_sources.py`, `pictures.py` | Skills and where they come from; profile pictures |
 | `findings.py`, `orders.py`, `review.py` | Notes at lines; reading a large change in order; a change checked by an agent of another maker |
@@ -191,6 +192,10 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `GET`/`POST /api/memory/note`, `POST .../note/remove` | O W | One note |
 | `POST /api/memory/ID` `{keep, text?}`, `/memory/seen` | W | Yes or no to a waiting save; end new marks |
 | `POST /api/memory/settings`, `/inside`, `GET /api/memory/found` | H | Settings; the copy in the repository |
+| `POST /api/memory/move` `{project, line, to}` | O W | A project's line to its organization (`to: organization`) or back |
+| `GET /api/organizations`, `POST /api/organizations` `{name, goal, projects, was}`, `/NAME/delete`, `/link` `{project, organization}` | O W (changes H) | Organizations, their goal and projects |
+
+Every memory route takes `organization=NAME` or `group=NAME` in place of `project`.
 
 ### Agents, logins, tools, skills
 
@@ -417,6 +422,7 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - **The gate** (`gate.py`, code only, over the whole conversation family) makes a save wait, first reason wins: others read it or wrote in it, `web` or `tools` steps really ran, the person's own agent saves, then `asked`, `many` (after five in a run). At most 20 wait, 14 days, in no prompt.
 - A new member gets all memory; a continuing session only what changed since `seats.memory_given`, all again after a failed turn and every 20th. `everywhere.md` is left out where others read, and a CLI whose own memory cannot be off is not used there.
 - `tick` starts a read-only tidy run above 80% of the limit, at most weekly; its rewrite always waits.
+- **Organizations and groups** (`organizations.py`, table `organizations(id, name, goal, created, updated)`). A project's `organization` is in its entry of `projects.json` or `[projects.NAME]`, a group's in `saved_teams.spec`. Their memory uses the same code under a key in place of the project's name, `organization:ID` (3,000 characters, notes as a project) or `group:NAME` (2,000, lines only), in `memory/@organizations/ID` and `memory/@groups/NAME`; `memory_history.project` and `memory_proposals.project` hold the key. `of_project` is the only place that says which organization a conversation is in, read from its project; `told`, `recall`, `project_overview` and the page ask it before any text is read. `told` gives Everywhere, the organization with its goal, the group, the project, then 10 titles of the organization's notes (`NAME/note`) and 20 of the project's; with neither organization nor group lines it is as before. `remember(where=organization|group)` always waits (reason `wide`, after the gate's own). `Groups.ready` refuses a tied group in a project of another organization or of none (`other_organization`). A conversation's group is the saved group of its room or its parent (`rooms.team`, `rooms.crew`); members named in one message have none. Deleting an organization deletes its memory; its projects and groups belong to none.
 
 ## Findings, reading order, checks
 

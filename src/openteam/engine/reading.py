@@ -265,11 +265,12 @@ class Reading:
         until = {g["project"]: g["expires"] for g in self.core.grants() if g["write"] and g["door"] == p.scope}
         return {"version": __version__, "me": {"scope": p.scope},
                 "projects": [{"name": n, "write": self.core._may_write(p.scope, n), "until": until.get(n), "own": n in own, "checks": [c["name"] for c in config.project(n)["checks"]], "folder": str(f) if p.scope not in CHATS else None,
+                              "organization": (self.core.organizations.of_project(n) or {}).get("name"),
                               "blocked": (reason := blocked(str(Path(str(f)).expanduser().resolve()), 0.5)), "allow": macos_decides(reason)}
                              for n, f in loaded["projects"].items()],
                 "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.core.adapters.subs(name), "tools": self.core.adapters.tools(name), **self.core.adapters.kind(name)}
                               for name, s in self.core._agents().items()},
-                "members": self.core.members(), "pictures": self.core.pictures.all(), "teams": self.core.groups.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
+                "members": self.core.members(), "pictures": self.core.pictures.all(), "teams": self.core.groups.listed(), "organizations": self.core.organizations.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
                 "lead": self.core._setting("lead"), "leads": self.core.crew.usual_leads(), "keep_awake": self.core._setting("keep_awake", True) if awake.PROGRAM else None, "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
                 "limits": loaded["limits"], "opens": bool(OPEN) and p.scope == "web" and not p.device, "home": config.shown_home() if p.scope == "web" and not p.device else None,
                 "needs_tools": p.scope == "web" and not p.device and projects.needs_apple_tools(), "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,

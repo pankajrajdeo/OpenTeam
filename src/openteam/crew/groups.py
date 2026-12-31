@@ -20,6 +20,7 @@ from ..system.config import CHATS, load
 from ..system.redact import redact
 from ..system.routes import route
 from . import findings
+from .memory import key
 from .skills import Skills
 
 PARTS = ("plans", "works", "checks")
@@ -91,7 +92,8 @@ class Groups:
             out.append({**team, "members": members, "problem": problem})
         return out
 
-    def save(self, p, *, name=None, about=None, members=None, way="parallel", rounds=2, ask_me=None, limits=None, was=None) -> dict:
+    def save(self, p, *, name=None, about=None, members=None, way="parallel", rounds=2, ask_me=None, limits=None, was=None, organization=None) -> dict:
+        """`organization`: the one it is tied to, "" for none; left out, it stays as it was."""
         self.core._allow(p, "owner", "web")
         name = check_text(name, "name")
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_\-]{0,23}", name):
@@ -114,9 +116,12 @@ class Groups:
             raise refuse("limit_turns", f"This group needs at least {least} turns, and its limit is {limits.get('turns', int(most['turns']))}.", field="turns")
         spec = {"way": way, "rounds": check_int(rounds, "rounds", 1, 3) if way == "review" else None, "members": members,
                 "ask_me": {"plan": bool(ask_me.get("plan")), "result": bool(ask_me.get("result")) and way != "share"},
-                "limits": {} if way == "share" else limits}
+                "limits": {} if way == "share" else limits,
+                "organization": (old or {}).get("organization") if organization is None else self.core.organizations.tie(organization)}
         with self.db.tx():
             self.core.crew.name_free(name, team=old and old["name"])
+            if old and old["name"].lower() != name.lower():
+                self.core.memory.renamed(key("group", old["name"]), key("group", name))
             values = {"name": name, "about": about, "spec": json.dumps(spec), "version": uuid.uuid4().hex}
             if old:
                 self.db.run(f"UPDATE saved_teams SET {', '.join(f'{k}=?' for k in values)} WHERE name=?", *values.values(), old["name"])
@@ -129,6 +134,7 @@ class Groups:
         with self.db.tx():
             if not self.db.run("DELETE FROM saved_teams WHERE name=?", name).rowcount:
                 raise refuse("not_found", f"There is no group {name!r}.", 404)
+            self.core.memory.drop(key("group", name))
         return {"removed": name}
 
     def renamed(self, old: str, new: str) -> None:
@@ -228,11 +234,12 @@ class Groups:
         # The same members in the same way go on in their room, as a saved group does.
         return {"name": f"{', '.join(called[:-1])} and {called[-1]}", **spec, "version": hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:32]}
 
-    def ready(self, name, write: bool) -> tuple[list[dict], dict]:
+    def ready(self, name, write: bool, project: str | None) -> tuple[list[dict], dict]:
         """The seats for a room, and what it keeps of the group (a saved one by its name, or an unsaved one). With `write` the working member may change files."""
         team = name if isinstance(name, dict) else self.find(name)
         if not team:
             raise refuse("not_found", f"There is no group {name!r}.", 404, allowed=self.names())
+        self.core.organizations.may_start(team, project)
         seats, there = [], toolbox.known()
         for m in team["members"]:
             known = self.core._member(m["member"]) if m.get("member") else m
@@ -275,7 +282,7 @@ class Groups:
         rows = core.files.check(files)
         access = core._access(p, access, project) or next((r["access"] for r in around if r["access"]), None)
         policy = core._policy(p.scope, project, access or core._usual_access(p.scope, project), bool(p.device))
-        seats, flow = self.ready(name, bool(policy["write"] and project))
+        seats, flow = self.ready(name, bool(policy["write"] and project), project)
         worker, notices = self.worker(seats, flow), []
         held = worker and worker["write"] and core._held_back(p.scope, policy, worker)
         if held:
@@ -313,16 +320,16 @@ class Groups:
             return {"room": top["id"], "run": parent, "seats": [s["name"] for s in seats], "team_room": child, "team_run": run}
         return core._once(p, request_id, action)
 
-    def crew(self, name: str) -> tuple[dict | None, dict]:
+    def crew(self, name: str, project: str | None) -> tuple[dict | None, dict]:
         """Who leads a group that shares one task list, and the seats that the list may name."""
-        seats, flow = self.ready(name, False)
+        seats, flow = self.ready(name, False, project)
         lead = next((s for s in seats if flow["parts"][s["name"]] == "plans"), None)
         return lead, {"team": flow["team"], "plan_first": flow["ask_me"]["plan"],
                       "members": [{**s, "reads": flow["parts"][s["name"]] == "checks"} for s in seats if s is not lead]}
 
     def share(self, p, name: str, *, text: str, project, lead_room=None, lead=None, **more) -> dict:
         """A lead splits the work, and the members of this group do it from one list. A conversation that has a lead keeps it."""
-        head, crew = self.crew(name)
+        head, crew = self.crew(name, project)
         if lead_room:
             self.db.update("rooms", lead_room["id"], crew=json.dumps(crew))
             return self.core.say(p, lead_room["id"], text=text, request_id=more["request_id"], files=more["files"], access=more["access"])
@@ -660,7 +667,7 @@ def _list(call):
 
 @route("POST", "/api/groups", "owner", "web", here=True)
 def _save(call):
-    fields = ("name", "about", "members", "way", "rounds", "ask_me", "limits", "was")
+    fields = ("name", "about", "members", "way", "rounds", "ask_me", "limits", "was", "organization")
     return call.core.groups.save(call.p, **{k: call.args[k] for k in fields if k in call.args})
 
 

@@ -58,7 +58,7 @@ class Work:
             rules = self.core._run(self.core._turn(p)["run"])["policy"] if p.scope == "lead" else {"door": p.scope, "write": bool(write)}
             if write and not rules["write"]:
                 raise Refused("read_only", "In this conversation no team member may change files.", 403, next="Leave out `write`: the members then propose the change.")
-            seats, flow = self.core.groups.ready(team, rules["write"] if write is None else write)
+            seats, flow = self.core.groups.ready(team, rules["write"] if write is None else write, project)
             worker = self.core.groups.worker(seats, flow)
             held = write is None and worker and worker["write"] and self.core._held_back(rules["door"], rules, worker)
             if held:
@@ -130,7 +130,7 @@ class Work:
     def _start_sharing(self, p: Principal, team: str, task: str, cwd, project, request_id) -> dict:
         """A group with one task list. A lead takes its members into its own list; a coding agent starts it with a lead of its own."""
         if p.scope == "lead":
-            _, crew = self.core.groups.crew(team)
+            _, crew = self.core.groups.crew(team, self.core._project(self.db.one("SELECT * FROM rooms WHERE id=?", p.room)))
             self.db.update("rooms", p.room, crew=json.dumps(crew))
             return {"team": team, "members": [s["name"] for s in crew["members"]], "next": "This group works from one task list. Split the work now with plan_tasks and name these members in `for`."}
         project = self.core._folder(p, cwd, project)[1]
