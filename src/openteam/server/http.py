@@ -24,7 +24,7 @@ from ..engine import approvals, awake, steps  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S
-from ..projects import begin, checks as projectchecks, files, folders as projects, links, preview, pulls, pullwatch, search  # noqa: F401
+from ..projects import begin, checks as projectchecks, files, folders as projects, links, opening, preview, pulls, pullwatch, search  # noqa: F401
 from ..system import config, routes  # noqa: F401  the last ones add routes
 from ..system.callers import Principal, Refused
 from . import mcp, voice  # noqa: F401

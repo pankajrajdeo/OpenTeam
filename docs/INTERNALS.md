@@ -368,6 +368,8 @@ On the page:
 - `parts/diagram.js` with `frame.html` and `frame.js`: Mermaid, SVG and HTML previews run in `<iframe sandbox="allow-scripts">`, which has no origin, under a CSP of its own with `connect-src 'none'`. They get their text by `postMessage`. Its two scripts carry `Cross-Origin-Resource-Policy: cross-origin`, because a frame without an origin could not load them otherwise.
 - `vendor/`: Temml (formulas) and Mermaid, the only third-party JavaScript, pinned in `vendor/README.md`.
 
+**Opened on this computer** (`projects/opening.py`). `POST /api/open` `{what: open|finder, file | room, path}`, from the page on this computer only and on a Mac only (`me.opens`). It resolves a path as the viewer does, so nothing hidden, nothing outside the folder of the conversation and nothing that is not in OpenTeam's folder of results. `open` takes documents, tables and pictures by their ending and their first bytes, and no file that names its own program in an extended attribute; everything else is only shown in the Finder.
+
 ## Routines, check-backs, search, interrupting
 
 `crew/routines.py` owns `routines`, `routine_runs` and `checks`. A thread of the scheduler calls `core.routines.tick()` every second; tests set `core.routines.clock`. The next time is claimed in one transaction before anything starts. A routine starts through `core.say_in_thread` as `Principal("web")` with access `read` or `ask`, never `write`; its conversation is `web:routine-ID` or `web:routine-ID-TIME`. A check-back (seat tool `check_back`) continues its room through `core.work.wake`, with no more rights than the run that set it had and the room has now; it waits while the conversation is at work.

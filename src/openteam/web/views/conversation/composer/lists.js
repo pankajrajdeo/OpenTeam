@@ -6,6 +6,7 @@ import { app } from '../../../app/state.js';
 import { people } from '../talk.js';
 import { typed } from '../compose.js';
 import { commands } from './choosers.js';
+import { lookForSkills, skills } from './skills.js';
 import { figure } from './ways.js';
 
 let at = 0;
@@ -23,10 +24,11 @@ export function shutList() {
 export function suggest() {
   const box = $('text');
   const m = app.dictating || document.activeElement !== box ? null : box.value.slice(0, box.selectionStart).match(/(?:^|[\s(])([@/])([\w-]*)$/);
+  if (m?.[1] === '/' && box.selectionStart - m[2].length - 1 !== from) lookForSkills(suggest);
   const start = m ? box.selectionStart - m[2].length - 1 : -1;
   const words = m?.[2].toLowerCase();
   const all = !m || start === closed ? [] : m[1] === '@' ? people().filter((p) => p.name.toLowerCase().startsWith(words)).map((p) => ({ title: label(p.name), about: p.team?.problem ?? p.about, face: () => face(p.name), end: p.team && (() => figure(p.team.way)), name: p.name }))
-    : commands().filter((c) => c.title.toLowerCase().includes(words)).map((c) => ({ ...c, face: () => (c.way ? figure(c.way) : icon(c.icon)) }));
+    : [...commands(), ...skills()].filter((c) => c.title.toLowerCase().includes(words)).map((c) => ({ ...c, face: () => (c.way ? figure(c.way) : icon(c.icon)) }));
   if (start !== from || at >= all.length) at = 0;
   if (start !== closed) closed = undefined;
   from = start;
@@ -43,7 +45,7 @@ export function suggest() {
 function take(i) {
   const one = found[i];
   const box = $('text');
-  box.setRangeText(one.name ? `@${one.name} ` : '', from, box.selectionStart, 'end');
+  box.setRangeText(one.name ? `@${one.name} ` : one.put ?? '', from, box.selectionStart, 'end');
   typed();
   suggest();
   one.act?.();
