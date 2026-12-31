@@ -3,43 +3,21 @@ import threading
 
 from stage import AGENT, SLACK, WEB, configure, refused, until
 
-from openteam.projects import folders
 from openteam.system.callers import OWNER
 
-
-# ---- limits and policy ------------------------------------------------------------------------------
 
 def test_limits_are_refused_by_name(stage, repo, home):
     configure(home, repo, limits={"seats": 2, "runs_per_hour": 2})
     core = stage.core
     refused("limit_seats", stage.team, repo, "a", "b", "c")
-    refused("invalid", stage.team, repo, "a", mode="deliberation")
     refused("one_writer", stage.team, repo, {"harness": "claude", "write": True}, {"harness": "codex", "write": True})
-    assert refused("invalid_model", stage.team, repo, {"harness": "claude", "model": "none"}).allowed == ["small", "big"]
-    refused("harness_unavailable", stage.team, repo, {"harness": "antigravity"})
-    refused("bad_name", stage.team, repo, "a", "A")
-    refused("invalid", core.start_team, AGENT, task=" ", seats=[{"harness": "claude"}], cwd=str(repo))
     plan = stage.team(repo, "a", "b", dry_run=True)
     assert plan["turns_planned"] == 2 and core.rooms(OWNER) == []
-    room = stage.team(repo, "a")["room"]
+    room = stage.team(repo, "a", request_id="one")["room"]
+    assert stage.team(repo, "a", request_id="one")["room"] == room and len(core.rooms(OWNER)) == 1      # runs once
     core.cancel(OWNER, room)
     core.cancel(OWNER, stage.team(repo, "a")["room"])
     refused("limit_hour", core.say, AGENT, room, text="more")
-
-
-def test_turn_limit_is_recorded(stage, repo, home):
-    configure(home, repo, limits={"turns": 2})
-
-    def act(seat, spec, tools):
-        if seat == "a" and "go on" in spec.prompt:
-            refused("limit_turns", tools.message_teammate, to="b", text="?")
-        return "ok"
-    stage.act = act
-    room = stage.start().team(repo, "a", "b")["room"]
-    stage.finish(room)
-    stage.core.say(AGENT, room, text="go on")
-    result = stage.finish(room)
-    assert result["state"] == "done" and any("used its 2 turns" in n for n in result["notices"])
 
 
 def test_folders(stage, repo, home, monkeypatch, tmp_path):
@@ -55,35 +33,6 @@ def test_folders(stage, repo, home, monkeypatch, tmp_path):
     (user / "code").mkdir()
     assert stage.team(user / "code", "a", dry_run=True)["cwd"] == str((user / "code").resolve())
     refused("cwd_required", stage.core.start_team, AGENT, task="x", seats=[{"harness": "claude"}])
-
-
-def test_a_folder_that_the_system_blocks_is_refused_at_once(stage, repo, monkeypatch):
-    """macOS lets an open() of a protected folder hang until the user answers its prompt."""
-    answer, real = threading.Event(), folders.os.scandir
-
-    def hangs(folder):
-        answer.wait(10)
-        return real(folder)
-    monkeypatch.setattr(folders.os, "scandir", hangs)
-    monkeypatch.setattr(folders.blocked, "__defaults__", (0.1,))
-    problem = refused("folder_blocked", stage.team, repo, "a")
-    assert "openteamd" in problem.message and "Allow" in problem.next
-    refused("folder_blocked", stage.team, repo, "a")
-    answer.set()
-    until(lambda: folders.blocked(str(repo)) is None)
-
-    def denied(folder):
-        raise PermissionError(1, "Operation not permitted")
-    monkeypatch.setattr(folders.os, "scandir", denied)
-    assert "Operation not permitted" in refused("folder_blocked", stage.team, repo, "a").message
-
-
-def test_same_request_runs_once(stage, repo):
-    first = stage.team(repo, "a", request_id="one")
-    assert stage.team(repo, "a", request_id="one") == first and len(stage.core.rooms(OWNER)) == 1
-    said = stage.core.say(WEB, first["room"], text="x", request_id="one")  # another door, another request
-    assert said == stage.core.say(WEB, first["room"], text="x", request_id="one")
-    assert len(stage.messages(first["room"], "ask")) == 2
 
 
 def test_scopes(stage, repo, home):

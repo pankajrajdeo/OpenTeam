@@ -130,7 +130,6 @@ class FakeSlack:
         row = next(m for m in self.messages if m["ts"] == args["ts"])
         row["text"] = args["text"]
         row["blocks"] = self.blocks(args.get("blocks"))
-        row.setdefault("edits", []).append((time.time(), args["text"]))
         return {"ts": args["ts"]}
 
     @staticmethod
@@ -156,7 +155,7 @@ class FakeSlack:
 
     @staticmethod
     def shown(m, args):
-        hidden = {"channel", "args", "edits"} | (set() if args.get("include_all_metadata") else {"metadata"})
+        hidden = {"channel", "args"} | (set() if args.get("include_all_metadata") else {"metadata"})
         return {k: v for k, v in m.items() if k not in hidden}
 
 

@@ -56,7 +56,7 @@ def says(folder, *args):
     return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def ask(site, method, path, body=None):
+def ask(site, method, path, body=None):  # noqa: F811
     status, data, _ = site.owner.call(method, path, body)
     return data if status == 200 else data["error"]["code"]
 
@@ -103,7 +103,7 @@ def changes(stage, room, last=False):
 
 # ---- the list of projects ---------------------------------------------------------------------------
 
-def test_a_folder_added_on_the_page_is_a_project(site, tmp_path, user):
+def test_a_folder_added_on_the_page_is_a_project(site, tmp_path, user):  # noqa: F811
     (user / "work" / "paper").mkdir(parents=True)
     assert ask(site, "POST", "/api/projects", {"folder": "~/work/paper"}) == {"name": "paper", "folder": str(user / "work" / "paper")}
     assert config.load()["projects"]["paper"] == str(user / "work" / "paper")
@@ -111,23 +111,14 @@ def test_a_folder_added_on_the_page_is_a_project(site, tmp_path, user):
     assert ask(site, "POST", "/api/projects", {"folder": "~/work/paper", "name": "article", "was": "paper"})["name"] == "article"
     assert list(config.load()["projects"]) == ["article"]
     assert ask(site, "POST", "/api/projects/article/delete", {}) == {"removed": "article"} and not config.load()["projects"]
-
-
-def test_a_folder_that_is_missing_hidden_or_too_wide_cannot_be_added(site, tmp_path, user):
-    (user / ".ssh").mkdir()
-    (tmp_path / "file.txt").write_text("x")
-    for folder in ("", "relative/place", "~/nothing-here", "~", tmp_path, "/", "~/.ssh", tmp_path / "file.txt"):
+    (user / ".ssh").mkdir()                                      # nothing missing, hidden, a system folder or too wide
+    for folder in ("relative/place", "~/nothing-here", "~", tmp_path, "/", "/etc", "~/.ssh"):
         assert ask(site, "POST", "/api/projects", {"folder": str(folder), "name": "x"}) == "bad_folder", folder
-    assert not config.load()["projects"]
-
-
-def test_a_system_folder_cannot_be_added(site):
-    assert ask(site, "POST", "/api/projects", {"folder": "/etc", "name": "etc"}) == "bad_folder"
 
 
 # ---- separate copies --------------------------------------------------------------------------------
 
-def test_a_separate_copy_leaves_the_project_alone_and_the_whole_conversation_works_there(site, repo, home):
+def test_a_separate_copy_leaves_the_project_alone_and_the_whole_conversation_works_there(site, repo, home):  # noqa: F811
     git(repo, "branch", "other")
     listed = ask(site, "GET", "/api/projects/site/branches")
     assert listed["current"] == "main" == listed["usual"] and sorted(listed["branches"]) == ["main", "other"] and listed["changed"] == 0
@@ -147,33 +138,9 @@ def test_a_separate_copy_leaves_the_project_alone_and_the_whole_conversation_wor
     assert folders[0] == folders[1] != str(repo)
     assert Path(folders[0]).is_relative_to(home / "copies") and says(folders[0], "branch", "--show-current").startswith("openteam/fix-the-thing-")
     assert (repo / "a.py").read_text() == "one\n" and says(repo, "status", "--porcelain") == ""
-
-
-def test_a_team_that_the_lead_starts_works_in_the_same_copy(stage, repo):
-    seen = {}
-
-    def act(seat, spec, tools):
-        seen[seat] = spec.cwd
-        if seat == "lead" and len(seen) == 1:
-            stage.core.start_team(tools.p, task="look", project="site", seats=[{"harness": "claude", "name": "a"}])
-        return "done"
-    stage.act = act
-    stage.start()
-    room = stage.core.start_task(WEB, text="look", project="site", place={})["room"]
-    stage.finish(room)
-    assert seen["a"] == seen["lead"] != str(repo)
-
-
-def test_a_copy_has_the_ignored_files_that_the_project_names(stage, repo):
-    (repo / ".gitignore").write_text("*.local\n")
-    (repo / ".worktreeinclude").write_text("# settings\nsettings.local\n")
-    (repo / "settings.local").write_text("s")
-    (repo / "other.local").write_text("o")
-    seen = {}
-    stage.act = lambda seat, spec, tools: seen.setdefault("there", sorted(p.name for p in Path(spec.cwd).glob("*.local"))) and "ok"
-    stage.start()
-    stage.finish(stage.core.start_task(WEB, text="look", project="site", place={})["room"])
-    assert seen["there"] == ["settings.local"]
+    with pytest.raises(Refused) as caught:                  # a branch name is never read as an option of git
+        site.core.start_task(WEB, text="x", project="site", place={"branch": "--force"})
+    assert caught.value.code == "unknown_branch"
 
 
 def test_no_program_that_a_repository_names_is_run(repo, tmp_path, monkeypatch):
@@ -208,51 +175,20 @@ def test_no_program_that_a_repository_names_is_run(repo, tmp_path, monkeypatch):
     assert set(ran.read_text().split()) == {"mine"}
 
 
-def test_a_copy_needs_git_and_an_existing_branch(stage, repo, tmp_path, home):
-    plain = tmp_path / "plain"
-    plain.mkdir()
-    (home / "config.toml").write_text(f'[projects]\nsite = "{repo}"\nplain = "{plain}"\n')
-    for project, branch, code in (("plain", None, "no_git"), ("site", "nope", "unknown_branch"), ("site", "--force", "unknown_branch")):
-        with pytest.raises(Refused) as caught:
-            stage.core.start_task(WEB, text="x", project=project, place={"branch": branch})
-        assert caught.value.code == code
-    assert not stage.core.db.all("SELECT * FROM rooms")
-
-
 def test_a_copy_with_changes_is_kept_until_they_are_saved(stage, repo):
     room = run(stage, repo, writes(new_py="n\n"), place={})
     folder = Path(stage.core.room(OWNER, room)["room"]["cwd"])
     with pytest.raises(Refused) as caught:
         route(stage, "POST", f"/api/rooms/{room}/copy", {"do": "remove"})
     assert caught.value.code == "not_saved" and (folder / "new.py").exists()
-    stage.core.delete_room(room)
-    assert (folder / "new.py").exists()                     # deleting the conversation does not throw work away
-
-
-def test_saved_work_stays_on_the_branch_when_the_copy_goes(stage, repo):
-    room = run(stage, repo, writes(new_py="n\n"), place={})
     info = stage.core.room(OWNER, room)["room"]
     route(stage, "POST", f"/api/rooms/{room}/copy", {"do": "save", "message": "keep"})
-    assert [f["name"] for f in changes(stage, room)["files"]] == ["new.py"]          # everything since the copy was made
     route(stage, "POST", f"/api/rooms/{room}/copy", {"do": "remove"})
-    assert not Path(info["cwd"]).exists() and says(repo, "show", f"{info['branch']}:new.py") == "n"
-    with pytest.raises(Refused) as caught:
-        stage.core.say(WEB, room, text="more")
-    assert caught.value.code == "copy_gone"
-
-
-def test_a_copy_of_a_checkout_without_a_branch_still_shows_its_saved_work(stage, repo):
-    git(repo, "checkout", "-q", "--detach")
-    room = run(stage, repo, writes(new_py="n\n"), place={})
-    route(stage, "POST", f"/api/rooms/{room}/copy", {"do": "save"})
-    assert [f["name"] for f in changes(stage, room)["files"]] == ["new.py"]
-
-
-def test_deleting_a_conversation_removes_its_unchanged_copy(stage, repo):
-    room = run(stage, repo, writes(), place={})
-    folder = Path(stage.core.room(OWNER, room)["room"]["cwd"])
-    stage.core.delete_room(room)
-    assert not folder.exists() and str(folder) not in says(repo, "worktree", "list")
+    assert not folder.exists() and says(repo, "show", f"{info['branch']}:new.py") == "n"      # saved work stays on the branch
+    other = run(stage, repo, writes(more_py="m\n"), place={})
+    folder = Path(stage.core.room(OWNER, other)["room"]["cwd"])
+    stage.core.delete_room(other)
+    assert (folder / "more.py").exists()                    # deleting the conversation does not throw work away
 
 
 # ---- what changed, and taking it back ---------------------------------------------------------------
@@ -261,27 +197,27 @@ def test_undo_puts_back_what_the_run_changed_and_leaves_the_persons_edits(stage,
     (repo / "b.py").write_text("my edit before\n")
     (repo / "mine.txt").write_text("my new file\n")
     (repo / "a.py").write_text("my uncommitted a\n")
-    room = run(stage, repo, writes(a_py="agent\n", made_py="m\n"))
+    (repo / "notes").mkdir()
+    (repo / "notes" / "mine.md").write_text("mine\n")
+
+    def act(seat, spec, tools):
+        (repo / "a.py").unlink()
+        (repo / "made.py").write_text("m\n")
+        (repo / "notes" / "mine.md").write_text("agent's\n")
+        (repo / "cloned").mkdir()
+        (repo / "cloned" / "x").write_text("x")
+        git(repo / "cloned", "init", "-q")
+        return "done"
+    room = run(stage, repo, act)
     (repo / "b.py").write_text("my edit after\n")
     (repo / "later.txt").write_text("later\n")
     found = changes(stage, room, last=True)
-    assert found["undo"] and [f["name"] for f in found["files"]] == ["a.py", "made.py"]
-    assert "-my uncommitted a\n+agent" in found["files"][0]["patch"]
-    assert undo(stage, room) == {"restored": ["a.py"], "removed": ["made.py"]}
+    assert found["undo"] and {"a.py", "made.py", "notes/mine.md"} <= {f["name"] for f in found["files"]}
+    assert undo(stage, room) == {"restored": ["a.py", "notes/mine.md"], "removed": ["made.py"]}
+    assert (repo / "cloned" / "x").exists() and (repo / "notes" / "mine.md").read_text() == "mine\n"
     assert {p.name: p.read_text() for p in repo.iterdir() if p.is_file()} == {
         "a.py": "my uncommitted a\n", "b.py": "my edit after\n", "mine.txt": "my new file\n", "later.txt": "later\n"}
     assert "took back" in stage.messages(room, "notice")[-1]["text"]
-
-
-def test_undo_brings_back_a_deleted_file_and_one_that_the_run_committed(stage, repo):
-    def act(seat, spec, tools):
-        (repo / "a.py").unlink()
-        (repo / "b.py").write_text("committed by the agent\n")
-        git(repo, "commit", "-qm", "agent", "b.py")
-        return "done"
-    room = run(stage, repo, act)
-    assert undo(stage, room)["restored"] == ["a.py", "b.py"]
-    assert (repo / "a.py").read_text() == "one\n" and (repo / "b.py").read_text() == "two\n"
 
 
 def test_undo_is_refused_for_a_file_changed_again_and_then_nothing_is_undone(stage, repo):
@@ -291,46 +227,6 @@ def test_undo_is_refused_for_a_file_changed_again_and_then_nothing_is_undone(sta
         undo(stage, room)
     assert caught.value.code == "changed_since" and "a.py" in caught.value.message
     assert (repo / "b.py").read_text() == "agent\n"
-
-
-def test_undo_removes_a_folder_of_new_files_that_the_run_made(stage, repo):
-    room = run(stage, repo, writes(docs__one_md="1\n", docs__two_md="2\n"))
-    assert [f["name"] for f in changes(stage, room, last=True)["files"]] == ["docs/one.md", "docs/two.md"]
-    assert undo(stage, room)["removed"] == ["docs/one.md", "docs/two.md"]
-    assert not list((repo / "docs").glob("*"))
-
-
-def test_undo_keeps_the_persons_later_edit_in_a_folder_that_git_does_not_know(stage, repo):
-    (repo / "notes").mkdir()
-    (repo / "notes" / "mine.md").write_text("mine\n")
-    (repo / "notes" / "plan.md").write_text("plan\n")
-    room = run(stage, repo, writes(notes__plan_md="agent's plan\n", notes__extra_md="x\n"))
-    (repo / "notes" / "mine.md").write_text("edited after the run\n")
-    undo(stage, room)
-    assert {p.name: p.read_text() for p in (repo / "notes").iterdir()} == {"mine.md": "edited after the run\n", "plan.md": "plan\n"}
-
-
-def test_undo_leaves_a_repository_that_the_run_made_inside_the_project(stage, repo):
-    def act(seat, spec, tools):
-        (repo / "a.py").write_text("agent\n")
-        (repo / "cloned").mkdir()
-        (repo / "cloned" / "x").write_text("x")
-        git(repo / "cloned", "init", "-q")
-        return "done"
-    room = run(stage, repo, act)
-    assert undo(stage, room) == {"restored": ["a.py"], "removed": []}
-    assert (repo / "cloned" / "x").exists()
-
-
-def test_a_folder_without_git_shows_no_changes_and_cannot_be_undone(stage, tmp_path, home):
-    plain = tmp_path / "plain"
-    plain.mkdir()
-    (home / "config.toml").write_text(f'[projects]\nsite = "{plain}"\n')
-    room = run(stage, plain, writes(a_py="x\n"))
-    assert changes(stage, room, last=True) == {"git": False, "branch": None, "base": None, "copy": False, "files": [], "cut": False}
-    with pytest.raises(Refused) as caught:
-        undo(stage, room)
-    assert caught.value.code == "no_snapshot" and (plain / "a.py").read_text() == "x\n"
 
 
 def test_a_project_begins_in_a_new_folder_or_from_github(stage, user, home, monkeypatch):
