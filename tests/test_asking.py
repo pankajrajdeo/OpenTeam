@@ -47,7 +47,7 @@ def run(tmp_path, harness, prompt, decide=lambda q: True, ask=True, write=True, 
 def test_only_what_the_person_allows_is_done(tmp_path, harness):
     result, questions, steps, _ = run(tmp_path, harness, "[[fake do=touch yes.txt]][[fake do=touch no.txt]][[fake edit=made.txt]]",
                                       lambda q: "no.txt" not in q["title"])
-    assert (result.status, result.text) == ("done", f"fake {harness} answer"), result
+    assert (result.status, result.text) == ("done", f"fake {adapters.get(harness).program} answer"), result
     assert sorted(p.name for p in (tmp_path / "work").iterdir()) == ["made.txt", "yes.txt"]
     assert [(q["kind"], q["title"]) for q in questions] == [("command", "touch yes.txt"), ("command", "touch no.txt"), ("edit", "made.txt")]
     assert questions[0]["detail"]["command"] == "touch yes.txt" and "+new" in questions[2]["detail"]["diff"]
@@ -62,8 +62,9 @@ def test_what_steers_agents_is_never_allowed_in_one_go(tmp_path, harness):
     assert [q["wide"] for q in questions] == [True, False, False, False, False]
 
 
-def test_where_changes_are_allowed_claude_asks_only_beyond_the_files_of_the_project(tmp_path):
-    _, questions, steps, _ = run(tmp_path, "claude", "[[fake edit=a.txt]][[fake edit=CLAUDE.md]][[fake edit=../out.txt]][[fake do=touch b.txt]]", lambda q: False, edits=True)
+@pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.asks and not a.writes_confined])
+def test_where_changes_are_allowed_it_asks_only_beyond_the_files_of_the_project(tmp_path, harness):
+    _, questions, steps, _ = run(tmp_path, harness, "[[fake edit=a.txt]][[fake edit=CLAUDE.md]][[fake edit=../out.txt]][[fake do=touch b.txt]]", lambda q: False, edits=True)
     assert [q["title"] for q in questions][0] == "CLAUDE.md" and len(questions) == 3 and "touch b.txt" in questions[2]["title"]
     assert [p.name for p in (tmp_path / "work").iterdir()] == ["a.txt"] and [s["state"] for s in steps.values()] == ["done", "denied", "denied", "denied"]
 
@@ -86,7 +87,7 @@ def field(message="Which day?", **fields):
     return {"message": message, "requestedSchema": {"type": "object", "properties": fields}}
 
 
-@asking
+@pytest.mark.parametrize("harness", ["claude", "codex"])      # Antigravity hands no question of a tool server on
 @pytest.mark.parametrize("asked,said,content", [
     (field(day={"type": "string", "enum": ["Mon", "Tue"]}), ["Friday", "2"], {"day": "Tue"}),
     (field("Delete it?"), ["yes"], {}),
@@ -142,6 +143,37 @@ def test_a_session_goes_on_and_a_lost_one_is_reported(tmp_path, harness, monkeyp
     assert second.status == "done" and second.session_id == first.session_id
     monkeypatch.setenv("FAKE_CLI", "[[fake lost]]")
     assert run(tmp_path, harness, "three", session_id=first.session_id)[0].status == "session_lost"
+
+
+@pytest.mark.parametrize("name,given", [
+    ("invoke_subagent", {"Prompt": "x"}), ("write_file", {"Content": "x"}), ("edit_file", {"Path": "/a", "Edits": ["x"]}), ("run_command", {"Command": "ls"}), ("run_command", ["ls"]),
+    ("manage_task", {"Action": "restart"}), ("search_web", {"query": "x"}), ("call_mcp_tool", {"ServerName": "theirs", "ToolName": "x"})])
+def test_what_antigravity_asks_and_nobody_understands_is_a_no(tmp_path, name, given):
+    result, questions, *_ = run(tmp_path, "antigravity", f"[[fake use={name} {json.dumps(given)} ]]")
+    assert not questions and result.status == "done" and "not done" in result.text and result.denied == [name]
+
+
+def test_what_antigravity_types_into_a_running_command_is_asked_for(tmp_path):
+    _, questions, *_ = run(tmp_path, "antigravity", '[[fake use=manage_task {"Action": "send_input", "TaskId": "t", "Input": "rm -r ."} ]]')
+    assert [(q["title"], q["wide"]) for q in questions] == [("rm -r .", False)]
+
+
+def test_a_tool_that_antigravity_used_without_asking_ends_the_turn(tmp_path):
+    result, questions, *_ = run(tmp_path, "antigravity", "[[fake unasked]][[fake do=touch a.txt]][[fake do=touch b.txt]]")
+    assert not questions and result.status == "failed" and "without asking" in result.error
+
+
+def test_the_hook_of_antigravity_asks_for_each_tool_and_refuses_the_rest(tmp_path):
+    """It stands before the tools for which Antigravity itself has no rule."""
+    adapter = adapters.get("antigravity")
+    command = json.loads((adapter.furnish() / "config" / "hooks.json").read_text())["openteam"]["PreToolUse"][0]["hooks"][0]["command"]
+
+    def decision(turn, name):
+        done = subprocess.run(command, shell=True, input=json.dumps({"toolCall": {"name": name}}), env={"OPENTEAM_TURN": turn} if turn else {}, capture_output=True, text=True)
+        return json.loads(done.stdout).get("decision")
+    assert [decision("ask", n) for n in ("manage_task", "run_command", "read_file", "invoke_subagent", "unheard_of")] == ["force_ask"] * 3 + ["deny"] * 2
+    assert [decision("read", n) for n in ("read_file", "call_mcp_tool", "write_file", "run_command", "manage_task")] == [None, None, "deny", "deny", "deny"]
+    assert decision(None, "run_command") is None
 
 
 def test_codex_takes_a_thread_out_of_the_archive_and_works_in_no_looser_sandbox(tmp_path, monkeypatch):

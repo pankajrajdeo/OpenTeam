@@ -111,6 +111,10 @@ def subs(harness: str) -> dict:
     return {"ok": get(harness).subs, "note": get(harness).subs_note, "fixed": get(harness).subs_fixed}
 
 
+def session_form(harness: str) -> str:
+    return get(harness).session_form
+
+
 SUB = {"depth": 2, "at_once": 3, "model": "same", "effort": None}
 
 

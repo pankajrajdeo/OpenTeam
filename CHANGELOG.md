@@ -38,7 +38,8 @@ The first public version.
 - Slack, Microsoft Teams and Telegram are connected on the page. In them: live progress with the plan and the last steps, choices and (if you switch it on) approvals as buttons, files both ways.
 - `openteam app install` builds a small Mac app on your computer: the page in a window of its own, always signed in, a menu bar item and notices. The browser’s sign-in now counts its 30 days from the last use.
 - Reached from any MCP client, from a local web page, and from Slack or Telegram (Microsoft Teams as a preview).
-- Agents are read-only unless one is given write access. Work from Slack and the web page needs a grant made on the computer, and only an agent with an operating system sandbox may write for it.
+- Agents are read-only unless one is given write access. Work from Slack and the web page needs a grant made on the computer, and there an agent without an operating system sandbox (Claude Code, Antigravity) asks before each command.
+- Antigravity can ask you before each change and command, like Claude Code and Codex, so its members can change files when work starts from the page. Members on Antigravity begin a new session once after this update, and get the conversation again.
 - GitHub Copilot CLI is there as an **experiment**: it was written from its documentation and never tried with the real program.
-- `openteam doctor` says when an installed CLI is newer than the version that was tried: claude 2.1.311, codex 0.180.0, antigravity 1.6.6.
+- `openteam doctor` says when an installed CLI is newer than the version that was tried: claude 2.1.311, codex 0.180.0, antigravity 1.6.7.
 - Needs Python 3.11 or later, and macOS. On Linux the tests pass, but you start the daemon yourself.

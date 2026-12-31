@@ -52,7 +52,7 @@ def test_antigravity_rules(tmp_path):
     argv, _, _ = build(tmp_path, "antigravity")
     rules = json.loads(argv[argv.index("--settings") + 1])["permissions"]
     assert {"write_file(*)", "command(*)"} <= set(rules["deny"])
-    assert argv[argv.index("--agent") + 1] == "openteam-reader"
+    assert argv[argv.index("--agent") + 1] == "openteam-member"
     assert argv[argv.index("--mode") + 1] == "accept-edits"  # the default mode reads files anywhere
     assert f"read_file({tmp_path.resolve()})" in rules["allow"] and "read_file(*)" not in rules["allow"]
     config = tmp_path / "run" / ".agents" / "mcp_config.json"

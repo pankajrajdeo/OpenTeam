@@ -21,8 +21,10 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake call=SERVER]]          codex: ask to use a tool server of the person
     [[fake elicit={json}]]        a question of the tool server "tracker"; the answer is what it got back, and what the agent was told (claude and codex)
     [[fake subs]]                 start a sub-agent that starts one itself, if the turn may (claude and codex)
-    [[fake do=COMMAND]]           run a command, after asking when the turn asks (may repeat; claude and codex)
+    [[fake do=COMMAND]]           run a command, after asking when the turn asks (may repeat; not copilot)
     [[fake edit=PATH]]            the same for writing "new" into a file
+    [[fake use=NAME {json}]]      agy acp: ask to use this tool; the answer is what it was told after a no
+    [[fake unasked]]              agy acp: do them without asking
     [[fake tool=NAME {json}]]     call a tool on the seat MCP server over HTTP (may repeat)
     [[fake:codex answer=x]]       only for that harness (claude, codex, agy, copilot)
     [[fake error=text]]           end with this error
@@ -550,6 +552,80 @@ def codex(argv):
                                        "output_tokens": 5 * count})
 
 
+def agy_asks(line):
+    """`agy acp`: one turn of the Agent Client Protocol, as 1.6.7 speaks it."""
+    def reply(message, **result):
+        emit(jsonrpc="2.0", id=message["id"], result=result)
+
+    def tell(**update):
+        emit(jsonrpc="2.0", method="session/update", params={"sessionId": session, "update": update})
+    with open(os.path.join(after("--gemini-dir"), "antigravity-cli", after("--cli_dir_name"), "settings.json")) as handle:
+        settings = json.load(handle)
+    assert settings["toolPermission"] == "strict" and not settings["permissions"]["allow"] and os.environ["OPENTEAM_TURN"] == "ask"
+    resumed, always = line["params"].get("sessionId"), os.environ.get("FAKE_CLI", "")
+    if resumed and "[[fake lost]]" in always:
+        emit(jsonrpc="2.0", id=line["id"], error={"code": -32603, "message": f"Failed to read session {resumed}; retry, or load it with session/load"})
+        line = read_event()
+        assert line["method"] == "session/load", line
+        emit(jsonrpc="2.0", id=line["id"], error={"code": -32002, "message": f"Session not found: {resumed}"})
+        read_event()
+    session = resumed or str(uuid.uuid4())
+    room = next((s for s in line["params"]["mcpServers"] if s["name"] == "room"), None)
+    reply(line, sessionId=session)
+    options = {"mode": "auto", "model": "gemini-4-neon", "thought_level": "high"}
+    while (line := read_event())["method"] == "session/set_config_option":
+        options[line["params"]["configId"]] = line["params"]["value"]
+        reply(line, configOptions=[{"id": k, "currentValue": v} for k, v in options.items()])
+    assert options["mode"] == "default", options
+    prompt = line["params"]["prompt"][0]["text"]
+    log("agy", prompt)
+    token = room and room["headers"][0]["value"].split(" ", 1)[1]
+    session, found, answer, work = act("agy", prompt, session, room and room["url"], token)
+    work()
+
+    def use(number, name, given, asks=True, status="completed", **more):
+        """One call of a tool: told, asked for, done. Returns whether it was allowed."""
+        call = {"toolCallId": f"call_{number}", "name": name, "kind": "other", "title": name, "rawInput": given}
+        tell(sessionUpdate="tool_call", status="in_progress", **call)
+        if asks:
+            emit(jsonrpc="2.0", id=str(number), method="session/request_permission", params={"sessionId": session, "toolCall": {**call, "status": "pending"}, "options": [
+                {"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "deny", "name": "Deny", "kind": "reject_once"}]})
+            said = read_event()
+            assert said["id"] == str(number) and said["result"]["outcome"]["outcome"] == "selected", said
+            if said["result"]["outcome"]["optionId"] != "allow":
+                tell(sessionUpdate="tool_call_update", status="failed", rawOutput="user denied permission", **call)
+                return False
+        tell(sessionUpdate="tool_call_update", status=status, **call, **{k: v() for k, v in more.items()})
+        return True
+
+    if "nomcp" in found:
+        answer = ""
+    elif room:
+        use("room", "call_mcp_tool", {"ServerName": "room", "ToolName": "read_room", "Arguments": {}})
+    for number, (what, value) in enumerate(found.get("asks", [])):
+        given = {"CommandLine": value} if what == "do" else {"Path": os.path.join(os.getcwd(), value), "Content": "new\n"}
+        if not use(number, "run_command" if what == "do" else "write_file", given, asks="unasked" not in found,
+                   rawOutput=lambda: {"output": perform(what, value), "exit_code": 0}):
+            reply(line, stopReason="end_turn", usage={"inputTokens": 0, "outputTokens": 0})      # a no ends its turn
+            line = read_event()
+            assert line["method"] == "session/prompt" and "not done" in line["params"]["prompt"][0]["text"], line
+    if "use" in found:
+        name, _, given = found["use"].partition(" ")
+        if not use("use", name, json.loads(given)):
+            reply(line, stopReason="end_turn")
+            line = read_event()
+            answer = line["params"]["prompt"][0]["text"]
+    count = turns(session)
+    if fail(found):
+        emit(jsonrpc="2.0", id=line["id"], error={"code": -32603, "message": fail(found)})
+    else:
+        tell(sessionUpdate="agent_message_chunk", content={"type": "text", "text": answer}, messageId=f"step-{count}")
+        marked(session, f"step-{count}", count)
+        reply(line, stopReason="end_turn", usage={"inputTokens": 100, "cachedReadTokens": 40, "outputTokens": 5})
+    while sys.stdin.readline():
+        pass
+
+
 def agy(argv):
     if argv[:2] == ["login", "--status"]:
         return
@@ -566,8 +642,9 @@ def agy(argv):
         assert after("--gemini-dir"), argv
         emit(jsonrpc="2.0", id=read_event()["id"], result={"protocolVersion": 1})
         line = read_event()
+        if line["method"] != "session/fork":
+            return agy_asks(line)
         log("agy", json.dumps(line))
-        assert line["method"] == "session/fork", line
         new = copied(line["params"]["sessionId"], line["params"]["_meta"]["jetbrains"]["air"]["fork"]["messageId"])
         return emit(jsonrpc="2.0", id=line["id"], **({"result": {"sessionId": new}} if new else {"error": {"code": -32602, "message": "message not found"}}))
     line = sys.stdin.read()
