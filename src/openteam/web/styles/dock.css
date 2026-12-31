@@ -276,6 +276,21 @@
   .yours-card.decides > .acts > .main {
     margin-left: auto;
   }
+  /* With large text or a very narrow phone, "More below" is its arrow alone, so that the answers stay on one line. */
+  .yours-card.decides > .acts {
+    container-type: inline-size;
+    font-size: var(--t14);
+  }
+  @container (max-width: 23em) {
+    .yours-card.decides > .acts > .below {
+      min-width: var(--control);
+      padding: 0;
+      font-size: 0;
+    }
+    .yours-card.decides > .acts > .b:not(.first, .below) {
+      padding-inline: var(--s8);
+    }
+  }
 }
 @media (max-width: 700px), (pointer: coarse) {
   .asks.keyed .key-hint,
