@@ -7,7 +7,8 @@ import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { capital } from '../../../parts/words.js';
 import { api } from '../../../app/server.js';
 import { command } from '../ms-steps.js';
-import { agents, changed, look, markOf, show } from './data.js';
+import { TRIED, agents, changed, look, markOf, show } from './data.js';
+import { beta, betaNote } from '../../../parts/beta.js';
 
 const out = (a) => h('a', { href: a.site, target: '_blank', rel: 'noopener noreferrer' }, `About ${a.label}`);
 
@@ -23,12 +24,13 @@ function add(a) {
     look(a.id);
   }, h('p', {}, a.installed ? `${a.label} is on this computer. Your team uses it with the account that you have there.` : `${a.label} is not on this computer yet. Install it in a terminal with the line of its maker, then come back.`),
   a.installed || !a.install ? '' : command(a.install),
+  TRIED.has(a.id) ? '' : betaNote(a.label),
   h('p', { class: 'small quiet' }, a.note ? `${capital(a.note)}. ` : '', out(a)),
   h('div', { class: 'acts' }, cancel(), submit(a.installed ? 'Add and try' : 'It is installed'))));
 }
 
 const tile = (a) => h('button', { type: 'button', class: 'service', 'aria-label': `Add ${a.label}: ${a.about}`, onclick: () => add(a) }, markOf(a.id),
-  h('span', {}, h('b', {}, a.label), h('small', {}, a.about)), a.installed ? h('span', { class: 'pill' }, 'Installed') : icon('plus', 's'));
+  h('span', {}, h('b', {}, a.label, TRIED.has(a.id) ? '' : beta()), h('small', {}, a.about)), a.installed ? h('span', { class: 'pill' }, 'Installed') : icon('plus', 's'));
 
 export function gallery(custom) {
   const rest = agents.data.known.filter((a) => !a.added).sort((a, b) => b.installed - a.installed);

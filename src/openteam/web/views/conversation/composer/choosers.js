@@ -18,7 +18,7 @@ import { brand } from '../../../parts/brand.js';
 import { running, stop } from '../../head.js';
 import { WAYS, figure, inOrder } from './ways.js';
 
-export const ACCESS = { read: ['Only reads', 'eye'], ask: ['Asks first', 'asks'], write: ['Changes files', 'edit'] };
+export const ACCESS = { read: ['Read only', 'eye'], ask: ['Ask before changes', 'asks'], write: ['Work without asking', 'edit'] };
 const members = () => people().filter((p) => p.name !== 'crew' && !p.team && !p.seat);
 
 /* ---------- names in the text ---------- */
@@ -102,7 +102,7 @@ export function pickPlace(button) {
   if (!app.id) {
     const project = projectNow();
     if (project) branches(project, true).then(() => button.menu?.again());
-    return pick(button, 'Where your team works', () => [...projects(project), project ? { ...where(project), foot: true } : null, ...(project ? gitHub(project).map((i) => ({ ...i, foot: true })) : []), app.me?.device ? null : { title: 'Add a project…', icon: 'plus', foot: true, act: () => addProject((name) => choose({ project: name })) }]);
+    return pick(button, 'Where your team works', () => [...projects(project), project && branchesNow(project)?.git !== false ? { ...where(project), foot: true } : null, ...(project ? gitHub(project).map((i) => ({ ...i, foot: true })) : []), app.me?.device ? null : { title: 'Choose a folder…', icon: 'plus', foot: true, act: () => addProject((name) => choose({ project: name })) }]);
   }
   const { room } = setting();
   if (room?.project) branches(room.project, true).then(() => button.menu?.again());
@@ -154,7 +154,7 @@ function projects(project) {
 
 function where(project) {
   const found = branchesNow(project);
-  return { title: 'Work in', value: !choice.copy ? found?.current ?? 'The folder' : choice.branch ? `Copy of ${choice.branch}` : 'Separate copy', icon: choice.copy ? 'sheets' : 'branch', more: () => (found ? places(project, found) : [{ text: 'Reading its branches…' }]) };
+  return { title: 'Work in', value: !choice.copy ? 'My files' : choice.branch ? `Copy of ${choice.branch}` : 'A copy', icon: choice.copy ? 'sheets' : 'branch', more: () => (found ? places(project, found) : [{ text: 'Reading its branches…' }]) };
 }
 
 function places(project, found) {
@@ -162,8 +162,8 @@ function places(project, found) {
   const others = found.branches.filter((b) => b !== found.current);
   return [
     others.length > LONG ? { find: 'Search branches' } : null,
-    { title: 'The folder itself', icon: 'folder', about: found.git ? `On ${now}${found.changed ? `, ${count(found.changed, 'file', 'files')} not committed` : ''}` : 'It is not a git repository, so there are no copies.', checked: !choice.copy, act: () => choose({ copy: false, branch: null }) },
-    found.git ? { title: 'A separate copy', icon: 'sheets', about: `A new branch from ${now}. Your folder stays as it is.`, checked: choice.copy && !choice.branch, act: () => choose({ copy: true, branch: null }) } : null,
+    { title: 'My files', icon: 'folder', about: found.git ? `On ${now}${found.changed ? `, ${count(found.changed, 'file', 'files')} not committed` : ''}` : 'It is not a git repository, so there are no copies.', checked: !choice.copy, act: () => choose({ copy: false, branch: null }) },
+    found.git ? { title: 'A copy; my files stay as they are', icon: 'sheets', about: `A new branch from ${now}.`, checked: choice.copy && !choice.branch, act: () => choose({ copy: true, branch: null }) } : null,
     ...(others.length ? [{ heading: 'A separate copy of' }, ...others.slice(0, 200).map((b) => ({ title: b, icon: 'branch', checked: choice.copy && choice.branch === b, act: () => choose({ copy: true, branch: b }) }))] : []),
     ...[copyName(choice.branch ?? found.current), ...(app.id ? [] : gitHub(project))].filter(Boolean).map((i) => ({ ...i, foot: true })),
   ];
@@ -203,19 +203,27 @@ function access() {
   const until = project.until ? clock.format(project.until * 1000) : '';
   return [
     { heading: 'How far may your team go?' },
-    { title: 'Only read', about: 'Reads the project and changes nothing', icon: 'eye', checked: now === 'read', act: () => setAccess('read') },
-    { title: 'Ask first', about: !asks.length ? 'No program on this computer can wait for a yes' : `Each change and command waits for your yes${cannot.length ? `. ${list(cannot.map(label))} only ${cannot.length > 1 ? 'read' : 'reads'}` : ''}`, icon: 'asks', off: !asks.length, checked: now === 'ask', act: () => setAccess('ask') },
-    project.write ? { title: 'Change files without asking', about: `${until ? `Until ${until}. ` : ''}Commands run in a sandbox or ask first`, icon: 'edit', far: true, checked: now === 'write', act: () => setAccess('write') }
-      : app.me?.device ? null : { title: 'Change files without asking…', about: 'For some hours. Commands run in a sandbox or ask first', icon: 'edit', far: true, act: () => allowChanges(project.name, () => setAccess('write')) },
+    { title: 'Read only', about: 'Reads the project and changes nothing', icon: 'eye', checked: now === 'read', act: () => setAccess('read') },
+    { title: 'Ask before changes', about: !asks.length ? 'No program on this computer can wait for a yes' : `Each change and command waits for your yes${cannot.length ? `. ${list(cannot.map(label))} only ${cannot.length > 1 ? 'read' : 'reads'}` : ''}`, icon: 'asks', off: !asks.length, checked: now === 'ask', act: () => setAccess('ask') },
+    project.write ? { title: 'Work without asking', about: `${until ? `Until ${until}. ` : ''}Commands run in a sandbox or ask first`, icon: 'edit', far: true, checked: now === 'write', act: () => setAccess('write') }
+      : app.me?.device ? null : { title: 'Work without asking…', about: 'For some hours. Commands run in a sandbox or ask first', icon: 'edit', far: true, act: () => allowChanges(project.name, () => setAccess('write')) },
     project.write && project.until && !app.me?.device ? { title: 'End that permission now', icon: 'close', act: () => endChanges(project.name) } : null,
-    { line: true }, web(), hours(),
+    { line: true }, web(), ...advanced(),
   ];
 }
 export const pickAccess = (button) => pick(button, 'How far your team may go', access);
 
 // Work in a separate copy and shared work goes on for hours. A run that does so says until when.
 const HOURS = [1, 2, 4, 8, 12, 24];
+const USUAL_HOURS = 4;          // the default of `hours` in system/config.py
 const spoken = (n) => count(n, 'hour', 'hours');
+
+// Out of the way while it is the usual number.
+function advanced() {
+  const item = hours();
+  if (!item) return [];
+  return setting().room.hours === USUAL_HOURS ? [{ title: 'Advanced', about: 'How long they work without you', icon: 'clock', more: () => [item] }] : [item];
+}
 
 function hours() {
   const { room } = setting();

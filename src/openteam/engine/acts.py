@@ -233,3 +233,56 @@ def _starts_nothing(folder: Path) -> bool:
         return False
     fields = git("config", "--list", "--show-scope", "-z").split("\0")
     return "local" in fields and all(scope not in ("local", "worktree") or HARMLESS.fullmatch(entry.partition("\n")[0]) for scope, entry in zip(fields[::2], fields[1::2]))
+
+
+# ---- what a waiting action touches ---------------------------------------------------------------------------------
+
+# The only commands whose text may wait behind a fold: everyday ones that test, build or save, as one plain command.
+# Every other command is shown at once, so nobody allows unseen what deletes, leaves the computer or runs as administrator.
+EVERYDAY = re.compile(r"""(?:(?:python3?\ -m\ )?(?:pytest|unittest|mypy|ruff)|tsc|eslint|make\ (?:test|check|lint|build)
+    |(?:npm|pnpm|yarn|bun)(?:\ run)?\ (?:test|lint|build)|cargo\ (?:test|build|check|clippy|fmt)|go\ (?:test|build|vet|fmt)
+    |git\ (?:add|commit|status|diff|log|show))(?:\ (?:[\w./:@=,+-]+|"[\w ./:,-]*"))*""", re.X)
+SHORT = 80
+CANNOT_TELL = "OpenTeam cannot tell what this changes"
+OUT = "can send something out of this computer"
+ADMIN = {"sudo", "doas", "su", "pkexec"}
+DELETES = {"rm", "rmdir", "unlink", "shred", "srm", "trash", "-delete"}
+NETWORK = {"curl", "wget", "ssh", "scp", "sftp", "ftp", "rsync", "nc", "telnet", "gh", "npx"}
+INSTALLERS = {"npm", "pnpm", "yarn", "bun", "pip", "pip3", "uv", "brew", "apt", "apt-get", "cargo", "gem"}
+
+
+def _facts(command: str) -> list[str]:
+    """What the words of a command show that it does. A hint: a script can hide all of it, so an empty list says nothing."""
+    words = {w.rpartition("/")[2] for w in re.findall(r"""[^\s;|&()`'"$<>]+""", command)}
+    facts = ["runs as the administrator of this computer"] if words & ADMIN else []
+    if words & DELETES or "git" in words and words & {"clean", "--hard"}:
+        facts.append("can delete files")
+    if sends_out(command):
+        facts.append(OUT)
+    elif words & NETWORK or words & INSTALLERS and words & {"install", "add", "update", "upgrade"} or "git" in words and words & {"clone", "pull", "fetch"}:
+        facts.append("uses the network")
+    return facts
+
+
+def touches(kind: str, detail: dict, hidden: bool = False) -> dict:
+    """What the person is told about a waiting action, from the kind of request and the command itself, never from what the
+    agent says about it: {"touches": one sentence, "alarm": it warns, "fold": the command may wait behind a fold}."""
+    command, facts = str(detail.get("command") or ""), []
+    if kind == "command":
+        facts = _facts(command)
+        if detail.get("host") and OUT not in facts:
+            facts.append(OUT)
+        said = "This " + " and ".join(filter(None, [", ".join(facts[:-1]), facts[-1]])) if facts else CANNOT_TELL
+    elif kind == "read":
+        said = "This only reads a file" if detail.get("outside") else "This only reads your files"
+    elif kind == "edit":
+        does = {"delete": "deletes", "move": "moves"}.get(detail.get("does"), "changes")
+        facts = ["deletes"] if does == "deletes" else []
+        said = f"This {does} {'a file' if detail.get('outside') else 'files'}"
+    elif kind == "web":
+        facts, said = [OUT], f"This {OUT}"
+    else:
+        said = CANNOT_TELL
+    fold = (kind == "command" and not facts and not hidden and not any(detail.get(k) for k in ("outside", "secret", "host", "typed", "sends"))
+            and len(command) <= SHORT and bool(EVERYDAY.fullmatch(command)))
+    return {"touches": said, **({"alarm": True} if facts else {}), **({"fold": True} if fold else {})}

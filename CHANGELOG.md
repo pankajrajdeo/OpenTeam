@@ -9,6 +9,7 @@ The first public version.
 - What the team learns about a project is remembered by itself, for members of every program, and you can undo each piece. It waits for your yes where words of others were involved, such as a web page or a colleague's message. Longer notes are plain Markdown files that you can read and edit.
 - Everybody has a face: 103 ready-made pictures to choose from, or one of your own, for each member, the Team lead and yourself.
 - Other agents can join the team: OpenCode, Gemini CLI, Pi and more from a list, any program that speaks ACP, and any agent behind an address that speaks A2A, such as one on LangSmith. OpenCode and a local LangGraph server were tried with real turns, the others were not yet.
+- A card that waits for your yes says in plain words what the action touches, with two buttons: "Don’t allow" and "Allow once". Access has the same words everywhere: "Only talks", "Read only", "Ask before changes", "Work without asking". What was never tried in real work says "Beta", and rarely needed settings are under "Advanced".
 - `openteam` alone sets everything up after one yes, or opens the page.
 - Nobody needs a coding program beforehand: the install line and the page ask which subscription you have and run the installer of its maker after your yes. "Sign in" on the page starts the program's own sign-in.
 - macOS now asks for folders in the name of OpenTeam instead of `openteamd`. After the update it asks once more.

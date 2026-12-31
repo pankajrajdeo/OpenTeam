@@ -11,6 +11,9 @@ import { homeOf } from './talk.js';
 import { announce } from '../notices.js';
 
 const WANTS = { command: 'wants to run a command', edit: 'wants to change', read: 'wants to read', web: 'wants to open a web page', tool: 'wants to use a tool' };
+const SHORT_REASON = 120;      // a longer one stands below the heading
+const UNKNOWN = 'OpenTeam cannot tell what this changes';
+let moreOpen = false;          // whoever opened "more" once finds it open in the next card
 const careful = (words) => h('p', { class: 'careful' }, icon('warn'), words);
 const code = (text) => h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(text)));
 
@@ -24,7 +27,7 @@ function whole(a, yes, problem) {
   if (app.me?.device) { cut(); return box; }
   api(`/api/approvals/${a.id}/original`).then((all) => {
     box.replaceChildren(careful('This is all of it, as it would be done. What looks like a secret is marked. It is shown only on this computer and not saved.'),
-      ...Object.entries(all).filter(([k]) => !['step', 'why', a.kind === 'command' ? 'title' : ''].includes(k)).map(([, text]) => parts(text)));
+      ...Object.entries(all).filter(([k]) => !['step', 'why', 'typed', 'does', a.kind === 'command' ? 'title' : ''].includes(k)).map(([, text]) => parts(text)));
     for (const b of yes) b.hidden = false;
   }, (error) => { cut(); if (error.code !== 'only_here') { problem.textContent = error.message; problem.hidden = false; } });
   return box;
@@ -35,14 +38,15 @@ export function approvalCard(a, many) {
   const early = unread();
   const problem = h('p', { class: 'error', role: 'alert', hidden: true });
   const place = homeOf(a.room)?.room;
+  const here = !app.me?.device;
 
   /* what may be changed before it is allowed */
   const shown = detail.command && !detail.hidden ? code(detail.command) : '';
   const edited = detail.command && !detail.hidden && a.scopes.includes('edit') ? h('textarea', { class: 'mono', rows: Math.min(8, detail.command.split('\n').length + 1), spellcheck: 'false', 'aria-label': 'Command', hidden: true }) : null;
-  const edit = edited ? plainButton('Edit', () => {
+  const edit = edited ? plainButton('Edit the command', () => {
     edited.hidden = !edited.hidden;
     shown.hidden = !edited.hidden;
-    edit.textContent = edited.hidden ? 'Edit' : 'Keep the original';
+    edit.textContent = edited.hidden ? 'Edit the command' : 'Keep the original';
     once.textContent = edited.hidden ? 'Allow once' : 'Run this instead';
     if (edited.hidden) edited.value = detail.command; else edited.focus();
   }) : '';
@@ -57,10 +61,10 @@ export function approvalCard(a, many) {
     card.setAttribute('aria-busy', 'true');
     problem.hidden = true;
     try {
-      await api(`/api/approvals/${a.id}`, { allow, scope, note: why.value.trim() || undefined, edited: allow && edited && !edited.hidden ? edited.value : undefined }, { patience: 30000 });
+      await api(`/api/approvals/${a.id}`, { allow, scope, note: allow ? undefined : why.value.trim() || undefined, edited: allow && edited && !edited.hidden ? edited.value : undefined }, { patience: 30000 });
       const room = homeOf(a.room);
       if (room) room.approvals = room.approvals.map((x) => (x.id === a.id ? { ...x, state: allow ? 'allowed' : 'denied' } : x));
-      announce(allow ? 'Allowed.' : 'Denied.');
+      announce(allow ? 'Allowed.' : 'Not allowed.');
       hooks.refresh();
       hooks.redraw();
     } catch (error) {
@@ -73,27 +77,44 @@ export function approvalCard(a, many) {
     card.removeAttribute('aria-busy');
   };
   const once = mainButton('Allow once', decide(true, 'once'));
-  const acts = h('div', { class: 'acts' }, button('Deny…', () => { acts.hidden = true; deny.hidden = false; why.focus(); }, { class: 'first' }), edit,
-    a.scopes.includes('run') && !app.me?.device ? button(a.kind === 'edit' ? 'Allow all changes in this task' : 'Allow it for this task', decide(true, 'run'), { class: 'wide-b' }) : '', once);
-  const every = linkButton(h('span', {}, 'Allow this every time for “', h('bdi', {}, detail.routine?.name), '”'), decide(true, 'every'));
-  const all = detail.hidden ? whole(a, [...acts.children].slice(1), problem) : '';
-  const deny = h('div', { class: 'deny', hidden: true }, field(`Tell ${label(a.seat)} why not (optional)`, why),
-    h('div', { class: 'acts' }, plainButton('Back', () => { deny.hidden = true; acts.hidden = false; once.focus(); }), button('Deny', decide(false))));
+  const task = a.scopes.includes('run') && here ? button(a.kind === 'edit' ? 'Allow all changes in this task' : 'Allow it for this task', decide(true, 'run')) : '';
+  const every = a.scopes.includes('every') && here ? h('div', {}, linkButton(h('span', {}, 'Allow this every time for “', h('bdi', {}, detail.routine?.name), '”'), decide(true, 'every')),
+    h('p', { class: 'quiet small' }, 'Only this very command. You can take it back under Settings, Routines.')) : '';
+  const all = detail.hidden ? whole(a, [once, task, every].filter(Boolean), problem) : '';
+
+  // The member's reason is its own claim: it is quoted under the member's name, and what OpenTeam knows stands below it.
+  const reason = detail.why && detail.why !== a.title && detail.why !== detail.command ? visible(detail.why) : '';
+  // Never where OpenTeam warns: the large words are then its own.
+  const headed = reason && reason.length <= SHORT_REASON && !reason.includes('\n') && !(detail.alarm || detail.outside || detail.secret || detail.host);
+  const wants = `${label(a.seat)} ${WANTS[a.kind] ?? WANTS.tool}`;
+  const subject = h('span', { class: 'mono' }, visible(a.title));
+  const says = () => [`${label(a.seat)} says: “`, h('bdi', {}, reason), '”'];
+  const touches = `${detail.touches ?? UNKNOWN}${a.kind === 'edit' && !detail.outside && place?.project ? ` in ${place.project}` : ''}.`;
+  const folded = !!detail.fold && !!shown;         // the server says which command may wait out of sight
+
+  const more = h('details', { class: 'more', open: moreOpen, ontoggle: (e) => { moreOpen = e.currentTarget.open; } },
+    h('summary', {}, folded ? 'Show the command' : 'More choices'),
+    h('div', { class: 'stacked' }, folded ? [shown, edited ?? ''] : '',
+      edit || task ? h('div', { class: 'acts left' }, edit, task) : '', every,
+      field(`Tell ${label(a.seat)} why not (optional)`, why)));
 
   const card = h('section', { class: 'yours-card', 'aria-labelledby': 'asks-title' },
-    h('header', {}, icon('hand'), h('h2', { id: 'asks-title', tabindex: '-1' }, `${label(a.seat)} ${WANTS[a.kind] ?? WANTS.tool}`, a.kind === 'command' ? '' : [' ', h('span', { class: 'mono' }, visible(a.title))]),
+    h('header', {}, icon('hand'), h('h2', { id: 'asks-title', tabindex: '-1' }, headed ? says() : [wants, a.kind === 'command' ? '' : [' ', subject]]),
       h('span', { class: 'small num' }, many > 1 ? `1 of ${many}` : '')),
     h('div', { class: 'inner', tabindex: '0', role: 'region', 'aria-label': 'What will happen' },
-      detail.why && detail.why !== a.title ? h('p', { dir: 'auto' }, detail.why) : '',
-      all, shown, edited ?? '',
-      detail.diff && !detail.hidden ? diffView(detail.diff) : '', detail.input && !detail.hidden ? code(detail.input) : '',
+      detail.alarm ? careful(touches) : h('p', {}, touches),
       detail.outside ? careful('This file is outside the project, hidden, tells agents what to do, or runs by itself later. Look twice.') : '',
-      detail.sends ? careful('This sends something out of this computer.') : '',
       detail.secret ? careful('It names a file that looks like it holds keys or passwords. Allow it only if you know why it has to leave.') : '',
-      a.scopes.includes('every') && !app.me?.device ? h('div', {}, every, h('p', { class: 'quiet small' }, 'Only this very command. You can take it back under Settings, Routines.')) : '',
       detail.host ? careful(`It connects to ${visible(detail.host)}.`) : '',
+      detail.typed ? h('p', {}, visible(detail.typed)) : '',
+      headed && a.kind !== 'command' ? h('p', { class: 'quiet small' }, wants, ' ', subject) : '',
+      reason && !headed ? h('p', { dir: 'auto' }, says()) : '',
+      a.kind === 'web' && !detail.hidden && (detail.url || detail.query) ? code(detail.url || detail.query) : '',
+      all, folded ? '' : [shown, edited ?? ''],
+      detail.diff && !detail.hidden ? diffView(detail.diff) : '', detail.input && !detail.hidden ? code(detail.input) : '',
+      more,
       h('p', { class: 'quiet small' }, place?.project ? `In ${[place.project, place.copy ? `separate copy ${place.branch}` : place.branch, detail.folder].filter(Boolean).join(', ')}. ` : '',
         `Asked ${since(a.at)}. Without an answer by ${clock.format(a.until * 1000)} it is not done.`), problem),
-    acts, deny);
+    h('div', { class: 'acts' }, button('Don’t allow', decide(false), { class: 'first' }), once));
   return card;
 }

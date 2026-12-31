@@ -12,6 +12,7 @@ import { attempt, changed, markOf, nameOf, show, tools } from './data.js';
 import { edit } from './form.js';
 import { signIn } from './signin.js';
 import { health } from './health.js';
+import { byHand } from '../../said.js';
 
 const USES = [['ask', 'Asks first'], ['free', 'Only looks things up'], ['off', 'Off']];
 const asSaid = (t) => (t.reads === true ? 'free' : 'ask');
@@ -70,7 +71,7 @@ function choices(tool) {
     h('details', { class: 'more', 'data-key': 'terms' }, h('summary', {}, 'What the choices mean'), h('dl', { class: 'facts terms' }, h('dt', {}, 'Asks first'), h('dd', {}, 'You are asked each time, where the crew asks you. In conversations that only read, members do not have it.'),
       h('dt', {}, 'Only looks things up'), h('dd', {}, 'Used without asking, in every conversation.'), h('dt', {}, 'Off'), h('dd', {}, 'Members do not get it.')),
       h('p', { class: 'small quiet' }, 'What the server says about a tool is only a hint. A tool that it adds later asks first.')),
-    tool.own ? '' : h('p', { class: 'small quiet' }, 'This tool server stands in config.toml and is changed there.'), problem, finder ?? '', list];
+    tool.own ? '' : byHand(), problem, finder ?? '', list];
 }
 
 export function paintServer(box, name) {

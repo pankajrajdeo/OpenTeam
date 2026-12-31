@@ -2,6 +2,9 @@
 import { $ } from '../parts/element.js';
 import { button, iconButton } from '../parts/button.js';
 import { badNote, note } from '../parts/notice.js';
+import { h } from '../parts/element.js';
+import { app } from '../app/state.js';
+import { api } from '../app/server.js';
 
 const LONG = 9000;
 let last = null;
@@ -26,3 +29,7 @@ function put(el, stays) {
 
 export const say = (words, undo) => put(note(words, undo ? button('Undo', () => { hush(); undo(); }, { class: 'low' }) : '', iconButton('close', 'Close', hush, { class: 'low' })), false);
 export const sayBad = (words) => put(badNote(words, iconButton('close', 'Close', hush, { class: 'low' })), true);
+
+// What can only be changed by hand. "Show file" opens it in Finder, so it is offered only on that computer.
+export const byHand = () => h('p', { class: 'small quiet' }, 'Set by hand in the settings file. ', app.me.device ? ''
+  : button('Show file', () => api('/api/settings-file/show', {}).catch((error) => sayBad(error.message)), { class: 'low' }));

@@ -14,7 +14,7 @@ import { api } from '../../app/server.js';
 import { waitsHere } from './remembered.js';
 import { hooks } from '../../app/hooks.js';
 import { editChecks } from '../panel/checks.js';
-import { sayBad } from '../said.js';
+import { sayBad, byHand } from '../said.js';
 import { allowChanges, branches, endChanges, removeProject } from './projects.js';
 
 export async function load(project) {
@@ -56,23 +56,23 @@ export function draw(box, { crew, git, inside, fromGitHub }, again, project) {
     group('files', 'Files',
       item('folder', p.folder, () => line('folder', 'Folder', h('span', { class: 'mono', dir: 'ltr' }, p.folder), copyButton(p.folder))),
       item('branch', git, () => line('branch', 'Branch', git.git ? [git.current ?? 'On no branch', git.changed ? `, ${count(git.changed, 'file is', 'files are')} changed and not committed` : ', everything is committed'] : 'This folder does not use git. Members work in it one after the other, and there are no separate copies.')),
-      item('checks', [p.checks, asked], () => line('done', 'Setup and checks', [p.checks?.length ? list(p.checks) : 'None yet. Members run them before they hand in changes.', asked ? state('yours', asked === 1 ? 'A member proposes a check' : `Members propose ${asked} checks`) : ''], here ? button('Change', () => editChecks(project, after), { class: 'low', 'aria-label': 'Change setup and checks' }) : ''))),
+      ...(git.git || p.checks?.length || asked ? [item('checks', [p.checks, asked], () => line('done', 'Automatic tests', [p.checks?.length ? list(p.checks) : 'None yet. Members run them before they hand in changes.', asked ? state('yours', asked === 1 ? 'A member proposes a check' : `Members propose ${asked} checks`) : ''], here ? button('Change', () => editChecks(project, after), { class: 'low', 'aria-label': 'Change automatic tests' }) : ''))] : [])),
     group('crew', 'Who works here',
       item('lead', crew.lead, () => line(face('lead'), 'Team lead', crew.lead ? label(crew.lead) : 'As in the settings', here ? button('Change', () => changeCrew(project, crew, again), { class: 'low', 'aria-label': 'Change who works here' }) : '')),
       item('members', crew.members, () => line('agent', 'Members', crew.members.length ? [h('span', { class: 'faces' }, crew.members.map((n) => face(n, 'tiny'))), h('span', {}, list(crew.members.map(label)))] : 'Everybody in OpenTeam')),
       ...crew.people.map((one) => item(`person ${one.name}`, one.about, () => line(face(one.name, '', true), one.name, one.about ?? 'Person'))),
       item('plan', crew, () => line('plan', 'Show me the plan first', crew.plan_first ? 'Nobody begins before you said yes to it.' : 'The team begins by itself when the lead has split the work.', here ? flip('Show me the plan first', crew.plan_first, (on) => api(`/api/projects/${encodeURIComponent(project)}/crew`, { ...crew, plan_first: on })) : ''))),
     group('may', 'What members may do',
-      item('write', [write, p.until], () => line(write ? 'edit' : 'asks', write ? 'They may change files without asking' : 'They ask before each change', write ? `Until ${clock.format(p.until * 1000)}, in conversations where you choose it.` : 'You say yes or no in the conversation.',
-        !here ? '' : write ? button('End it now', async () => { await endChanges(project).catch((error) => sayBad(error.message)); await again(); }, { class: 'low' }) : button('Allow changes…', () => allowChanges(project, again), { class: 'low' }))),
-      ...(here ? [item('inside', inside, () => line('read', 'Keep what is remembered in the folder too', 'In .openteam/memory, for people who use the same repository. Put nothing private in it.', flip('Keep what is remembered in the folder too', inside, (on) => api('/api/memory/inside', { project, on }))))] : [])),
+      item('write', [write, p.until], () => line(write ? 'edit' : 'asks', write ? 'Work without asking' : 'Ask before changes', write ? `Until ${clock.format(p.until * 1000)}, in conversations where you choose it.` : 'You say yes or no in the conversation.',
+        !here ? '' : write ? button('End it now', async () => { await endChanges(project).catch((error) => sayBad(error.message)); await again(); }, { class: 'low' }) : button('Work without asking…', () => allowChanges(project, again), { class: 'low' })))),
   ];
+  const rare = here ? [item('inside', inside, () => line('read', 'Keep what is remembered in the folder too', 'In .openteam/memory, for people who use the same repository. Put nothing private in it.', flip('Keep what is remembered in the folder too', inside, (on) => api('/api/memory/inside', { project, on }))))] : [];
   if (here && git.git) {
-    groups.push(group('others', 'Requests from GitHub',
-      item('github-in', fromGitHub, () => line(brand('github'), 'Take requests from issues and pull requests', [
-        fromGitHub ? `On for ${fromGitHub.repo}. ` : '', 'A comment that begins with /openteam, or the label openteam, from the owner, members and collaborators is kept here until you run it. Looked for every few minutes; an answer is sent only when you send it.',
-        fromGitHub?.problem ? h('span', { class: 'error' }, ` ${fromGitHub.problem}`) : ''], flip('Take requests from GitHub', !!fromGitHub, (on) => api('/api/github-in', { project, on }))))));
+    rare.push(item('github-in', fromGitHub, () => line(brand('github'), 'Take requests from issues and pull requests', [
+      fromGitHub ? `On for ${fromGitHub.repo}. ` : '', 'A comment that begins with /openteam, or the label openteam, from the owner, members and collaborators is kept here until you run it. Looked for every few minutes; an answer is sent only when you send it.',
+      fromGitHub?.problem ? h('span', { class: 'error' }, ` ${fromGitHub.problem}`) : ''], flip('Take requests from GitHub', !!fromGitHub, (on) => api('/api/github-in', { project, on })))));
   }
-  keyed(box, [...groups, ...(here ? [{ key: 'end', sign: `${p.own}`, make: () => h('section', { class: 'project-end' }, p.own ? button('Remove from the list…', () => removeProject(p, () => { location.hash = 'new'; }), { class: 'bad' }) : h('p', { class: 'quiet small' }, 'This project stands in config.toml and is taken off the list there.')) }] : [])]);
+  if (rare.length) groups.push({ key: 'rare', sign: '', make: () => { const ul = h('ul', { class: 'rows' }); const el = h('details', { class: 'more', open: !!(inside || fromGitHub) }, h('summary', {}, 'Advanced'), ul); el.rows = ul; return el; }, rows: rare });
+  keyed(box, [...groups, ...(here ? [{ key: 'end', sign: `${p.own}`, make: () => h('section', { class: 'project-end' }, p.own ? button('Remove from the list…', () => removeProject(p, () => { location.hash = 'new'; }), { class: 'bad' }) : byHand()) }] : [])]);
   for (const g of groups) keyed(box.kept.get(g.key).el.rows, g.rows);
 }

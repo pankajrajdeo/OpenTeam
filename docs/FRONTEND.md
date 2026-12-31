@@ -74,7 +74,7 @@ People and agents work together on a project. The page shows who works on what, 
 
 - What an agent does is seen while it does it: named steps, sub-agents, what it waits for and why. Never a bare "Thinking…".
 - "Stop" is always in reach while something runs, and stops it.
-- An approval shows all that will happen: the command, the whole change, the receiver, the text as it will be sent. Long content folds, but is never cut without saying so. Silence, closing and Escape are never a yes. Afterwards the answer stays in the history.
+- An approval shows all that will happen: the command, the whole change, the receiver, the text as it will be sent. Long content folds, but is never cut without saying so. A command folds only where the server says so (`detail.fold`): a short, everyday one. The sentence on what it touches comes from the server too; the reason of the agent is quoted as its own. Silence, closing and Escape are never a yes. Afterwards the answer stays in the history.
 - The strength of a question matches what is at stake. Reading is not asked about; sending, deleting and paying always.
 - Done, stopped, failed and cut off are four different things and look different.
 - New text follows only a reader who is at the bottom; others get "New below". A live update never takes focus, typed text, selection, scroll position or an open part away, and never rebuilds a region for one changed value.
