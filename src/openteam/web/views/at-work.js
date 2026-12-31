@@ -99,18 +99,6 @@ function draw() {
   const kinds = rows(found ?? [], inTalks());
   const held = box.contains(document.activeElement);
   const parts = [];
-  if (!app.me?.paused)
-    parts.push({
-      key: 'pause',
-      sign: '',
-      make: () =>
-        h(
-          'div',
-          { class: 'with-end pause-all' },
-          h('p', { class: 'quiet small' }, 'Going away, or need your plan for yourself?'),
-          button('Pause everything', (e) => setPause(e.currentTarget, true), { class: 'low' }),
-        ),
-    });
   if (problem) parts.push({ key: 'problem', sign: problem.message, make: () => failed(problem, read) });
   if (!found && !problem) parts.push({ key: 'bones', sign: '', make: () => bones('Looking at what goes on', 5) });
   const several = (found ?? []).filter((r) => r.active).length > 1;
@@ -133,6 +121,18 @@ function draw() {
   ].filter(([key]) => (key === 'yours' ? mine.length : kinds.runs.length));
   for (const [key, title] of places) parts.push({ key, sign: '', make: () => section(title) });
   if (kinds.news.length) parts.push({ key: 'news', sign: '', make: () => section('Not looked at yet') });
+  if (!app.me?.paused)
+    parts.push({
+      key: 'pause',
+      sign: '',
+      make: () =>
+        h(
+          'div',
+          { class: 'with-end pause-all' },
+          h('p', { class: 'quiet small' }, 'Going away, or need your plan for yourself?'),
+          button('Pause everything', (e) => setPause(e.currentTarget, true), { class: 'low' }),
+        ),
+    });
   keyed(box, parts);
   for (const [key] of places) box.kept.get(key).el.withStop(several && key === places.at(-1)[0]);
   const yours = box.kept.get('yours')?.el;

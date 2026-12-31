@@ -23,6 +23,7 @@ from fake_telegram import BOT, TOKEN, FakeTelegram
 from fake_telegram import USER as TELEGRAM_USER
 from openteam.channels import door, slack, teams, telegram
 from openteam.channels import settings as channels
+from openteam.engine import pause
 from openteam.server.http import Server
 from openteam.system.callers import OWNER, Principal
 from stage import WEB, Stage, refused, until
@@ -133,6 +134,10 @@ def test_progress_the_answer_and_stop(stage, chat):
     wait(bot, lambda: fake.from_bot(thread)[-1] == "Stopped.")
     assert stage.core.rooms(OWNER)[0]["state"] == "cancelled"
     go.set()
+    send(fake, bot, "pause")                                          # everything, until the linked person says it goes on
+    wait(bot, lambda: pause.since(stage.core))
+    send(fake, bot, "go on")
+    wait(bot, lambda: not pause.since(stage.core))
 
 
 def test_write_needs_a_choice_made_on_the_computer(stage, chat):
