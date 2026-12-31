@@ -44,7 +44,7 @@ from .backs import Backs
 from .conversations import Conversations
 from .db import ACTIVE, DB
 from .lasting import Lasting
-from .posts import Posts
+from .posts import TOLD, Posts
 from .questions import Questions
 from .reading import Reading
 from .runs import Runs
@@ -140,7 +140,7 @@ class Core:
             if own or self._chat(room) == door:
                 return True
             above = room["parent_room"] and self.db.one("SELECT * FROM rooms WHERE id=?", room["parent_room"])
-            return bool(above) and self._chat(above) == door      # a team of a conversation that is shown there is part of it
+            return bool(above) and above["shared"] == TOLD and self._chat(above) == door      # told what waits: also what a team of it asks
         return True
 
     @staticmethod
