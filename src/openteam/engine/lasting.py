@@ -3,6 +3,9 @@
 A run is *lasting* (`runs.until`) when it works in a separate copy or is shared work, and did not come from a chat app. Then no
 turn is ended because it is long, only because nothing new came from it for `turn_minutes`. All of it ends at `until`, which
 every word of the person moves on by the hours that they chose for the conversation. Every other run has `minutes`.
+
+A limit of a subscription that is used up is a pause, in every work of a person: the same turn goes on when there is room again, or
+the person lets another program go on instead. No other login and nothing that is paid by use is ever taken by itself.
 """
 from __future__ import annotations
 
@@ -21,6 +24,8 @@ from .db import ACTIVE
 
 HOURS = (1, 2, 4, 8, 12, 24)
 PAUSES = (60, 300, 900)   # after a failure that passes: how long it waits, each time once for one turn
+WAITS = 3                 # how often work goes on by itself after a used-up limit, without a word of the person
+AGAIN_S = 30 * 60         # until then, when nobody says when a limit ends
 IN_VAIN = 3               # the same error so many times
 PASSES = re.compile(r"overloaded|temporarily limiting requests|at capacity|high demand|temporarily unavailable|service unavailable|bad gateway|gateway time.?out|internal server error|\b(?:500|502|503|504|529)\b|"
                     r"connection (?:\w+ )?(?:reset|refused|closed|lost|error|failed|aborted)|connection timed out|network (?:error|is unreachable)|stream disconnected|"
@@ -85,7 +90,7 @@ class Lasting:
     def heard(self, run: dict) -> None:
         """A word of the person: from now on the lasting work of this conversation has its hours again. The caller holds the transaction."""
         self._move(run["room"], lambda one, until: max(one["until"], until), max)
-        self.db.run("UPDATE turns SET not_before=NULL WHERE run=? AND state='queued'", run["id"])       # whoever waits for a better time tries it now
+        self.db.run("UPDATE turns SET not_before=NULL, waits=0 WHERE run=? AND state='queued'", run["id"])       # whoever waits for a better time tries it now
         run["until"] = self.db.value("SELECT until FROM main.runs WHERE id=?", run["id"])
 
     def _move(self, room_id: str, choose, bound) -> None:
@@ -134,6 +139,126 @@ class Lasting:
         self.core._message(turn["room"], turn["run"], "openteam", "notice", f"{name} could not go on: {error.rstrip('.')}. The work goes on by itself at {_time(at)}.", ["human"])
         return True
 
+    # ---- a limit that is used up
+
+    def again_at(self, seat: dict) -> tuple[float | None, float]:
+        """When the limit of this member has room again, if anybody said so, and when its work is tried again."""
+        known = self.core.accounts.full_until(seat["harness"], seat.get("account"))
+        return known, known or time.time() + AGAIN_S
+
+    def say_full(self, run: dict, seat: dict, known: float | None, at: float, turn: int | None = None) -> None:
+        name = self.core.accounts.called(seat["harness"], seat.get("account"))
+        text = f"Paused: the limit of {name} is used up until {_time(at)}. The work goes on by itself then." if known else \
+            f"Paused: the limit of {name} is used up, and it does not say until when. The work is tried again at {_time(at)}."
+        self.core._message(run["room"], run["id"], "openteam", "notice", text, turn=turn)
+        self.core._deliver(run["room"], run["id"], "notice", text)
+
+    @staticmethod
+    def waits_for_limit(turn: dict) -> bool:
+        return turn["state"] == "queued" and (turn["error"] or "").startswith("quota: ") and (turn["not_before"] or 0) > time.time()
+
+    def limit(self, turn: dict, error: str, now_tree: dict | None) -> bool:
+        """The limit of a member is used up: the same turn goes on when it has room again. False where that is not wanted: a coding agent
+        in a terminal is told at once, a lead hears it of the members it called, a task and a routine have a pause of their own."""
+        core, run = self.core, self.core._run(turn["run"])
+        room = self.db.one("SELECT * FROM main.rooms WHERE id=?", turn["room"])
+        shared = bool(core.tasks.of(turn["room"]))
+        if run["parent_run"] or turn["waits"] >= WAITS or self.db.one("SELECT 1 FROM tasks WHERE child_run=?", run["id"]) \
+                or not shared and (run["policy"]["door"] == "owner" or self.db.one("SELECT 1 FROM routine_runs WHERE run=?", run["id"])):
+            return False
+        unsure = self._unsure(turn) if turn["tree"] else []
+        if unsure:
+            self._ask(turn, room, error, f"The limit of {core.accounts.called(*self._login(turn))} was used up while {_in_text(called(turn['seat']))} was changing files.", unsure, now_tree)
+            return True
+        harness, account = self._login(turn)
+        known, at = self.again_at({"harness": harness, "account": account})
+        others = [t for t in self.db.all("SELECT * FROM turns WHERE run=? AND id!=?", run["id"], turn["id"]) if self.waits_for_limit(t)]
+        wait = max(0.0, at - max([time.time(), *(t["not_before"] for t in others)]))          # a pause does not count, and two at one time are one
+        self._again(turn, turn["attempt"], NOTE.replace("OpenTeam stopped while you were at work", "the limit of your subscription was used up"),
+                    not_before=at, waits=turn["waits"] + 1, error=f"quota: {error}")
+        until, soon = run["until"] and run["until"] + wait, at + config.load()["limits"]["minutes"] * 60
+        self.db.update("runs", run["id"], until=until, deadline=run["deadline"] + wait if run["flow"] else max(run["deadline"] + wait, until or 0, soon))
+        if not any(self._login(t) == (harness, account) for t in others):
+            self.say_full(run, {"harness": harness, "account": account}, known, at, turn["id"])
+        return True
+
+    def _login(self, turn: dict) -> tuple[str, str | None]:
+        seat = self.db.one("SELECT harness, account FROM seats WHERE room=? AND name=?", turn["room"], turn["seat"])
+        return seat["harness"], seat["account"]
+
+    def paused(self, turn: dict, offer: bool = False) -> dict | None:
+        """For the page: whose limit a queued turn waits for, until when, and with `offer` who could go on instead."""
+        if not self.waits_for_limit(turn):
+            return None
+        harness, account = self._login(turn)
+        out = {"harness": harness, "login": self.core.accounts.resolve(harness, account), "until": turn["not_before"], "known": bool(self.core.accounts.full_until(harness, account))}
+        other = self._other(turn) if offer else None
+        return {**out, **({"instead": other} if other else {})}
+
+    def _other(self, turn: dict) -> dict | None:
+        """Who could take over: a member or program of another maker, signed in with a subscription, with room, and with the same rights here.
+        Never another login of the same program: that would be a way around its limit."""
+        core, run, room = self.core, self.core._run(turn["run"]), self.db.one("SELECT * FROM main.rooms WHERE id=?", turn["room"])
+        if run["flow"]:
+            return None                          # in a group each one has its part
+        there, accounts = {s["harness"] for s in core._seats(room["id"])}, core.accounts
+        seat = next(s for s in core._seats(room["id"]) if s["name"] == turn["seat"])
+        writes, plain = seat["write"] and run["policy"]["write"], room["lead"] or seat["name"] == seat["harness"]
+        ready = {n: {"name": n, "harness": n} for n, s in core._agents().items() if s["ok"]}
+        found = [s for s in (ready if room["lead"] else {**ready, **core.tasks.hands(room)}).values() if s["harness"] in ready and s["harness"] not in there]
+        for one in sorted(found, key=lambda s: (s["name"] == s["harness"]) != plain):
+            harness, account = one["harness"], one.get("account")
+            adapter = accounts.adapter(harness)
+            if adapter and not adapter.experimental and adapter.kind == "cli" and accounts.kind(harness, accounts.resolve(harness, account)) == "subscription" \
+                    and not accounts.full_until(harness, account) and not (writes and core._held_back(run["policy"]["door"], run["policy"], one)):
+                return {"name": one["name"], "harness": harness}
+        return None
+
+    def give_up(self, rooms: list[str], why: str) -> None:
+        """What only waits for a limit in these rooms does not go on. Work that others still do there goes on. The caller holds the transaction."""
+        for room in rooms:
+            run = self.core._active(room)
+            mine = [t for t in self.db.all("SELECT * FROM turns WHERE run=?", run["id"]) if self.waits_for_limit(t)] if run and not self.core.tasks.of(room) else []
+            for turn in mine:
+                self.core._turn_state(turn["id"], "cancelled", error=None)
+            if mine:
+                self.core._message(room, run["id"], "openteam", "notice", why, ["human"])
+                self.core.advance(run["id"])
+
+    def instead(self, p, room_id: str, run=None, seat=None) -> dict:
+        """The person lets another program go on now. It gets the conversation and finds the files as they are; what the first one
+        read and thought it does not know, and the person is told so."""
+        core = self.core
+        core._allow(p, "owner", "web")
+        room = core._room(p, room_id)
+        turn = next((t for t in self.db.all("SELECT * FROM turns WHERE room=? AND run=? AND seat=?", room_id, run, seat) if self.waits_for_limit(t)), None)
+        other = turn and self._other(turn)
+        if not other:
+            raise Refused("not_active", "This does not wait any more, or nobody else is ready." if not turn else "Nobody else is ready now.", 409)
+        was, label = (core.accounts.adapter(h).label for h in (self._login(turn)[0], other["harness"]))
+        label = label if other["name"] == other["harness"] else other["name"]
+        if room["lead"]:                         # the team keeps its lead, and the lead works with another program from now on
+            with self.db.tx():
+                turn = self.db.one("SELECT * FROM turns WHERE id=?", turn["id"])
+                if not self.waits_for_limit(turn):
+                    raise Refused("not_active", "This does not wait any more.", 409)
+                self.db.run("UPDATE seats SET harness=?, model=NULL, effort=NULL, account=NULL, sub=NULL, session_id=NULL, session_key=NULL, cli_version=NULL, copy_of=NULL "
+                            "WHERE room=? AND name=?", other["name"], room_id, seat)
+                self.heard(core._run(run))
+                self._again(turn, turn["attempt"], f"{NOTE.replace('OpenTeam stopped while you were at work', f'the limit of {was} was used up, and you take over')}", waits=0)
+                core._message(room_id, run, "openteam", "notice", f"{label} goes on instead of {was}, from here on in this conversation.", ["human"])
+            return {"room": room_id, "run": run}
+        ref = core.conversations.ref(room)
+        lead, teams = core._thread("web", ref)
+        around = [r for r in (lead, *teams) if r]
+        text = f"Go on with this instead of {was}. Its limit is used up. Look first at what is there already: some of it may be done."
+        if any(other["name"] in [s["name"] for s in core._seats(r["id"])] for r in teams):      # it was here before, and knows only its own part
+            text += core.conversations.earlier(around)
+        done = core.conversations.said(p, origin_ref=ref, text=text, to=[other["name"]])
+        with self.db.tx():
+            self.give_up([room_id], f"{label} goes on instead of {was}.")
+        return done
+
     def _ask(self, turn: dict, room: dict, error: str, text: str, unsure: list[str], now_tree: dict | None) -> None:
         self.core._turn_state(turn["id"], "lost", error=error)
         doubt = f" It is not known whether this still happened: {'; '.join(f'`{u}`' for u in unsure)}. Look before you choose." if unsure else ""
@@ -177,7 +302,7 @@ class Lasting:
         if sent:
             note += "\n\nThese commands of yours had ended before that, so do not run them again:\n" + "\n".join(f"- `{c[:300]}`" for c in sent[-20:])
         self.core.steps.set_apart(turn["id"])
-        self.core._turn_state(turn["id"], "queued", attempt=attempt, note=note, tree=None, error=None, ended=None, submitted=None, **{"not_before": None, **values})
+        self.core._turn_state(turn["id"], "queued", attempt=attempt, note=note, tree=None, ended=None, submitted=None, **{"error": None, "not_before": None, **values})
 
     def asked(self, question: dict) -> dict | None:
         """The turn that a question is about, if it is one of these."""
@@ -191,6 +316,11 @@ class Lasting:
             return self.core.turns.fail({**turn, "tree": None}, "lost", "OpenTeam stopped during this work, and you chose not to go on. Its files are as they were left.", {})
         told = {} if said == "go on" else {"seqs": json.dumps([*json.loads(turn["seqs"]), seq])}
         return self._again(turn, 1, NOTE + "\n\nThe person has looked at it and lets you go on.", waits=0, **told)
+
+
+@route("POST", r"/api/rooms/([^/]+)/instead", "owner", "web")
+def _instead(call, room):
+    return call.core.lasting.instead(call.p, room, call.args.get("run"), call.args.get("seat"))
 
 
 @route("POST", r"/api/conversations/([^/]+)/hours", "owner", "web")

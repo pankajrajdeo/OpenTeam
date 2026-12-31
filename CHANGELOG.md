@@ -16,6 +16,9 @@ The first public version.
 - Everybody has a face: 103 ready-made pictures to choose from, or one of your own, for each member, the Team lead and yourself.
 - Other agents can join the team: OpenCode, Gemini CLI, Pi and more from a list, any program that speaks ACP, and any agent behind an address that speaks A2A, such as one on LangSmith. OpenCode and a local LangGraph server were tried with real turns, the others were not yet.
 - A card that waits for your yes says in plain words what the action touches, with two buttons: "Don’t allow" and "Allow once". Access has the same words everywhere: "Only talks", "Read only", "Ask before changes", "Work without asking". What was never tried in real work says "Beta", and rarely needed settings are under "Advanced".
+- When a limit is used up in the middle of work, the conversation pauses and says until when. It goes on by itself then, once, also after a restart. You can let another program go on instead, or end it. OpenTeam never changes to another login of the same maker by itself.
+- Under finished work stands what was done, from OpenTeam's own record: the files made and changed, "Open" for the result, and which checks ran, or that nothing was checked. Where it is known, also how much of the five hours it took.
+- "Waits for you" also holds work that failed or finished and that you have not looked at yet. The number is the same in the list, on the Dock and on the phone. At work has "Stop everything".
 - `openteam` alone sets everything up after one yes, or opens the page.
 - Nobody needs a coding program beforehand: the install line and the page ask which subscription you have and run the installer of its maker after your yes. "Sign in" on the page starts the program's own sign-in.
 - macOS now asks for folders in the name of OpenTeam instead of `openteamd`. After the update it asks once more.

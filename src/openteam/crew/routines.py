@@ -32,7 +32,6 @@ FAILURES = 3
 OPEN_CHECKS = 3           # per conversation
 IN_A_ROW = 6              # check-backs without a word of the person
 BUSY_S = 300              # try again after this when too much runs already
-ROOM_AGAIN = "The limit has room again; go on with the shared work."       # set by tasks.py, not by a member
 STARTING_S = 600          # a start that never finished
 SHOWN = 8                 # runs of the history
 BAD = ("failed", "timeout", "lost")
@@ -540,8 +539,8 @@ class Routines:
             same = next((c for c in waiting if (c["room"], c["seat"], c["note"]) == (turn["room"], turn["seat"], note)), None)
             if same:
                 return {"set": True, "at": _time(same["at"]), "next": "That was set already. Finish your turn."}
-            done = self.db.value("SELECT count(*) FROM checks WHERE state IN ('done','open') AND about IS NULL AND note<>? AND created>? "
-                                 f"AND room IN ({','.join('?' * len(family))})", ROOM_AGAIN, person_spoke(self.core, family), *family)
+            done = self.db.value("SELECT count(*) FROM checks WHERE state IN ('done','open') AND about IS NULL AND created>? "
+                                 f"AND room IN ({','.join('?' * len(family))})", person_spoke(self.core, family), *family)
             if done >= IN_A_ROW:
                 raise refuse("limit_chain", f"This conversation has looked again {IN_A_ROW} times in a row without the person.", 429,
                              next="Finish now: say what you were waiting for, what you saw last, and what the person should do.")
@@ -578,7 +577,7 @@ class Routines:
             return self._drop(row, "missed", "this computer was asleep or OpenTeam was off for more than 12 hours")
         if any(self.core._active(one) for one in self.core.family(row["room"])):
             return None     # it waits for the work that is under way
-        vain = None if row["about"] or row["note"] == ROOM_AGAIN else self.core.lasting.in_vain(row["room"])
+        vain = None if row["about"] else self.core.lasting.in_vain(row["room"])
         if vain:
             return self._drop(row, "failed", vain)
         try:

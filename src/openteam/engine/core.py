@@ -62,6 +62,7 @@ from .toolasks import ToolAsks
 from .turns import Turns
 from .waiting import Waiting
 from .work import Work
+from .yours import Yours
 
 SYSTEM = ("/etc", "/usr", "/bin", "/sbin", "/System", "/Library", "/dev", "/proc", "/sys")     # never a project
 ACCESS = ("read", "ask", "write")      # what the person allows in a conversation; "write" needs a grant made on the machine
@@ -106,7 +107,7 @@ class Core:
         self.work, self.questions, self.runs, self.lasting = Work(self), Questions(self), Runs(self), Lasting(self)
         self.turns, self.seat_tools = Turns(self), SeatTools(self)
         self.reading, self.posts, self.backs = Reading(self), Posts(self), Backs(self)
-        self.branches = Branches(self)
+        self.branches, self.yours = Branches(self), Yours(self)
         self.waiting, self.toolasks, self.github_in = Waiting(self), ToolAsks(self), GitHubIn(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
         for part, names in DOORS.items():

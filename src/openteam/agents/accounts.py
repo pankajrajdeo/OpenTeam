@@ -24,6 +24,7 @@ from ..system import config
 from ..system.callers import refuse
 from ..system.routes import route
 from .adapters import newer
+from .share import Share
 
 log = logging.getLogger("openteam")
 
@@ -81,6 +82,7 @@ class Accounts:
         self.pending: list[tuple] = []
         self.reader: threading.Thread | None = None
         self.flow: dict | None = None                   # one login at a time
+        self.share = Share(self)
         self.known: dict[tuple, tuple] = {}             # (harness, login) -> (when, identity); never stored
 
     # ---- which login
@@ -108,6 +110,7 @@ class Accounts:
 
     def take(self, turn_id: int, harness: str, account: str | None) -> str | None:
         login = self.used[turn_id] = self.resolve(harness, account)
+        self.share.begins(turn_id, harness, login)
         return login
 
     def of_turn(self, turn_id: int, seat: dict) -> str | None:
@@ -130,8 +133,8 @@ class Accounts:
     def record(self, harness: str, login: str | None) -> dict:
         return self.core._setting(self._key(harness, login), {})
 
-    def _keep(self, harness: str, login: str | None, found: dict, source: str) -> None:
-        """Merge what was read now with what is known: an event names only some of the windows."""
+    def _keep(self, harness: str, login: str | None, found: dict, source: str, began: float | None = None) -> None:
+        """Merge what was read now with what is known: an event names only some of the windows. `began`: when the program was asked."""
         with self.db.tx():
             record, now = self.record(harness, login), time.time()
             windows = [w for w in found.get("windows") or [] if w]
@@ -149,8 +152,8 @@ class Accounts:
             elif hit := record.get("hit"):
                 if full and not hit.get("until"):
                     hit.update(until=full[-1]["resets_at"], window=full[-1]["name"])
-                elif any(w["name"] == hit.get("window") and w["used"] < 100 for w in windows):
-                    record.pop("hit")   # only when the very limit that was hit has room again
+                elif (began or now) >= hit["at"] and any(w["name"] == hit.get("window") and w["used"] < 100 for w in windows):
+                    record.pop("hit")   # only when the very limit that was hit has room again, as told after it was hit
             self.core._set(self._key(harness, login), record)
 
     def seen(self, harness: str, account: str | None, event: dict) -> None:
@@ -224,11 +227,13 @@ class Accounts:
                     self.reader = None
                     return
                 harness, login = self.pending[0]
+            began = time.time()
             try:
                 adapter = self.adapter(harness)
                 found = adapter.limits(self.entry(harness, login)) if adapter.binary() else None
                 if found and found.get("windows"):
-                    self._keep(harness, login, found, "cli")
+                    self._keep(harness, login, found, "cli", began)
+                    self.share.read(harness, login, began)
                 else:
                     with self.db.tx():
                         record = self.record(harness, login)

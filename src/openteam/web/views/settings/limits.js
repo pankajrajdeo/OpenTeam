@@ -17,6 +17,8 @@ function moment(t) {
   return Math.abs(at - Date.now()) < 6 * 86400000 ? `${weekday.format(at)} ${clock.format(at)}` : date.format(at);
 }
 export const onOrAt = (t) => `${isToday(t) ? 'at ' : ''}${moment(t)}`;
+// Work that waits for a limit, in the list. `known`: the program said when there is room again.
+export const waitsFor = ({ until, known }) => (known ? `Waits for the limit until ${moment(until)}` : `Waits for the limit, tries again ${onOrAt(until)}`);
 export const amount = (s) => (s.turns ? `${compact.format(s.input + s.output)} tokens${s.cost_usd ? `, about ${money.format(s.cost_usd)}` : ''}` : 'Nothing');
 const span = (name) => name.replace(/^5 hours/, 'These 5 hours').replace(/^Week/, 'This week');
 

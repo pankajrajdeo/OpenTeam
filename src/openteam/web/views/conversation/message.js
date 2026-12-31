@@ -12,7 +12,7 @@ import { api } from '../../app/server.js';
 import { WORDS, seatOf } from './talk.js';
 import { bring, fail, write } from './compose.js';
 import { doneSteps } from './steps.js';
-import { didList } from './did.js';
+import { didLines, took } from './did.js';
 import { changesPanel } from '../panel/changes.js';
 import { announce } from '../notices.js';
 import { memberPanel } from '../panel/member.js';
@@ -170,17 +170,23 @@ export function endWords(run) {
 
 // The newest work of a conversation that is done can become a routine. Only on the computer itself.
 export const repeatable = (run) => run.state === 'done' && !run.parent_run && run.home.runs.at(-1).id === run.id && !app.me?.device;
+// One member alone says over its answer how long it worked.
+export const alone = (run) => run.home.turns.filter((t) => t.run === run.id).length === 1;
 
-export function endRow(run, all) {
+export function endRow(run) {
   const bad = !full(run) && !['done', 'cancelled'].includes(run.state);
   const again = bad && run.asked && !run.parent_run ? () => { write(run.asked); } : null;
-  return h('li', { class: `line${bad ? ' failed' : ''}` }, h('p', {}, bad ? state('failed', endWords(run)) : h('span', {}, endWords(run)),
-    run.edits || run.changed ? linkButton(run.changed ? 'See what changed' : `See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '',       // `changed`: by a command too, so the steps do not say how many
+  const change = (run.did ? run.did.own : run.edits || run.changed) ? linkButton(run.did || run.changed ? 'See what changed' : `See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '';       // `changed`: by a command too, so the steps do not say how many
+  const repeat = repeatable(run) ? linkButton('Do this again…', () => doAgain(run.home.room.id)) : '';
+  const lines = didLines(run, change, repeat);
+  const used = run.parent_run ? '' : took(run);
+  const said = run.state === 'done' && !used && !run.findings && alone(run);
+  return h('li', { class: `line${bad ? ' failed' : ''}` }, said && lines.length ? '' : h('p', {}, bad ? state('failed', endWords(run)) : said ? '' : h('span', {}, `${endWords(run)}.`, used ? ` ${used}` : ''),
+    lines.length ? '' : change,
     run.findings ? linkButton(`See ${count(run.findings, 'finding')}`, () => changesPanel(run.home.room.id)) : '',
     bad ? h('span', { class: 'why' }, reasonOf(run) || 'The program gave no reason.') : '',
     again ? plainButton('Write it again', again, { class: 'low' }) : '',
-    repeatable(run) ? linkButton('Do this again…', () => doAgain(run.home.room.id)) : ''),
-    all ? opened(`d${run.id}`, all.words, () => didList(all.groups)) : '');
+    lines.length ? '' : repeat), lines);
 }
 
 const at = (t) => (new Date(t * 1000).toDateString() === new Date().toDateString() ? clock.format(t * 1000) : `${date.format(t * 1000)}, ${clock.format(t * 1000)}`);

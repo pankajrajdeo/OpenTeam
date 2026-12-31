@@ -5,6 +5,7 @@ see what is decided in `Recall._sees` and nowhere else.
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 
@@ -201,15 +202,17 @@ class Recall:
         shared = self.core.tasks.count(room["id"])
         far = [{"who": t["who"] or t["title"], "text": t["progress"]} for t in self.core.tasks.of(room["id"]) if t["state"] == "doing" and t["progress"]]
         place = not busy and any(map(self.core.turns.full, self.db.all(f"SELECT * FROM turns WHERE room IN ({marks}) AND state='queued'", *family)))
-        return {**self._line(room, run), "run": run["id"], "busy": busy, **({"waits": "place"} if place else {}), "since": run["started"], **({"tasks": shared} if shared else {}), **({"progress": far} if far else {}), **({"questions": asks} if asks else {}),
+        paused = None if busy else self.core.reading.paused(family)
+        return {**self._line(room, run), "run": run["id"], "busy": busy, **({"waits": "place"} if place else {}), **({"paused": paused} if paused else {}), "since": run["started"], **({"tasks": shared} if shared else {}), **({"progress": far} if far else {}), **({"questions": asks} if asks else {}),
                 **({"approvals": waits} if waits else {})}
 
     def at_work(self, p) -> dict:
         """Everything that goes on, in all projects at once, and what waits for a person though nobody works on it."""
         self.core._allow(p, "owner", "web")
         marks, out = ",".join("?" * len(ACTIVE)), []
-        rooms = self.db.all(f"SELECT * FROM rooms WHERE id IN (SELECT room FROM runs WHERE state IN ({marks})) OR archived IS NULL AND id IN "
-                            "(SELECT room FROM tasks WHERE kind='person' AND state='open') ORDER BY updated DESC", *ACTIVE)
+        new = [max(rooms, key=lambda r: r["updated"])["id"] for rooms in self.core.yours.conversations()[0].values()]
+        rooms = self.db.all(f"SELECT * FROM rooms WHERE id IN (SELECT room FROM runs WHERE state IN ({marks})) OR id IN (SELECT value FROM json_each(?)) OR archived IS NULL AND id IN "
+                            "(SELECT room FROM tasks WHERE kind='person' AND state='open') ORDER BY updated DESC", *ACTIVE, json.dumps(new))
         listed = {r["id"] for r in rooms}
         for room in rooms:
             run = self.core._latest(room["id"])
@@ -217,9 +220,10 @@ class Recall:
                 continue                                        # it works for a conversation that is in the list itself
             tasks = self.core.tasks.of(room["id"])
             people = [{"who": t["who"], "title": t["title"]} for t in tasks if self.core.tasks.shown(t, tasks)["yours"]]
-            if run["state"] in ACTIVE or people:
-                out.append({**self._stands(room, run), "project": self.core._project(room), "active": run["state"] in ACTIVE, "people": people})
-        return {"at_work": out}
+            news = self.core.yours.news(room) if room["id"] in new and run["state"] not in ACTIVE and not people else None
+            if run["state"] in ACTIVE or people or news:
+                out.append({**self._stands(room, run), "project": self.core._project(room), "active": run["state"] in ACTIVE, "people": people, **({"news": news} if news else {})})
+        return {"at_work": out, **self.core.yours.counts()}
 
 
 @route("GET", "/api/at-work", "owner", "web")

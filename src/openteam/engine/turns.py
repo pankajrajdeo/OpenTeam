@@ -347,7 +347,7 @@ class Turns:
                 if status != "done" and result.text.strip():
                     self._notice(turn, f"{turn['seat']} submitted its answer, and then its CLI ended with: {error}")
                 self._commit(turn, submitted or {"answer": result.text, "summary": None}, result.denied)
-            elif status == "failed" and self.core.lasting.pause(turn, error, now_tree):
+            elif status == "failed" and self.core.lasting.pause(turn, error, now_tree) or status == "quota" and self.core.lasting.limit(turn, error, now_tree):
                 return
             elif status == "failed" and not turn["tree"] and not turn["waits"] and turn["attempt"] < ATTEMPTS:
                 self.core.steps.set_apart(turn_id)

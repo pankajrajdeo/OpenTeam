@@ -57,6 +57,7 @@ export function timeline() {
   const seqs = new Set(all.map((m) => m.seq));
   const copies = new Set(all.filter((m) => m.kind === 'question' && m.reply_to && seqs.has(m.reply_to)).map((m) => m.seq));
   const shown = new Set(rooms().flatMap((r) => r.runs.map((run) => run.id)));
+  const paused = new Set(rooms().flatMap((r) => r.turns.filter((t) => t.paused).map((t) => t.id)));      // the line over the message box says it
   const answers = new Set(rooms().flatMap((r) => r.runs.filter((run) => run.answers).map((run) => run.id)));      // a question to one who has finished
   const wrote = new Map();
   for (const m of all) if (['note', 'answer'].includes(m.kind)) { const key = `${m.sender}|${m.text}`; if (!(wrote.get(key) < m.seq)) wrote.set(key, m.seq); }
@@ -71,6 +72,7 @@ export function timeline() {
     && !(m.kind === 'ask' && m.sender === 'openteam' && answers.has(m.run))
     && !(m.kind === 'notice' && m.text === TAKEN_BACK)            // the message itself says it
     && !(m.kind === 'notice' && m.ref_run && shown.has(m.ref_run))
+    && !(m.kind === 'notice' && paused.has(m.turn))
     && !(m.kind === 'notice' && / did not answer \(/.test(m.text) && errors.get(m.run)))   // the end of the run says it
     .sort((a, b) => a.seq - b.seq);
 }

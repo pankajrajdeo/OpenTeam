@@ -301,6 +301,13 @@ ALTER TABLE memory_proposals ADD COLUMN kind TEXT;
 ALTER TABLE memory_proposals ADD COLUMN reason TEXT;
 """, """
 ALTER TABLE routines ADD COLUMN web INTEGER NOT NULL DEFAULT 1;
+""",
+# What each change did to which files, so that the end of a piece of work is told without asking git; and until when the person has looked.
+"""
+ALTER TABLE edits ADD COLUMN files TEXT;
+CREATE INDEX edits_turn ON edits(turn);
+ALTER TABLE rooms ADD COLUMN looked REAL;
+UPDATE rooms SET looked=updated;
 """]
 
 # What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this

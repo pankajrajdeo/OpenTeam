@@ -89,11 +89,9 @@ final class Status: NSObject, UNUserNotificationCenterDelegate {
             guard let cookie = cookies.first(where: { $0.name == "openteam" && $0.domain == origin.host })?.value else { return }
             Program.read(origin.appendingPathComponent("api/at-work"), cookie: cookie) { status, found in
                 if status == 401 { return self.page.signIn() }
-                guard status == 200, let rows = found["at_work"] as? [[String: Any]] else { return self.show(nil, nil) }
-                // The same as on the page: a question, an approval or a task of the person waits.
-                let waits = rows.filter { $0["questions"] != nil || $0["approvals"] != nil || (($0["tasks"] as? [String: Any])?["yours"] as? Int ?? 0) > 0 }
-                let works = rows.filter { row in row["active"] as? Bool == true && !waits.contains { $0["room"] as? String == row["room"] as? String } }
-                self.show(waits.count, works.count)
+                // Counted by the server, so that it is the number of the list on the page.
+                guard status == 200, let waits = found["waits"] as? Int, let works = found["works"] as? Int else { return self.show(nil, nil) }
+                self.show(waits, works)
             }
             Program.read(origin.appendingPathComponent("api/notice"), cookie: cookie) { status, found in
                 if status == 200 { self.notice(found) }

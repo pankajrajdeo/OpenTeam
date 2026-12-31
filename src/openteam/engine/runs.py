@@ -59,6 +59,10 @@ class Runs:
             self.core._deliver(room, run_id, "ack", self.core.turns.full({"room": room}) or "Working on it.")
         return run_id
 
+    def below(self, run: int) -> list[int]:
+        """A run with all that worked for it."""
+        return [r["id"] for r in self.db.all("WITH RECURSIVE f(id) AS (VALUES(?) UNION SELECT r.id FROM main.runs r JOIN f ON r.parent_run=f.id) SELECT id FROM f", run)]
+
     def room_left(self) -> None:
         """Refused when this hour is used up. What was set aside counts too: it was used."""
         most = config.load()["limits"]["runs_per_hour"]
@@ -171,6 +175,8 @@ class Runs:
         if (room["lead"] or state != "done" or error or wanted) and not self.core.routines.quiet(run["id"]):
             self.core._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
                                "\n\n".join(filter(None, [ended, said, error])) or f"The run ended: {state}.")
+        if not run["parent_run"]:
+            self.core.accounts.share.ended(run)
         if run["policy"].get("answers"):
             return self.core.peers.answered(run, state, wake)
         task = self.core.tasks.ended(run, state)

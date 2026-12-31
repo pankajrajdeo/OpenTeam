@@ -23,7 +23,7 @@ a.r { margin: 0 calc(-1 * var(--s8)); padding-inline: var(--s8); border-radius: 
 .going .name { position: relative; color: inherit; font-weight: 500; overflow-wrap: anywhere; text-decoration: none; } .going .name::after { content: ""; position: absolute; inset: -8px -8px; }
 .going .stands { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s12); margin-top: 2px; color: var(--quiet); font-size: var(--t13); overflow-wrap: anywhere; } .going .stands > span { min-width: 0; } .going .stands a { position: relative; min-height: 24px; color: inherit; }
 .with-icon { display: inline-flex; align-items: center; gap: 4px; }
-#at-work-body { max-width: 808px; } #at-work-body > section + section { margin-top: var(--s32); }
+#at-work-body { max-width: 808px; } .with-end { display: flex; align-items: center; justify-content: space-between; gap: var(--s16); min-height: var(--small); } #at-work-body > section + section { margin-top: var(--s32); }
 
 .add-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s16); }
 .folder-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s8); align-items: end; }

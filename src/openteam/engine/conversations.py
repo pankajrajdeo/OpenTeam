@@ -72,7 +72,14 @@ class Conversations:
             return {"ref": ref, "rooms": [self.core.room(p, r["id"]) for r in found + teams],
                     "checks": self.core.routines.checks([r["id"] for r in found + teams]), "pulls": self.core.pull_watch.of([r["id"] for r in found + teams], unsent), **self.core.branches.of([r["id"] for r in found + teams])}
 
-    def say_in_thread(self, p: Principal, *, origin_ref=None, text=None, to=None, project=None, request_id=None, files=None, access=None,
+    def say_in_thread(self, p: Principal, *, origin_ref=None, **more) -> dict:
+        """A message of the person. Something new was wanted, so what waited elsewhere in this conversation for a limit does not go on by itself."""
+        done = self.said(p, origin_ref=origin_ref, **more)
+        with self.db.tx():
+            self.core.lasting.give_up([r for r in self.family(done["room"]) if r != done["room"]], "You wrote something new, so this does not go on by itself.")
+        return done
+
+    def said(self, p: Principal, *, origin_ref=None, text=None, to=None, project=None, request_id=None, files=None, access=None,
                       place=None, lead=None, now=False, web=None, way=None, earlier=None) -> dict:
         """`team` (inside: `crew`) is the lead. Other names go straight to these members: to the thread's latest room that has them all,
         or else to a new room of just them. With a `way` they work together as a group would. Without names it goes to whoever asked something, else to the lead, else to
