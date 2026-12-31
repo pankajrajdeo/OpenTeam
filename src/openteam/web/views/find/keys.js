@@ -4,6 +4,7 @@ import { close, dialog, dialogOpen } from '../../parts/dialog.js';
 import { app } from '../../app/state.js';
 import { hrefOf } from '../../app/address.js';
 import { store } from '../../app/store.js';
+import { sendKey, sendsWith } from '../../app/send-key.js';
 import { announce } from '../notices.js';
 import { talks, unseen, waitsForYou } from '../talks.js';
 
@@ -13,7 +14,8 @@ const withCommand = (key) => (MAC ? `⌘\u202f${key}` : `Ctrl ${key}`);
 // Not Ctrl Shift U: on Linux that types a character by its number. Alt Shift N is in no list of Chrome or Safari.
 export const NEXT = MAC ? '⌥\u202f⇧\u202fN' : 'Alt Shift N';
 
-const KEYS = [
+// Made when the list is shown: the key that sends can be chosen.
+const keys = () => [
   [
     'Everywhere',
     [
@@ -44,9 +46,9 @@ const KEYS = [
   [
     'While you write',
     [
-      [['Enter'], 'Send'],
-      [['Shift Enter'], 'New line'],
-      [['@'], 'Name a member or a group'],
+      [[sendKey()], 'Send'],
+      [[sendsWith() === 'mod' ? 'Enter' : 'Shift Enter'], 'New line'],
+      [['@'], 'Name a member, a group or a file'],
       [['Esc'], 'Close the suggestions'],
     ],
   ],
@@ -82,7 +84,7 @@ export function showKeys() {
     h(
       'div',
       { class: 'keylist' },
-      KEYS.map(([title, keys]) =>
+      keys().map(([title, rows]) =>
         h(
           'section',
           {},
@@ -90,7 +92,7 @@ export function showKeys() {
           h(
             'dl',
             {},
-            keys
+            rows
               .filter(([, , letter]) => on || !letter)
               .map(([names, does]) =>
                 h(

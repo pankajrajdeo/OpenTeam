@@ -496,3 +496,66 @@ ul.plan {
     border: 1px solid;
   }
 }
+
+/* The first steps of a new person, where the list will be, and the line after an update at its foot. */
+.to-begin {
+  padding: var(--s8);
+}
+.to-begin h2 {
+  margin-bottom: var(--s4);
+  color: var(--quiet);
+  font-size: var(--t13);
+  font-weight: 400;
+}
+.to-begin li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s8);
+  min-height: var(--control);
+  counter-increment: begin;
+}
+.to-begin ol {
+  counter-reset: begin;
+}
+.to-begin .mark {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  color: var(--quiet);
+  font-size: var(--t12);
+}
+.to-begin .mark::before {
+  content: counter(begin);
+}
+.to-begin .done .mark {
+  border-color: transparent;
+  color: var(--good);
+}
+.to-begin .done .mark::before {
+  content: none;
+}
+.to-begin .done > span:last-child {
+  color: var(--quiet);
+}
+.to-begin li a,
+.to-begin li .linkish {
+  text-align: start;
+  text-decoration: none;
+}
+.updated {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s4) var(--s8) var(--s4) var(--s12);
+  border-top: 1px solid var(--line);
+  color: var(--quiet);
+  font-size: var(--t13);
+}
+.updated p {
+  flex: 1;
+  min-width: 0;
+}

@@ -16,12 +16,15 @@ import { readArchived, readRooms } from '../app/load.js';
 import { hooks } from '../app/hooks.js';
 import { CHAT, STATES } from './conversation/talk.js';
 import { usage, waitsFor } from './settings/limits.js';
+import { found as settingsFound } from './settings/finds.js';
 import { pullWord } from './panel/pulls.js';
 import { choosing, drawChoosing } from './choosing.js';
 import { drawFound } from './search.js';
 import { nameField, rename, talkMenu } from './talk-actions.js';
 import { fresh, isOpen, newsWords, saw, talkOf, talks, unseen, waitsForYou } from './talks.js';
 import { decisionRow, decisions, requests, waitCount } from './yours.js';
+import { firstSteps } from './conversation/steps-to-begin.js';
+import { drawUpdated } from './conversation/updated.js';
 
 const SOME = 8; // conversations of a project that are in sight at once
 const whole = new Set(); // projects of which all are shown
@@ -232,6 +235,40 @@ function projectBox(project) {
   return box;
 }
 
+/* ---------- settings that the field over the list finds ---------- */
+
+const settingsRows = h('ul', { 'aria-labelledby': 'found-settings' });
+const inSettings = h(
+  'section',
+  { class: 'found', hidden: true },
+  h('h2', { id: 'found-settings' }, 'Settings'),
+  settingsRows,
+);
+$('found').after(inSettings);
+
+function drawSettingsFound() {
+  const hits = app.find && app.me ? settingsFound(app.find).slice(0, 5) : [];
+  inSettings.hidden = !hits.length;
+  keyed(
+    settingsRows,
+    hits.map((f) => ({
+      key: f.href + f.title,
+      sign: f.about,
+      make: () =>
+        h(
+          'li',
+          { class: 'item' },
+          h(
+            'a',
+            { class: 'talk', href: f.href },
+            h('span', { class: 'fade', dir: 'auto', title: f.title }, f.title),
+            h('span', { class: 'under' }, h('span', { class: 'quiet' }, f.about)),
+          ),
+        ),
+    })),
+  );
+}
+
 /* ---------- the list ---------- */
 
 function note(all) {
@@ -240,7 +277,10 @@ function note(all) {
     : [app.rooms, app.roomsError, readRooms];
   if (error && !rooms) return failed(error, () => read().then(drawList));
   if (!rooms) return bones('Loading conversations', 6);
+  // Asked for every time: with the first conversation it notes that this person has begun.
+  const steps = !app.shelf && firstSteps();
   if (all.length) return null;
+  if (steps) return steps;
   return h(
     'p',
     { class: 'quiet small' },
@@ -294,6 +334,7 @@ export function drawList() {
   $('list').setAttribute('aria-busy', String(!app.rooms && !app.roomsError));
   $('places').hidden = !plain || app.shelf;
   drawFound(row);
+  drawSettingsFound();
   drawChoosing();
   $('older').hidden = !plain || app.shelf || (app.rooms?.length ?? 0) < app.limit || app.limit >= 500;
   $('shelf-head').hidden = !app.shelf || !plain;
@@ -303,6 +344,7 @@ export function drawList() {
   $('shelf').href = withArchived(true);
   $('shelf-count').textContent = put || '';
   drawGauge();
+  drawUpdated();
 }
 
 export function drawFoot() {

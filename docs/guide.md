@@ -52,15 +52,19 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 
 `openteam open` opens `http://127.0.0.1:8790`, signed in by a link that works once. The same page works [on your phone](phone.md).
 
+- **The first time.** Where the list of conversations will be, three steps stand: sign in to an agent, choose a folder, say what your team should do. Each is ticked when it is done. They go away with your first conversation. After an update a line at the foot of the list links to what is new.
 - **Ask the team, or one member.** Without a name, or with `@team`, your message goes to the lead, who answers it or calls others. `@ada` or `@codex` goes straight to that member.
 - **Get a second opinion.** Press "Second opinion" under the message box. Two members with different programs answer on their own, then check each other. You see both answers and where they agree and differ. It uses about twice as much of each limit, and both can still be wrong.
 - **Share the work.** For something larger the team makes a plan. A board shows who does what and what waits for you. You can add a task, take one yourself, or stop one member.
 - **Choose where they work.** Pick the project, and whether they look only, ask first, or change files. A separate copy of the project leaves your files alone until you take the changes over.
 - **See everything they do:** each step and each changed file. PDF, Word, Excel, CSV and images open beside the conversation; drag the edge of that panel to change its width.
 - **See how full a conversation is.** From half full, a ring stands beside the model under the message box. A new conversation starts with an empty context.
-- **Keys.** Alt Shift N (⌥⇧N on a Mac) goes to the next conversation that waits for you, and / to the message box. A number and Enter answer a question, A and Enter allow something once. ? lists all keys.
+- **Name a file.** Type `@` and the first letters. Under the members stand the files of the project that match. Choose one to put its path into your message.
+- **Ask about a passage.** Text that you quote from a file or an answer stands as a small tag above the message box. Take one away with its cross. It goes with your next message, before your words.
+- **Search.** The field over the list finds conversations by their names and by what was said in them, and settings that match stand below.
+- **Keys.** Alt Shift N (⌥⇧N on a Mac) goes to the next conversation that waits for you, and / to the message box. A number and Enter answer a question, A and Enter allow something once. ? lists all keys. Enter sends a message and Shift Enter makes a new line. In Settings you can choose ⌘ Enter (Ctrl Enter outside a Mac) to send, and then Enter makes the new line.
 - **Read it your way.** Settings > General has colours, text size, width of text and an easier font, kept for that browser. The system's "Increase contrast" is followed.
-- **Notices.** Under Settings > General choose to be told when something waits for you, when long work has ended, or both, with a sound if you like, and send a test. There too you choose whether Enter or ⌘ Enter (Ctrl Enter) sends.
+- **Notices.** Under Settings > General choose to be told when something waits for you, when long work has ended, or both, with a sound if you like, and send a test.
 - **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo. It works in any folder. Files that are not kept, such as very large ones, are named.
 - **Find it again.** Conversations last. Search also finds words with typing errors.
 - **Dictate.** The microphone turns speech into text on your computer with [TinyASR](https://github.com/dkaraush/tinyasr). The first time it downloads about 35 MB. Your voice is not sent anywhere.

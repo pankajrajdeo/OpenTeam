@@ -111,6 +111,9 @@ People and agents work together on a project. Every view answers within seconds:
 - Independent requests start together, an old answer never overwrites a newer one, a pending state clears in `finally`.
 - Text from people, agents and files goes in as text. The strict content policy stays: no inline script or style, nothing from another address.
 - Rarely opened views load when needed. Listeners, timers and observers end with their owner. Stored browser values have a version and hold no secrets.
+- `views/conversation/quotes.js` owns the passages that go with a message: `quote({ where, text, path?, lines? })`, kept per conversation like the draft. `app/send-key.js` is the one place that says which key sends.
+- `composer/names.js` asks for the file names after `@`: it waits while the person types and drops old answers. Without the route, only members show.
+- `views/conversation/steps-to-begin.js` is the list of a new person and `updated.js` the line after an update. Browser values: `openteam.began`, `openteam.version`.
 - Settings > General is `views/settings/browser.js`; its rows about this computer are `computer.js`. A button there that needs a route the server does not have (404) is not offered.
 - No new part where an old one serves. Unused styles and modules are deleted in the same change.
 
