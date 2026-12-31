@@ -134,7 +134,7 @@ export function checksPart(roomId) {
       ...(wrong ? [{ key: 'wrong', sign: wrong, make: () => h('p', { class: 'error', role: 'alert' }, wrong) }] : []),
       ...(open && lines ? [{ key: 'lines', sign: JSON.stringify([setup, checks]), make: () => h('ul', {}, lines) },
         { key: 'about', sign: `${bad.length}${running}`, make: () => h('p', { class: 'quiet small' }, here ? 'They run the project’s own code, with your rights. ' : 'Checks are run on the computer that OpenTeam runs on. ', bad.length && !running ? linkButton('Ask for a repair', () => ask(bad)) : '', here && !running ? linkButton('Change them…', () => editChecks(found.project, load)) : '') }] : [])]);
-    el.hidden = false;
+    el.hidden = !some && found.plain;          // papers need no tests; "Automatic tests" of the project still offers them
   }
   async function load() {
     try { found = await api(address); } catch { return; }         // the changes themselves say when nothing can be read

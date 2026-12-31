@@ -19,13 +19,19 @@ OpenTeam is an independent project. It is not affiliated with or endorsed by Ant
 
 ## Install
 
-You need a Mac and at least one of Claude Code, Codex and Antigravity, signed in with your own plan. Two different ones make a better team than two copies of one. Paste this into Terminal:
+You need a Mac and a Claude, ChatGPT or Google AI subscription. One is enough; two different ones make a better team than two copies of one. Open Terminal (Command and Space, then type Terminal), paste this and press Return:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/pankajrajdeo/OpenTeam/main/install.sh | sh
 ```
 
-It installs OpenTeam, builds the [Mac app](docs/MAC-APP.md) on your computer and opens it. It needs no administrator password. The app needs Apple's command line tools (`xcode-select --install`); without them the same page opens in your browser. [Read the script](install.sh) first if you like, or run it with `--dry-run`.
+It installs OpenTeam, builds the [Mac app](docs/MAC-APP.md) on your computer and opens it. It needs no administrator password.
+
+- **None of Claude Code, Codex and Antigravity is there?** It asks which subscription you have, and after your yes runs the installer that Anthropic, OpenAI or Google publishes. The page can install the others later.
+- **Not signed in?** The page has a "Sign in" button that starts the program's own sign-in. OpenTeam does not see your password or keep the sign-in.
+- **The app** needs Apple's command line tools (`xcode-select --install`); without them the same page opens in your browser.
+
+[Read the script](install.sh) first if you like. `curl … | sh -s -- --dry-run` only says what it would do, and `--verbose` shows every step.
 
 <details>
 <summary>Step by step, with uv or pipx</summary>
@@ -42,9 +48,9 @@ pipx needs Python 3.11 or later. `openteam install --dry-run` shows each step be
 
 OpenTeam keeps a private copy of itself in `~/.openteam`, starts at every login, and registers the MCP server `openteam` with each agent it finds, through the agent's own `mcp add` command. To update, run the same line again.
 
-> **macOS folder permission.** The first time OpenTeam needs a folder such as Desktop, Documents or Downloads, macOS asks whether `openteamd` may read it. Click **Allow**, or switch the folder on for openteamd in System Settings > Privacy & Security > Files and Folders. Until then nothing can work there, and `openteam doctor` names the blocked project folders.
+> **macOS folder permission.** The first time OpenTeam needs a folder such as Desktop, Documents or Downloads, macOS asks whether OpenTeam may read it. Click **Allow**. Until then nothing can work there; the page says so at the project and has a button that opens the right place in System Settings. Older versions asked as `openteamd`: after the update macOS asks once more, and the old entry can be switched off.
 
-If something does not work, `openteam doctor` checks the agents, their sign-in, the daemon and the registration, and says how to fix what is wrong.
+If something does not work, `openteam doctor` checks the agents, their sign-in, OpenTeam itself and the registration, and says how to fix what is wrong.
 
 **Linux**: the tests pass there, but nobody has used it with the real agents yet. Nothing starts the daemon: keep `openteam serve` running yourself, for example as a user service. Windows is not supported.
 
@@ -56,7 +62,7 @@ If something does not work, `openteam doctor` checks the agents, their sign-in, 
 - **Share the work.** For something larger the team makes a plan, and a board shows who does what, what comes next and what waits for you. You can add a task, take one yourself, or stop one member.
 - **Choose where they work.** Pick the project, and whether they look only, ask first, or change files. A separate copy of the project keeps your own files undisturbed until you take the changes over.
 - **See everything they do.** Each step, each changed file with its differences, and each answer in Markdown with tables, formulas and pictures. PDF, Word, Excel, CSV and images open beside the conversation.
-- **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo.
+- **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo. This works in any folder, also one with only letters and tables. What it keeps no copy of, such as very large files, is named.
 - **Find it again.** Conversations last, and the same members continue them days later. Search looks through everything that was said, also with typing errors.
 - **Dictate.** The microphone turns speech into text on your computer with [TinyASR](https://github.com/dkaraush/tinyasr), a small open model. The first time it downloads about 35 MB. Your voice is not sent anywhere.
 
@@ -168,10 +174,14 @@ What it does not protect against:
 
 ## Commands
 
+`openteam --help` shows the few that a person needs, `openteam --help-all` every one.
+
 | Command | What it does |
 |---|---|
 | `openteam install`, `uninstall` | Set up or remove the daemon and the registration. `--claude-profile DIR` and `--codex-home DIR` add more logins. |
+| `openteam` | Set it up, bring it up to date, or open the page |
 | `openteam doctor` | Check everything and say how to fix it |
+| `openteam start` | Start it again when it was stopped |
 | `openteam status` | The daemon and recent rooms |
 | `openteam open` | The web page, signed in |
 | `openteam app install`, `remove` | The [Mac app](docs/MAC-APP.md), built on your computer |

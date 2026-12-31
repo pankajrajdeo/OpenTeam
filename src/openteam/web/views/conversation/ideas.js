@@ -18,9 +18,10 @@ let sign = '';
 export function drawIdeas() {
   const box = $('ideas');
   const project = setting().project?.name ?? '';
-  const card = started();
-  if (card && !app.me.device && !logins.data && !logins.error) logins.load().then(drawIdeas);       // whether an agent is signed in
-  const now = JSON.stringify([card, !!app.id, app.view, !!app.me && !!app.rooms && ready().length > 0 && talks().length < FEW, project, !!app.me?.device, isFirst() && firstSign()]);
+  const steps = started();
+  const card = isFirst() && !steps?.[0] ? null : steps;       // until a program is signed in, the list of programs says what to do
+  if (steps && !app.me.device && !logins.data && !logins.error) logins.load().then(drawIdeas);       // whether an agent is signed in
+  const now = JSON.stringify([card, !!steps, !!app.id, app.view, !!app.me && !!app.rooms && ready().length > 0 && talks().length < FEW, project, !!app.me?.device, isFirst() && firstSign()]);
   box.classList.toggle('spent', !!$('text').value.trim());      // it keeps its room, so that the box does not jump
   if (now === sign) return;
   sign = now;
@@ -29,8 +30,8 @@ export function drawIdeas() {
   box.replaceChildren(
     ...(card ? [startedCard(drawIdeas)] : []),
     ...(isFirst() ? [firstTeam()] : []),
-    ...(!ready().length || project || app.me.device || card ? [] : [button([icon('folder', 's'), 'Add a project'], () => addProject((name) => { hooks.choose(name); hooks.redraw(); }))]),
-    !ready().length || (card && isFirst()) ? '' : h('ul', {}, (project ? IN_PROJECT : WITHOUT).map((words) => h('li', {}, h('button', { type: 'button', onclick: () => { write(words); drawIdeas(); } }, words)))));
+    ...(!ready().length || project || app.me.device || steps ? [] : [button([icon('folder', 's'), 'Add a project'], () => addProject((name) => { hooks.choose(name); hooks.redraw(); }))]),
+    !ready().length || (steps && isFirst()) ? '' : h('ul', {}, (project ? IN_PROJECT : WITHOUT).map((words) => h('li', {}, h('button', { type: 'button', onclick: () => { write(words); drawIdeas(); } }, words)))));
 }
 
 $('text').addEventListener('input', drawIdeas);

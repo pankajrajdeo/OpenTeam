@@ -1,5 +1,6 @@
 // The tab "Changes": the files that were changed, with their lines, what was said about them, the project's own checks, and
-// the way of it all into the project.
+// the way of it all into the project. In a folder that is no git repository (`git` is false) it shows what the team did in this
+// conversation, as far as OpenTeam keeps copies of the files (`kept`), and what it keeps no copy of.
 import { $, h, icon } from '../../parts/element.js';
 import { button, busy, iconButton, linkButton, plainButton } from '../../parts/button.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
@@ -18,6 +19,7 @@ import { api } from '../../app/server.js';
 import { active, homeOf, rooms } from '../conversation/talk.js';
 import { blank } from './blank.js';
 import { bringButton, outcome, outcomeOf } from './bring.js';
+import { fold } from '../conversation/message.js';
 import { changed, lookAgain, readChanged, workRoom } from './changed.js';
 import { checksPart } from './checks.js';
 import { compareButton } from '../conversation/branches.js';
@@ -36,8 +38,8 @@ const toTop = (el) => { const box = el.closest('.fill'); box.scrollTop += el.get
 const sum = (files, what) => files.reduce((n, f) => n + (f[what] ?? 0), 0);
 
 // Everything, or one task or piece of work that changed files, the newest first.
-function scope(roomId, run) {
-  const wrote = new Set(rooms().flatMap((r) => (r.steps ?? []).filter((x) => x.kind === 'edit' && x.state === 'done').map((x) => x.run)));
+function scope(roomId, run, recorded = []) {
+  const wrote = new Set(recorded.map(([, id]) => id).concat(rooms().flatMap((r) => (r.steps ?? []).filter((x) => x.kind === 'edit' && x.state === 'done').map((x) => x.run))));
   const works = rooms().flatMap((r) => r.runs.filter((x) => wrote.has(x.id)).map((x) => ({ r, x }))).sort((a, b) => b.x.id - a.x.id);
   const whole = workRoom()?.room.id ?? roomId;
   if (!works.length || (works.length === 1 && !run)) return '';
@@ -69,7 +71,7 @@ function build(box, roomId, run) {
   const side = h('nav', { class: 'file-list', 'aria-label': 'Changed files' });
   const checks = checksPart(roomId);
   const scroll = h('div', { class: 'fill' }, top, checks.el, list, end);
-  const foot = h('footer', { class: 'sheet-foot' });
+  const foot = h('div', { class: 'sheet-foot', role: 'group', 'aria-label': 'What to do with these changes' });
   box.classList.add('parted', 'changes');
   box.append(lead, h('div', { class: 'beside' }, side, scroll), foot);
 
@@ -88,9 +90,9 @@ function build(box, roomId, run) {
   function drawLead() {
     const all = found?.files ?? [];
     const { room } = homeOf(roomId) ?? { room: {} };
-    const about = !found?.git ? null : [h('span', { class: 'num' }, count(all.length, 'file')), ', ', h('span', { class: 'num' }, plusMinus({ added: sum(all, 'added'), removed: sum(all, 'removed') })),
-      run ? ' changed by this work.' : found.copy ? [' in ', named('sheets', 'a separate copy'), '. Not in ', named('folder', room.project ?? 'the project'), ' yet.'] : [' in ', named('folder', room.project ?? 'the project'), ', not committed yet.']];
-    const works = scope(roomId, run);
+    const about = !found?.git && !found?.kept ? null : [h('span', { class: 'num' }, count(all.length, 'file')), ', ', h('span', { class: 'num' }, plusMinus({ added: sum(all, 'added'), removed: sum(all, 'removed') })),
+      run ? ' changed by this work.' : !found.git ? [' changed by your team in ', named('folder', room.project ?? 'the folder'), ' since this conversation began.'] : found.copy ? [' in ', named('sheets', 'a separate copy'), '. Not in ', named('folder', room.project ?? 'the project'), ' yet.'] : [' in ', named('folder', room.project ?? 'the project'), ', not committed yet.']];
+    const works = scope(roomId, run, found?.runs);
     keyed(lead, [
       ...(works ? [{ key: 'scope', sign: works.textContent + key, make: () => works }] : []),
       ...(about && all.length ? [{ key: 'about', sign: h('p', {}, about).textContent, make: () => h('p', { class: 'about' }, about) }] : []),
@@ -151,13 +153,24 @@ function build(box, roomId, run) {
     file.el.querySelector('.name').focus({ preventScroll: true });
   }
 
+  // What OpenTeam keeps no copy of: what was changed there is said first, since it stays when the rest is undone.
+  const listed = (some) => h('ul', { class: 'left-files' }, some.map(([name, why]) => h('li', {}, h('code', {}, name), h('span', { class: 'quiet' }, why))));
+  function apart() {
+    const { apart: did = [], left = [], more: rest = 0 } = found;
+    return [...(did.length ? [{ key: 'apart', sign: JSON.stringify([did, !!found.files.length]), make: () => h('div', { class: 'not-kept' }, h('p', {}, `${count(did.length, found.files.length ? 'more file' : 'file')} ${did.length === 1 ? 'was' : 'were'} changed, made or deleted. OpenTeam keeps no copy of ${did.length === 1 ? 'it, so this' : 'them, so these'} cannot be undone here:`), listed(did)) }] : []),
+      ...(left.length ? [{ key: 'left', sign: JSON.stringify([left, rest]), make: () => h('div', { class: 'few' }, fold(`left-${roomId}`, `No copies are kept of ${count(left.length + rest, 'item')} here`,
+        h('p', { class: 'quiet small' }, 'A change to these would not come back with “Undo these changes”. What happens inside a folder of this list is not shown.'), listed(left), rest ? h('p', { class: 'quiet small' }, `And ${rest} more.`) : '')) }] : [])];
+  }
+
   function drawEnd() {
     const all = found.files;
     const { room } = homeOf(roomId) ?? { room: {} };
     keyed(end, [
-      ...(!found.git ? [{ key: 'none', sign: 'git', make: () => blank('diff', 'Changes need a git repository', 'This folder is not one. What was made here is under Files.') }]
-        : !all.length ? [{ key: 'none', sign: `${run}${found.copy}`, make: () => blank('diff', 'No changed files', run ? 'What this work changed has been taken back or changed again since.' : found.copy ? `What your team changes in its separate copy of ${room.project ?? 'the project'} shows up here.` : 'What your team changes, and has not committed, shows up here.') }] : []),
+      ...(!found.git && !found.kept ? [{ key: 'none', sign: `${found.why}`, make: () => blank('diff', 'Changes are not shown here', found.why ? `OpenTeam keeps no copies of this folder: ${found.why}. So nothing can be compared or undone. What was made here is under Files.` : 'This conversation has no folder of yours to work in. What was made here is under Files.') }]
+        : !all.length ? [{ key: 'none', sign: `${run}${found.copy}`, make: () => blank('diff', 'No changed files', run ? 'What this work changed has been taken back or changed again since.' : found.copy ? `What your team changes in its separate copy of ${room.project ?? 'the project'} shows up here.` : !found.git ? 'What your team changes in this folder shows up here, and can be undone.' : 'What your team changes, and has not committed, shows up here.') }] : []),
+      ...apart(),
       ...(found.cut ? [{ key: 'cut', sign: '', make: () => h('p', { class: 'quiet small' }, 'More was changed than can be shown here.') }] : []),
+      ...(!found.git && !run && found.runs?.length > 1 ? [{ key: 'one', sign: '', make: () => h('p', { class: 'quiet small' }, 'To undo one piece of work, choose it at the top. To undo everything since an answer, use “Go back to here…” at that answer.') }] : []),
       ...(all.length ? [{ key: 'help', sign: String(!!stepped), make: () => h('p', { class: 'quiet small keys' }, `Press a line number to write a remark on it. Keys: j and k for the next ${stepped ? 'step' : 'file'} and the one before, v for seen.`) }] : [])]);
   }
 
@@ -187,9 +200,12 @@ function build(box, roomId, run) {
   }
   let saved = null;
 
-  const undo = () => dialog('Take back these changes?', form(async () => { await api(`${place}/undo`, { run }); close(); hooks.refresh(); await readChanged(roomId, run); },
-    h('p', {}, `${count(found.files.length, 'file')} ${found.files.length === 1 ? 'goes' : 'go'} back to how ${found.files.length === 1 ? 'it was' : 'they were'} before this work. If one of them was changed again since then, nothing is taken back and you are told.`),
-    h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Take them back'))));
+  // The work that is taken back: the one that is shown, or the only one there was.
+  const sole = () => (run && found.undo ? [roomId, run] : !run && !found.git && found.runs?.length === 1 ? found.runs[0] : null);
+  const undo = () => dialog('Undo these changes?', form(async () => { const [room, one] = sole(); await api(`/api/rooms/${encodeURIComponent(room)}/undo`, { run: one }); close(); hooks.refresh(); await readChanged(roomId, run); },
+    h('p', {}, `${count(found.files.length, 'file')} ${found.files.length === 1 ? 'goes' : 'go'} back to how ${found.files.length === 1 ? 'it was' : 'they were'} before this work. If one of them was changed again since then, nothing is undone and you are told.`),
+    found.apart?.length ? h('p', {}, `${count(found.apart.length, 'other file')} ${found.apart.length === 1 ? 'stays' : 'stay'} as ${found.apart.length === 1 ? 'it is' : 'they are'}, because no copy was kept: ${found.apart.slice(0, 5).map(([name]) => name).join(', ')}${found.apart.length > 5 ? ` and ${found.apart.length - 5} more` : ''}.`) : '',
+    h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Undo these changes'))));
 
   function drawFoot() {
     if (!found) { foot.hidden = true; return; }
@@ -201,13 +217,13 @@ function build(box, roomId, run) {
     const said = saved || [open ? `${count(open, 'finding')} ${open === 1 ? 'is' : 'are'} open.` : '', bring && at && !app.talk?.branch ? 'It can be brought in when your team has stopped.' : ''].filter(Boolean).join(' ');
     // Remarks on files that this view does not show are sent too, so say where they are.
     const lost = waiting.filter((r) => !found.files.some((f) => f.name === r.path));
-    const sign = JSON.stringify([waiting.map((r) => r.id), view.to(), seats(), saved ? saved[1].textContent + saved[2] : said, copy, found.undo, bring?.el.textContent, at, pullOf()?.number, open, found.files.map((f) => f.seen)]);
-    foot.hidden = !waiting.length && !copy && !(found.undo && found.files.length);
+    const sign = JSON.stringify([waiting.map((r) => r.id), view.to(), seats(), saved ? saved[1].textContent + saved[2] : said, copy, sole(), bring?.el.textContent, at, pullOf()?.number, open, found.files.map((f) => f.seen)]);
+    foot.hidden = !waiting.length && !copy && !(sole() && found.files.length);
     if (foot.dataset.sign === sign) return;
     foot.dataset.sign = sign;
     keyed(foot, [...lost.map((r) => ({ key: r.id, sign: '', make: () => h('p', { class: 'quiet small also' }, `Also ${r.path}, ${spoken(r)}: ${r.words} `, linkButton('Remove', () => { dropRemark(roomId, r.id); view.remarks(); })) })),
       { key: 'said', sign: String(saved ? saved[1].textContent + saved[2] : said), make: () => h('p', { class: 'small quiet said-of', id: 'bring-why', role: 'status' }, said) },
-      { key: 'acts', sign, make: () => h('div', { class: 'acts' }, waiting.length ? sending(waiting) : '', found.undo && found.files.length ? button('Take back…', undo, { disabled: at }) : '', copy ? more(at) : '', bring?.el ?? '') }]);
+      { key: 'acts', sign, make: () => h('div', { class: 'acts' }, waiting.length ? sending(waiting) : '', sole() && found.files.length ? button('Undo these changes…', undo, { disabled: at }) : '', copy ? more(at) : '', bring?.el ?? '') }]);
   }
 
   function drawAll() {

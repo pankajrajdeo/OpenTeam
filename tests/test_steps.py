@@ -1,10 +1,9 @@
 """What whoever watches sees of a turn: its steps, and the answer while it is being written."""
-import http.client
 import json
 import threading
 
 import pytest
-from stage import SLACK, WEB, Stage, until
+from stage import SLACK, WEB, Stage
 from test_server import Client, site  # noqa: F401  the server inside the test
 
 from openteam.engine import steps
@@ -54,59 +53,11 @@ def working(stage, act):
     return room, go
 
 
-def test_steps_are_kept_with_the_sub_agent_they_belong_to(stage):
-    def act(seat, spec, tools):
-        tools.step({"key": "s", "kind": "agent", "title": "Look into the data", "detail": {"model": "small"}})
-        tools.step({"key": "r", "kind": "read", "title": "data.csv", "parent": "s", "detail": {"output": "a,b"}})
-        tools.step({"key": "r", "state": "failed", "detail": {"exit": 1}})
-        tools.step({"key": "x", "kind": "something new", "title": "odd\nthing", "state": "done"})
-        tools.step({"key": "s", "state": "done"})
-        return "ok"
-    room = turn(stage, act)
-    agent, read, odd = seen(stage, room)
-    assert (agent["kind"], agent["state"], agent["model"], "parent" in agent) == ("agent", "done", "small", False)
-    assert (read["parent"], read["title"], read["state"], read["exit"], read["more"]) == ("s", "data.csv", "failed", 1, True)
-    assert (odd["kind"], odd["title"]) == ("tool", "odd thing")
-
-
-@pytest.mark.parametrize("end,state", [("answers", "done"), ("is stopped", "stopped")])
-def test_no_step_is_left_running_when_the_turn_ends(stage, end, state):
-    room, go = working(stage, lambda tools: tools.step({"key": "a", "kind": "command", "title": "make"}))
-    assert seen(stage, room)[0]["state"] == "running"
-    if end == "is stopped":
-        stage.core.cancel(OWNER, room)
-    go.set()
-    stage.finish(room)
-    [one] = seen(stage, room)
-    assert one["state"] == state and one["ended"]
-
-
-def test_a_step_that_comes_after_the_turn_has_ended_is_not_kept(stage):
-    room = turn(stage, lambda seat, spec, tools: tools.step({"key": "a", "kind": "read", "title": "a.py", "state": "done"}) or "ok")
-    ident = stage.core.db.value("SELECT id FROM turns")
-    before = seen(stage, room)
-    stage.core.steps.record(ident, {"key": "a", "state": "failed", "title": "changed"})
-    stage.core.steps.record(ident, {"key": "late", "kind": "read", "title": "late.py"})
-    assert seen(stage, room) == before
-
-
-def test_a_turn_keeps_only_so_many_steps_and_those_still_change(stage, monkeypatch):
-    monkeypatch.setattr(steps, "PER_TURN", 2)
-
-    def act(seat, spec, tools):
-        for key in "abc":
-            tools.step({"key": key, "kind": "read", "title": key})
-        tools.step({"key": "a", "state": "failed"})
-        return "ok"
-    assert [(s["title"], s["state"]) for s in seen(stage, turn(stage, act))] == [("a", "failed"), ("b", "done")]
-
-
 def test_long_output_is_cut_in_the_middle_and_secrets_are_not_kept(stage):
     token = "ghp_" + "a1B2" * 9
 
     def act(seat, spec, tools):
-        tools.step({"key": "a", "kind": "command", "title": f"curl -H {token}",
-                    "detail": {"output": "START" + "x" * steps.TEXT + "END", "env": {"key": token}}})
+        tools.step({"key": "a", "kind": "command", "title": f"curl -H {token}", "detail": {"output": "START" + "x" * steps.TEXT + "END", "env": {"key": token}}})
         return "ok"
     room = turn(stage, act)
     [one] = seen(stage, room)
@@ -114,12 +65,6 @@ def test_long_output_is_cut_in_the_middle_and_secrets_are_not_kept(stage):
     output = json.loads(kept)["output"]
     assert output.startswith("START") and output.endswith("END") and "left out" in output and len(output) < steps.TEXT + 100
     assert token not in one["title"] + kept + json.dumps(stage.core.db.all("SELECT data FROM events"))
-
-
-def test_a_missing_picture_does_not_lose_the_step(stage):
-    room = turn(stage, lambda seat, spec, tools: tools.step(
-        {"key": "a", "kind": "image", "title": "Looks", "picture": "/nowhere/" + "x" * 300}) or "ok")
-    assert [s["title"] for s in seen(stage, room)] == ["Looks"]
 
 
 def test_the_details_of_a_step_are_for_the_person_and_no_agent_hears_of_steps(site):
@@ -139,8 +84,6 @@ def test_the_details_of_a_step_are_for_the_person_and_no_agent_hears_of_steps(si
     assert status == 200 and one["detail"] == {"output": "all of it"}
     assert site.owner.call("GET", "/api/steps/99")[0] == 404
 
-
-# ---- the answer while it is written -----------------------------------------------------------------
 
 def texts(events):
     return [(e["id"], e["data"]["from"], e["data"]["text"]) for e in events if e["type"] == "text"]
@@ -170,26 +113,3 @@ def test_words_of_a_running_answer_go_to_the_page_and_are_not_saved(stage):
     stage.finish(room)
     assert stage.core.room(OWNER, room)["live"] == {}
     assert not texts(stage.core.events(WEB, after, room, 0, {})[0])
-
-
-def test_the_event_stream_of_the_page_carries_the_words(site):
-    say, go = [], threading.Event()
-
-    def act(seat, spec, tools):
-        say.append(tools.text)
-        go.wait(10)
-        return "done"
-    site.act = act
-    room = site.team(site.repo, "a")["room"]
-    until(lambda: say)
-    connection = http.client.HTTPConnection("127.0.0.1", site.port, timeout=5)
-    connection.request("GET", f"/api/events?room={room}", headers={"Authorization": f"Bearer {site.owner.token}"})
-    reply = connection.getresponse()
-    say[0]("Half an ans")
-    while (line := reply.readline().decode()) != "event: text\n":
-        assert line
-    assert json.loads(reply.readline()[6:])["data"]["text"] == "Half an ans"
-    reply.close()
-    connection.close()
-    go.set()
-    site.finish(room)

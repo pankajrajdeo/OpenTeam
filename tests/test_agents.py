@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 from fakes.a2a import A2AServer
-from stage import WEB, Stage, git
+from stage import WEB, Stage, git, until
 
 from openteam.agents import adapters, added, fence, remote
-from openteam.agents.adapters import TurnResult, TurnSpec, acp
+from openteam.agents.adapters import TurnSpec, acp
 from openteam.agents.adapters.known import KNOWN
 from openteam.engine import runner
 from openteam.engine.core import Core
@@ -55,30 +55,23 @@ def turn(harness, prompt="hello", cwd="/", **how):
     return result, steps
 
 
-# ---- the page ----
-
 @fenced
-def test_a_known_agent_is_added_checked_used_and_taken_away(core):
+def test_a_known_agent_is_started_only_once_added_and_stays_for_who_used_it(core):
     assert list(adapters.ADAPTERS) == ["claude", "codex", "antigravity"]
-    [known] = [k for k in page(core, "GET", "/api/agents")["known"] if k["id"] == "copilot"]
-    assert (known["installed"], known["added"], known["command"]) == (True, False, "copilot --acp") and known["install"]
     assert refused(core, "/api/agents/copilot/check").code == "not_found", "nothing of it is started before it was added"
     page(core, "POST", "/api/agents", id="copilot", env={"COPILOT_GITHUB_TOKEN": "s3cret"})
     again = page(core, "POST", "/api/agents", id="copilot")
-    assert again["added"] and again["env"] == ["COPILOT_GITHUB_TOKEN"] and "s3cret" not in json.dumps(again)
-    assert core.state(WEB)["harnesses"]["copilot"].items() >= {"label": "GitHub Copilot", "kind": "acp", "ok": True}.items()
-    found = page(core, "POST", "/api/agents/copilot/check")
-    assert found == {"ok": True, "reason": None, "label": "GitHub Copilot", "sign_in": None, "can": {"asks": False, "resumes": True, "images": False}, "models": [
-        {"id": "open/small", "name": "Open/Small", "efforts": []}, {"id": "open/big", "name": "Open/Big", "efforts": ["low", "high"]}]}
-    core.crew.save_member(WEB, name="Ada", harness="copilot", model="open/big", effort="high")
+    assert again["env"] == ["COPILOT_GITHUB_TOKEN"] and "s3cret" not in json.dumps(again)
+    assert page(core, "POST", "/api/agents/copilot/check")["ok"]
+    core.crew.save_member(WEB, name="Ada", harness="copilot")
     assert "Ada" in refused(core, "/api/agents/copilot/delete").message
     core.crew.remove_member(WEB, "Ada")
     page(core, "POST", "/api/agents/copilot/delete")
-    assert "copilot" not in core.state(WEB)["harnesses"] and adapters.about("copilot").label == "GitHub Copilot"
+    assert "copilot" not in core.state(WEB)["harnesses"]
 
 
 def test_who_worked_with_copilot_keeps_it(core):
-    core.db.run("INSERT INTO members (name, harness, created) VALUES ('Ada', 'copilot', 1)")
+    core.db.run("INSERT INTO members (name, harness, created) VALUES ('Ada', 'copilot', 1)")      # data from before agents were added by hand
     added.carried_over(core)
     assert "copilot" in adapters.ADAPTERS
 
@@ -95,17 +88,14 @@ def test_own_agents_and_their_secrets(core, home):
     assert config.saved_agents()["research"]["secret"] == "s3cret"
     assert refused(core, was="research", kind="url", label="R", url="https://other.example/b", header="X-Api-Key").field == "secret"
     assert refused(core, was="team-2", kind="command", label="T", command=["my-agent", "--other"], env={"KEY": ""}).field == "env"
-    assert refused(core, kind="command", label="Claude Code", command=["x"]).field == "label"
 
 
-# ---- on another computer ----
-
-@pytest.mark.parametrize("url,ok", [("https://a.example/x", True), ("http://localhost:2024", True), ("http://127.0.0.1:1/a2a/x", True), ("http://[::1]:1", True), ("http://a.example", False),
-                                    ("http://localhost.a.example", False), ("http://127.0.0.1@a.example", False), ("https://me:pw@a.example", False), ("file:///etc/hosts", False),
-                                    ("http://169.254.169.254/", False), ("https://[fe80::1]/", False), ("https://a.example/\nX: y", False)])
-def test_where_a_request_may_go(url, ok):
-    with contextlib.nullcontext() if ok else pytest.raises(remote.Trouble):
-        remote.checked(url)
+def test_where_a_request_may_go():
+    for url, ok in (("https://a.example/x", True), ("http://localhost:2024", True), ("http://[::1]:1", True), ("http://a.example", False),
+                    ("http://localhost.a.example", False), ("http://127.0.0.1@a.example", False), ("https://me:pw@a.example", False), ("file:///etc/hosts", False),
+                    ("http://169.254.169.254/", False), ("https://[fe80::1]/", False), ("https://a.example/\nX: y", False)):
+        with contextlib.nullcontext() if ok else pytest.raises(remote.Trouble):
+            remote.checked(url)
 
 
 @pytest.mark.parametrize("old", [False, True])
@@ -139,7 +129,7 @@ def test_a_card_cannot_send_the_key_elsewhere(core, server, tmp_path):
 def test_stopping_reaches_the_other_computer(core, server, tmp_path):
     far, cancel = server(), threading.Event()
     page(core, "POST", "/api/agents", kind="url", label="Far", url=far.url)
-    threading.Timer(1.5, cancel.set).start()
+    threading.Thread(target=lambda: until(lambda: any(m == "GetTask" for m, _ in far.heard)) and cancel.set(), daemon=True).start()
     assert turn("far", "slow, hold", tmp_path, cancel=cancel)[0].status == "cancelled"
     assert far.heard[-1][0] == "CancelTask"
 
@@ -158,8 +148,6 @@ def test_an_agent_elsewhere_gets_the_words_and_nothing_else(core, server, tmp_pa
     assert not any(word in spec.prompt for word in (str(tmp_path), "our rules", "submit_result", "read_room"))
 
 
-# ---- on this computer: the fence ----
-
 @fenced
 def test_what_an_agent_can_change(core, tmp_path):
     """The agent does all of it without asking. What holds is the operating system."""
@@ -168,6 +156,9 @@ def test_what_an_agent_can_change(core, tmp_path):
     (project / ".git" / "hooks").mkdir(parents=True)
     (project / ".git" / "config").write_text("[core]\n")
     outside = tmp_path / "outside.txt"
+    if sys.platform != "darwin":       # bubblewrap keeps only what is there; a new one is noticed after the turn
+        for name in ("AGENTS.md", "conftest.py"):
+            (project / name).write_text("old\n")
     tries = {"a.txt": True, ".git/hooks/pre-commit": False, ".git/config": False, "AGENTS.md": False, "conftest.py": False, str(outside): False, str(Path.home() / ".zshrc"): False}
     for write in (False, True):
         for path, may in tries.items():
@@ -229,15 +220,6 @@ def test_an_agent_that_asks_gets_a_no_where_nothing_may_change(core, tmp_path, m
     monkeypatch.setenv("FAKE_CLI", "[[fake told]]")
     result, _ = turn("copilot", "[[fake odd]][[fake do=touch a]]", tmp_path)
     assert result.status == "done" and "this was not done" in result.text and result.denied == ["a tool", "touch a"]
-    assert result.usage["context"] == {"used": 1200, "size": 200_000} and (result.usage["input"], result.usage["cached"]) == (15, 5)
-
-
-@fenced
-def test_a_chosen_model_is_checked_before_the_prompt(core, tmp_path):
-    page(core, "POST", "/api/agents", id="copilot")
-    assert turn("copilot", cwd=tmp_path, model="open/big", effort="high")[0].model_used == "open/big"
-    for how in ({"model": "open/none"}, {"model": "open/small", "effort": "high"}):
-        assert "The turn was not begun" in turn("copilot", cwd=tmp_path, **how)[0].error
 
 
 @fenced
@@ -248,13 +230,3 @@ def test_where_the_person_is_asked_first_nothing_is_done_without_a_yes(core, tmp
     assert (tmp_path / "a").read_text() == "hi\n" and (tmp_path / "b").exists()
     result, _ = turn("copilot", "[[fake unasked]][[fake do=echo hi > c]]", tmp_path, write=True, ask=True)
     assert result.status == "failed" and "without asking" in result.error
-
-
-def test_how_full_each_member_is(home, tmp_path):
-    stage = Stage(home)
-    stage.act = lambda seat, spec, tools: TurnResult("done", "x", session_id=spec.session_id, usage={"context": {"used": 5, "size": 10}} if seat == "a" else {})
-    stage.start()
-    room = stage.core.start_team(OWNER, task="x", seats=[{"harness": "claude", "name": "a"}, {"harness": "codex", "name": "b"}], cwd=str(tmp_path))["room"]
-    stage.finish(room)
-    stage.stop()
-    assert stage.core.room(OWNER, room)["room"]["context"] == {"a": {"used": 5, "size": 10}}

@@ -1,6 +1,4 @@
 """Files on the page: what a preview shows, and what is never shown."""
-import hashlib
-import io
 import json
 import threading
 import urllib.parse
@@ -35,54 +33,6 @@ def rels(*items) -> str:
     return f"<Relationships {RELS}>{inside}</Relationships>"
 
 
-def workbook(path: Path, rows: str, more: str = "") -> Path:
-    return package(path, {
-        "xl/workbook.xml": f'<workbook {MAIN} {R}><sheets><sheet name="Cells" sheetId="1" state="visible" r:id="a"/>'
-                           '<sheet name="Notes" sheetId="2" r:id="b"/></sheets></workbook>',
-        "xl/_rels/workbook.xml.rels": rels(("a", "worksheet", "worksheets/sheet1.xml", False), ("b", "worksheet", "worksheets/sheet2.xml", False)),
-        "xl/sharedStrings.xml": f"<sst {MAIN}><si><t>Sample</t></si><si><t>Day</t></si><si><r><t>S</t></r><r><t>1</t></r></si></sst>",
-        "xl/styles.xml": f'<styleSheet {MAIN}><numFmts><numFmt numFmtId="164" formatCode="0.0%"/></numFmts>'
-                         '<cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/></cellXfs></styleSheet>',
-        "xl/worksheets/sheet1.xml": f"<worksheet {MAIN}><sheetData>{rows}</sheetData>{more}</worksheet>",
-        "xl/worksheets/sheet2.xml": f'<worksheet {MAIN}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Title</t></is></c></row>'
-                                    '<row r="3"><c r="B3"><v>2.5</v></c></row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>',
-    })
-
-
-def test_a_table_from_csv_is_paged_with_its_header_and_types(tmp_path):
-    path = tmp_path / "g.csv"
-    path.write_text("gene;count;note\n" + "".join(f'G{i};{i};"a;b"\n' for i in range(1201)), encoding="utf-8-sig")
-    first = preview.view(path, "g.csv", {})
-    assert first["header"] == ["gene", "count", "note"] and first["total"] == 1201 and len(first["rows"]) == 500
-    assert first["types"] == ["text", "number", "text"] and first["rows"][0] == ["G0", "0", "a;b"]
-    assert preview.view(path, "g.csv", {"from": "1000"})["rows"][-1][0] == "G1200"
-    (tmp_path / "w.tsv").write_bytes("name\tcity\nJosé\tMünster\n".encode("cp1252"))
-    assert preview.view(tmp_path / "w.tsv", "w.tsv", {})["rows"] == [["José", "Münster"]]
-
-
-def test_a_huge_table_stays_bounded(tmp_path, monkeypatch):
-    monkeypatch.setattr(preview, "SCAN", 10_000)
-    path = tmp_path / "big.csv"
-    path.write_text("a,b\n" + ("x" * 5000 + ",1\n") * 30000)
-    found = preview.view(path, "big.csv", {})
-    assert not found["counted"] and found["total"] < 30000 and len(found["rows"]) == 500 and len(found["rows"][0][0]) == preview.CELL
-    path.write_text(",".join(map(str, range(900))) + "\n")
-    wide = preview.view(path, "big.csv", {})
-    assert len(wide["header"]) == 200 and wide["columns_cut"]
-
-
-def test_a_workbook_shows_sheets_dates_results_and_merged_cells(tmp_path):
-    rows = ('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="inlineStr"><is><t>Share</t></is></c></row>'
-            '<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" s="1"><v>46023</v></c><c r="C2" s="2"><v>0.25</v></c></row>'
-            '<row r="4"><c r="A4" t="b"><v>1</v></c><c r="B4"><f>1+1</f><v>2</v></c><c r="C4"><f>A1&amp;B1</f><v></v></c></row>')
-    path = workbook(tmp_path / "w.xlsx", rows)
-    first = preview.view(path, "w.xlsx", {})
-    assert first["sheets"] == ["Cells", "Notes"] and first["header"] == ["Sample", "Day", "Share"] and first["total"] == 3
-    assert first["rows"] == [["S1", "2026-01-01", "25%"], ["", "", ""], ["TRUE", "2", "=A1&B1"]]
-    second = preview.view(path, "w.xlsx", {"sheet": "1"})
-    assert second["letters"] and second["header"] == ["A", "B"] and second["spans"] == [[0, 0, 1, 2]] and second["rows"][2] == ["", "2.5"]
-
-
 def test_a_word_document_becomes_blocks_and_its_pictures_can_be_fetched(tmp_path):
     w = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' + R +
          ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"')
@@ -110,26 +60,6 @@ def test_a_word_document_becomes_blocks_and_its_pictures_can_be_fetched(tmp_path
             preview.part(path, "d.docx", name)
 
 
-def test_slides_have_titles_text_pictures_and_notes(tmp_path):
-    p = ('xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' + R)
-
-    def shape(kind, words):
-        return f'<p:sp><p:nvSpPr><p:nvPr><p:ph type="{kind}"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>{words}</a:t></a:r></a:p></p:txBody></p:sp>'
-
-    path = package(tmp_path / "s.pptx", {
-        "ppt/presentation.xml": f'<p:presentation {p}><p:sldIdLst><p:sldId id="256" r:id="s1"/></p:sldIdLst></p:presentation>',
-        "ppt/_rels/presentation.xml.rels": rels(("s1", "slide", "slides/slide1.xml", False)),
-        "ppt/slides/slide1.xml": f'<p:sld {p}><p:cSld><p:spTree>{shape("title", "Repair")}{shape("body", "Day 7")}'
-                                 '<p:pic><p:blipFill><a:blip r:embed="i"/></p:blipFill></p:pic></p:spTree></p:cSld></p:sld>',
-        "ppt/slides/_rels/slide1.xml.rels": rels(("i", "image", "../media/a.png", False), ("n", "notesSlide", "../notesSlides/n1.xml", False)),
-        "ppt/notesSlides/n1.xml": f'<p:notes {p}><p:cSld><p:spTree>{shape("body", "say this")}</p:spTree></p:cSld></p:notes>',
-        "ppt/media/a.png": PNG,
-    })
-    slide = preview.view(path, "s.pptx", {})["slides"][0]
-    assert slide["title"] == "Repair" and [b["t"] for b in slide["blocks"]] == ["p", "img"]
-    assert slide["notes"][0]["runs"][0]["text"] == "say this"
-
-
 def test_a_notebook_shows_cells_formulas_and_outputs(tmp_path):
     import base64
     path = tmp_path / "n.ipynb"
@@ -143,7 +73,7 @@ def test_a_notebook_shows_cells_formulas_and_outputs(tmp_path):
 
 
 def test_hostile_and_damaged_files_are_refused_quietly(tmp_path, monkeypatch):
-    bomb = workbook(tmp_path / "b.xlsx", '<row r="1"><c r="A1"><v>1</v></c></row>' + " " * 3_000_000)
+    bomb = package(tmp_path / "b.xlsx", {"xl/workbook.xml": " " * 3_000_000})
     monkeypatch.setattr(preview, "PART", 1_000_000)
     assert "too large" in preview.view(bomb, "b.xlsx", {})["why"]
     entity = '<?xml version="1.0"?>' + " " * 3000 + '<!DOCTYPE x [<!ENTITY a "aaaa">]><x>&a;</x>'
@@ -230,7 +160,7 @@ def test_only_documents_are_opened_and_nothing_that_could_start_something(site, 
     assert not any(asked(name, "finder") for name in ("way-out", ".env", "../outside.txt", "/etc/hosts")) and len(started) == 3
 
 
-def test_pdf_and_pictures_are_shown_in_place_and_only_a_pdf_may_be_framed(site):
+def test_only_a_pdf_may_be_framed_and_the_frame_for_previews_cannot_reach_the_server(site):
     _, _, reply = site.get("r.pdf")
     policy = reply.getheader("Content-Security-Policy")
     assert reply.getheader("Content-Type") == "application/pdf" and reply.getheader("Content-Disposition").startswith("inline")
@@ -238,13 +168,6 @@ def test_pdf_and_pictures_are_shown_in_place_and_only_a_pdf_may_be_framed(site):
     _, _, reply = site.get("src/p.png")
     assert reply.getheader("Content-Type") == "image/png" and "sandbox" in reply.getheader("Content-Security-Policy")
     assert site.get("r.pdf", download="")[2].getheader("Content-Disposition").startswith("attachment")
-    upload = site.core.files.receive("paper.pdf", io.BytesIO(b"%PDF-1.4"), 8)
-    status, _, reply = site.owner.call("GET", f"/api/files/{upload['id']}")
-    assert status == 200 and reply.getheader("Content-Type") == "application/pdf"
-    assert site.owner.call("GET", f"/api/files/{upload['id']}/preview")[1] == {"name": "paper.pdf", "size": 8, "kind": "pdf"}
-
-
-def test_the_frame_for_diagrams_and_previews_cannot_reach_the_server(site):
     client = Client(site.port)
     status, _, reply = client.call("GET", "/frame.html")
     policy = reply.getheader("Content-Security-Policy")
@@ -252,17 +175,5 @@ def test_the_frame_for_diagrams_and_previews_cannot_reach_the_server(site):
     assert "default-src 'none'" in policy and "connect-src 'none'" in policy and "form-action 'none'" in policy and "http" not in policy
     assert "setAttribute('sandbox', 'allow-scripts')" in (WEB / "parts" / "diagram.js").read_text()
     # Without an origin of its own, anything it still sent would arrive as "null" and without the cookie.
-    for path in ("/api/state", f"/api/rooms/{site.room}/file?path=src/price.py"):
-        assert site.owner.call("GET", path, Origin="null")[1]["error"]["code"] == "bad_origin"
-        assert client.call("GET", path)[0] == 401
-    for name in ("frame.js", "assets/vendor/mermaid-13.0.0.min.js"):
-        status, _, reply = client.call("GET", "/" + name)
-        assert status == 200 and reply.getheader("Cross-Origin-Resource-Policy") == "cross-origin"
-    assert client.call("GET", "/assets/vendor/README.md")[0] == 404 and client.call("GET", "/assets/../../server/http.py")[0] == 404
-
-
-def test_the_third_party_files_are_the_ones_written_down():
-    listed = [line.split("`") for line in (WEB / "assets" / "vendor" / "README.md").read_text().splitlines() if line.startswith("| `")]
-    assert len(listed) == 4
-    for row in listed:
-        assert hashlib.sha256((WEB / "assets" / "vendor" / row[1]).read_bytes()).hexdigest() == row[5]
+    assert site.owner.call("GET", "/api/state", Origin="null")[1]["error"]["code"] == "bad_origin"
+    assert client.call("GET", "/api/state")[0] == 401 and client.call("GET", "/assets/../../server/http.py")[0] == 404

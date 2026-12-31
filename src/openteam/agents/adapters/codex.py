@@ -416,7 +416,10 @@ class Codex(Adapter):
     unconfined = "Its read-only mode can read every file on this computer."
     label = "Codex"
     icon = ":large_green_circle:"
-    needs = ("node",)
+    needs = ("node",)         # the copy from npm; that of the installer is one program
+    maker, plan = "OpenAI", "ChatGPT"
+    installer = ("https://chatgpt.com/codex/install.sh", "/bin/sh", "https://learn.chatgpt.com/docs/codex/cli")
+    installer_env = {"CODEX_NON_INTERACTIVE": "1"}
     tested = "0.180.0"
     own_rules = ("AGENTS.md",)
     efforts = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")

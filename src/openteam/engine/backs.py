@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ..crew.joining import commit
 from ..crew.tasks import SETTLED
-from ..projects import folders, states
+from ..projects import folders, records, states
 from ..system.callers import Refused
 from ..system.routes import route
 from .db import LIVE
@@ -173,16 +173,17 @@ class Backs:
             if who and e["seat"] != who:
                 continue
             if e["before"] and e["ended"] is None:                # still at work: what it did so far, for whoever looks
-                e = {**e, "after": folders.state(e["folder"], states.SAVE_S)[0]}
-            if not (e["before"] and e["after"]):
+                e = {**e, "after": states.state(e["folder"], like=e["before"])[0]}
+            if not (e["before"] and e["after"] and states.reached(e)):
                 whose = f"{name_of(e['seat'])}'s work" if e["seat"] else "what was done"
-                out["why"] = out["why"] or f"Files cannot go back past {whose} of {clock(e['at'])}: {e['why'] or 'its state could not be read'}."
+                out["why"] = out["why"] or f"Files cannot go back past {whose} of {clock(e['at'])}: {e['why'] or (states.BEGUN if not states.reached(e) else 'its state could not be read')}."
             out["folders"].setdefault(e["folder"], {"room": kept[e["folder"]], "rows": []})["rows"].append(e)
         saved = {e["turn"] for e in rows}
         for top in kept if not out["why"] else ():
-            refs = folders.git(top, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/openteam/").stdout.split()
+            begun = records.since(top) if records.of(top) else 0
+            refs = [] if begun else folders.git(top, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/openteam/").stdout.split()
             old = {int(r) for r in refs if r.isdigit()}         # runs of earlier versions, which kept only the state before a run
-            lost = next((t for t in after.values() if t["tree"] and t["id"] not in saved and (t["run"] in old or (t["ended"] or 0) < time.time() - states.DAYS * 86400)), None)
+            lost = next((t for t in after.values() if t["tree"] and t["id"] not in saved and (t["run"] in old or (t["started"] or begun) < begun or (t["ended"] or 0) < time.time() - states.DAYS * 86400)), None)
             if lost:
                 out["why"] = f"Files cannot go back past {name_of(lost['seat'])}'s work of {clock(lost['started'])}: no state was kept from before it."
         return out
@@ -199,14 +200,15 @@ class Backs:
         later, changes = self._later(point), self._changes(point, who if what == "files" else None)
         files, stays, seen = [], [], []
         for top, folder in changes["folders"].items() if not changes["why"] else ():
-            now, why = folders.state(top, states.SAVE_S)
+            now, why = states.state(top)
             if not now:
                 changes["why"] = f"Files cannot go back now: {why}."
                 break
-            target, unfit = states.fit(top, now, [(e["after"], e["before"]) for e in reversed(folder["rows"])])
+            out_of = [(e["after"], e["before"]) for e in reversed(folder["rows"])]
+            (target, unfit), apart = states.fit(top, now, out_of), states.not_kept(top, out_of)
             folder["now"], where = now, folder["room"]["name"]
             files += [{"name": n, "how": how, "in": where} for n, how in states.names(top, now, target)]
-            stays += [{"name": n, "in": where} for n in unfit]
+            stays += [{"name": n, "in": where, **({"why": apart[n]} if n in apart else {})} for n in unfit]
             seen += [top, now]
         changed = bool(changes["folders"])
         what = what or ("both" if files or stays else "talk")
@@ -239,7 +241,7 @@ class Backs:
     def _elsewhere(self, tops, later: dict) -> str | None:
         """Another conversation that is changing one of these folders now."""
         for ident, folder in list(self.core.holding.items()):
-            if ident > 0 and any(Path(folder).resolve().is_relative_to(Path(top).resolve()) for top in tops):
+            if ident > 0 and any(states.overlap(top, folder) for top in tops):
                 t = self.db.one("SELECT t.seat, t.room, r.name FROM turns t JOIN rooms r ON r.id=t.room WHERE t.id=?", ident)
                 if t and t["room"] not in later["ids"]:
                     return f"Files cannot go back now: {name_of(t['seat'])} is changing this folder in “{t['name']}”."
@@ -281,7 +283,7 @@ class Backs:
             raise refuse("files_stay", f"{plan['why']} Nothing was changed.")
         if seen is not None and seen != plan["seen"] and not stop:
             raise refuse("changed_meanwhile", "Something changed since this was shown. Nothing was changed by this click.", next="Look again.")
-        kept = {"words": plan["words"], "count": plan["count"], "who": who, "folders": [], "stays": [f["name"] for f in plan["stays"]],
+        kept = {"words": plan["words"], "count": plan["count"], "who": who, "folders": [], "stays": [f["name"] for f in plan["stays"]], "apart": {f["name"]: f["why"] for f in plan["stays"] if "why" in f},
                 "files": list(dict.fromkeys(f["name"] for f in plan["files"])),
                 "point": {"sender": point["said"]["sender"], "at": point["at"], **({"step": point["step"]["title"]} if step else {})}}
         lead = next((r["id"] for r in plan["later"]["stay"] if r["lead"]), room_id)
@@ -332,6 +334,7 @@ class Backs:
         target, unfit = states.fit(top, row["before"], changes)
         kept["folders"].append({"top": top, "room": room["id"], "edit": edit, "before": row["before"], "target": target})
         self.db.update("backs", ident, data=json.dumps(kept))
+        states.git(top, "update-ref", states.ref(edit, "t"), target)            # nobody tidies it away
         states.lay(top, row["before"], target)
         if folders.is_copy(room["cwd"]):
             commit(room["cwd"], words)
@@ -542,7 +545,7 @@ class Backs:
         out = []
         for row in self.db.all("SELECT b.* FROM backs b JOIN main.messages m ON m.seq=b.seq WHERE m.room=? AND b.state IN ('done','undone') ORDER BY b.id", room_id):
             data = json.loads(row["data"])
-            out.append({**{k: row[k] for k in ("id", "seq", "kind", "state", "at")}, "after": row["after_seq"], **{k: data[k] for k in ("seqs", "words", "point", "count", "files", "stays", "who")}, "with": data.get("with"), "can_undo": self._open(row)})
+            out.append({**{k: row[k] for k in ("id", "seq", "kind", "state", "at")}, "after": row["after_seq"], **{k: data[k] for k in ("seqs", "words", "point", "count", "files", "stays", "who")}, "with": data.get("with"), "apart": data.get("apart", {}), "can_undo": self._open(row)})
         return out
 
     def told(self, room_id: str) -> dict:

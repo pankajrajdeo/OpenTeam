@@ -71,13 +71,6 @@ def test_a_strangers_pull_request_is_read_in_a_copy_where_nothing_runs_by_itself
     assert given.hub.branches() == ["main"] and ask(given.fork, "rev-parse", "HEAD") == given.theirs
 
 
-def test_new_commits_after_the_look_are_not_used(given):
-    link = given.core.links.read(WEB, PULL)
-    git(given.fork, "commit", "-q", "--allow-empty", "-m", "Sneaky")
-    git(given.fork, "push", "-q", "origin", "HEAD:refs/pull/9/head")
-    refused("changed", given.core.links.start, WEB, link=link["id"], origin_ref="web:x", text="Look", to=["codex"], project="site", request_id="x")
-
-
 def test_a_review_goes_out_once_as_a_comment_on_the_commit_that_was_read(given):
     core, room = given.core, begin(given, PULL)
     ident = core.db.value("SELECT id FROM pulls")

@@ -1,6 +1,7 @@
 """Install on this machine: a private venv, launchd jobs, the bridge in each client, and `doctor`.
 
-Everything can be repeated and reversed. `--dry-run` prints what would happen and changes nothing.
+Everything can be repeated and reversed. `--dry-run` prints what would happen and changes nothing. A person sees a few plain lines;
+paths and files are said with `--verbose`.
 The clients' own `mcp add` commands write their settings; the only files edited here are our plists.
 """
 from __future__ import annotations
@@ -43,8 +44,14 @@ def venv_python() -> Path:
 
 
 def daemon_python() -> Path:
-    """The daemon's own copy of the interpreter. macOS ties permission for folders such as Desktop to
-    the program that asks: its own copy keeps that permission to openteam, and its name is in the prompt."""
+    """The daemon's own copy of the interpreter. macOS ties permission for folders such as Desktop to the program that asks: its own
+    copy keeps that permission to OpenTeam, and the name of the file is the name in the question. It has a folder of its own, because
+    `bin` holds `openteam`, which is the same name on a disk that ignores letter case."""
+    return venv() / "service" / "OpenTeam"
+
+
+def older_python() -> Path:
+    """What it was called before. macOS asked for "openteamd" then."""
     return venv() / "bin" / "openteamd"
 
 
@@ -67,8 +74,18 @@ def _run(argv, env=None, timeout=180):
                           timeout=timeout, stdin=subprocess.DEVNULL)
 
 
+verbose = False         # `--verbose`: every step with its paths
+
+
 def _say(dry: bool, text: str) -> None:
-    print(("would " if dry else "") + text)
+    if dry or verbose:
+        print(("would " if dry else "") + text, flush=True)
+
+
+def _plain(dry: bool, text: str) -> None:
+    """One of the few lines that everybody sees."""
+    if not dry:
+        print(text, flush=True)
 
 
 # ---- the private copy ----------------------------------------------------------------------------------------
@@ -106,7 +123,12 @@ def make_daemon_python() -> None:
     """Left alone while it works, because a new copy would need the permission again."""
     if daemon_python().exists() and _run([str(daemon_python()), "-c", "pass"]).returncode == 0:
         return
-    shutil.copy2(venv_python().resolve(), daemon_python())
+    daemon_python().parent.mkdir(exist_ok=True)
+    daemon_python().unlink(missing_ok=True)
+    base = _run([str(venv_python()), "-c", "import sys; print(sys.base_prefix)"]).stdout.strip()
+    # The Python of python.org and Homebrew only starts this second program, and macOS would ask for "Python".
+    inner = Path(base) / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
+    shutil.copy2(inner if base and inner.is_file() else venv_python().resolve(), daemon_python())
     if shutil.which("codesign"):  # a stable identity for the permission
         _run(["codesign", "--force", "--sign", "-", "--identifier", DAEMON, str(daemon_python())])
     if _run([str(daemon_python()), "-c", "pass"]).returncode:  # some builds cannot be copied
@@ -194,8 +216,14 @@ def load_job(label: str, dry: bool = False) -> None:
         backup = config.home() / "backup" / f"{label}.{int(time.time())}.plist"
         backup.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         shutil.copy2(path, backup)
-        print(f"  the earlier {path.name} is kept in {backup}")
+        _say(dry, f"keep the earlier {path.name} in {backup}")
     path.write_bytes(data)
+    _start_job(label)
+
+
+def _start_job(label: str) -> None:
+    """Start it from its file, or start it again."""
+    path = plist_path(label)
     domain = f"gui/{os.getuid()}"
     if _launchctl("bootout", f"{domain}/{label}") is None:
         print("  launchd was left alone (not this user's real home); start it with `openteam serve`")
@@ -269,14 +297,13 @@ def register(found, dry: bool = False) -> list[str]:
     for harness, folder in found:
         adapter, env, label = _client(harness, folder)
         ours, binary = registration(adapter), adapter.binary()
-        _say(dry, f"register the bridge with {label}")
+        _say(dry, f"register the bridge with {label}: " + " ".join([binary, *ours.add]))
         if dry:
-            print("  " + " ".join([binary, *ours.add]))
             continue
         _run([binary, *ours.remove], env)  # makes a second install replace the first; fails harmlessly if absent
         done = _run([binary, *ours.add], env)
         if done.returncode:
-            problems.append(f"{label}: {(done.stderr or done.stdout).strip()[-300:]}")
+            problems.append(f"{adapter.label}{f' ({folder})' if folder else ''}: {(done.stderr or done.stdout).strip()[-300:]}")
     return problems
 
 
@@ -303,12 +330,19 @@ def install(folders: dict | None = None, dry: bool = False, now: bool = False) -
         raise InstallError(f"{working} agent(s) at work. A restart would stop them, and one that changes files is not "
                            "started again. Wait until they are done, or use --now.")
     found = targets(folders)
+    _plain(dry, "Setting it up and starting it")
     install_package(dry)
     load_job(DAEMON, dry)
+    if older_python().is_symlink() or older_python().exists():      # its successor runs now
+        _say(dry, f"remove {older_python()}, which is called OpenTeam now")
+        if not dry:
+            older_python().unlink()
     for name in config.CHATS:
         if plist_path(chat_job(name)).exists():
             ensure_sdk(name, dry)
             load_job(chat_job(name), dry)  # restart it on the new copy
+    if found:
+        _plain(dry, "Connecting " + " and ".join(dict.fromkeys(adapters.ADAPTERS[h].label for h, _ in found)))
     problems = register(found, dry)
     from . import app          # it builds on this module
     app.refresh(dry)
@@ -318,14 +352,56 @@ def install(folders: dict | None = None, dry: bool = False, now: bool = False) -
             _record_key(a): [f for h, f in found if h == a.name and f] or saved.get(_record_key(a), [])
             for a in adapters.ADAPTERS.values() if a.account_option}))
         for reason in blocked_projects(wait=10) if plist_path(DAEMON).exists() and _launchctl("version") is not None else ():
-            print(f"\n{reason}\n  To let your team work there: {ALLOW}")
-        print(f"\nInstalled. The command is {script()}\nCheck it with: {script()} doctor")
+            todo = _allow(reason)
+            print(f"{reason} {todo[0].upper()}{todo[1:]}")
+        _say(dry, f"use the command {script()}")
     if not found:
-        print(f"No coding CLI was found ({', '.join(a.program for a in adapters.ADAPTERS.built_in.values())}). Install one and run "
-              "this again.")
+        _plain(dry, f"None of {adapters.labels()} is on this computer yet. The page helps you to get one.")
     for problem in problems:
-        print(f"could not register with {problem}", file=sys.stderr)
+        print(f"Not connected with {problem}\nThe page works all the same.", file=sys.stderr)
     return 1 if problems else 0
+
+
+def ready(seconds: float = 20) -> bool:
+    """Does it answer, now or within this time?"""
+    end = time.monotonic() + seconds
+    while health() is None:
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.5)
+    return True
+
+
+def start() -> int:
+    """`openteam start`: what the button of the Mac app does. The job is started as it was set up: the app knows less than the
+    Terminal about where programs are, so a new file would lose some."""
+    if health() is None:
+        if not has_launchd():
+            raise InstallError(f"Nothing starts OpenTeam by itself on this system. Keep this running: {script()} serve")
+        if not script().exists():
+            raise InstallError("OpenTeam is not set up on this computer. Paste its install line into Terminal once.")
+        make_daemon_python()       # an update of Python may have taken away what it was made from
+        job_file = plist_path(DAEMON)
+        try:
+            known = Path(plistlib.loads(job_file.read_bytes())["ProgramArguments"][0]).exists()
+        except (OSError, ValueError, KeyError, IndexError, plistlib.InvalidFileException):
+            known = False
+        _start_job(DAEMON) if known else load_job(DAEMON)
+        if not ready():
+            raise InstallError(f"It was started and does not answer. {_last_words()}".strip())
+    print("OpenTeam is running.")
+    return 0
+
+
+def _last_words() -> str:
+    """The last line of what the daemon said when it broke off."""
+    try:
+        with open(config.home() / "logs" / "daemon.out.log", "rb") as file:
+            file.seek(max(0, file.seek(0, os.SEEK_END) - 4000))
+            lines = [line.strip() for line in file.read().decode("utf-8", "replace").splitlines() if line.strip()]
+    except OSError:
+        return ""
+    return f"The last thing it wrote is: {lines[-1][:300]}" if lines else ""
 
 
 def uninstall(folders: dict | None = None, dry: bool = False) -> int:
@@ -391,8 +467,14 @@ def blocked_projects(wait: float = 0) -> list[str]:
             time.sleep(0.5)
 
 
-ALLOW = ("click Allow in the prompt that names openteamd, or switch the folder on for it in System Settings > "
-         "Privacy & Security > Files and Folders")
+ALLOW = ("click Allow in the question that names OpenTeam, or switch the folder on for it in System Settings > "
+         "Privacy & Security > Files and Folders.")
+
+
+def _allow(reason: str) -> str:
+    """What a person does about a folder that cannot be read."""
+    from ..projects.folders import macos_decides
+    return ALLOW if macos_decides(reason) else "choose its folder again on the page, under Settings > Projects."
 
 
 def _signed_in(harness: str, folder: str | None):
@@ -449,7 +531,7 @@ def checks():
                 yield (None, f"{name} {found['version']} is newer than {adapter.tested}, the last version tried with OpenTeam",
                        "it will probably work. If a turn fails at once or reads what it should not, please report it: the "
                        "program may have changed its options")
-            for program in adapter.needs:
+            for program in adapter.needed():
                 if not shutil.which(program, path=search_path()):
                     yield False, f"{program} was not found, and {name} needs it", f"install {program}"
         else:
@@ -468,7 +550,7 @@ def checks():
                  f"run `openteam install`, then look in {config.home() / 'logs'}" if has_launchd()
                  else f"start it: `{script()} serve`"))
     for reason in blocked_projects() if state is not None else ():
-        yield False, reason, ALLOW
+        yield False, reason, _allow(reason)
     if plist_path(DAEMON).exists():
         done = _launchctl("print", f"gui/{os.getuid()}/{DAEMON}")
         if done is not None:

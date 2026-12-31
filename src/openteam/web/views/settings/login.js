@@ -26,6 +26,7 @@ async function follow(agent) {
     try { await post('/api/logins/code', { code: paste.value }); paste.value = ''; said.replaceChildren(state('doing', 'Checking the code')); } catch (error) { said.replaceChildren(h('span', { class: 'error' }, error.message)); }
   }));
   const end = h('div', { class: 'acts' }, cancel());
+  const began = Date.now();
   const view = dialog(`Sign in to ${agent}`, h('div', { class: 'stacked' }, said, link, code, pasted, end));
   let done = false;
   view.addEventListener('close', async () => { if (!done) { done = true; await post('/api/logins/cancel').catch(() => {}); } }, { once: true });
@@ -33,7 +34,7 @@ async function follow(agent) {
     const flow = await api('/api/logins/flow').catch((error) => ({ state: 'failed', message: error.message }));
     if (!view.open) return;
     if (flow.state === 'waiting') {
-      said.replaceChildren(state('doing', flow.url ? 'Waiting for you to finish on the sign-in page' : 'Starting'));
+      said.replaceChildren(state('doing', flow.url ? 'Waiting for you to finish on the sign-in page' : Date.now() - began > 4000 ? 'Finish in the browser window that opens' : 'Starting'));
       if (flow.url && !link.firstChild) link.append(h('a', { href: flow.url, target: '_blank', rel: 'noopener noreferrer', class: 'b main' }, 'Go to the sign-in'), h('span', { class: 'quiet small' }, ` ${new URL(flow.url).host}`));
       code.replaceChildren(...(flow.code ? ['Write this code there: ', h('code', {}, flow.code)] : []));
       code.hidden = !flow.code;

@@ -54,6 +54,7 @@ def ran(core, row: dict, run_id: int) -> str | None:
             break
     until.update(runs=until["runs"] + 1, last=mark, said=said[:SAID], next=(summary or said.strip().split("\n")[0])[:160])
     same = (run["policy"].get("write") and run["tree_before"] == run["tree_after"]
+            and not core.db.value("SELECT 1 FROM edits e JOIN turns t ON t.id=e.turn WHERE t.run=? AND e.after IS NOT NULL", run_id)
             and not core.db.value("SELECT 1 FROM tasks WHERE room=? AND max(coalesce(ended,0), coalesce(started,0), created)>=?",
                                   run["room"], run["started"]))
     until["still"] = until["still"] + 1 if same else 0

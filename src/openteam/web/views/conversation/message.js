@@ -169,7 +169,7 @@ export function endRow(run, all) {
   const bad = !full(run) && !['done', 'cancelled'].includes(run.state);
   const again = bad && run.asked && !run.parent_run ? () => { write(run.asked); } : null;
   return h('li', { class: `line${bad ? ' failed' : ''}` }, h('p', {}, bad ? state('failed', endWords(run)) : h('span', {}, endWords(run)),
-    run.edits ? linkButton(`See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '',
+    run.edits || run.changed ? linkButton(run.changed ? 'See what changed' : `See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '',       // `changed`: by a command too, so the steps do not say how many
     run.findings ? linkButton(`See ${count(run.findings, 'finding')}`, () => changesPanel(run.home.room.id)) : '',
     bad ? h('span', { class: 'why' }, reasonOf(run) || 'The program gave no reason.') : '',
     again ? plainButton('Write it again', again, { class: 'low' }) : ''),

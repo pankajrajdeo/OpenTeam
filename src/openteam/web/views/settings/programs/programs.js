@@ -13,9 +13,11 @@ import { count, label, list } from '../../../parts/words.js';
 import { app, named } from '../../../app/state.js';
 import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
+import { logins } from '../limits.js';
 import { act, address, backTo, notYet, only, part, titled, wrongAt } from '../page.js';
 import { gallery } from './add.js';
 import { TRIED, agents, changed, health, look, looks, markOf, mine, show, spoken } from './data.js';
+import { ask, missing } from './install.js';
 import { edit, keys } from './own.js';
 
 export const live = true;
@@ -23,6 +25,7 @@ export const title = (at) => (at.of ? label(at.of) : 'Agents');
 export const enter = (at) => {
   if (app.me.device) return undefined;
   agents.load();
+  logins.load();
   if (at.do !== 'own') return undefined;
   queueMicrotask(() => document.querySelector('.services .sechead button')?.click());
   return address('programs');
@@ -42,6 +45,8 @@ function use(name, s) {
 }
 
 function builtIn([name, s]) {
+  const gone = missing().find((p) => p.name === name);
+  if (gone && !s.off) return row({ front: face(name), title: label(name), about: [h('span', {}, 'Not on this computer'), h('span', {}, work(name))], end: button('Install', () => ask(gone), { class: 'low', 'aria-label': `Install ${gone.label}` }) });
   const about = s.off ? state('stopped', 'Switched off') : s.ok ? `Version ${s.version ?? 'unknown'}` : state('failed', s.reason ?? 'Not found on this computer');
   return row({ front: face(name), title: label(name), about: [h('span', {}, about), h('span', {}, work(name)), wrongAt(name)], end: use(name, s) });
 }

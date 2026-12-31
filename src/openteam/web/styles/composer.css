@@ -59,6 +59,7 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .getting { width: 100%; padding: var(--s4) var(--s12) var(--s8) var(--s16); border: 1px solid var(--line); border-radius: var(--r-out); }
 .getting header, .getting p { display: flex; align-items: center; gap: var(--s8); min-height: var(--control); } .getting h3 { font-size: var(--t14); font-weight: 600; } .getting header > .b { margin-inline-start: auto; } .getting p { flex-wrap: wrap; justify-content: space-between; }
 .first-run { width: 100%; } .first-run h3 { font-weight: 500; } .first-run li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s12); min-height: 48px; } .first-run li > b { font-weight: 500; } .first-run .acts { justify-content: flex-start; margin-top: var(--s8); }
+.first-run .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s16); margin-top: var(--s12); }
 .ideas > ul > li > button { width: 100%; min-height: 44px; padding: var(--s8); border: 0; background: none; color: var(--quiet); text-align: start; cursor: pointer; }
 
 /* The lists after @ and /, over the box. */

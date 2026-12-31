@@ -38,6 +38,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `engine/backs.py` | `core.backs`: going back to a point, undoing that, and what is set aside (see Going back) |
 | `engine/branches.py` | `core.branches`: a branch of a conversation from a point, the two compared, and the branch kept (see Branches) |
 | `projects/states.py` | `core.states`: the files before and after everything that OpenTeam changes, and taking a change out again (see States of files) |
+| `projects/records.py` | The record of a folder that is no git repository: which folders have one, what is kept of them, their state, and tidying up |
 | `projects/checks.py` | The setup and checks of a project, and running them (see Checks of a project) |
 | `projects/pulls.py`, `projects/github.py` | Pull requests: what would be sent, and sending it; the calls of `gh` and git behind them (see Pull requests) |
 | `projects/pullwatch.py` | What becomes of a pull request: its checks and comments, and who goes on with it |
@@ -120,7 +121,7 @@ Bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and o
 | Route | Purpose |
 |---|---|
 | `POST /api/session` `{code}` | Exchange the one-time code from `openteam open` for a cookie. It ends 30 days after its last use: `GET /api/state` renews it, at most once a day |
-| `GET /api/state` | `{version, me: {scope}, projects: [{name, write, blocked}], harnesses, members, lead, limits, usage_today}` |
+| `GET /api/state` | `{version, me: {scope}, projects: [{name, write, blocked, allow}], harnesses, members, lead, limits, usage_today}` |
 | `GET /api/rooms?limit=` | `[{id, name, origin, project, state, ask, seats: [name], parent_room, updated_at}]` |
 | `GET /api/rooms/ID` | `{room, seats, runs, turns, messages, children, last_event, steps, approvals, live}`. An approval has `until`: without an answer by then it is not done |
 | `POST /api/tasks` `{text, project?, request_id}` | Start a lead conversation. Returns `{room, run}` |
@@ -388,7 +389,7 @@ A turn keeps its `pid` until its process has ended, also when it is cancelled, a
 
 `install.install(folders)` and `uninstall(folders)` take more login folders by harness; `install.json` remembers them. Without launchd nothing is started, and the person is told what to keep running.
 
-`install.daemon_python()` is `venv/bin/openteamd`, the copy of the interpreter that launchd starts. `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
+`install.daemon_python()` is `venv/service/OpenTeam`, the copy of the interpreter that launchd starts; its file name is what macOS shows when it asks for a folder. It has a folder of its own because `venv/bin/OpenTeam` and `venv/bin/openteam` are one file on most Mac disks. Of a framework Python (python.org, Homebrew) the inner `Python.app` program is copied, or the process would show as "Python". Where no copy runs it is a link, and macOS shows the name of the Python. `older_python()`, `venv/bin/openteamd`, is removed once the new one is loaded. `install.start()` loads the existing plist without changing it (`openteam start`). `install.blocked_projects()` asks the running daemon (`/api/state`) which project folders it cannot read.
 
 `server/mcp.py` checks the types of all arguments against the tool schemas, so `"false"` is refused and never read as true.
 
@@ -417,6 +418,10 @@ On the page:
 - `views/panel/viewer.js`: `openFile({id, files?} | {room, path, line})`, `fileCards(files, {room})`, `fileContext(room, files, {root})`, `thumb(file, {onRemove})` with `.progress()`, `.done()`, `.fail()`, and `upload(file, onProgress)`.
 - `parts/diagram.js` with `frame.html` and `frame.js`: Mermaid, SVG and HTML previews run in `<iframe sandbox="allow-scripts">`, which has no origin, under a CSP of its own with `connect-src 'none'`. They get their text by `postMessage`. Its two scripts carry `Cross-Origin-Resource-Policy: cross-origin`, because a frame without an origin could not load them otherwise.
 - `vendor/`: Temml (formulas) and Mermaid, the only third-party JavaScript, pinned in `vendor/README.md`.
+
+**Getting a program** (`agents/programs.py`). All of it from the page on this computer only. `GET /api/logins` has `missing`: `[{name, label, maker, plan, address, page}]`, the built-in programs that are not here. `POST /api/programs/install` `{harness}` fetches the installer that the adapter names, whole, and runs it with the shell it is written for; the request holds a name and nothing else. `GET /api/programs/flow` is `{state: none|working|done|failed|cancelled, harness, message}`, `POST /api/programs/cancel` stops it. One at a time. Afterwards the program is told about OpenTeam as `openteam install` does. Signing in the usual login is the sign-in of the accounts with `account: null`.
+
+**A folder that is kept back.** A project in `GET /api/state` has `blocked`, a sentence or null, and `allow`, whether macOS is what keeps it. `POST /api/open-permissions` opens Files and Folders in System Settings, a fixed address, from the page on this computer only.
 
 **Opened on this computer** (`projects/opening.py`). `POST /api/open` `{what: open|finder, file | room, path}`, from the page on this computer only and on a Mac only (`me.opens`). It resolves a path as the viewer does, so nothing hidden, nothing outside the folder of the conversation and nothing that is not in OpenTeam's folder of results. `open` takes documents, tables and pictures by their ending and their first bytes, and no file that names its own program in an extended attribute; everything else is only shown in the Finder.
 
@@ -456,13 +461,24 @@ A routine may name `post`, a place from `GET /api/chats` (`door` or `door:channe
 
 ## Changes: remarks and seen marks (`projects/folders.py`, `web/views/panel/changes.js`)
 
-`GET /api/rooms/ID/changes` gives each file its `parts` and `seen`. `POST /api/rooms/ID/seen {path, hashes, on}` (scope `web`) keeps the marks in the table `seen(room, path, hash, at)`, so it holds on every device and goes when the lines change. Remarks on lines stay in the browser (`localStorage.remarks`, by conversation) until they are sent as one ordinary message through `/api/thread`, each as `path:from-to`, the quoted lines and the words. Another module adds a part to the panel with `hooks.changesParts.push((box, room, changes) => ...)`: it gets an empty box, the room and what `/changes` answered (with `run`, or null), each time the panel is drawn.
+`GET /api/rooms/ID/changes` gives each file its `parts` and `seen`. `POST /api/rooms/ID/seen {path, hashes, on}` (scope `web`) keeps the marks in the table `seen(room, path, hash, at)`, so it holds on every device and goes when the lines change. Remarks on lines stay in the browser (`localStorage.remarks`, by conversation) until they are sent as one ordinary message through `/api/thread`, each as `path:from-to`, the quoted lines and the words. In a folder that is no git repository `/changes` has `git: false` and `kept`, with `why` when there is no record. Its `files` are what the team changed in this conversation (or in `run`), from the state before the first change to now; `runs` is `[room, run]` of each work that changed something, `apart` and `left` are `[name, why]` of what was changed without a copy and of what is never kept (`more`: how many are not listed). Another module adds a part to the panel with `hooks.changesParts.push((box, room, changes) => ...)`: it gets an empty box, the room and what `/changes` answered (with `run`, or null), each time the panel is drawn.
 
 ## States of files (`projects/states.py`)
 
 Everything through which OpenTeam changes a folder has a row in `edits` (a turn that may write, a task that is joined, `settle`, "Undo these changes"), with the files before and after it as commits under `refs/openteam/e/ID/a` and `/b`: `begin(room, turn=|task=)` before it, `end(id)` while the folder is still held. A change that changed nothing leaves no row. Without a state (more than 200 MB unknown to git, more than 20 s, a crash in between) `why` says so in words that follow a colon. `tick` removes them after 60 days; deleting a conversation removes its states at once (`forget`).
 
 `fit(top, now, [(from, to), ...]) -> (state, names)` takes changes out of the state `now`, the latest first, and never restores a folder as it was. A file that is as the change left it becomes what it was; one that was changed since is joined with `git merge-file`; when both changed the same place, or it is no text, it stays whole and is named. `lay(top, now, state)` then writes the files that differ. "Undo these changes" (`take_back`) is all or nothing. `held(folder)` keeps everybody else from writing there meanwhile.
+
+**A folder that is no git repository** (`projects/records.py`). The same rows, commits and rules, in a git directory `records/HASH/` of OpenTeam's folder that has the person's folder as its work tree. `states.git`, `states.state` and `states.top_of` choose by the folder: `records.of(folder)` is None where `.git` lies in it or above it, and in OpenTeam's own folder. **`folders.git`, `folders.state`, `folders.top_of` and `folders.tree` know nothing of records**, so copies, branches, pull requests and the validity of checks stay for repositories, and `turns.tree` and `runs.tree_before` are `{}` in such a folder. Whoever wants to know what a turn or run changed there asks `states.did(cwd, turn=|run=)`.
+
+- `git` runs there without the person's settings, without `GIT_*` of the environment, and with `info/attributes` that switch off every conversion, so a file comes back byte for byte.
+- OpenTeam walks the folder itself (`_look`) and hands git the names. No link is followed; a link is kept as a link. System files that come and go (`NOISE`) are passed over.
+- What is not kept stands in the tree under its name with the mode `160000`, which git uses for a repository inside another, and in place of a commit a mark: the reason, the size and a hash of the time (`_mark`). So a change to it is a difference, `fit` leaves it alone by the rule that it has for such entries, and `states.not_kept` says why. For a folder there is only the reason: what happens inside is not seen.
+- Not kept: names that look like secrets (`files.SECRET`, `KEYS`; a `.key` that is a zip file is a Keynote presentation), hidden files and folders, files above 50 MB, files and folders that are only in the cloud (`SF_DATALESS`; they are never opened or listed, because that would download them), repositories inside, folders of programs (`node_modules`, a Python environment, a photo library, an app), and what cannot be read. No record at all: the home folder or one above it, `~/Library`, more than 20,000 files or 1 GB together, less than 1 GB free on the disk, no git. Then `edits.why` says so, and the person gets one notice.
+- `state(top, seconds, like)`: with `like`, a file that was only in the cloud in that state and has the same size and time is taken as it was there, since somebody only opened it.
+- The first state copies everything into one pack (60 s at most). Later ones read only what changed: the index stays in the record. One lock for each record. 5,000 files of 500 MB took about 5 s the first time and 0.3 s before and after each later turn. A turn that only reads makes no state.
+- `States.tick` drops states after 60 days and then tidies the record; above 5 GB the oldest half of the states goes, and their rows keep the reason. A record goes with the last conversation in its folder, or is emptied when no state is needed. `HEAD` is written once: its time says since when every change is known (`since`).
+- A folder that became a repository since, or was one, cannot use its older states (`reached`), and says so.
 
 ## Going back (`engine/backs.py`)
 

@@ -8,6 +8,7 @@ import { row, rows } from '../../parts/row.js';
 import { state } from '../../parts/state.js';
 import { app } from '../../app/state.js';
 import { editChecks } from '../panel/checks.js';
+import { blockedActs, blockedWords } from '../project/blocked.js';
 import { addProject, allowChanges, endChanges, removeProject } from '../project/projects.js';
 import { act, address, only, titled, wrongAt } from './page.js';
 
@@ -25,9 +26,10 @@ function project(p) {
     open ? { title: 'Ask before changes', act: () => act(`project ${p.name}`, () => endChanges(p.name)) } : { title: 'Work without asking…', about: 'For some hours', act: () => allowChanges(p.name) },
     p.own && { title: 'Remove from the list…', bad: true, act: () => removeProject(p) },
   ]), { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
-  const el = row({ title: p.name, about: [h('span', {}, p.folder ?? ''), p.blocked ? h('span', { class: 'error' }, 'macOS does not let OpenTeam read this folder. Run openteam doctor in a terminal: it says what to allow.') : '',
+  const el = row({ title: p.name, about: [h('span', {}, p.folder ?? ''), p.blocked ? h('span', { class: 'error' }, blockedWords(p)) : '',
     h('span', {}, p.checks?.length ? `Tested with ${list(p.checks)}` : 'No automatic tests yet'), open ? h('span', {}, `Work without asking until ${clock.format(p.until * 1000)}`) : '', waits ? state('yours', `${count(waits, 'check')} proposed`) : ''],
   end: app.me.device ? '' : h('span', { class: 'acts' }, p.checks?.length ? plainButton('Automatic tests', () => editChecks(p.name), { class: 'low', 'aria-label': `Automatic tests of ${p.name}` }) : '', more) });
+  if (p.blocked) el.append(h('div', { class: 'acts under' }, blockedActs(p)));
   el.append(wrongAt(`project ${p.name}`));
   return el;
 }

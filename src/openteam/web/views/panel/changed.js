@@ -1,4 +1,4 @@
-// What git says has changed, for a conversation or for one piece of its work. It is asked once and kept, so that the tab can
+// What has changed in the files, for a conversation or for one piece of its work. It is asked once and kept, so that the tab can
 // count and the panel shows at once what is known; it is asked again when somebody has worked on it.
 import { app } from '../../app/state.js';
 import { api } from '../../app/server.js';

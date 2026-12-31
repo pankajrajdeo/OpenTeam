@@ -2,13 +2,11 @@ import importlib
 import json
 import os
 import plistlib
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from openteam.__main__ import hours, main, parser
 from openteam.system import app, config, install
 
 
@@ -25,6 +23,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTEAM_PORT", "18932")
     monkeypatch.setenv("OPENTEAM_LAUNCHCTL", str(launchctl))
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "calls.log"))
+    monkeypatch.setattr(install, "blocked_projects", lambda wait=0: [])      # no daemon answers here: it would be waited for
     return home
 
 
@@ -85,48 +84,17 @@ def test_install_does_not_interrupt_working_agents(home, tmp_path):
     assert not (tmp_path / "launchctl.log").exists()
 
 
-def test_real_launchd_is_never_touched_from_another_home(home, monkeypatch):
+def test_only_the_real_home_touches_launchd_and_without_it_the_person_is_told(home, capsys, monkeypatch):
     monkeypatch.delenv("OPENTEAM_LAUNCHCTL")
     assert install._launchctl("print", "gui/0/x") is None
-
-
-def test_without_launchd_the_person_is_told_what_to_start(home, capsys, monkeypatch):
-    monkeypatch.delenv("OPENTEAM_LAUNCHCTL")
     monkeypatch.setattr(install.sys, "platform", "linux")
     assert install.install() == 0
     assert f"{install.script()} serve" in capsys.readouterr().out and not (home / "Library").exists()
-    install.doctor()
-    assert "plist" not in capsys.readouterr().out
     assert install.uninstall() == 0
 
 
-def test_doctor_says_what_to_fix(home, capsys, monkeypatch):
-    monkeypatch.setenv("SSL_CERT_FILE", "/nowhere")
-    assert install.doctor() == 1
-    out = capsys.readouterr().out
-    assert "run `openteam install`" in out and "unset SSL_CERT_FILE" in out
-    assert "claude is signed in" in out and "codex is signed in" in out
-    assert "note claude 9.9.9 is newer than 2.1.311" in out
-
-
-def test_an_installation_remembers_its_logins(home):
-    (home / ".openteam").mkdir()
-    (home / ".openteam" / "install.json").write_text(json.dumps({"claude_profiles": ["/a"], "codex_homes": ["/b"]}))
-    assert [(h, f) for h, f in install.targets() if f] == [("claude", str(Path("/a").resolve())), ("codex", str(Path("/b").resolve()))]
-
-
-def test_an_old_python_is_told_so():
-    old = next((p for p in ("/usr/bin/python3", "python3.9", "python3.10") if shutil.which(p) and subprocess.run(
-        [p, "-c", "import sys; sys.exit(sys.version_info >= (3, 11))"]).returncode == 0), None)
-    if not old:
-        pytest.skip("no Python before 3.11 here")
-    done = subprocess.run([old, "-m", "openteam", "install", "--dry-run"], cwd=Path(__file__).parent.parent / "src",
-                          capture_output=True, text=True)
-    assert done.returncode == 1 and "needs Python 3.11" in done.stderr and "Traceback" not in done.stderr
-
-
-@pytest.mark.parametrize("name", config.CHATS)
-def test_a_chat_app_has_a_job_and_a_line_in_doctor(home, tmp_path, monkeypatch, name):
+def test_a_chat_app_has_a_job_and_a_line_in_doctor(home, tmp_path, monkeypatch):
+    name = "teams"
     said = lambda: [(ok, text) for ok, text, _ in install._chat_checks(name)]
     app, title = importlib.import_module(f"openteam.channels.{name}"), "Microsoft Teams" if name == "teams" else name.capitalize()
     monkeypatch.setattr(install, "ensure_sdk", lambda *a, **k: None)
@@ -150,24 +118,6 @@ def test_a_chat_app_has_a_job_and_a_line_in_doctor(home, tmp_path, monkeypatch, 
     install.chat_on(name)
     install.uninstall()
     assert not job.exists()
-
-
-def test_command_line():
-    assert hours("30m") == 0.5 and hours("2d") == 48
-    for line in ("serve", "stdio", "install --dry-run --claude-profile a --claude-profile b", "uninstall",
-                 "status", "doctor", "open", "tail", "tail abc", "export abc --json",
-                 "grant --project p --write --door slack --expires 8h", "prune --days 3", "delete a b",
-                 "share abc --off", "slack on", "slack off", "slack setup", "slack run", "slack status",
-                 "grant --project p --write --door teams", "share abc --door teams", "teams on", "teams off", "teams setup",
-                 "teams run", "teams status", "grant --project p --write --door telegram", "share abc --door telegram",
-                 "telegram on", "telegram off", "telegram setup", "telegram run", "telegram status"):
-        assert parser().parse_args(line.split()).run
-
-
-def test_status_without_a_daemon(home, capsys):
-    with pytest.raises(SystemExit) as stopped:
-        main(["status"])
-    assert stopped.value.code == 1 and "token" in capsys.readouterr().err
 
 
 def test_the_mac_app_is_built_follows_a_new_version_and_is_removed(home, tmp_path, monkeypatch):

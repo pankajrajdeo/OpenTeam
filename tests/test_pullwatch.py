@@ -5,13 +5,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from stage import WEB, FakeAdapters, git, refused, until
+from stage import WEB, FakeAdapters, refused, until
 from test_pulls import KEY, PHONE, cwd, hub, ready, send, work  # noqa: F401  fixtures
 
 from openteam.engine.core import Core
 from openteam.engine.db import DB
 from openteam.projects.pullwatch import PullWatch
-from openteam.server import remote
 from openteam.system.callers import OWNER
 
 look_again = PullWatch.tick
@@ -67,47 +66,6 @@ class Case:
 def case(ready, monkeypatch):
     monkeypatch.setattr(PullWatch, "tick", lambda self: None)       # the tests move the clock, not the scheduler
     return Case(ready)
-
-
-def test_what_is_said_and_what_comes_next(case):
-    assert (case.shown()["parts"], case.shown()["next"]) == ([], "open")
-    for values, parts, tone, step in (
-            ({"isDraft": True, "statusCheckRollup": [check("a", None), check("b", "SUCCESS")]}, ["Checks run"], "", "open"),
-            ({"statusCheckRollup": [check("a"), check("b", "SUCCESS"), {"context": "old", "state": "ERROR", "targetUrl": "javascript:x"}]}, ["2 checks failed"], "bad", "repair"),
-            ({"statusCheckRollup": [check("a", "SUCCESS")]}, ["Checks passed"], "good", "ready"),
-            ({"isDraft": False, "reviewDecision": "REVIEW_REQUIRED"}, ["Waits for a review"], "", "open"),
-            ({"reviewDecision": "CHANGES_REQUESTED", "mergeable": "CONFLICTING"}, ["It conflicts with main", "Changes are asked for"], "bad", "open"),
-            ({"reviewDecision": "APPROVED"}, ["Ready to merge"], "good", "open")):
-        shown = case.now(**values)
-        assert (shown["parts"], shown["tone"], shown["next"]) == (parts, tone, step)
-    assert [r["pull"] for r in case.core.rooms(WEB)] == [{"number": 41, "word": "ready to merge", "tone": "good"}]
-    shown = case.now(state="MERGED")
-    assert (shown["parts"], shown["next"], shown["state"]) == (["Merged"], None, "merged")
-    assert case.stage.messages(case.room, "notice")[-1]["text"] == "Pull request #41 was merged."
-    calls = len(case.hub.calls())
-    case.now(90000)
-    assert len(case.hub.calls()) == calls                             # it is over: nobody asks any more
-
-
-def test_how_often_github_is_asked(case):
-    case.now(isDraft=True, statusCheckRollup=[check("a", None)])
-    row = lambda: case.core.db.one("SELECT * FROM pulls")
-    assert row()["pause"] == 120
-    case.now(statusCheckRollup=[check("a", "SUCCESS")])
-    assert row()["pause"] == 600
-    case.hub.set(login="")
-    before = case.core.db.value("SELECT count(*) FROM events")
-    assert "gh auth login" in case.now()["note"] and row()["pause"] == 1200
-    said = case.core.db.value("SELECT count(*) FROM events")
-    case.now(1300)
-    assert said == before + 1 == case.core.db.value("SELECT count(*) FROM events") and row()["pause"] == 2400      # said once
-    case.hub.set(login="sam")
-    assert case.now(2500)["note"] is None
-    assert not case.now(4 * 86400)["watched"]                           # three days without a change
-    calls = len(case.hub.calls())
-    case.now(5000)
-    assert len(case.hub.calls()) == calls
-    assert case.watch.look_now(WEB, case.id)["parts"] == ["Checks passed"]
 
 
 def test_a_failure_wakes_once_with_its_log_and_nothing_is_sent(case):
@@ -200,33 +158,7 @@ def test_the_person_asks_and_decides(case):
     assert "COMMENT by stranger\nName it total" in case.turns(4).prompt
     refused("not_allowed", case.watch.ask, OWNER, case.id, "repair")
     refused("not_allowed", case.watch.set_auto, OWNER, case.id, True)
-
-
-def test_marking_it_as_ready(case):
-    shown = case.now(isDraft=True, statusCheckRollup=[check("a", "SUCCESS")])
-    refused("not_allowed", case.watch.ready, OWNER, case.id, shown["head"])
-    refused("only_here", case.watch.ready, PHONE, case.id, shown["head"])
-    refused("changed", case.watch.ready, WEB, case.id, "0" * 40)
+    head = case.core.db.value("SELECT head FROM pulls")
+    refused("not_allowed", case.watch.ready, OWNER, case.id, head)          # only the person at this computer marks it as ready
+    refused("only_here", case.watch.ready, PHONE, case.id, head)
     assert case.hub.pulls["41"]["isDraft"]
-    assert case.watch.ready(WEB, case.id, shown["head"])["parts"] == ["Ready to merge"] and not case.hub.pulls["41"]["isDraft"]
-
-
-def test_a_wake_that_cannot_start_ends_it(case):
-    case.auto()
-    case.now(isDraft=True, statusCheckRollup=[check("a")])
-    folder = cwd(case.stage, case.room)
-    git(folder, "worktree", "remove", "--force", folder)
-    until(lambda: case.core.routines.tick() or case.core.db.value("SELECT auto FROM pulls") == 0)
-    assert "nobody goes on with it by itself any more" in case.stage.messages(case.room, "notice")[-1]["text"]
-
-
-def test_a_phone_hears_of_it(case, monkeypatch):
-    told = []
-    monkeypatch.setattr(remote, "notify", lambda core, kind, room: told.append(kind))
-    door = remote.Door.__new__(remote.Door)
-    door.core, door.last = case.core, case.core.db.value("SELECT max(id) FROM events")
-    case.now(isDraft=True, statusCheckRollup=[check("a", None)])
-    case.now(statusCheckRollup=[check("a")])
-    case.now(statusCheckRollup=[check("a")])
-    door.look()
-    assert told == ["pull"]

@@ -1,5 +1,5 @@
 // The agents that OpenTeam knows by name, as tiles with their marks. One that is on this computer is added with a press; for the others
-// the maker's own line stands there, and the person runs it. OpenTeam installs nothing.
+// the maker's own line stands there, and the person runs it. OpenTeam installs only the three built-in programs (install.js).
 import { h, icon } from '../../../parts/element.js';
 import { button, submit } from '../../../parts/button.js';
 import { form } from '../../../parts/field.js';

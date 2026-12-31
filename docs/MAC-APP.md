@@ -16,6 +16,7 @@ openteam app remove
 - The menu bar item says how many conversations wait for you (also as a number on the Dock icon) and how many are at work. "Open at login" starts the app without its window.
 - Links to other places open in your browser. Downloads go to your Downloads folder and never replace a file.
 - Keys: Command N new conversation, Command comma settings, Command R reload, Command plus, minus and 0 for the size.
+- When OpenTeam is not running, the window says so and has "Start OpenTeam", which runs `openteam start`.
 
 ## What you allow once
 

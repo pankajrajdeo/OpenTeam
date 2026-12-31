@@ -5,9 +5,11 @@ for a one-time link. Built here with `swiftc`, so nothing is downloaded and no A
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import platform
 import plistlib
+import pwd
 import shutil
 import sys
 import tempfile
@@ -50,7 +52,8 @@ def settings() -> dict:
     env = {"OPENTEAM_HOME": str(config.home())}
     if os.environ.get("OPENTEAM_PORT"):
         env["OPENTEAM_PORT"] = os.environ["OPENTEAM_PORT"]
-    return {"OpenTeamCommand": install.command("open", "--no-browser"), "OpenTeamEnvironment": env}
+    made_from = hashlib.sha256(b"".join(file.read_bytes() for file in sorted(SOURCES.glob("*.swift")))).hexdigest()[:16]
+    return {"OpenTeamCommand": install.command("open", "--no-browser"), "OpenTeamEnvironment": env, "OpenTeamSources": made_from}
 
 
 def build(app: Path, name: str, ident: str, more: dict) -> None:
@@ -120,9 +123,19 @@ def add(dry: bool = False) -> int:
         raise install.InstallError("run `openteam install` first")
     install._say(dry, f"build {app}")
     if not dry:
+        install._plain(dry, "Building the Mac app, about a minute")
+        there = app.exists()
         build(app, "OpenTeam", BUNDLE, settings())
-        print(f"Built. Open it with: open \"{app}\"\nIf it is open now, quit it and open it again.")
+        if there:
+            print("The app is new. If it is open, quit it and open it again.")
     return 0
+
+
+def show() -> bool:
+    """Opens the app, only in the home of the person who asks: a trial has another one."""
+    if not info(path()) or Path.home() != Path(pwd.getpwuid(os.getuid()).pw_dir):
+        return False
+    return install._run(["/usr/bin/open", str(path())]).returncode == 0
 
 
 def current(found: dict) -> bool:

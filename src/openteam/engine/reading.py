@@ -10,7 +10,8 @@ from ..agents import tools as toolbox
 from ..crew.members import SEAT_FIELDS
 from ..crew.memory import TO_PERSON
 from ..projects import folders as projects
-from ..projects.folders import blocked
+from ..projects import records
+from ..projects.folders import blocked, macos_decides
 from ..projects.opening import OPEN
 from ..system import config
 from ..system.callers import Principal, Refused, _int
@@ -42,6 +43,7 @@ class Reading:
             messages = self.core._messages("room=? AND seq>=coalesce((SELECT seq FROM messages WHERE room=? ORDER BY seq "
                                            "DESC LIMIT 1 OFFSET 499), 0)", room_id, room_id)
             children = self.db.all("SELECT * FROM rooms WHERE parent_room=? ORDER BY created", room_id)
+            changed = {r["run"] for r in self.db.all("SELECT DISTINCT t.run, e.repo FROM edits e JOIN turns t ON t.id=e.turn WHERE t.room=? AND e.after IS NOT NULL", room_id) if records.is_record(r["repo"])}
             return {
                 "room": {**self.summary(room), "cwd": room["cwd"] if p.scope not in CHATS else None,
                          "origin_ref": room["origin_ref"], "created": room["created"], "branch": room["branch"], "base": room["base"],
@@ -52,7 +54,7 @@ class Reading:
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self.core._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
                                                "started", "ended", "error", "until")}, "team": self.core.teams.shown(json.loads(r["flow"] or "null")),
-                          "quiet": self._quiet(r, turns), "answers": bool(json.loads(r["policy"]).get("answers")),
+                          "quiet": self._quiet(r, turns), "changed": r["id"] in changed, "answers": bool(json.loads(r["policy"]).get("answers")),
                           "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
                                                 "error", "started", "ended")}, **({"behind": self.core.turns.behind(t), "waits": self.core.turns.waits(t)} if t["state"] == "queued" and p.scope not in CHATS else {}),
@@ -89,6 +91,8 @@ class Reading:
                 t["state"] == "done" and json.loads(t["submitted"] or "{}").get("quiet") for t in mine):
             return False
         if any(t["tree"] for t in mine) and run["tree_after"] and json.loads(run["tree_after"]) != json.loads(run["tree_before"] or "{}"):
+            return False
+        if self.db.one("SELECT 1 FROM edits e JOIN turns t ON t.id=e.turn WHERE t.run=? AND e.after IS NOT NULL", run["id"]):
             return False
         return not (self.db.one("SELECT 1 FROM messages WHERE run=? AND (kind IN ('question','refused') OR files IS NOT NULL)", run["id"])
                     or self.db.one("SELECT 1 FROM steps WHERE run=? AND kind='edit' AND state='done'", run["id"])
@@ -246,7 +250,7 @@ class Reading:
         until = {g["project"]: g["expires"] for g in self.core.grants() if g["write"] and g["door"] == p.scope}
         return {"version": __version__, "me": {"scope": p.scope},
                 "projects": [{"name": n, "write": self.core._may_write(p.scope, n), "until": until.get(n), "own": n in own, "checks": [c["name"] for c in config.project(n)["checks"]], "folder": str(f) if p.scope not in CHATS else None,
-                              "blocked": blocked(str(Path(str(f)).expanduser().resolve()), 0.5)}
+                              "blocked": (reason := blocked(str(Path(str(f)).expanduser().resolve()), 0.5)), "allow": macos_decides(reason)}
                              for n, f in loaded["projects"].items()],
                 "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.core.adapters.subs(name), "tools": self.core.adapters.tools(name), **self.core.adapters.kind(name)}
                               for name, s in self.core._agents().items()},

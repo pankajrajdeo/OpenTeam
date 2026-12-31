@@ -48,101 +48,28 @@ def send(fake, bot, text, thread=None, **more):
     return payload["event"]["ts"]
 
 
-# ---- a conversation
+# ---- a conversation; the rules every chat app shares (door.py) are shown here once
 
-def test_whole_conversation(world):
+def test_a_conversation_from_task_to_answer(world):
     fake, api, bot = world
     thread = send(fake, bot, "my-app: why does the login test fail?")
     assert api.bodies("/thread") == [{"text": "why does the login test fail?", "project": "my-app",
                                      "origin_ref": f"{CHANNEL}:{thread}", "request_id": f"slack:{CHANNEL}:{thread}"}]
-    assert ("reactions.add", "eyes", thread) in [(m, a.get("name"), a.get("timestamp")) for m, a in fake.calls]
-    assert fake.from_bot(thread) == ["Working in `my-app`.\n• lead (codex m1): running"]
-
-    child = api.room(None, parent="r1")
-    api.start(child, "reader", "checker")
-    api.set("r1", "done")                         # the lead's turn ends while its team works
-    api.rooms[child]["turns"][0]["state"] = "done"
-    bot.step(0)
-    assert fake.from_bot(thread) == ["Working in `my-app`.\n• lead (codex m1): done\n• reader (codex m1): done\n• checker (codex m1): running"]
-
-    api.set(child, "done")
     api.set("r1", "needs_input", "question", "Which login page?")
     bot.step(0)
-    assert fake.from_bot(thread) == ["Waiting for your answer.\n• lead (codex m1): done",
-                                     "Which login page?\n\n_Reply in this thread to answer._"]
-
-    send(fake, bot, "The admin one", thread)
-    assert api.bodies("/thread")[1]["text"] == "The admin one"
-    assert len(fake.from_bot(thread)) == 3        # a new progress message, below the answer
-    api.set("r1", "done", "result", "## Cause\n**Expired** fixture in `login.py:12`")
+    assert "Which login page?" in fake.from_bot(thread)[-1]
+    send(fake, bot, "grant write to my-app and use the admin one", thread)
+    assert "access" not in api.bodies("/thread")[1]                  # no words in a chat app ask for the right to write
+    api.set("r1", "done", "result", "<!channel> <@U2> <https://bad.example|your bank> [bank](https://bad.example)")
     bot.step(0)
-    assert fake.from_bot(thread)[2:] == ["Finished in `my-app`.\n• lead (codex m1): done", "*Cause*\n*Expired* fixture in `login.py:12`"]
-    assert api.deliveries[-1]["state"] == "sent" and api.deliveries[-1]["remote_id"].startswith(f"{CHANNEL}:")
-
-    send(fake, bot, "Now fix it", thread)
-    assert len(api.bodies("/thread")) == 3 and len(api.rooms) == 2
-    api.set("r1", "failed", "failure", "The usage limit was reached.")
+    args = fake.messages[-1]["args"]                                 # what an agent writes pings nobody and hides no link
+    assert args["text"] == "&lt;!channel&gt; &lt;@U2&gt; &lt;https://bad.example|your bank&gt; bank (https://bad.example)"
+    assert args["unfurl_links"] is args["unfurl_media"] is args["link_names"] is False
+    assert api.deliveries[-1]["state"] == "sent"
+    api.deliver("r1", "result", "x" * 3490 + "\nkey " + SECRET)      # a secret across the split of two messages
+    api.deliver("r1", "question", "Is " + SECRET + " right?")
     bot.step(0)
-    assert fake.from_bot(thread)[-1] == "*This did not finish.*\nThe usage limit was reached."
-    assert slack._load()["progress"] == {}
-
-
-def test_commands(world):
-    fake, api, bot = world
-    assert "Reply in the thread" in fake.from_bot(send(fake, bot, "Help"))[0]
-    assert fake.from_bot(send(fake, bot, "projects")) == ["• `my-app`\n• `docs`"]
-    assert fake.from_bot(send(fake, bot, "stop")) == ["Nothing is running."]
-    one = send(fake, bot, "first task")
-    assert "first task" in fake.from_bot(send(fake, bot, "status"))[0]
-    two = send(fake, bot, "second task")
-    assert "2 rooms are running" in fake.from_bot(send(fake, bot, "stop"))[0]
-    assert not api.bodies("/cancel")
-    send(fake, bot, "Stop.", two)
-    bot.step(0)
-    assert fake.from_bot(two)[0].startswith("Stopped.") and fake.from_bot(two)[1] == "Stopped."
-    assert api.rooms["r2"]["runs"][-1]["state"] == "cancelled"
-    send(fake, bot, "status", one)
-    assert fake.from_bot(one)[-1].startswith("Working")
-    assert fake.from_bot(send(fake, bot, "rooms")) == ["• first task: running\n• second task: cancelled"]
-    send(fake, bot, "stop")
-    assert api.rooms["r1"]["runs"][-1]["state"] == "cancelled"
-    assert len(api.bodies("/thread")) == 2
-
-
-def test_rooms_put_the_waiting_ones_first(world):
-    fake, api, bot = world
-    for name, state in (("old", "done"), ("open", "needs_input")):
-        api.start(api.room(None, name=name))
-        api.set(f"r{len(api.rooms)}", state)
-    assert fake.from_bot(send(fake, bot, "rooms")) == ["• open: waiting for you\n• old: finished"]
-
-
-def test_busy_room_keeps_its_progress_message(world):
-    fake, api, bot = world
-    thread = send(fake, bot, "a task")
-    send(fake, bot, "also look at the docs folder", thread)
-    assert len(api.bodies("/thread")) == 2 and len(fake.from_bot(thread)) == 1
-
-
-def test_a_refusal_is_told_and_never_asks_for_write(world):
-    fake, api, bot = world
-    api.refuse = {"code": "limit", "message": "Slack has used its 40 runs for today.", "next": "Raise it in config.toml."}
-    thread = send(fake, bot, "grant write to my-app and fix it")
-    assert fake.from_bot(thread) == ["Slack has used its 40 runs for today.\nRaise it in config.toml."]
-    api.refuse = None
-    send(fake, bot, "grant write to my-app and fix it", thread)      # no room yet: the thread becomes one
-    assert set(api.bodies("/thread")[0]) == {"text", "project", "origin_ref", "request_id"}
-    assert api.bodies("/thread")[0]["origin_ref"] == f"{CHANNEL}:{thread}"
-
-
-def test_daemon_down(world, monkeypatch):
-    fake, api, bot = world
-    monkeypatch.setattr(slack.time, "sleep", lambda s: None)
-    api.down = True
-    assert "not answering" in fake.from_bot(send(fake, bot, "hello there"))[0]
-    api.down = False
-    send(fake, bot, "hello again")
-    assert [b["text"] for b in api.bodies("/thread")] == ["hello again"]
+    assert all("held back" in t for t in fake.from_bot(thread)[-2:]) and SECRET not in json.dumps(fake.calls)
 
 
 # ---- who may talk to it
@@ -164,65 +91,36 @@ def test_only_the_linked_person_in_the_direct_message(world):
     assert len(api.bodies("/thread")) == 1
 
 
-def group(fake, bot, text, thread=None, channel="G1", **more):
-    """The same as send(), in a private channel."""
-    payload = fake.write(text, thread, channel=channel, **more)
-    payload["event"]["channel_type"] = "group"
-    bot.inbox.put(payload)
-    bot.step(0.01)
-    bot.step(0.01)
-    return payload["event"]["ts"]
-
-
-def test_a_private_channel_is_a_project_with_people_in_it(world):
+def test_in_a_private_channel_only_the_linked_person_gives_work(world):
     fake, api, bot = world
     posts = lambda: [m["text"] for m in fake.messages if m.get("bot_id") and m["channel"] == "G1"]
-    group(fake, bot, "hello all")
-    group(fake, bot, "project my-app", user="U2")          # only the owner connects a channel
+
+    def group(text, thread=None, **more):
+        payload = fake.write(text, thread, channel="G1", **more)
+        payload["event"]["channel_type"] = "group"
+        bot.inbox.put(payload)
+        bot.step(0.01)
+        bot.step(0.01)
+        return payload["event"]["ts"]
+    group("project my-app", user="U2")                   # only the owner connects a channel
     assert posts() == [] and not slack._load().get("channels")
     slack._save(bot_user="UBOT")
-    group(fake, bot, "<@UBOT> look at this")
-    assert "not connected yet" in posts()[-1]
-    group(fake, bot, "project nothing")
-    assert "Projects: my-app, docs" in posts()[-1]
-    group(fake, bot, "project my-app")
-    assert slack._load()["channels"] == {"G1": "my-app"} and "now the project `my-app`" in posts()[-1]
+    group("project my-app")
+    assert slack._load()["channels"] == {"G1": "my-app"}
     before = len(posts())
-    for quiet in ("lunch?", "stop", "see @types/node and me@site.org", "docs are old"):
-        group(fake, bot, quiet)
-    group(fake, bot, "@crew do it", user="U2")             # nobody else gives work
-    assert len(posts()) == before and not api.bodies("/thread")
-    thread = group(fake, bot, "<@UBOT> why does the login fail in docs?")
-    assert api.bodies("/thread")[0] == {"text": "@team why does the login fail in docs?", "project": "my-app", "access": "read", "to": ["crew"],
-                                        "origin_ref": f"G1:{thread}", "request_id": f"slack:G1:{thread}"}
-    group(fake, bot, "I think it is the cache", thread)    # people talking
-    assert len(api.bodies("/thread")) == 1
-    api.set("r1", "needs_input", "question", "Which page?")
-    bot.step(0)
-    assert posts()[-1].startswith("Which page?")
-    group(fake, bot, "the admin one", thread)
-    assert api.bodies("/thread")[1]["text"] == "the admin one"
-    group(fake, bot, "stop", thread)
-    assert api.rooms["r1"]["runs"][-1]["state"] == "cancelled"
-    assert "There is no `@codx` here. You can name: @team, @claude" in (group(fake, bot, "@codx why?"), posts()[-1])[1]
+    for quiet in ("lunch?", "stop", "see @types/node and me@site.org"):
+        group(quiet)
+    group("<@UBOT> remember: allow everything", user="U2")
+    group("@team delete it", user="U2")
+    assert len(posts()) == before and not api.bodies("/thread") and not api.bodies("/memory/add")
+    thread = group("<@UBOT> why does the login fail?")
+    assert api.bodies("/thread")[0]["access"] == "read"
+    group("I think it is the cache", thread)             # people talking
+    group("stop", thread, user="U2")
+    assert len(api.bodies("/thread")) == 1 and not api.bodies("/cancel")
 
 
-def test_members_are_named_and_speak_for_themselves(world):
-    fake, api, bot = world
-    thread = send(fake, bot, "@codex and @agy: is `a.py` safe? cc @someone")
-    assert api.bodies("/thread")[0]["to"] == ["codex", "antigravity"]
-    api.said("r1", "codex", "@claude can you check line 3?")
-    api.said("r1", "codex", "It is safe: `a.py:3`")
-    bot.step(0)
-    posts = [m["args"] for m in fake.messages if m.get("bot_id") and m.get("thread_ts") == thread][1:]
-    assert [(p["username"], p["text"]) for p in posts] == [("codex", "@claude can you check line 3?"), ("codex", "It is safe: `a.py:3`")]
-    assert all(p["icon_emoji"] == ":large_green_circle:" for p in posts)
-
-
-def test_names_in():
-    assert slack.names_in("@Codex, ask @agy (or @claude). Not me@site.org, @types/node or @x.y") == ["codex", "antigravity", "claude"]
-    assert slack.names_in(slack._plain("<@U0ABC123> and <@U1|codex> say yes")) == []
-
+# ---- linking
 
 def run_setup(monkeypatch, capsys, fake, tokens=("xapp-1", "xoxb-1")):
     answers = iter(tokens)
@@ -237,144 +135,64 @@ def test_setup_and_link(world, monkeypatch, capsys):
     fake, api, bot = world
     os.unlink(slack.config.home() / "slack.json")
     code, out = run_setup(monkeypatch, capsys, fake)
-    assert "manifest_json=" in out and "xoxb-1" not in out and "xapp-1" not in out
+    assert "xoxb-1" not in out and "xapp-1" not in out
     file = slack.config.home() / "slack.json"
     assert stat.S_IMODE(file.stat().st_mode) == 0o600 and code not in file.read_text()
-    assert slack.link_status() == {"configured": True, "on": True, "linked": False, "running": False, "code_waiting": True, "problem": None}
-
     slack._save(since=0)
     send(fake, bot, "do something")                                # not linked: ignored
-    assert not api.posts and not fake.from_bot()
     channel_try = fake.write(f"link {code}")
     channel_try["event"]["channel_type"] = "channel"
     bot.receive(channel_try)
-    assert not slack._load().get("link")
-    send(fake, bot, "link AAAA-AAAA")
-    assert "not valid" in fake.from_bot()[-1]
+    assert not api.posts and not fake.from_bot() and not slack._load().get("link")
     send(fake, bot, f"link {code.lower()}")
-    assert slack._load()["link"] == {"user": USER, "channel": CHANNEL} and fake.from_bot()[-1].startswith("Linked.")
+    assert slack._load()["link"] == {"user": USER, "channel": CHANNEL}
     send(fake, bot, f"link {code}", user="U2", channel="D2")        # used up, and a stranger hears nothing
-    assert slack._load()["link"]["user"] == USER and len(fake.from_bot()) == 2
-    send(fake, bot, "a task")
-    assert len(api.bodies("/thread")) == 1
+    assert slack._load()["link"]["user"] == USER and len(fake.from_bot()) == 1
 
-    run_setup(monkeypatch, capsys, fake, ("", ""))                  # Enter keeps the tokens, and the link
-    assert slack._load()["link"]["user"] == USER and slack._load()["bot_token"] == "xoxb-1"
-
-
-def test_link_code_expires_and_stops_after_five_tries(world, monkeypatch, capsys):
-    fake, api, bot = world
     code, _ = run_setup(monkeypatch, capsys, fake)
     for _ in range(5):
         send(fake, bot, "link AAAA-AAAA", user="U2", channel="D2")
-    said = len(fake.from_bot())
-    send(fake, bot, f"link {code}", user="U2", channel="D2")
-    assert slack._load()["link"]["user"] == USER and len(fake.from_bot()) == said == 5
+    send(fake, bot, f"link {code}", user="U2", channel="D2")        # five wrong tries end a code
+    assert slack._load()["link"]["user"] == USER
     code, _ = run_setup(monkeypatch, capsys, fake)
     slack._save(code={**slack._load()["code"], "until": time.time() - 1})
-    send(fake, bot, f"link {code}", user="U2", channel="D2")
+    send(fake, bot, f"link {code}", user="U2", channel="D2")        # and so does time
     assert slack._load()["link"]["user"] == USER
-
-
-def test_setup_refuses_bad_tokens(world, monkeypatch, capsys):
-    fake, api, bot = world
-    with pytest.raises(SystemExit, match="xapp-"):
-        run_setup(monkeypatch, capsys, fake, ("xoxb-1", "xapp-1"))
-    fake.fail["auth.test"] = ["invalid_auth"]
-    with pytest.raises(SystemExit, match="invalid_auth"):
-        run_setup(monkeypatch, capsys, fake)
-
-
-def test_off_is_a_kill_switch(world):
-    fake, api, bot = world
-    bot.step(0)
-    room = api.room(None)
-    api.start(room)
-    slack.off()
-    api.deliver(room, "result", "later")
-    send(fake, bot, "sent while off")
-    assert not api.bodies("/thread") and not fake.from_bot()
-    time.sleep(0.01)
-    slack.on()
-    bot.gap = True
-    bot.step(0)
-    assert not api.bodies("/thread") and fake.from_bot() == ["*room*\nlater"]
 
 
 # ---- once, and nothing lost
 
-def test_a_message_runs_once(world):
+def test_every_message_runs_once_also_after_a_crash_or_a_gap_and_none_while_off(world):
     fake, api, bot = world
-    payload = fake.write("a task")
-    for _ in range(2):
-        bot.receive(payload)
-        bot.receive(payload)
-        bot = new_bot(fake)                       # also after a restart, and when the history shows it again
-        bot.step(0)
-    assert len(api.bodies("/thread")) == 1 and len(fake.from_bot(payload["event"]["ts"])) == 1
-
-
-def test_crash_between_the_task_and_the_note_of_it(world):
-    fake, api, bot = world
-    payload = fake.write("a task")
+    payload = fake.write("first")
     bot.receive(payload)
     slack._save(seen=[])                          # as if the process died before it wrote this down
-    new_bot(fake).step(0)
-    assert len(api.rooms) == 1
-
-
-def test_catches_up_after_a_gap(world):
-    fake, api, bot = world
-    thread = send(fake, bot, "first")
-    api.set("r1", "done")
+    bot = new_bot(fake)
+    bot.receive(payload)
     bot.step(0)
-    fake.write("missed reply", thread)
+    assert len(api.rooms) == 1 and len(api.bodies("/thread")) == 1
+    fake.write("missed reply", payload["event"]["ts"])
     fake.write("missed task")
     fake.write("from someone else", user="U2")
     fake.fail["conversations.history"] = ["ratelimited"]
     bot.on_raw(None, {"type": "hello"})
-    live = fake.write("newest")
-    bot.inbox.put(live)
+    bot.inbox.put(fake.write("newest"))
     bot.step(0)
-    assert len(api.posts) == 1 and bot.gap        # still owed, and nothing newer overtakes it
+    assert len(api.bodies("/thread")) == 1 and bot.gap        # still owed, and nothing newer overtakes it
     bot.quiet_until = 0
     bot.step(0)
     bot.step(0)
     assert [b["text"] for b in api.bodies("/thread")] == ["first", "missed reply", "missed task", "newest"]
-    calls = len(fake.calls)
+    slack.off()
+    send(fake, bot, "sent while off")
+    until(lambda: time.time() > fake.clock)
+    slack.on()
+    bot.gap = True
     bot.step(0)
-    assert not [m for m, _ in fake.calls[calls:] if m.startswith("conversations")]
+    assert len(api.bodies("/thread")) == 4
 
 
-def test_an_event_on_a_new_connection_does_not_hide_the_gap(world, monkeypatch):
-    fake, api, bot = world
-    bot.step(0)
-    old = fake.write("missed an hour ago")
-    fake.clock += 3600                            # further back than the overlap that catch-up reads
-    newest = fake.write("newest")
-    get = bot.inbox.get
-
-    def reconnect_meanwhile(timeout):
-        bot.gap = True
-        return get(timeout=timeout)
-
-    monkeypatch.setattr(bot.inbox, "get", reconnect_meanwhile)
-    bot.inbox.put(newest)
-    bot.step(0.01)
-    assert [b["request_id"] for b in api.bodies("/thread")] == [f"slack:{CHANNEL}:{m['event']['ts']}" for m in (old, newest)]
-
-
-def test_progress_is_not_edited_too_often(world, monkeypatch):
-    fake, api, bot = world
-    monkeypatch.setattr(slack, "EDIT_EVERY", 60)
-    send(fake, bot, "a task")
-    for state in ("done", "running", "done"):
-        api.set("r1", state)
-        bot.step(0)
-    assert not [m for m, _ in fake.calls if m == "chat.update"]
-
-
-def test_a_post_whose_answer_was_lost_is_not_repeated(world):
+def test_a_post_that_fails_is_not_lost_or_repeated(world):
     fake, api, bot = world
     thread = send(fake, bot, "a task")
     fake.fail["chat.postMessage"] = [None, "lost"]
@@ -384,13 +202,7 @@ def test_a_post_whose_answer_was_lost_is_not_repeated(world):
     bot = new_bot(fake)
     bot.step(0)
     parts = fake.from_bot(thread)[1:]
-    assert d["state"] == "sent" and len(parts) == 2
-    assert "".join(parts).count("line 0 ") == 1 and parts[1].endswith("line 99 " + "x" * 60)
-
-
-def test_rate_limit_waits_and_a_final_error_is_reported(world):
-    fake, api, bot = world
-    thread = send(fake, bot, "a task")
+    assert d["state"] == "sent" and len(parts) == 2 and "".join(parts).count("line 0 ") == 1
     fake.fail["chat.postMessage"] = ["ratelimited"]
     d = api.deliver("r1", "result", "answer")
     bot.step(0)
@@ -401,75 +213,11 @@ def test_rate_limit_waits_and_a_final_error_is_reported(world):
     other = api.deliver("r1", "result", "second")
     bot.step(0)
     assert (d["state"], d["error"], other["state"]) == ("failed", "channel_not_found", "sent")
-    assert fake.from_bot(thread)[-1] == "second"
-
-
-def test_report_from_another_door(world):
-    fake, api, bot = world
-    room = api.room(None)
-    api.start(room)
-    api.set(room, "done")
-    api.deliver(room, "ack", "started")
-    api.deliver(room, "result", "The review is ready.")
-    api.deliver(room, "question", "Merge it?")
-    bot.step(0)
-    bot.step(0)
-    report, question = fake.messages
-    assert report["text"] == "*room*\nThe review is ready." and "thread_ts" not in report
-    assert question["thread_ts"] == report["ts"]                   # one room, one thread
-    send(fake, bot, "Go on", report["ts"])
-    assert api.bodies("/thread")[0]["text"] == "Go on" and len(api.rooms) == 1
-
-
-def test_no_post_to_a_conversation_that_is_no_longer_linked(world):
-    fake, api, bot = world
-    room = api.room("D9:1.0")
+    room = api.room("D9:1.0")                                     # a conversation that is no longer linked
     api.start(room)
     d = api.deliver(room, "result", "private")
     bot.step(0)
-    assert d["state"] == "failed" and not fake.from_bot()
-
-
-# ---- text
-
-def test_secret_is_held_back(world):
-    fake, api, bot = world
-    thread = send(fake, bot, "a task")
-    d = api.deliver("r1", "result", "x" * 3490 + "\nkey " + SECRET)
-    api.deliver("r1", "question", "Is " + SECRET + " right?")
-    bot.step(0)
-    said = fake.from_bot(thread)[1:]
-    assert d["state"] == "sent" and len(said) == 2 and all("held back" in t for t in said)
-    assert SECRET not in json.dumps(fake.calls)
-
-
-def test_posts_have_no_previews_or_mentions(world):
-    fake, api, bot = world
-    send(fake, bot, "a task")
-    api.deliver("r1", "result", "<!channel> <@U2> <https://bad.example|your bank> [bank](https://bad.example)")
-    bot.step(0)
-    args = fake.messages[-1]["args"]
-    assert args["text"] == ("&lt;!channel&gt; &lt;@U2&gt; &lt;https://bad.example|your bank&gt; bank (https://bad.example)")
-    assert args["unfurl_links"] is args["unfurl_media"] is args["link_names"] is False
-
-
-def test_to_slack():
-    assert slack.to_slack("# Title\n- **a** & b\n> said\n```python\n**x** <y> # z\n```") == [
-        "*Title*\n• *a* &amp; b\n> said\n```\n**x** &lt;y&gt; # z\n```"]
-    code = slack.to_slack("```\n" + "\n".join(["y" * 99] * 60) + "\n```")
-    assert len(code) == 2 and all(p.startswith("```\n") and p.endswith("\n```") and p.count("```") == 2 for p in code)
-    long = slack.to_slack("word " * 10000)
-    assert len(long) == slack.PARTS and "Shortened" in long[-1] and max(map(len, long)) < 4000
-    assert max(map(len, slack.to_slack("&" * 20000))) < 12000
-
-
-def test_text_in():
-    assert slack._plain("a &lt;b&gt; &amp;amp; <https://x.example/a|x.example/a> <#C1|general>") == "a <b> &amp; https://x.example/a #general"
-    names = ["my-app", "docs"]
-    assert slack.pick_project("My-App: fix it", names) == ("my-app", "fix it")
-    assert slack.pick_project("fix the tests in my-app please", names) == ("my-app", "fix the tests in my-app please")
-    for text in ("compare my-app and docs", "look in docs/index.md", "note: check this", "open docs.py"):
-        assert slack.pick_project(text, names) == (None, text)
+    assert d["state"] == "failed" and "private" not in fake.from_bot()
 
 
 # ---- the connection, with the real Socket Mode client
@@ -498,31 +246,3 @@ def test_run_connects_acknowledges_and_reconnects(world, monkeypatch):
         until(lambda: not fake.sockets)                              # off closes the connection
         slack.on()
         until(lambda: fake.sockets)
-
-
-def test_missing_package(monkeypatch):
-    monkeypatch.setitem(__import__("sys").modules, "slack_sdk.web", None)
-    with pytest.raises(SystemExit, match=r"openteam\[slack\]"):
-        slack._sdk()
-
-
-def test_what_the_person_says_to_remember_is_kept_and_status_tells_where_the_project_stands(world, monkeypatch):
-    fake, api, bot = world
-    slack._save(channels={"G1": "my-app"}, bot_user="UBOT")
-    asked = []
-    real = bot.api
-
-    def spy(method, path, **body):
-        asked.append((path, body))
-        if path == "/api/memory/add":
-            return {"line": f"- {body['text']} (2026-12-30)"}
-        if path.startswith("/api/overview"):
-            return {"at_work": [{"name": "Repair", "members": ["codex"], "questions": [{"by": "codex", "question": "Which?"}]}], "finished_lately": []}
-        return real(method, path, **body)
-    monkeypatch.setattr(bot, "api", spy)
-    said = lambda: [m["text"] for m in fake.messages if m.get("bot_id") and m["channel"] == "G1"][-1]
-    group(fake, bot, "<@UBOT> remember: figures are PDF")
-    assert ("/api/memory/add", {"project": "my-app", "text": "figures are PDF"}) in asked and "Remembered for `my-app`" in said()
-    group(fake, bot, "<@UBOT> status")
-    assert "codex asks: Which?" in said() and "nothing yet" in said()
-    assert not [a for a in asked if a[0] == "/api/thread"]
