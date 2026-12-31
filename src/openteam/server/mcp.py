@@ -123,7 +123,7 @@ LIST_TEAMS = _tool("list_teams", "Teams at work and earlier ones, each with its 
                    limit=_n("Default 20."))
 MESSAGE = _tool(
     "message_teammate", "Tell or ask one teammate something. You do not wait: a reply comes in a later turn of yours. "
-    "Only for what the teammate has to know, or can settle and you cannot.",
+    "Only for what the teammate has to know, or can settle and you cannot. In shared work a question, with a question mark, is also answered by one who has finished: once for each task of theirs.",
     ["to", "text"], IN_ROOM, to=_s("Exact name. In shared work, \"lead\" is the one who gave out the tasks."), text=_s("A question that can be understood without your answer."))
 TASK = {"type": "object", "required": ["title", "for"], "additionalProperties": False, "properties": {
     "title": _s("What will be there when it is done, in a few words."),

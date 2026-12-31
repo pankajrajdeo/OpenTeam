@@ -96,6 +96,8 @@ class Runs:
                     or self.core._open_questions(run_id)
                     or self.db.value(f"SELECT count(*) FROM runs WHERE parent_run=? AND state IN {ACTIVE}", run_id)):
                 return
+            if run["policy"].get("answers"):
+                return self.core.peers.step(run, now_tree)
             if self.core.tasks.holds(run):        # the lead waits for the tasks it gave out
                 return
             late = run["deadline"] < time.time()
@@ -167,6 +169,8 @@ class Runs:
         if (room["lead"] or state != "done" or error) and not self.core.routines.quiet(run["id"]):
             self.core._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
                                "\n\n".join(filter(None, [ended, said, error])) or f"The run ended: {state}.")
+        if run["policy"].get("answers"):
+            return self.core.peers.answered(run, state, wake)
         task = self.core.tasks.ended(run, state)
         parent = self.core._run(run["parent_run"]) if run["parent_run"] else None
         if not parent or parent["state"] not in ACTIVE:

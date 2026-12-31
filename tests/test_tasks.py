@@ -328,7 +328,7 @@ def test_members_tell_each_other_what_matters(stage, repo, home):
             return "I use price_cents now."
         if number == 1:
             assert "message_teammate" in spec.prompt
-            until(lambda: "Grace" in stage.core.tasks.peers(tools.p.room))
+            until(lambda: "Grace" in stage.core.peers.of(tools.p.room))
             assert tools.message_teammate(to="Grace", text="The column is called price_cents.")["sent"]
             refused("unknown_seat", tools.message_teammate, to="Nobody", text="x")
             told.set()
@@ -337,6 +337,31 @@ def test_members_tell_each_other_what_matters(stage, repo, home):
     room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace"}], work)
     stage.finish(room, 20)
     assert listed(stage, room)[2]["result"] == "I use price_cents now."
+
+
+def test_a_question_to_one_who_has_finished_is_answered_once(stage, repo, home):
+    asked = []
+
+    def work(number, spec, tools):
+        now = spec.prompt.split("## Now")[1]
+        if "sent you the question below" in now:
+            assert "In which unit?" in now and not spec.write and spec.session_id
+            refused("limit_depth", tools.message_teammate, to="Grace", text="And you?")
+            return "In cents."
+        if number == 1:
+            return "I wrote the column price."
+        if "replied to the messages" in now:
+            assert "In cents." in now
+            return "I use cents."
+        asked.append(tools.message_teammate(to="Ada", text="In which unit?")["next"])
+        asked.append(tools.message_teammate(to="Ada", text="Are you sure?")["next"])
+        return "I do not know the unit."
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace", "after": [1]}], work)
+    stage.finish(room, 20)
+    assert "answers this" in asked[0] and "once already" in asked[1]
+    tasks = listed(stage, room)
+    assert tasks[1]["result"] == "I wrote the column price." and tasks[2]["result"] == "I use cents."
+    assert [s for s in stage.seats() if s != "lead"] == ["Ada", "Grace", "Ada", "Grace"]
 
 
 def test_without_git_one_member_changes_the_folder_after_the_other(stage, tmp_path, home):

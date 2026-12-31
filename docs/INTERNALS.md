@@ -20,6 +20,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `crew/members.py` | `core.crew`: named members, which agents may be used, who leads, and the check of seats (`_roster`) |
 | `crew/saved_teams.py` | Saved teams: the list, who may be in them, the ways of working and the questions to the person (see Saved teams). `channels/teams.py` is Microsoft Teams |
 | `crew/tasks.py` | Shared work: the crew of a project, its lead, and the list of tasks (see Shared work) |
+| `crew/peers.py` | Messages between members on different tasks, and the answer of one who has finished |
 | `engine/scheduler.py` | Claims queued turns, calls `runner.run_turn`, recovers after a crash (in the background, before the first turn). The core decides the next round and wakes the lead |
 | `engine/prompts.py`, `engine/instructions/` | Turn prompts, seat and lead instructions, MCP server instructions |
 | `agents/adapters/` | One file per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
@@ -207,6 +208,7 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 - **Again.** The lead may have a task done again three times (`limit_tries`). The person's "again" sets that count and the pauses back.
 - **The end.** When a run of the lead ends in which tasks were settled, a notice gives the facts from the list: how many are done, what failed or was left out, how the checks stood, and which work nobody but its author looked at.
 - **A person's task** counts under "Needs you" once it can begin. After 24 hours it says so once more, in the chat thread or by a notice to the phone.
+- **A question to one who has finished** (`crew/peers.py`). `message_teammate` with a question mark to a member whose task is done begins a run in the room of that member: one `handoff` turn, read-only, in its own session, ten minutes at most, with `policy.answers` `{seat, note, task}`. Its `parent_run` is the run of the one who asked, which stays open until then and gets the answer in a `followup` turn. Once for each asker and each task that was asked about. Where it cannot begin (a limit, no copy any more) the message is only kept, and the one who asked is told why.
 - **Stop** on the conversation ends the runs of all its members, the checks of a join, and everything that had not begun.
 
 | Route | Purpose |

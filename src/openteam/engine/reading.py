@@ -50,7 +50,7 @@ class Reading:
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self.core._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
                                                "started", "ended", "error", "until")}, "team": self.core.teams.shown(json.loads(r["flow"] or "null")),
-                          "quiet": self._quiet(r, turns),
+                          "quiet": self._quiet(r, turns), "answers": bool(json.loads(r["policy"]).get("answers")),
                           "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
                                                 "error", "started", "ended")}, **({"behind": self.core.turns.behind(t), "waits": self.core.turns.waits(t)} if t["state"] == "queued" and p.scope not in CHATS else {}),

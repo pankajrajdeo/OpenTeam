@@ -19,6 +19,7 @@ from ..agents import adapters as clis
 from ..agents.accounts import Accounts
 from ..crew.members import Crew
 from ..crew.memory import Memory
+from ..crew.peers import Peers
 from ..crew.recall import Recall
 from ..crew.routines import Routines
 from ..crew.saved_teams import SavedTeams
@@ -86,7 +87,7 @@ class Core:
         self.skills, self.giving, self.memory, self.recall = Skills(self), Giving(self), Memory(self), Recall(self)
         self.accounts = Accounts(self)
         self.routines, self.search, self.states = Routines(self), Search(self), States(self)
-        self.teams, self.tasks = SavedTeams(self), Tasks(self)
+        self.teams, self.tasks, self.peers = SavedTeams(self), Tasks(self), Peers(self)
         self.checks, self.pulls, self.pull_watch = ProjectChecks(self), Pulls(self), PullWatch(self)
         self.links, self.shelf = Links(self), Shelf(self)
         self.sessions, self.crew, self.conversations = Sessions(self), Crew(self), Conversations(self)
