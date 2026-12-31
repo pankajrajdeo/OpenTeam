@@ -42,4 +42,5 @@ dialog > .seg { margin-top: var(--s16); }
 
 /* waiting.js: what others ask for, with the whole of what they wrote */
 .waiting-rows .what > small { display: grid; gap: var(--s4); }
+@media (pointer: coarse) { .waiting-rows .what > small > a { justify-self: start; margin-block: -6px; padding-block: 13px; } }
 @media (max-width: 560px) { .waiting-rows .r { grid-template-columns: auto minmax(0, 1fr); } .waiting-rows .r > .acts { grid-column: 2; } }

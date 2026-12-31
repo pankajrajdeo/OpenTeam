@@ -111,7 +111,7 @@ export function approvalCard(a, many) {
       all, folded ? '' : [shown, edited ?? ''],
       detail.diff && !detail.hidden ? diffView(detail.diff) : '', detail.input && !detail.hidden ? code(detail.input) : '',
       more,
-      h('p', { class: 'quiet small' }, place?.project ? `In ${[place.project, place.copy ? `separate copy ${place.branch}` : place.branch, detail.folder].filter(Boolean).join(', ')}. ` : '',
+      h('p', { class: 'quiet small' }, place?.project ? `In ${[place.project, place.copy ? 'a separate copy' : place.branch, detail.folder].filter(Boolean).join(', ')}. ` : '',
         `Asked ${since(a.at)}. Without an answer by ${clock.format(a.until * 1000)} it is not done.`), problem);
   const card = h('section', { class: 'yours-card decides', 'aria-labelledby': 'asks-title' },
     h('header', {}, icon('hand'), h('h2', { id: 'asks-title', tabindex: '-1' }, headed ? says() : [wants, a.kind === 'command' ? '' : [' ', subject]]),

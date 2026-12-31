@@ -52,7 +52,7 @@ label.talk { grid-template-columns: 18px minmax(0, 1fr); gap: var(--s12); cursor
 .gauge { fill: none; stroke-width: 2.5; rotate: -90deg; } .gauge circle { stroke: var(--line); } .gauge circle + circle { stroke: var(--edge); } .gauge.near circle + circle { stroke: var(--text); }
 #list-show { display: none; }
 /* a finger sees that it was felt */
-@media (pointer: coarse) { :is(.talk, .always, #foot a):active { background: var(--chosen); } }
+@media (pointer: coarse) { :is(.talk, .always, #foot a, #settings-nav a, .ground button):active { background: var(--chosen); } }
 @media (max-width: 700px) { .top h1.cut { display: -webkit-box; font-size: var(--t14); -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } }
 #foot a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: var(--r); color: inherit; font-weight: 500; text-decoration: none; outline-offset: -2px; }
 #foot a[aria-current] { background: var(--chosen); }
