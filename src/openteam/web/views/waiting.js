@@ -68,7 +68,8 @@ async function answer(item) {
   );
 }
 
-export function line(item, leave = null) {
+// What is asked, who asks, and the two answers. `title` is said in one line, `about` is the text with its link, `acts` the buttons.
+export function asked(item, leave = null) {
   const github = item.kind === 'github';
   const where = github ? `on GitHub, #${item.number}` : `in ${CHAT[item.door]}`;
   const run = button('Run', (e) => decide(e.currentTarget, item, 'run', leave), {
@@ -87,22 +88,29 @@ export function line(item, leave = null) {
         ? h('span', { class: 'small quiet' }, 'Send the answer from the computer.')
         : button('Send the answer…', () => answer(item), { class: 'low' }),
   ];
-  return row({
-    front: brand(github ? 'github' : item.door),
-    title: `${item.who} asks ${where} · ${item.project}`,
+  return {
+    github,
+    title: `${item.who} asks ${where}`,
     about: [
       clamped(`asked-${item.id}`, item.text),
       item.url ? h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title || item.url) : '',
     ],
-    end: h(
-      'span',
-      { class: 'acts' },
+    acts:
       item.state !== 'waiting'
         ? after
         : app.me?.device
           ? h('span', { class: 'small quiet' }, 'Decide this on your computer.')
           : [run, drop],
-    ),
+  };
+}
+
+export function line(item) {
+  const { github, title, about, acts } = asked(item);
+  return row({
+    front: brand(github ? 'github' : item.door),
+    title: `${title} · ${item.project}`,
+    about,
+    end: h('span', { class: 'acts' }, acts),
   });
 }
 

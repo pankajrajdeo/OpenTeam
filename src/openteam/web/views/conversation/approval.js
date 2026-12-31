@@ -210,7 +210,11 @@ export function approvalCard(a, many, { place = homeOf(a.room)?.room, title = 'a
   const wants = `${label(a.seat)} ${WANTS[a.kind] ?? WANTS.tool}`;
   const subject = h('span', { class: 'mono' }, visible(a.title));
   const says = () => [`${label(a.seat)} says: “`, h('bdi', {}, reason), '”'];
-  const touches = `${detail.touches ?? UNKNOWN}${a.kind === 'edit' && !detail.outside && place?.project ? ` in ${place.project}` : ''}.`;
+  const touches = `${detail.touches ?? UNKNOWN}${a.kind === 'edit' && !detail.outside && place?.project && !leave ? ` in ${place.project}` : ''}.`;
+  // Under "Waits for you" (`leave`) the project stands over the card, so it is not said again.
+  const where = place?.project
+    ? [leave ? '' : place.project, place.copy ? 'a separate copy' : place.branch, detail.folder].filter(Boolean)
+    : [];
   const folded = !!detail.fold && !!shown; // the server says which command may wait out of sight
 
   const more = !(folded || edit || task || every)
@@ -261,9 +265,7 @@ export function approvalCard(a, many, { place = homeOf(a.room)?.room, title = 'a
     h(
       'p',
       { class: 'quiet small' },
-      place?.project
-        ? `In ${[place.project, place.copy ? 'a separate copy' : place.branch, detail.folder].filter(Boolean).join(', ')}. `
-        : '',
+      where.length ? `In ${where.join(', ')}. ` : '',
       `Asked ${since(a.at)}. Without an answer by ${clock.format(a.until * 1000)} it is not done.`,
     ),
     problem,

@@ -164,7 +164,11 @@ export function proposal(p, { answer = null, elsewhere = null } = {}) {
     },
     p.text,
   );
-  const from = `From ${p.by === 'your own agent' ? p.by : label(p.by)}, ${p.project ? `for ${p.project}` : 'for every project'}${whyWaits(p)}`;
+  // Under "Waits for you" the project and the conversation are said over the card.
+  const who = p.by === 'your own agent' ? p.by : label(p.by);
+  const from = answer
+    ? `From ${who}${p.project ? '' : ', for every project'}${whyWaits(p)}`
+    : `From ${who}, ${p.project ? `for ${p.project}` : 'for every project'}${whyWaits(p)}`;
   return h(
     'li',
     { class: 'awaits' },
@@ -179,7 +183,7 @@ export function proposal(p, { answer = null, elsewhere = null } = {}) {
       'p',
       { class: 'quiet small' },
       `${from}. `,
-      p.room ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : '',
+      p.room && !answer ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : '',
     ),
     elsewhere ??
       h(

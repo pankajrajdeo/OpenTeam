@@ -55,7 +55,8 @@ const stopAll = () =>
 
 function section(title) {
   const rows = h('ul', { class: 'rows' });
-  const head = h('div', { class: 'with-end' }, h('h2', {}, title));
+  const number = h('span', { class: 'count' });
+  const head = h('div', { class: 'with-end' }, h('h2', {}, title, ' ', number));
   const box = h('section', {}, head, rows);
   // The button comes and goes without the section being made anew: what is typed in a card stays.
   let all = null;
@@ -65,6 +66,9 @@ function section(title) {
       all.remove();
       all = null;
     }
+  };
+  box.number = (n) => {
+    number.textContent = n || '';
   };
   box.update = (list) =>
     keyed(
@@ -119,7 +123,10 @@ function draw() {
   keyed(box, parts);
   for (const [key] of places) box.kept.get(key).el.withStop(several && key === places.at(-1)[0]);
   const yours = box.kept.get('yours')?.el;
-  if (yours) drawCards(yours.querySelector('ul'), items);
+  if (yours) {
+    yours.number(mine.length); // the number at the left of the page, in the Dock and on the phone
+    drawCards(yours.querySelector('ul'), items);
+  }
   for (const key of ['runs', 'news']) box.kept.get(key)?.el.update(kinds[key]);
   if (held && !box.contains(document.activeElement)) $('title').focus(); // the row with "Stop" is gone
 }

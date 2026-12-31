@@ -99,7 +99,7 @@ export function questionCard(q, many, { title = 'asks-title', answer = null } = 
   const early = unread();
   const inner = h(
     'div',
-    { class: 'inner' },
+    { class: 'inner', tabindex: '0', role: 'region', 'aria-labelledby': title }, // it scrolls when it is long: the keyboard reaches it
     h(
       'div',
       { class: 'prose', dir: 'auto' },

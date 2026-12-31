@@ -54,6 +54,10 @@ class Yours:
 
     def conversations(self) -> tuple[dict, dict]:
         """(those that wait for the person, those that go on without), each as its key and its rooms."""
+        return self._conversations()[:2]
+
+    def _conversations(self) -> tuple[dict, dict, dict]:
+        """The same, and those whose work failed and was not looked at."""
         live = self._groups(self.db.all(f"SELECT * FROM rooms WHERE id IN (SELECT room FROM runs WHERE state IN ({','.join('?' * len(ACTIVE))}))", *ACTIVE))
         asks = self._groups([r for r in self.db.all("SELECT * FROM rooms WHERE id IN (SELECT room FROM runs WHERE state='needs_input' UNION SELECT room FROM approvals WHERE state='pending' "
                                                     "UNION SELECT room FROM tasks WHERE kind='person' AND state='open')")
@@ -61,7 +65,7 @@ class Yours:
                              or (self.core.tasks.count(r["id"]) or {}).get("yours")])
         news = self.unseen(FAILED)
         waits = {**{key: rooms for key, rooms in news.items() if key not in live}, **asks}
-        return waits, {key: rooms for key, rooms in live.items() if key not in waits}
+        return waits, {key: rooms for key, rooms in live.items() if key not in waits}, news
 
     def decisions(self) -> dict:
         """What the team or somebody else proposes and nobody has decided. It has no conversation."""
@@ -72,22 +76,22 @@ class Yours:
     def items(self, p) -> tuple[list[dict], int]:
         """Everything that waits for the person, one entry for each thing that can be answered, the oldest first; and how many
         conversations go on without the person."""
-        waits, works = self.conversations()
-        out = self._in_conversations(waits, works) + self._to_decide(p)
+        waits, works, failed = self._conversations()
+        out = self._in_conversations(waits, works, failed) + self._to_decide(p)
         return sorted(out, key=lambda x: (x["at"] or 0, x["key"])), len(works)
 
     def _item(self, kind: str, ident, at, data: dict, room=None, project=None) -> dict:
         out = {"kind": kind, "key": f"{kind}:{ident}", "at": at, "data": data}
         if room:                                  # where it is said, and the conversation that one opens for it
             top = room["parent_room"] and self.db.one("SELECT * FROM rooms WHERE id=?", room["parent_room"]) or room
-            latest = self.core._latest(top["id"])
-            out.update(room=room["id"], talk=top["id"], name=top["name"] or (latest["ask"][:80] if latest else ""), project=self.core._project(room))
+            name = top["name"] or (latest["ask"][:80] if (latest := self.core._latest(top["id"])) else "")
+            out.update(room=room["id"], talk=top["id"], name=name, project=self.core._project(room))
         else:
             out["project"] = project
         return out
 
-    def _in_conversations(self, waits: dict, works: dict) -> list[dict]:
-        core, out, failed = self.core, [], self.unseen(FAILED)
+    def _in_conversations(self, waits: dict, works: dict, failed: dict) -> list[dict]:
+        core, out = self.core, []
         later = core._setting("limits_waited", [])
         for key, rooms in {**works, **waits}.items():
             family = {r["id"]: r for one in rooms for r in (self.db.one("SELECT * FROM rooms WHERE id=?", i) for i in core.family(one["id"])) if r}
@@ -160,11 +164,18 @@ class Yours:
     def wait_for_limit(self, p, turn, until) -> dict:
         """The person would rather wait for a limit than let another program go on. Asked again when the time is another one."""
         self.core._allow(p, "web")
+        try:
+            turn, until = int(turn), int(until)
+        except (TypeError, ValueError, OverflowError):
+            raise Refused("invalid", "Name the turn that waits and until when (`turn`, `until`).", 400) from None
+        row = self.db.one("SELECT * FROM turns WHERE id=?", turn)
+        if not row or not self.core.lasting.waits_for_limit(row):
+            raise Refused("invalid", "That work does not wait for a limit.", 400)
         with self.db.tx():
             kept = [x for x in self.core._setting("limits_waited", []) if self.db.one("SELECT 1 FROM turns WHERE id=? AND state='queued'", x[0])]
-            self.core._set("limits_waited", [*kept, [int(turn), int(until)]])
+            self.core._set("limits_waited", [*kept, [turn, until]])
             self.core._event("room", "", None, {"room": "", "state": "waiting"})
-        return {"turn": int(turn)}
+        return {"turn": turn}
 
     def looked(self, p, room_id: str, on: bool = True) -> dict:
         """The person has seen how the work here ended, or wants to see it as new again."""

@@ -178,6 +178,12 @@ function decide(r, what, heading, about, words, asks) {
   );
 }
 
+// Why the last run that failed did: its first line.
+const lastReason = (r) => {
+  const why = r.paused === 'failures' && r.history.find((one) => one.error)?.error;
+  return why ? h('p', { class: 'cut quiet', dir: 'auto', title: visible(why) }, visible(why.split('\n')[0])) : '';
+};
+
 // The proof can be long: its start is in sight, and the rest is said to be there.
 const said = (r, text) =>
   text.length <= 280
@@ -192,8 +198,19 @@ const said = (r, text) =>
         ),
       ];
 
-// `go(path, body)` answers: under "Waits for you" the same block answers in its own way.
-export function waiting(r, go = (path, body) => send(r, path, body)) {
+// `go(path, body)` answers; `card` is the block under "Waits for you", where the title is that of the card, the reason of a pause stands in
+// one line and the way to the last run is in the line over the card.
+export const stoppedWords = (r) => {
+  const who = r.to ? label(r.to) : 'The team';
+  return {
+    failures: `“${r.name}” paused after 3 failed runs`,
+    reached: `“${r.name}”: ${who} says the goal is reached`,
+    blocked: `“${r.name}”: ${who} needs something from you`,
+    circles: `“${r.name}” ran three times and changed nothing`,
+    most: `“${r.name}” ran ${r.until?.runs} times, as many as you allowed`,
+  }[r.paused];
+};
+export function waiting(r, go = (path, body) => send(r, path, body), card = false) {
   const { until: goal, paused } = r;
   const who = r.to ? label(r.to) : 'The team';
   const title = {
@@ -203,14 +220,15 @@ export function waiting(r, go = (path, body) => send(r, path, body)) {
     circles: 'Three runs in a row changed nothing',
     most: `It ran ${goal?.runs} times, as many as you allowed`,
   }[paused];
-  const act_ = (words, run) => button(words, run, { 'aria-label': `${words}: ${r.name}` });
+  const act_ = (words, run, main = false) =>
+    button(words, run, { 'aria-label': `${words}: ${r.name}`, class: card && main ? 'main' : '' });
   const stop = act_('Stop here', () =>
     decide(r, 'stop', `Stop ${r.name}?`, 'It does not run any more. Its conversation stays.', 'Stop the routine'),
   );
   const acts = {
-    failures: [act_('Run again as planned', () => go('resume'))],
+    failures: [act_('Run again as planned', () => go('resume'), true)],
     reached: [
-      act_('Yes, it is reached', () => go('goal', { decide: 'yes' })),
+      act_('Yes, it is reached', () => go('goal', { decide: 'yes' }), true),
       act_('Not yet', () =>
         decide(
           r,
@@ -223,19 +241,21 @@ export function waiting(r, go = (path, body) => send(r, path, body)) {
       ),
     ],
     blocked: [
-      act_('Answer', () =>
-        decide(r, 'answer', `${who} needs something from you`, goal.said, 'Send and go on', 'Your answer'),
+      act_(
+        'Answer',
+        () => decide(r, 'answer', `${who} needs something from you`, goal.said, 'Send and go on', 'Your answer'),
+        true,
       ),
       stop,
     ],
-    circles: [act_('Keep going', () => go('goal', { decide: 'keep' })), stop],
-    most: [act_('Run 10 more', () => go('goal', { decide: 'more' })), stop],
+    circles: [act_('Keep going', () => go('goal', { decide: 'keep' }), true), stop],
+    most: [act_('Run 10 more', () => go('goal', { decide: 'more' }), true), stop],
   }[paused];
   const talk = r.history.find((one) => one.room);
   return h(
     'div',
     { class: 'awaits' },
-    state('yours', title),
+    card ? lastReason(r) : state('yours', title),
     goal?.said ? said(r, goal.said) : '',
     r.checks?.length
       ? h(
@@ -244,7 +264,7 @@ export function waiting(r, go = (path, body) => send(r, path, body)) {
           `Checks of the project: ${r.checks.map((c) => `${c.name} ${CHECK[c.state] ?? 'not run'}`).join(', ')}.`,
         )
       : '',
-    talk
+    talk && !card
       ? h(
           'a',
           { href: `#room=${encodeURIComponent(talk.room)}` },

@@ -1,8 +1,10 @@
 """How work ends for the person: what was done, told from the record, and one number for what waits."""
 from pathlib import Path
 
+import pytest
+
 from openteam.agents.adapters import TurnResult
-from openteam.system.callers import OWNER
+from openteam.system.callers import OWNER, Refused
 from stage import WEB, configure, until
 
 
@@ -115,3 +117,8 @@ def test_each_thing_that_waits_is_one_entry_until_it_is_answered(stage, repo, ho
     for room in (yes, asked):
         stage.finish(room)
     assert waits() == {}
+
+    for turn, ends in ((None, 1), ("x", 1), (core.db.value("SELECT max(id) FROM turns"), 1)):        # no turn, a wrong one, one that waits for no limit
+        with pytest.raises(Refused) as refused:
+            core.yours.wait_for_limit(WEB, turn, ends)
+        assert (refused.value.code, refused.value.status) == ("invalid", 400)

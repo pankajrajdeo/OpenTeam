@@ -22,7 +22,7 @@ import { choosing, drawChoosing } from './choosing.js';
 import { drawFound } from './search.js';
 import { nameField, rename, talkMenu } from './talk-actions.js';
 import { fresh, isOpen, itemsOf, newsWords, saw, talkOf, talks, unseen, waitsForYou } from './talks.js';
-import { decisionRow, decisions, waitCount } from './yours.js';
+import { decisionRow, decisions, inTalks, waitCount } from './yours.js';
 import { firstSteps } from './conversation/steps-to-begin.js';
 import { drawUpdated } from './conversation/updated.js';
 
@@ -33,6 +33,8 @@ const whole = new Set(); // projects of which all are shown
 
 // What a conversation waits for, or how it ended: said in words under its name.
 function says(t) {
+  const n = itemsOf(t).length; // what the server counts here: the number at the top of the list is the sum of these
+  if (n > 1) return state('yours', `${n} things wait for you`);
   if (t.asks) return state('yours', t.asks > 1 ? `${t.asks} things to allow` : 'Waits for your yes');
   if (t.state === 'needs_input') return state('yours', 'Waits for your answer');
   if (t.yours) return state('yours', t.yours > 1 ? `${t.yours} tasks wait for you` : 'A task waits for you');
@@ -152,6 +154,27 @@ function row({ id, title, sign = '', at, jump = null, words = title, under = nul
       );
     },
   };
+}
+
+// What waits in a conversation that the list does not hold (it is older than the list reaches): it is still counted, so it has its row.
+function strayRows(all) {
+  const known = new Set(all.flatMap((t) => t.ids));
+  const found = Map.groupBy(
+    inTalks().filter((i) => !known.has(i.room)),
+    (i) => i.talk,
+  );
+  return [...found].map(([id, items]) =>
+    row({
+      id,
+      title: items[0].name || 'Untitled',
+      at: Math.max(...items.map((i) => i.at ?? 0)),
+      under: h(
+        'span',
+        { class: 'under' },
+        state('yours', items.length > 1 ? `${items.length} things wait for you` : 'Waits for you'),
+      ),
+    }),
+  );
 }
 
 function talkRow(t, more = {}) {
@@ -301,6 +324,7 @@ export function drawList() {
     plain && !app.shelf
       ? [
           ...waits.filter((t) => !unseen(t)).map((t) => talkRow(t)),
+          ...strayRows(all),
           ...decisions().map(decisionRow),
           ...waits.filter(unseen).map((t) => talkRow(t)),
         ]

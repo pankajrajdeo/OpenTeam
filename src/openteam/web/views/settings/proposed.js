@@ -36,13 +36,13 @@ export function card(p, tell, added, by = null) {
   return h(
     'li',
     { class: 'awaits' },
-    h('b', { dir: 'auto' }, p.name),
+    by ? '' : h('b', { dir: 'auto' }, p.name),
     tell(p),
     h(
       'p',
       { class: 'quiet small' },
       `${from}. `,
-      p.room ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : '',
+      p.room && !by ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : '',
     ),
     app.me.device
       ? ''
