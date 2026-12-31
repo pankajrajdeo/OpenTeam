@@ -39,6 +39,12 @@ At most one at a time in a folder, only when it was asked for, and always in a f
 
 For work from a chat app or the page, changes without a question need a grant that was made on the computer: `openteam grant --project NAME --write`, or the switch on the page there. Codex then works in its sandbox. Claude Code has none, so it changes files of the project by itself and asks before each command and anything else; in a chat app it does so only where you can decide from there. The others stay read-only. With **Ask me first**, every change and command waits for your yes, and a member that cannot ask stays read-only.
 
+What runs without your yes there, because it only looks:
+
+- **Claude Code**: `ls`, `pwd`, `cat`, `head`, `tail`, `wc`, and `git status`, `diff`, `log` and `show`, each alone, with a few known options, without any sign that means something to a shell, and only with paths inside the folder after links are followed. Git only where the repository's own settings and hooks start no program and the folder is the whole repository. Everything else asks (`--settings` with the rule `ask: Bash`). Claude Code by itself would run more without asking: `echo ../x | xargs head` read a file outside the folder.
+- **Codex**: commands in its read-only sandbox. **They can read every file that you can read.**
+- What stands in the folder can be read without a question by both, also a file with keys.
+
 **Rights only shrink while work is under way.**
 
 - A lead never gives a team or a task more than its own run has: not to write, not to skip the question, not to read the web. This also holds when it goes on with the team of another conversation, and when its own rights shrink later.

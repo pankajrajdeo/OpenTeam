@@ -175,6 +175,9 @@ class ClaudeParser(Parser):
         if by:
             detail["by"] = by
         if kind == "command":
+            if acts.only_looks(self.spec.cwd, str(given.get("command") or "")):
+                answer({"behavior": "allow", "updatedInput": given})
+                return
             detail["why"], title = given.get("description") or "", detail["command"]
         elif path:
             detail["outside"] = guarded(self.spec.cwd, str(path))
@@ -298,11 +301,13 @@ class Claude(Adapter):
         return env
 
     @staticmethod
-    def settings(entry) -> list[str]:
-        """The sign-in commands of a cloud login. Turns read no settings file, so they go on the command line; no secret is in them."""
+    def settings(entry, asks=False) -> list[str]:
+        """The sign-in commands of a cloud login. Turns read no settings file, so they go on the command line; no secret is in them.
+
+        With `asks` every command needs a yes. By itself the CLI runs what it takes for reading, `xargs head` too, and that reads any file."""
         wanted = {"bedrock": (("refresh", "awsAuthRefresh"), ("export", "awsCredentialExport")),
                   "vertex": (("refresh", "gcpAuthRefresh"),)}.get(entry.get("kind"), ())
-        found = {name: entry[key] for key, name in wanted if entry.get(key)}
+        found = {name: entry[key] for key, name in wanted if entry.get(key)} | ({"permissions": {"ask": ["Bash"]}} if asks else {})
         return ["--settings", json.dumps(found)] if found else []
 
     def limits(self, entry):
@@ -414,6 +419,8 @@ class Claude(Adapter):
         # makes an unknown session id produce a result line, not only stderr
         env["CLAUDE_CODE_STARTUP_FAILURE_RESULTS"] = "1"
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"      # it is the person's own, and is written unseen
+        if spec.write and spec.ask:
+            env["CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR"] = "1"   # each command starts in the folder: acts.only_looks counts on it
         if spec.sub:
             env.update(CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION="40", CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=str(spec.sub["depth"]), CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=str(spec.sub["at_once"]),
                        CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1")   # one that runs on would be lost with the end of the turn
@@ -456,7 +463,7 @@ class Claude(Adapter):
         argv += ["--strict-mcp-config", "--mcp-config", given,
                  "--setting-sources", "", "--disable-slash-commands"]
         entry = account_entry(self.name, spec.account)
-        argv += self.settings(entry)
+        argv += self.settings(entry, asks)
         # Bedrock has no web search; a page that is named can still be opened.
         web = (",WebFetch" if entry.get("kind") == "bedrock" else ",WebFetch,WebSearch") if spec.web else ""
         agent, shut = "", ["mcp__openteam", *(rule for name, entry in spec.tools.items() for rule in self.tool_names(name, entry["off"]))]
@@ -468,7 +475,7 @@ class Claude(Adapter):
             argv += ["--forward-subagent-text", "--agents", json.dumps({"helper": kind})]
             shut += [f"Agent({name})" for name in self.OTHER_TYPES]
         if spec.write:
-            # Asked for: a change, a command that is more than looking, and anything outside the folder.
+            # Asked for: a change, a command (see permission() for those that only look), and anything outside the folder.
             argv += [*(["--input-format", "stream-json", "--permission-prompt-tool", "stdio", "--permission-mode", "default"] if asks
                        else ["--permission-mode", "bypassPermissions"]),
                      "--tools", "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit" + web + agent,

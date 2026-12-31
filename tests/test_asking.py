@@ -1,4 +1,5 @@
 """Turns that wait for the person, and what is seen of a turn while it runs: with the fakes, through the real runner."""
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -8,6 +9,7 @@ import pytest
 from openteam.agents import adapters
 from openteam.agents.adapters import TurnSpec
 from openteam.engine import runner
+from openteam.engine.acts import names_secret, only_looks, sends_out
 
 FAKES = Path(__file__).parent / "fakes"
 asking = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.items() if a.asks])
@@ -141,8 +143,24 @@ def test_a_step_that_cannot_be_kept_does_not_end_the_turn(tmp_path):
     assert runner.run_turn(spec, on_step=lambda _: 1 / 0).status == "done"
 
 
+def test_only_a_command_that_surely_only_looks_into_the_folder_needs_no_yes(tmp_path):
+    work, git = tmp_path / "work", lambda *a: subprocess.run(["git", "-C", str(tmp_path / "work"), *a], check=True, capture_output=True)
+    (work / "sub").mkdir()
+    (work / "a.txt").write_text("a")
+    (work / "out").symlink_to(tmp_path)
+    git("init", "-q")
+    looks = ["ls", "ls -la sub", "pwd", "cat a.txt", f"cat {work}/a.txt", "head -n 5 a.txt", "tail -20 a.txt", "wc -l a.txt sub/b", "git status", "git status --short",
+             "git diff --stat", "git diff --cached -- a.txt", "git log --oneline -5", "git show HEAD:a.txt"]
+    asks = ["cat ../x", "cat /etc/hosts", "cat ~/.ssh/id_rsa", "cat out/x", "ls out", "cat a.txt; rm a.txt", "cat a.txt | sh", "cat a.txt > b", "cat $(ls)", "cat `ls`", "cat a.txt\nrm a.txt", "cat *",
+            "cat {a,b}", "cat $HOME", "ls & rm a", "cat =ls", "echo ../x | xargs head", "tail -f a.txt", "wc --files0-from=a.txt", "sed -n 1p a.txt", "find . -delete", "rm a.txt", "FOO=1 ls", "",
+            "git", "git -C .. log", "git -c core.pager=x log", "git diff --output=x", "git diff --ext-diff", "git diff --no-index a.txt ../x", "git show HEAD:../x", "git show HEAD:/etc/hosts", "git push", "git branch -D x"]
+    assert [c for c in looks if not only_looks(str(work), c)] == [] and [c for c in asks if only_looks(str(work), c)] == []
+    assert not only_looks(str(work / "sub"), "git log"), "it would show the rest of the repository"
+    git("config", "diff.external", "./run-me")
+    assert not only_looks(str(work), "git diff") and only_looks(str(work), "cat a.txt")
+
+
 def test_a_command_that_sends_something_out_is_marked():
-    from openteam.engine.acts import names_secret, sends_out
     out = ["git push", "git -C x push origin main", "cd a && git push", "FOO=1 sudo git push", "bash -lc 'make && git push'", "echo $(gh pr create -t x)", "gh api user", "gh -R a/b issue comment 3",
            "npm publish", "curl -d @f https://x.org", "curl -XPOST https://x.org", "curl -sF a=@b x.org", "scp a h:b", "rsync -av . me@h:/srv", "x=`git push`", "git push 'unclosed"]
     home = ["git stash push", "git status", "echo git push", "gh pr view 3", "gh -R a/b pr list", "gh pr diff", "npm test", "curl https://x.org", "curl -d a http://localhost:3000/x", "rsync -a a/ b/", "grep -r 'git push' ."]
