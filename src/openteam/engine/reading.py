@@ -10,6 +10,7 @@ from ..agents import tools as toolbox
 from ..crew.members import SEAT_FIELDS
 from ..crew.memory import TO_PERSON
 from ..projects import folders as projects
+from ..projects import records
 from ..projects.folders import blocked
 from ..projects.opening import OPEN
 from ..system import config
@@ -42,7 +43,7 @@ class Reading:
             messages = self.core._messages("room=? AND seq>=coalesce((SELECT seq FROM messages WHERE room=? ORDER BY seq "
                                            "DESC LIMIT 1 OFFSET 499), 0)", room_id, room_id)
             children = self.db.all("SELECT * FROM rooms WHERE parent_room=? ORDER BY created", room_id)
-            changed = {r["run"] for r in self.db.all("SELECT DISTINCT t.run FROM edits e JOIN turns t ON t.id=e.turn WHERE t.room=? AND e.after IS NOT NULL", room_id)}
+            changed = {r["run"] for r in self.db.all("SELECT DISTINCT t.run, e.repo FROM edits e JOIN turns t ON t.id=e.turn WHERE t.room=? AND e.after IS NOT NULL", room_id) if records.is_record(r["repo"])}
             return {
                 "room": {**self.summary(room), "cwd": room["cwd"] if p.scope not in CHATS else None,
                          "origin_ref": room["origin_ref"], "created": room["created"], "branch": room["branch"], "base": room["base"],

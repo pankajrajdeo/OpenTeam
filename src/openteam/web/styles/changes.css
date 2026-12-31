@@ -41,6 +41,7 @@
 
 /* the way out */
 .sheet-foot .also { flex-basis: 100%; } .sheet-foot .said-of { flex: 1 1 120px; } .sheet-foot .said-of:empty { display: none; } .sheet-foot .acts { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; } .sheet-foot select { max-width: 160px; }
+.not-kept { padding: var(--s12) 0; } .changes .left-files { max-height: 240px; } .changes .few > details > p { margin: var(--s4) 0 var(--s4) 18px; }
 .dots { display: grid; gap: var(--s4); padding-left: 20px; list-style: disc; }
 
 @media (hover: hover) and (pointer: fine) { .file-row:hover, .diff .n button:hover { background: var(--hover); } .diff .n button:hover { color: var(--text); } .file-head button.name:hover .path { text-decoration: underline; text-underline-offset: 3px; } }

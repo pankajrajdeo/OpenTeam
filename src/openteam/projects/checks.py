@@ -21,6 +21,7 @@ from ..system.processes import kill_group, start_time
 from ..system.redact import redact
 from ..system.routes import route
 from . import folders as projects
+from . import records
 from .folders import refuse
 from .links import CLOSED, strange
 
@@ -132,7 +133,7 @@ class ProjectChecks:
             row = latest.get((kind, title))
             return row and {**{k: row[k] for k in ("id", "command", "state", "exit", "output", "started", "ended")},
                             "current": None if not now or not row["tree"] else now in (row["tree"], row["after"])}
-        return {"project": name, "copy": projects.is_copy(room["cwd"]), "running": running, "files": now, **({"closed": CLOSED} if strange(room) else {}),
+        return {"project": name, "plain": bool(records.of(room["cwd"])), "copy": projects.is_copy(room["cwd"]), "running": running, "files": now, **({"closed": CLOSED} if strange(room) else {}),
                 "setup": {"command": found["setup"], "last": last("setup", SETUP)} if found["setup"] else None,
                 "checks": [{**c, "last": last("check", c["name"])} for c in found["checks"]]}
 
