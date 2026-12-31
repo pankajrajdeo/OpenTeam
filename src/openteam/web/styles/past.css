@@ -1,0 +1,213 @@
+/* views/project/past.js: the earlier sessions of the person's own programs, and one of them before it is brought in */
+.earlier-page {
+  display: grid;
+  grid-template-columns: minmax(0, 760px);
+  align-content: start;
+  gap: var(--s16);
+  padding-top: var(--s24);
+}
+.earlier-page h2 {
+  font-size: var(--t20);
+  text-wrap: balance;
+}
+.with-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* the first look: which programs */
+.earlier-first {
+  display: grid;
+  gap: var(--s12);
+  max-width: 62ch;
+}
+.earlier-first > p {
+  text-wrap: pretty;
+}
+.earlier-page form {
+  display: grid;
+  gap: var(--s16);
+}
+.programs {
+  display: grid;
+  gap: var(--s8);
+}
+.programs .pick > small {
+  font-family: var(--mono);
+  font-size: var(--t12);
+  overflow-wrap: anywhere;
+}
+.earlier-page form > .acts,
+.earlier-one .acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s8) var(--s12);
+}
+
+/* the list */
+.earlier-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s8) var(--s12);
+}
+.earlier-tools > .with-i {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 34rem;
+}
+.earlier-tools > .b {
+  margin-left: auto;
+}
+.earlier-said {
+  min-height: 1lh;
+  margin-bottom: calc(-1 * var(--s8));
+  font-variant-numeric: tabular-nums;
+}
+.earlier-rows .r {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+}
+.earlier-rows .r > .official {
+  align-self: start;
+  margin-top: 2px;
+}
+.earlier-rows .r:hover {
+  background: var(--hover);
+}
+.earlier-rows .r > time {
+  align-self: start;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.earlier-rows .what {
+  grid-template-columns: minmax(0, 1fr);
+}
+.earlier-rows .what > small .path {
+  max-width: 22rem;
+}
+.earlier-page > .more {
+  justify-self: start;
+}
+.earlier-problems > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--small);
+  color: var(--quiet);
+  cursor: pointer;
+}
+.earlier-problems ul {
+  display: grid;
+  gap: var(--s8);
+  padding: var(--s8) 0 0 var(--s24);
+}
+.earlier-problems li {
+  display: grid;
+  min-width: 0;
+}
+
+/* one session */
+.earlier-back {
+  justify-self: start;
+  margin-left: calc(-1 * var(--s8));
+}
+.earlier-one {
+  display: grid;
+  gap: var(--s16);
+  min-width: 0;
+}
+.earlier-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s8);
+}
+.earlier-head > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4) var(--s16);
+  font-size: var(--t13);
+}
+.earlier-head h2:focus {
+  outline: none;
+}
+.earlier-head h2:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.earlier-one .acts > p {
+  flex: 1 1 260px;
+  min-width: 0;
+  text-wrap: pretty;
+}
+.earlier-one .acts > .error {
+  flex-basis: 100%;
+}
+.earlier-copies > summary {
+  min-height: var(--small);
+  color: var(--accent);
+  cursor: pointer;
+}
+.earlier-copies[open] {
+  display: grid;
+  gap: var(--s8);
+}
+.earlier-copies .copyline {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s8);
+}
+.earlier-copies .copyline > code {
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.earlier-said-list {
+  display: grid;
+  gap: var(--s24);
+  padding-top: var(--s16);
+  border-top: 1px solid var(--line);
+  font-size: var(--t16);
+}
+.earlier-said-list > .mine {
+  display: flex;
+  justify-content: flex-end;
+}
+.earlier-said-list > .mine > .body {
+  max-width: 80%;
+  padding: 10px var(--s16);
+  border-radius: var(--r-box);
+  background: var(--hover);
+  overflow-wrap: anywhere;
+}
+.earlier-said-list > .mine .plain {
+  white-space: pre-wrap;
+}
+.earlier-said-list > .theirs {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+.earlier-said-list .by {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  font-size: var(--t14);
+}
+.earlier-said-list > .gap {
+  justify-self: center;
+}
+@media (max-width: 500px) {
+  .earlier-copies .copyline {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .earlier-copies .copyline > span {
+    grid-column: 1 / -1;
+  }
+  .earlier-said-list > .mine > .body {
+    max-width: 92%;
+  }
+}

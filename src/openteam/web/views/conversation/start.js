@@ -5,6 +5,8 @@ import { bones, failed } from '../../parts/notice.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { connects } from './first.js';
+import { projectNow } from './compose.js';
+import { earlierHref } from '../project/past.js';
 
 function fresh() {
   return h(
@@ -20,6 +22,24 @@ function fresh() {
         : 'What should your team do?',
     ),
     app.stateError && !app.me ? failed(app.stateError, () => hooks.reload()) : '',
+    app.me && !app.me.device && !connects()
+      ? h(
+          'p',
+          {},
+          h(
+            'a',
+            {
+              href: '#earlier',
+              // the sessions of the project that is chosen for the new conversation come first; "Show all" is beside them
+              onclick: (e) => {
+                e.preventDefault();
+                location.hash = earlierHref(null, { q: '', project: projectNow() });
+              },
+            },
+            'Continue a session you began in a terminal',
+          ),
+        )
+      : '',
   );
 }
 

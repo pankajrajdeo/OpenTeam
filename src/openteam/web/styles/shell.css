@@ -509,7 +509,7 @@ mark {
   display: none;
 }
 /* The limit stands where work can be started: not on the pages of the settings or of a project. */
-body:is([data-view='settings'], [data-view='project']) #usage {
+body:is([data-view='settings'], [data-view='project'], [data-view='earlier']) #usage {
   display: none;
 }
 /* The name of the conversation comes first: where the column is narrow, the usage is a mark and a number. */

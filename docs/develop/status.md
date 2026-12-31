@@ -40,6 +40,8 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 - Linux and WSL 2: the unit file, `xdg-open`, `systemd-inhibit`, `zenity`/`kdialog` and `wslview` are written from the documentation and tried with stand-in programs only; CI checks the unit with `systemd-analyze verify`. Not tried on a real Linux desktop, a server over SSH, or Windows. Native Windows: only `openteam --version` and the refusal in `install` run there (a CI job).
 - Added agents: all but OpenCode (no accounts), LangSmith's cloud with a key, the Linux sandbox (`bwrap`), a sandboxed agent on Apple silicon.
 
+- Earlier sessions: the formats of Claude Code, Codex and Antigravity were learnt from their documentation and other products' readers, and tried only on session files made by hand. Not tried: real session files of current versions, resuming a brought-in session with the real programs, a login folder other than the usual one, Antigravity's tool calls (not shown: their records are not documented), a folder reached through a link.
+
 ## Known limits
 
 - One person, one computer. It runs on macOS; Linux and WSL 2 are a beta.

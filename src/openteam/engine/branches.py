@@ -44,6 +44,8 @@ class Branches:
         for _ in range(20):
             if "copied" not in point["said"]:
                 return point
+            if point["said"]["copied"] < 0:      # brought in from an earlier session of a program (earlier.py)
+                raise refuse("not_found", "This was brought in from an earlier session, so no branch can begin here.", 400, next="Begin it at a later answer.")
             old = self.db.one("SELECT * FROM messages WHERE seq=?", point["said"]["copied"])
             if not old or not self.db.one("SELECT 1 FROM rooms WHERE id=?", old["room"]):
                 raise refuse("not_found", "The conversation that this came from is gone, or went back to before this. So no branch can begin here.", 404,

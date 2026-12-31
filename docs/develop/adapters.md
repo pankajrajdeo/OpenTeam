@@ -48,6 +48,7 @@ It needs all of these. If one is missing it is not added, and read-only is not w
 | `private_env`, `paid_env` | Variables that change behaviour (no seat inherits them), and ones that could bill another account (only from `[env]` or the login) |
 | `installer` | The maker's own installer, which must need no administrator password; `install.sh` holds the same addresses. Without it the page does not offer to install |
 | `refuses()` | Why it must not start in a folder, such as commands the project brings |
+| `past` | A `Reader` (`past.py`) of the sessions it saves by itself: where they lie in a login folder and how one is read. It only reads; a line it does not know is passed over. Without it its sessions are not listed under Earlier sessions |
 
 ## Checklist for the pull request
 

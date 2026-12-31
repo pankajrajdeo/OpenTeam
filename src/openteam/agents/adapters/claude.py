@@ -18,6 +18,7 @@ from .. import fence
 from .. import tools as toolbox
 from ..foreign import servers_in, settings_file
 from .base import HELPER, SERVER, Adapter, Parser, Registration, _add, _ask, _capture, _delta, _secrets, _status, _window, account_entry, classify
+from .past import ClaudeSessions
 
 
 class ClaudeParser(Parser):
@@ -267,6 +268,7 @@ def _version(path: str, changed: float) -> tuple[int, ...]:
 
 
 class Claude(Adapter):
+    past = ClaudeSessions()
     name = program = "claude"
     label = "Claude Code"
     icon = ":large_orange_circle:"

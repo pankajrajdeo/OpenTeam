@@ -401,6 +401,7 @@ class Adapter:
     marks = True              # does it need TurnResult.mark for that, or can it find a turn by its time?
     session_form = ""         # changed when older sessions lack what a turn needs now: each member then begins a new one
     session_ids = UUID        # what a whole session id looks like; anything else is never given to the CLI
+    past = None               # reads the sessions it saved on this computer by itself, see past.py; None: it keeps none we can read
     read_only_by = "none"     # "tools removed", "sandbox" or "rules"; with "none" every seat must be a writer
     read_only = ""            # what that means, in full sentences for people
     reads = ""                # what a read-only seat can do, to follow its name: "can read files but ..."
