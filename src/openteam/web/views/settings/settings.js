@@ -8,7 +8,7 @@ import { found, stands } from './finds.js';
 import { announce } from '../notices.js';
 import { tabs } from '../../parts/tabs.js';
 import { GROUPS, PAGES, PLACES } from './map.js';
-import { address, dropUndo, forgetWrongs, painter, place, repaint, undone } from './page.js';
+import { address, dropUndo, forgetWrongs, painter, place, quieter, repaint, undone } from './page.js';
 
 const body = $('settings-body');
 const find = $('settings-find');
@@ -88,6 +88,10 @@ function paint() {
   if (page) repaint(body, [page.draw(at()), undone()]);
 }
 painter(paint);
+quieter((to) => {
+  history.replaceState(history.state, '', to);
+  open.key = to;
+});
 
 function enter(now, lost, before) {
   open.me = app.me;

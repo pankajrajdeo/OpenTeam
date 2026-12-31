@@ -10,7 +10,21 @@ import { caution, note } from '../../parts/notice.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
-import { act, address, dropUndo, line, notYet, only, part, redraw, source, titled, undo, wrongAt } from './page.js';
+import {
+  act,
+  address,
+  dropUndo,
+  line,
+  notYet,
+  only,
+  part,
+  redraw,
+  source,
+  stay,
+  titled,
+  undo,
+  wrongAt,
+} from './page.js';
 
 const DAY = /\s*\((\d{4}-\d\d-\d\d)(?:, ([^()]{1,60}))?\)$/;
 const OLD = 180 * 86400000;
@@ -39,9 +53,11 @@ const query = () => (about ? `?${new URLSearchParams(where())}` : '');
 const above = () => app.me.projects.find((p) => p.name === project())?.organization;
 const memory = source(() => `/api/memory${query()}`);
 
+// The place is in the address (&of=o:NAME), so that a link, a reload and Back lead to the same list.
+const placeHref = (place) => address('memory', place ? { of: place } : {});
 export const openMemory = (place) => {
   turnTo(!place || /^[pog]:/.test(place) ? (place ?? '') : `p:${place}`);
-  location.hash = address('memory');
+  location.hash = placeHref(about);
 };
 function turnTo(place) {
   if (place === about) return;
@@ -80,7 +96,11 @@ function kept(words, project, takeBack) {
   box.replaceChildren(
     h('span', {}, words),
     undo,
-    h('a', { href: '#settings=memory', onclick: () => turnTo(project ? `p:${project}` : '') }, 'See the memory'),
+    h(
+      'a',
+      { href: placeHref(project ? `p:${project}` : ''), onclick: () => turnTo(project ? `p:${project}` : '') },
+      'See the memory',
+    ),
   );
   box.hidden = false;
   clearTimeout(gone);
@@ -138,9 +158,10 @@ export const whyWaits = (p) =>
 /* ---------- the settings page ---------- */
 
 export const live = true;
-export function enter() {
-  const there = { p: app.me.projects, o: app.me.organizations ?? [], g: app.me.teams ?? [] }[about[0]];
-  if (about && !there?.some((x) => x.name === about.slice(2))) turnTo('');
+export function enter(at) {
+  const want = at?.of ?? '';
+  const there = { p: app.me.projects, o: app.me.organizations ?? [], g: app.me.teams ?? [] }[want[0]];
+  turnTo(want && !there?.some((x) => x.name === want.slice(2)) ? '' : want);
   memory.load();
 }
 
@@ -573,7 +594,17 @@ const waits = (found) =>
 export function draw() {
   const found = memory.data;
   const here = !app.me.device && project();
-  const from = h('select', { id: 'memory-about', onchange: (e) => turnTo(e.target.value) }, options());
+  const from = h(
+    'select',
+    {
+      id: 'memory-about',
+      onchange: (e) => {
+        turnTo(e.target.value);
+        stay(placeHref(e.target.value));
+      },
+    },
+    options(),
+  );
   from.value = about;
   const more =
     found && !written

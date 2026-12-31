@@ -258,7 +258,7 @@ function draw() {
       h(
         'div',
         { role: 'group', 'aria-labelledby': `go-group-${n}` },
-        h('h3', { id: `go-group-${n}` }, title),
+        h('h3', { id: `go-group-${n}`, role: 'presentation' }, title),
         own.map((i) =>
           h(
             'div',

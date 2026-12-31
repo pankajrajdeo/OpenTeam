@@ -76,6 +76,7 @@ The first version.
 - Light and dark, text size, width, an easier font, more contrast; notices with a sound; Enter or Cmd Enter to send; keys for everything.
 - Dictation on your own computer, with a waveform while you speak. It works without the internet and loses nothing when a connection breaks. Settings show the language and the speech models, and remove them.
 - One button checks the whole setup and says what to repair.
+- A check of the new screens against all 30 design skills: headings that wrap at 320 px, goals of organizations in two lines, folders of earlier sessions by name, the place of the memory in the address, a settings search that finds organizations, saved keys and earlier sessions, a removed separate copy that says so, and focus that returns after an install.
 
 **Accounts and setup**
 

@@ -90,13 +90,14 @@
 }
 .sechead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s4) var(--s12);
   min-height: var(--control);
 }
 .sechead > :is(h2, h3) {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
 }
 .sechead > .b {
@@ -390,6 +391,23 @@ dialog > .stacked {
 }
 .f.narrow {
   max-width: 280px;
+}
+/* a link that stands alone in a dialog ("What Google says about it") is a target of its own */
+dialog p:has(> a:only-child) > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--small);
+}
+/* the places of the memory have long names: Everywhere, about you, in every organization */
+.f.narrow:has(> #memory-about) {
+  max-width: 24rem;
+}
+/* a goal in the list of organizations: two lines, the whole of it on the page of the organization */
+#settings-body .rows .what > small > .goal {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 #settings-body .stacked > .f {
   max-width: none;

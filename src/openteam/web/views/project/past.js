@@ -10,7 +10,7 @@ import { badNote, bones, caution, empty, failed, note } from '../../parts/notice
 import { named, path } from '../../parts/path.js';
 import { state } from '../../parts/state.js';
 import { markdown, plain } from '../../parts/text.js';
-import { ago, count, date, list as joined, since } from '../../parts/words.js';
+import { ago, count, date, list as joined, since, visible } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { api } from '../../app/server.js';
 import { hrefOf } from '../../app/address.js';
@@ -96,7 +96,7 @@ function firstLook(data) {
   return h(
     'section',
     { class: 'earlier-first' },
-    h('h2', {}, 'Go on with work you began in a terminal'),
+    h('h2', {}, 'Continue a session you began in a terminal'),
     h(
       'p',
       {},
@@ -113,8 +113,12 @@ const many = (n, one) => `${n.toLocaleString()}\u00a0${n === 1 ? one : `${one}s`
 const when = (t) =>
   t ? h('time', { class: 'quiet small', datetime: new Date(t * 1000).toISOString(), title: since(t) }, ago(t)) : '';
 
+// A folder that is no project of OpenTeam: its own name, and the whole address for whoever points at it.
+const folderName = (folder) =>
+  h('span', { dir: 'ltr', title: visible(folder) }, visible(folder.replace(/\/+$/, '').split('/').pop() || folder));
+
 function sessionRow(s) {
-  const where = named('folder', s.project ?? (s.folder ? path(s.folder) : 'No folder'));
+  const where = named('folder', s.project ?? (s.folder ? folderName(s.folder) : 'No folder'));
   return h(
     'li',
     {},
@@ -248,6 +252,9 @@ function showList() {
   }
   const { data, problem, rows } = list;
   const body = $('earlier-body');
+  // Back and Forward change the words in the address; the field follows unless somebody is typing in it.
+  const typed = field?.querySelector('input');
+  if (typed && document.activeElement !== typed) typed.value = now.q;
   if (!data) {
     return keyed(body, [
       problem
@@ -390,7 +397,7 @@ function detailOf(d) {
       'p',
       { class: 'quiet' },
       h('span', { class: 'with-brand' }, brand(d.agent, 'in'), d.label),
-      d.project ? named('folder', d.project) : d.folder ? path(d.folder) : '',
+      d.project ? named('folder', d.project) : d.folder ? named('folder', folderName(d.folder)) : '',
       d.branch ? named('branch', d.branch) : '',
       h('span', {}, many(d.count, 'message')),
       d.started ? h('span', {}, `began ${date.format(d.started * 1000)}`) : '',

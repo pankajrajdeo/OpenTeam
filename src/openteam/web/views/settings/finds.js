@@ -38,7 +38,29 @@ const SETTINGS = [
     'login logout sign in account subscription api key bedrock aws vertex organization company claude codex gemini console plan',
   ],
   ['Usage limits', 'What is used of each account', 'usage', 'limit usage tokens cost quota week hours money spent'],
+  [
+    'Saved keys',
+    'Where keys and chat tokens are kept on this computer',
+    'usage',
+    'key keys token tokens password secret keychain keyring vault 1password aws stored saved reference',
+    {},
+    true,
+  ],
   ['Projects', 'The folders your team may work in', 'projects', 'folder directory repository path add project'],
+  [
+    'Organizations',
+    'Projects that work toward one goal, with what the team remembers for all of them',
+    'organizations',
+    'organization organisation company client workspace goal group of projects move delete remembered all',
+  ],
+  [
+    'New organization',
+    'Name it, give it a goal and choose its projects',
+    'organizations',
+    'add organization organisation create company goal',
+    { do: 'new' },
+    true,
+  ],
   [
     'Checks of a project',
     'The commands that show whether a change is good',
@@ -63,7 +85,7 @@ const SETTINGS = [
     'Memory',
     'What every member knows when it begins',
     'memory',
-    'remember forget facts knowledge note notes instructions rules preferences custom guidance',
+    'remember remembered forget facts knowledge note notes instructions rules preferences custom guidance organization all projects group place',
   ],
   ['Skills', 'Instructions for one kind of work', 'skills', 'skill instructions skill.md how', {}, true],
   ['Routines', 'Tasks that run by themselves', 'routines', 'schedule cron daily weekly goal automatic every day time'],
@@ -129,7 +151,7 @@ const SETTINGS = [
     'Dictation',
     'The language you speak, and its speech model',
     'page',
-    'voice speech talk speak microphone mic dictate asr whisper tinyasr transcribe model download',
+    'voice speech talk speak microphone mic dictate asr whisper tinyasr transcribe language model download remove delete',
     { of: 'dictation' },
     true,
   ],
@@ -191,7 +213,7 @@ const SETTINGS = [
     'Space that OpenTeam uses',
     'Take old output out of OpenTeam’s data and make it smaller',
     'page',
-    'disk space storage size clean cleanup free reclaim shrink vacuum compact full',
+    'disk space storage size clean cleanup free up reclaim shrink vacuum compact full',
     { of: 'computer' },
     true,
   ],
@@ -225,13 +247,20 @@ const SETTINGS = [
 const ANSWERS = [
   [
     'Language',
-    'OpenTeam is in English only.',
+    'OpenTeam is in English only. The language you speak for dictation is chosen under Dictation.',
     'languages translate translation locale german french spanish hindi chinese',
   ],
   [
     'Delete, archive or export',
     'Open a conversation and press the button with three dots at its top.',
     'delete remove erase archive export download history clear conversation chats data',
+  ],
+  [
+    'Earlier sessions',
+    'Go on with a session of Claude Code, Codex or Antigravity that you began in a terminal',
+    'earlier session sessions terminal resume continue history import began claude code codex antigravity',
+    false,
+    '#earlier',
   ],
   [
     'Start with the computer',
@@ -260,13 +289,13 @@ function all() {
       href: address(page, typeof more === 'function' ? {} : more),
       control: typeof more === 'function' ? more : null,
     })),
-    ...ANSWERS.filter(([, , , here]) => !(here && away)).map(([title, about, words]) => ({
+    ...ANSWERS.filter(([, , , here]) => !(here && away)).map(([title, about, words, , href]) => ({
       title,
       about,
       page: 'page',
       words,
-      href: address('page'),
-      answer: true,
+      href: href ?? address('page'),
+      answer: !href,
     })),
     ...(away
       ? []
@@ -276,6 +305,9 @@ function all() {
           ),
           ...(app.me?.teams ?? []).map((t) =>
             own(label(t.name), 'Group', 'groups', `group team ${t.name} ${t.about ?? ''}`, { of: t.name }),
+          ),
+          ...(app.me?.organizations ?? []).map((o) =>
+            own(o.name, 'Organization', 'organizations', `organization ${o.goal ?? ''}`, { of: o.name }),
           ),
           ...(app.me?.tools ?? []).map((t) =>
             own(t.name, 'Tool server', 'tools', `tool ${t.about ?? ''}`, { of: t.name }),

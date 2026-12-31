@@ -97,13 +97,18 @@ async function follow(p) {
 }
 
 function end(p, now) {
+  // The row that began it is drawn again meanwhile: when the question is closed the focus goes back to its button, if it is still there.
+  const back = () => {
+    if (!document.activeElement || document.activeElement === document.body || box.contains(document.activeElement))
+      document.querySelector(`button[aria-label="Install ${p.label}"]`)?.focus();
+  };
   const next =
     now.state === 'done' && signedOut(p.name)
       ? mainButton('Sign in', () => signIn(p.name))
       : now.state === 'done'
         ? mainButton('Close', close)
         : mainButton('Try again', () => ask(p));
-  dialog(
+  const box = dialog(
     [brand(p.name), now.state === 'done' ? `${p.label} is installed` : `${p.label} was not installed`],
     h(
       'div',
@@ -127,10 +132,12 @@ function end(p, now) {
       h('div', { class: 'acts' }, now.state === 'done' && !signedOut(p.name) ? '' : button('Later', close), next),
     ),
   );
+  box.addEventListener('close', () => setTimeout(back), { once: true });
   next.focus();
 }
 
 export function ask(p) {
+  const no = cancel();
   dialog(
     [brand(p.name), `Install ${p.label}?`],
     form(
@@ -156,7 +163,8 @@ export function ask(p) {
         { class: 'small' },
         h('a', { href: p.page, target: '_blank', rel: 'noopener noreferrer' }, `What ${p.maker} says about it`),
       ),
-      h('div', { class: 'acts' }, cancel(), submit(`Install ${p.label}`)),
+      h('div', { class: 'acts' }, no, submit(`Install ${p.label}`)),
     ),
   );
+  no.focus();
 }
