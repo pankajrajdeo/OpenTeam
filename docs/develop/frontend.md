@@ -112,6 +112,7 @@ People and agents work together on a project. Every view answers within seconds:
 - Rarely opened views load when needed. Listeners, timers and observers end with their owner. Stored browser values have a version and hold no secrets.
 - `views/conversation/quotes.js` owns the passages that go with a message: `quote({ where, text, path?, lines? })`, kept per conversation like the draft. `app/send-key.js` is the one place that says which key sends.
 - `composer/names.js` asks for the file names after `@`: it waits while the person types and drops old answers. Without the route, only members show.
+- `views/conversation/steps-to-begin.js` is the list of a new person and `updated.js` the line after an update. Browser values: `openteam.began`, `openteam.version`.
 - No new part where an old one serves. Unused styles and modules are deleted in the same change.
 
 ## Before a change is finished

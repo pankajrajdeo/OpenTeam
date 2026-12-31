@@ -22,6 +22,8 @@ import { drawFound } from './search.js';
 import { nameField, rename, talkMenu } from './talk-actions.js';
 import { fresh, isOpen, newsWords, saw, talkOf, talks, unseen, waitsForYou } from './talks.js';
 import { decisionRow, decisions, requests, waitCount } from './yours.js';
+import { firstSteps } from './conversation/steps-to-begin.js';
+import { drawUpdated } from './conversation/updated.js';
 
 const SOME = 8; // conversations of a project that are in sight at once
 const whole = new Set(); // projects of which all are shown
@@ -240,7 +242,10 @@ function note(all) {
     : [app.rooms, app.roomsError, readRooms];
   if (error && !rooms) return failed(error, () => read().then(drawList));
   if (!rooms) return bones('Loading conversations', 6);
+  // Asked for every time: with the first conversation it notes that this person has begun.
+  const steps = !app.shelf && firstSteps();
   if (all.length) return null;
+  if (steps) return steps;
   return h(
     'p',
     { class: 'quiet small' },
@@ -303,6 +308,7 @@ export function drawList() {
   $('shelf').href = withArchived(true);
   $('shelf-count').textContent = put || '';
   drawGauge();
+  drawUpdated();
 }
 
 export function drawFoot() {

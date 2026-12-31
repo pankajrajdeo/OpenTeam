@@ -52,6 +52,7 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 
 `openteam open` opens `http://127.0.0.1:8790`, signed in by a link that works once. The same page works [on your phone](phone.md).
 
+- **The first time.** Where the list of conversations will be, three steps stand: sign in to an agent, choose a folder, say what your team should do. Each is ticked when it is done. They go away with your first conversation. After an update a line at the foot of the list links to what is new.
 - **Ask the team, or one member.** Without a name, or with `@team`, your message goes to the lead, who answers it or calls others. `@ada` or `@codex` goes straight to that member.
 - **Get a second opinion.** Press "Second opinion" under the message box. Two members with different programs answer on their own, then check each other. You see both answers and where they agree and differ. It uses about twice as much of each limit, and both can still be wrong.
 - **Share the work.** For something larger the team makes a plan. A board shows who does what and what waits for you. You can add a task, take one yourself, or stop one member.
