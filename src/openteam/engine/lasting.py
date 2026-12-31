@@ -167,7 +167,7 @@ class Lasting:
         room = self.db.one("SELECT * FROM main.rooms WHERE id=?", turn["room"])
         shared = bool(core.tasks.of(turn["room"]))
         if run["parent_run"] or turn["waits"] >= WAITS or self.db.one("SELECT 1 FROM tasks WHERE child_run=?", run["id"]) \
-                or not shared and (run["policy"]["door"] == "owner" or self.db.one("SELECT 1 FROM routine_runs WHERE run=?", run["id"])):
+                or not shared and (run["policy"]["door"] == "owner" or run["policy"].get("routine")):
             return False
         unsure = self._unsure(turn) if turn["tree"] else []
         if unsure:

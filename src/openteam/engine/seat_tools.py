@@ -113,8 +113,8 @@ class SeatTools:
 
     def unasked(self, run_id: int) -> bool:
         """A run that OpenTeam started by itself: from a check-back or a routine."""
-        return bool(self.db.value("SELECT m.sender='openteam' FROM runs r JOIN messages m ON m.seq=r.base_seq WHERE r.id=?", run_id)
-                    or self.db.value("SELECT 1 FROM routine_runs WHERE run=?", run_id))
+        return bool(self.core._run(run_id)["policy"].get("routine")
+                    or self.db.value("SELECT m.sender='openteam' FROM runs r JOIN messages m ON m.seq=r.base_seq WHERE r.id=?", run_id))
 
     def record_refusal(self, p: Principal, refusal: Refused) -> None:
         """Limits and missing rights that an agent ran into stay visible in its room."""
