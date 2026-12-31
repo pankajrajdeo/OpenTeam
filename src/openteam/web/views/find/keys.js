@@ -53,6 +53,15 @@ const keys = () => [
     ],
   ],
   [
+    'In the terminal',
+    [
+      [['⌃\u202f`'], 'Show or hide the floating terminal'],
+      [['F6'], 'Leave the terminal for its tabs'],
+      [[withCommand('F')], 'Find in the output'],
+      [[MAC ? '⌃\u202f1…9' : 'Alt 1…9'], 'Run a saved command'],
+    ],
+  ],
+  [
     'In the changes',
     [
       [['J', 'K'], 'Next or previous file', true],

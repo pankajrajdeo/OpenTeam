@@ -6,6 +6,7 @@ import { changesPanel } from './changes.js';
 import { crew, teamPanel } from './team.js';
 import { allFiles, filesPanel } from './files.js';
 import { overviewPanel } from './overview.js';
+import { terminalCount, terminalHere, terminalPanel } from './terminal.js';
 import './thread.js';
 
 const work = () => workRoom()?.room.id;
@@ -21,4 +22,12 @@ hooks.panelTabs = [
   },
   { id: 'files', words: 'Files', icon: 'folder', value: () => allFiles().length, open: filesPanel },
   { id: 'team', words: 'Team', icon: 'people', value: () => crew().length, open: teamPanel },
+  {
+    id: 'terminal',
+    words: 'Terminal',
+    icon: 'command',
+    offered: () => terminalHere() && (!!work() || app.panel?.tab === 'terminal'),
+    value: terminalCount,
+    open: () => terminalPanel(true),
+  },
 ];

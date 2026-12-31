@@ -76,6 +76,14 @@ function starts() {
           setting('New member', 'members', 'agent add'),
           setting('New group', 'groups', 'add team'),
           setting('Add a project', 'projects', 'folder new'),
+          {
+            key: 'terminal',
+            glyph: 'command',
+            title: 'Open a terminal',
+            words: 'shell console command line',
+            kbd: '⌃\u202f`',
+            act: () => hooks.floatTerminal?.(),
+          },
         ]
       : []),
     { key: 'archived', glyph: 'archive', title: 'Archived conversations', words: 'old hidden', act: to('#archived') },

@@ -48,6 +48,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `checks.py` | A project's setup and checks |
 | `pulls.py`, `github.py`, `pullwatch.py` | Sending a pull request; the `gh` and git calls; what comes back |
 | `links.py`, `github_in.py` | A conversation from an issue or pull request; comments and labels as a way in |
+| `terminal.py`, `terminal_commands.py` | Shells of the page on this computer: a pty each, the kept output and the stream; commands saved for them |
 
 ### agents/
 
@@ -164,6 +165,10 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `POST /api/rooms/ID/file` `{path, text, hash}`, `/file-undo` `{edit}` | H | Change a text by hand, take that back: `{path, hash, edit}`; 409 `changed` `{who, at, hash, text}` or `busy` `{who}` |
 | `GET /api/rooms/ID/file-versions?path=P`; `POST` `{path, version, hash}` | GET: O W, POST: H | Earlier versions of a file; put one back |
 | `GET /api/rooms/ID/file-names?q=`, `GET /api/projects/NAME/file-names?q=`, `GET /api/projects/NAME/files?q=` | O W | Up to 12 names for `@`; what the conversations of a project brought or made |
+| `GET /api/terminals?page=K`; `POST /api/terminals` `{page, room \| project, tab?, cols?, rows?, saved?}` | H | The page's terminals; open one (or a saved command's) in a conversation's folder or a project's. `tab` puts it beside others (4 at most), 16 at once in all |
+| `POST /api/terminals/ID/keys` `{page, data}`, `/size` `{page, cols, rows}`, `/close` `{page}` | H | Keys as typed; the window's size; stop the shell and its tree |
+| `GET /api/terminals/out?page=K&at=ID:N,…` | H, same origin | Server-sent events: `out` `{id, from, data}` (base64 bytes from place `from`), `state` `{terminals}`. Each shell keeps 5,000 lines or 8 MiB; `at` takes up after a reload or a lost connection |
+| `GET /api/terminal-commands?project=`, `POST` `{project?, commands: [{id?, name, lines, how, only_here}]}` | H | Saved commands: `how` is `tab`, `split` or `here`; kept in `settings` as `terminal_commands` |
 
 ### Going back and branches
 
@@ -372,6 +377,7 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 
 - `web/` is served without sign-in: `app/`, `views/`, `parts/`, `styles/`, `voice/`, `assets/` (layout in [AGENTS.md](../../AGENTS.md)). `app/theme.js` runs before drawing.
 - `index.html` gets `/v/<mark>/` before its scripts, styles and pictures, from names, sizes and times of all files (`http.py:_mark`). A module's own asset names go through `asset()` in `parts/element.js`.
+- The terminal (`views/terminal/`): `link.js` holds the terminals of the page and their one stream, `screen.js` loads xterm.js from `assets/vendor` the first time and makes its style elements constructed sheets and its letter colours style properties, so the content policy stays as it is; `deck.js` draws tabs, panes, find and the saved commands (`saved.js`); `floating.js` is the one not tied to a conversation; `panel/terminal.js` is the panel's tab and the Control ` key.
 - To work without spending quota, see the trial daemon in [AGENTS.md](../../AGENTS.md).
 
 ## Chat apps
