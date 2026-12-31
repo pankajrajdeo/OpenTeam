@@ -38,7 +38,8 @@ function browser(input, picked) {
   return { box, show, home: async () => put(input, (await api('/api/folders').catch(() => ({}))).home ?? '') };
 }
 
-export function addProject(done = () => {}) {
+// `asks`: the one folder that a first task needs. Then there is nothing else to choose.
+export function addProject(done = () => {}, asks = '') {
   let kind = 'have';
   const path = h('input', { name: 'folder', required: true, autocomplete: 'off', spellcheck: 'false', class: 'mono' });
   const address = h('input', { name: 'from', required: true, autocomplete: 'off', spellcheck: 'false', placeholder: 'https://github.com/owner/repository', inputmode: 'url' });
@@ -65,7 +66,7 @@ export function addProject(done = () => {}) {
     }[kind]());
   };
   draw();
-  dialog('Add a project', segments('What kind of project', [['have', 'My folder'], ['empty', 'New folder'], ['github', 'GitHub']], kind, (value) => { kind = value; own = own && !!name.value; draw(); }),
+  dialog(asks || 'Add a project', asks ? '' : segments('What kind of project', [['have', 'My folder'], ['empty', 'New folder'], ['github', 'GitHub']], kind, (value) => { kind = value; own = own && !!name.value; draw(); }),
     form(async (data) => {
       const folder = data.get('folder').trim();
       if (!folder) throw wrong('folder', 'Choose a folder.');
@@ -76,6 +77,6 @@ export function addProject(done = () => {}) {
         await hooks.reload();
         done(made.name);
       } finally { said.textContent = ''; }
-    }, spot, said, h('div', { class: 'acts' }, linkButton('No files? Talk without a project', () => { close(); hooks.choose(''); location.hash = 'new'; }, { class: 'first' }), cancel(), submit('Add project'))));
+    }, spot, said, h('div', { class: 'acts' }, asks ? '' : linkButton('No files? Talk without a project', () => { close(); hooks.choose(''); location.hash = 'new'; }, { class: 'first' }), cancel(), submit(asks ? 'Use this folder' : 'Add project'))));
   list.home().then(() => list.show(path.value));
 }

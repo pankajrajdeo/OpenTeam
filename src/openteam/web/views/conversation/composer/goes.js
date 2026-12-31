@@ -4,9 +4,10 @@ import { handle } from '../talk.js';
 import { WAYS, inOrder, parts } from './ways.js';
 
 // The names in the text decide, so nothing else is kept. An open question gets the message, unless it names someone else.
-export function goes({ names, question, people, way }) {
+export function goes({ names, question, people, way, pair }) {
   if (question && (!names.length || (names.length === 1 && names[0] === question.sender.toLowerCase()))) return { question, to: [] };
   if (names.includes('crew')) return { to: ['crew'] };
+  if (pair && names.length < 2) return { to: pair, way: 'deliberation' };
   const found = names.map((n) => people.find((p) => p.name.toLowerCase() === n));
   const team = found.find((p) => p?.team)?.team;
   // Only members and programs can be put together; a seat of this conversation is asked where it is.
@@ -20,12 +21,12 @@ function together(names, way, given, reads) {
   const does = given ?? parts(way, names.length);
   if (way === 'relay') return names.map((n, i) => `${i && i === names.length - 1 ? 'then ' : ''}${n} ${does[i] === 'works' && reads ? 'proposes' : does[i]}`).join(', ');
   if (way === 'review') return `${names[0]} ${reads ? 'proposes' : 'builds'}, ${list(names.slice(1))} ${several(names.slice(1), 'reviews', 'review')}`;
-  if (way === 'deliberation') return `${names.length > 2 ? 'All' : 'Both'} answer, then check each other`;
+  if (way === 'deliberation') return `${names.length > 2 ? 'All' : list(names)} answer, then check each other. That uses about twice as much of each limit.`;
   return names.length > 1 ? `${names.length > 3 ? `All ${names.length}` : list(names)} start at the same time` : `${names[0]} starts`;
 }
 
 // Where the whole sentence does not fit into one line.
-const brief = (way, n) => (way === 'parallel' ? `${n > 2 ? `All ${n}` : 'Both'} start at the same time` : way === 'share' ? 'One list of tasks' : WAYS[way][0]);
+const brief = (way, n) => (way === 'parallel' ? `${n > 2 ? `All ${n}` : 'Both'} start at the same time` : way === 'share' ? 'One list of tasks' : way === 'deliberation' ? `${n > 2 ? 'All' : 'Two'} answers and a check: twice the use` : WAYS[way][0]);
 
 // Returns { words, short, kind }: `way` and `when` can be changed there, `warn` stands out. Or null.
 export function sentence(s) {
@@ -38,6 +39,7 @@ export function sentence(s) {
   if (s.reading) return say('You can send when the address is read');
   if (s.failed && s.full) return say(`Goes without the ${s.failed > 1 ? `${s.failed} files` : 'file'} that failed`, 'warn');
   if (question) return null;
+  if (s.lacks) return say(s.lacks, 'lacks');
   if (team && to.length > 1) return say(`Write to ${label(team.name)} alone, without other names`, 'warn');
   if (team?.problem) return say(team.problem, 'warn');
   const crew = s.gets.includes('lead');

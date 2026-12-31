@@ -17,6 +17,7 @@ import { talks } from '../../talks.js';
 import { brand } from '../../../parts/brand.js';
 import { running, stop } from '../../head.js';
 import { WAYS, figure, inOrder } from './ways.js';
+import { second } from './second.js';
 
 export const ACCESS = { read: ['Only reads', 'eye'], ask: ['Asks first', 'asks'], write: ['Changes files', 'edit'] };
 const members = () => people().filter((p) => p.name !== 'crew' && !p.team && !p.seat);
@@ -25,7 +26,7 @@ const members = () => people().filter((p) => p.name !== 'crew' && !p.team && !p.
 
 // The text without these names, and the space each leaves behind.
 const without = (text, names) => names.reduce((t, n) => t.replace(new RegExp(`(^|[^\\w@./-])@${n === 'crew' ? '(?:team|crew)' : n}(?![\\w/@-]|\\.\\w)[ ]?`, 'gi'), '$1'), text);
-function address(names) {
+export function address(names) {
   const text = $('text').value;
   const written = (n) => people().find((p) => p.name.toLowerCase() === n.toLowerCase())?.name ?? n;
   write(names.map((n) => `@${handle(written(n))} `).join('') + without(text, mentioned(text)));
@@ -42,6 +43,8 @@ export function put(words) {
 
 // Nobody named yet: the first members that can work, as many as the way needs.
 function work(way) {
+  if (way === 'deliberation' && !mentioned($('text').value).length) { second(); $('text').focus(); return; }
+  mine().pair = false;
   if (way === 'share') { address(leadRoom() && !leadRoom().room.lead ? ['crew'] : []); return; }
   const { to, team } = addressed();
   const names = team || to[0] === 'crew' ? [] : [...to];
@@ -272,6 +275,7 @@ export function pickMember(member, tile) {
 // A press on a tile: the tile of the team takes the names out, a member goes in or out.
 export function toggle(name) {
   const { to, team, question } = addressed();
+  if (mine().pair) Object.assign(mine(), { pair: false, way: 'deliberation' });        // from now on the names in the text say who
   if (name === 'crew') return address(!question && leadRoom() && !leadRoom().room.lead ? ['crew'] : []);
   const now = team || to[0] === 'crew' ? [] : to;
   address(now.includes(name.toLowerCase()) ? now.filter((n) => n !== name.toLowerCase()) : [...now, name]);

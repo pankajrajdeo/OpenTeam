@@ -11,8 +11,10 @@ import { endRow, endWords, entry, quietRow, sendingRow } from './message.js';
 import { announce } from '../notices.js';
 import { backRow, moreOf } from './back.js';
 import { beganRow, branchedRow } from './branches.js';
+import { pairRow, pairs } from './two.js';
 
 const lives = new Map();         // turn: its place in the conversation while it runs
+const sides = new Map();         // run: its two answers beside each other
 const going = new Map();         // run: whether it was at work when it was last drawn
 
 // Two or more runs in a row that OpenTeam started and that found nothing new become one row.
@@ -74,9 +76,20 @@ export function drawLog() {
   const tell = (s) => put(`t${s.turn.id}`, 'done', () => h('li', { class: 'line' }, doneSteps(s.home, s.turn, label(s.turn.seat))), s.turn.run);
   const quiet = (until) => { while (silent.length && silent[0].at < until) tell(silent.shift()); };
   const waiting = questions();
+  const two = pairs(all);
+  // Below what was asked, in the place of the row that says that the lead asked the two.
+  const beside = (pair) => {
+    const entryOf = (m) => {
+      const turn = m.home.turns.find((t) => t.id === m.turn && t.state !== 'running');
+      const count = turn ? stepsOf(m.home, turn.id).length : 0;
+      return { sig: `${count}${m.text.length}${m.files?.length}${pair.ended}`, make: () => entry(m, { same: false, last: true, open: false, turn: count ? turn : null, more: moreOf(m, null, pair.ended) }) };
+    };
+    const key = `p${pair.run.id}`;
+    put(key, '', () => { const row = pairRow(pair.two.names); sides.set(key, row); return row.el; }, pair.run.id);
+    sides.get(key).update(pair, entryOf, lives);
+  };
   let before = null;
-  for (const m of all) {
-    quiet(m.at);
+  const usual = (m) => {
     const last = m.kind !== 'answer' || final.get(work(m)) === m.seq;
     const turn = m.turn && teller.get(m.turn) === m.seq ? m.home.turns.find((t) => t.id === m.turn && t.state !== 'running') : null;
     const count = turn ? stepsOf(m.home, turn.id).length : 0;
@@ -86,6 +99,16 @@ export function drawLog() {
     put(m.seq, `${last}${same}${open}${count}${m.text?.length}${m.files?.length}${JSON.stringify(held)}${m.back ? `${m.back.state}${m.back.can_undo}` : ''}${m.branched ? JSON.stringify(m.branched) : ''}`,
       () => (m.back ? backRow(m) : m.branched ? branchedRow(m.branched) : app.talk.branch?.notices[0] === m.seq ? beganRow(m) : entry(m, { same, last, open, held, turn: count ? turn : null, more: moreOf(m, held, last) })), m.run);
     before = m;
+  };
+  for (const m of all) {
+    quiet(m.at);
+    const pair = two.find((p) => p.holds.has(m.seq) || (m.kind === 'ask' && m.run === p.run.id && !p.drawn));
+    if (!pair || m.sender === 'human') usual(m);
+    if (pair) {
+      if (!pair.drawn) beside(pair);
+      pair.drawn = true;
+      before = null;
+    }
     for (const run of ends.get(m.seq) ?? []) {
       for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) { silent.splice(silent.indexOf(s), 1); tell(s); }
       const long = run.started && run.ended - run.started >= 10;
@@ -97,13 +120,15 @@ export function drawLog() {
   const mine = app.sending.get(app.id ?? '');
   if (mine) put('sending', mine.text, () => sendingRow(mine));
   const now = working();
+  const placed = new Set(two.flatMap((p) => p.slots.flatMap((s) => [s.first?.id, s.then?.id])));
   for (const { room, turn } of now) {
+    if (placed.has(turn.id)) continue;
     put(`l${turn.id}`, String(turn.attempt), () => { const live = liveTurn(room, turn); lives.set(turn.id, live); return live.el; });
     lives.get(turn.id)?.update();
   }
   for (const id of lives.keys()) if (!now.some(({ turn }) => turn.id === id)) lives.delete(id);
   const out = foldQuiet(items, keyed);
-  for (const key of app.nodes.keys()) if (!keep.has(key)) app.nodes.delete(key);
+  for (const key of app.nodes.keys()) if (!keep.has(key)) { app.nodes.delete(key); sides.delete(key); }
   // Only what changed is touched, so selected text and focus stay.
   out.forEach((el, i) => { if (log.children[i] !== el) log.insertBefore(el, log.children[i] ?? null); });
   while (log.children.length > out.length) log.lastElementChild.remove();

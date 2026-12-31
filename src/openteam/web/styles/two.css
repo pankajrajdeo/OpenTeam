@@ -1,0 +1,18 @@
+/* Two answers side by side, and below them where they agree and where they differ. Beside each other only where each has room for a line of text. */
+.two-up { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s24); }
+.two-up > .sides, .compared .differ > li { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--s24) var(--s32); }
+.sides > li { min-width: 0; } .sides ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); }
+.sides .msg > .body { grid-column: 1 / -1; margin-top: var(--s4); } .sides .line { padding-left: 0; }
+/* the check of one that has answered: only its line, under the answer */
+.msg.checks { display: block; } .msg.checks > :is(.face, header) { display: none; } .msg.checks > .body { margin-top: 0; }
+.after-check { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); padding: var(--s8) 0 0; color: var(--text); font-size: var(--t16); line-height: 1.55; }
+.two-up > .below:empty { display: none; }
+
+.compared { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); padding: var(--s16) var(--s24) var(--s24); border-radius: var(--r-out); background: var(--side); font-size: var(--t16); line-height: 1.55; overflow-wrap: anywhere; }
+.compared h2 { font-size: var(--t14); } .compared > ul + h2 { margin-top: var(--s16); }
+.compared .same { display: grid; gap: var(--s8); padding-inline-start: 20px; list-style: disc; } .compared .same > li::marker { color: var(--quiet); } .compared .same p { max-width: 68ch; }
+.compared .differ > li { padding: var(--s12) 0; } .compared .differ > li + li { border-top: 1px solid var(--line); } .compared .differ > li:first-child { padding-top: var(--s4); }
+.compared .differ > li > div { min-width: 0; } .compared .by { display: flex; align-items: center; gap: var(--s8); margin-bottom: var(--s4); font-size: var(--t14); } .compared .small { margin-top: var(--s4); }
+.compared > .quiet { margin-top: var(--s8); }
+@media (max-width: 700px) { .compared { padding: var(--s12) var(--s16) var(--s16); } }
+@media (forced-colors: active) { .compared { border: 1px solid; } }

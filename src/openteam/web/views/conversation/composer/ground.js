@@ -6,6 +6,7 @@ import { choice, setting } from '../compose.js';
 import { linked } from '../links.js';
 import { ACCESS } from './choosers.js';
 import { drawModel } from './model.js';
+import { drawSecond } from './second.js';
 
 let asked = '';      // the conversation and the project whose branch was looked up
 
@@ -48,13 +49,14 @@ export function drawGround() {
   const [words, sign] = name ? ACCESS[access] : ['Only talks', 'say'];
   put('access', 'What your team may do', [[sign, words], ...(web ? [] : [['web', 'No web']])], `${words}${web ? '' : ', does not read the web'}`);
   $('access').classList.toggle('far', !!name && access === 'write');
+  drawSecond();
   drawModel();
   fit();
 }
 
 // Where the row is too narrow for all of it, the words give way to their signs, the least needed first. The name and the tooltip stay.
 // A word is never cut to a letter or two.
-const LESS = ['#model .effort', '#branch', '#model', '#place', '#access'];
+const LESS = ['#model .effort', '#branch', '#model', '#place', '#access', '#second'];
 let fitted = '';
 function fit() {
   const row = $('ground');
