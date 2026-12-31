@@ -78,6 +78,9 @@ def _without_programs(cwd: str, writes: bool) -> dict | None:
     return {**pairs, "GIT_CONFIG_COUNT": str(count + len(now)), "GIT_ALLOW_PROTOCOL": "https:http:ssh" if lfs else "none"}
 
 
+NAMED = {"user.name": "OpenTeam", "user.email": "openteam@localhost"}
+
+
 def git(cwd: str, *args, timeout: float = 30, env=None, data=None, raw: bool = False) -> subprocess.CompletedProcess:
     """Run git without any program that the repository itself names: hooks, filters, comparisons, signatures and pagers. `data` is what it
     reads; with `raw` that and its output are bytes, as a file is."""
@@ -94,6 +97,8 @@ def git(cwd: str, *args, timeout: float = 30, env=None, data=None, raw: bool = F
         if safe is None:                 # rather nothing than a program we know nothing of
             return subprocess.CompletedProcess(args, 1, b"" if raw else "", "The configuration of this repository could not be read.")
         env = {**(env or os.environ), **safe}
+    if does in ("commit", "merge", "commit-tree"):      # git records nothing without a name, and not everybody has told it one
+        args = (*(part for key, own in NAMED.items() if not git(cwd, "config", key).stdout.strip() for part in ("-c", f"{key}={own}")), *args)
     try:
         return subprocess.run([_program(), "--no-optional-locks", "--no-pager", *QUIET, "-C", cwd, *args], capture_output=True, timeout=timeout, env=env,
                               **({} if raw else {"text": True, "errors": "replace"}), **({"stdin": subprocess.DEVNULL} if data is None else {"input": data}))

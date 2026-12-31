@@ -59,8 +59,7 @@ def _list(call) -> dict:
 
 def _first(folder: str, name: str) -> None:
     """A repository with a first commit, because separate copies begin at one."""
-    mine = [] if folders.git(folder, "config", "user.email").stdout.strip() else ["-c", "user.name=OpenTeam", "-c", "user.email=openteam@localhost"]
-    for args in (["init", "-q", "-b", "main"], [*mine, "commit", "-q", "--allow-empty", "-m", f"Begin {name}"]):
+    for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", f"Begin {name}"]):
         done = folders.git(folder, *args)
         if done.returncode:
             raise refuse("no_git", f"git could not begin the project: {(done.stderr or done.stdout).strip()[-300:]}")

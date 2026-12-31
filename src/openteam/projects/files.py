@@ -78,7 +78,8 @@ def clean_name(name) -> str:
     """A plain file name, whatever was sent."""
     name = re.sub(r"[\x00-\x1f\x7f/\\:]", "_", str(name or "")).strip().lstrip(".") or "file"
     stem, dot, end = name.rpartition(".")
-    return (f"{stem[:100]}.{end[:12]}" if dot and stem else name[:110])
+    short = lambda text, most: text[:most].encode()[:2 * most].decode(errors="ignore")       # noqa: E731  Linux counts bytes, at most 255
+    return f"{short(stem, 100)}.{short(end, 12)}" if dot and stem else short(name, 110)
 
 
 # ---- Word, Excel and PowerPoint: a text copy, because most CLIs cannot open them --------------------------------
