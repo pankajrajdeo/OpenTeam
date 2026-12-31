@@ -224,7 +224,7 @@ class Tasks:
 
     # ---- what the lead does ------------------------------------------------------------------------------------
 
-    def plan(self, p, *, tasks=None, request_id=None) -> dict:
+    def plan(self, p, *, tasks=None, goes_out=None, request_id=None) -> dict:
         """The lead splits the work. The tasks begin when its turn has ended."""
         core = self.core
         core._allow(p, "lead")
@@ -232,6 +232,8 @@ class Tasks:
         room = self.db.one("SELECT * FROM rooms WHERE id=?", p.room)
         if not isinstance(tasks, list) or not 1 <= len(tasks) <= MOST or not all(isinstance(t, dict) for t in tasks):
             raise refuse("invalid", f"`tasks` must be a list of 1 to {MOST} tasks.")
+        out = [" ".join(redact(str(one)).split())[:200] for one in goes_out or [] if str(one).strip()][:MOST]
+        leaves = "\n\nThis leaves the computer, as the lead says:\n" + "\n".join(f"- {one}" for one in out) if out else ""
 
         def action():
             for old in self.of(room["id"]):                 # the person asked for another plan
@@ -249,12 +251,13 @@ class Tasks:
                                by_who="lead", created=time.time())
             listed = "\n".join(f"{r['number']}. {r['title']} ({self._for(r)})" + (f", after {', '.join(map(str, json.loads(r['after'])))}" if r["after"] != "[]" else "") for r in rows)
             if first:
-                seq = core._ask(run, "openteam", f"The lead has split the work:\n\n{listed}\n\nShall the crew begin? Anything else you write changes the plan.", options=["Begin", "Stop"])
+                silent = "\n\n" + ("The lead did not say whether anything leaves this computer." if goes_out is None else "Nothing leaves this computer, as the lead says.")
+                seq = core._ask(run, "openteam", f"The lead has split the work:\n\n{listed}{leaves or silent}\n\nShall the crew begin? Anything else you write changes the plan.", options=["Begin", "Stop"])
                 self.db.run("UPDATE tasks SET asked=? WHERE room=? AND state='planned'", seq, room["id"])
             else:
-                core._message(room["id"], run["id"], "openteam", "notice", f"The work is split into {len(rows)} {'task' if len(rows) == 1 else 'tasks'}:\n{listed}")
+                core._message(room["id"], run["id"], "openteam", "notice", f"The work is split into {len(rows)} {'task' if len(rows) == 1 else 'tasks'}:\n{listed}{leaves}")
                 if core._chat(room):
-                    core._deliver(room["id"], run["id"], "plan", f"The work is split:\n{listed}" + self._yours_in_chat(rows))
+                    core._deliver(room["id"], run["id"], "plan", f"The work is split:\n{listed}{leaves}" + self._yours_in_chat(rows))
             self._changed(room["id"])
             return {"planned": [{"number": r["number"], "title": r["title"], "for": self._for(r)} for r in rows],
                     "next": "End your turn now with one short sentence, without submit_result. The tasks begin then, and you are woken when they are settled or one failed."}

@@ -335,7 +335,7 @@ def test_the_person_sees_the_plan_first_if_they_want(stage, repo, home):
             return "ok"
         if plans:
             assert "Ana Lima (statistics)" in spec.prompt
-            tools.call("plan_tasks", tasks=told(*plans.pop(0)))
+            tools.call("plan_tasks", tasks=told(*plans.pop(0)), **({} if plans else {"goes_out": ["push the branch to GitHub"]}))
             return "planned"
         return "All is there."
     stage.act = act
@@ -346,6 +346,8 @@ def test_the_person_sees_the_plan_first_if_they_want(stage, repo, home):
     stage.core.say(WEB, room, text="Smaller, please")
     until(lambda: len(stage.messages(room, "question")) == 2 and stage.core.room(WEB, room)["room"]["state"] == "needs_input")
     assert not seen and [t["title"] for t in listed(stage, room).values()] == ["Enough", "Read it"]
+    silent, said = (m["text"] for m in stage.messages(room, "question"))
+    assert "did not say whether anything leaves" in silent and "as the lead says:\n- push the branch to GitHub\n" in said
     stage.core.say(WEB, room, text="Begin")
     until(lambda: listed(stage, room).get(1, {}).get("state") == "done")
     assert seen == [1] and listed(stage, room)[2]["who"] == "Ana Lima"

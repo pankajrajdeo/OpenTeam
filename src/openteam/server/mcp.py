@@ -138,7 +138,9 @@ TASK = {"type": "object", "required": ["title", "for"], "additionalProperties": 
     "write": _b("false for a task that only looks and reports, such as research or a check. Default: it may change files if this conversation allows it.")}}
 PLAN_TASKS = _tool("plan_tasks", "Split the work into tasks for the crew. All that do not wait for another begin at once, each member in its own separate copy of a git "
                    "project, and finished work is joined for you. End your turn after it: you are woken when all is settled, or when a task failed.",
-                   ["tasks"], STARTS, tasks={"type": "array", "items": TASK, "description": "1 to 12. Few and whole ones: each a result that can be checked by itself."})
+                   ["tasks"], STARTS, tasks={"type": "array", "items": TASK, "description": "1 to 12. Few and whole ones: each a result that can be checked by itself."},
+                   goes_out={"type": "array", "items": {"type": "string"}, "description": "What of this will leave the computer, one short line each, such as \"push the branch to GitHub\" "
+                             "or \"write to the issue\". An empty list when nothing does. The person reads it before they say yes. It allows nothing."})
 CHANGE_TASK = _tool("change_task", "Settle a task that failed, was stopped or is no longer needed.", ["number", "do"], IN_ROOM, number=_n("Its number."),
                     do=_s("again: it is done once more. leave_out: the work goes on without it. done: a person's task is done, as they told you.", enum=["again", "leave_out", "done"]),
                     text=_s("With again: what is different this time. It is added to the task."), result=_s("With done: what came out of it."),
