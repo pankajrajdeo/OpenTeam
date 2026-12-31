@@ -1,6 +1,7 @@
 """Actions that wait for the person's yes, seen from the core: asking, answering, and what happens when nobody does."""
 import pytest
 
+from openteam.agents import adapters
 from openteam.engine import approvals, questions
 from openteam.engine.core import Core
 from openteam.engine.db import DB
@@ -74,7 +75,8 @@ def test_one_yes_is_for_one_action_and_a_yes_for_the_task_only_for_the_like_of_i
     assert "said no" in heard[5]["message"] and heard[5]["message"].endswith("Not that.")
 
 
-def test_asking_less_is_chosen_on_the_page_and_ends_when_anyone_else_takes_part(stage, project):
+def test_asking_less_is_chosen_on_the_page_and_ends_when_anyone_else_takes_part(stage, project, monkeypatch):
+    monkeypatch.setattr(type(adapters.get("claude")), "boxed", True)       # "auto" is only offered where its sandbox holds
     phone = Principal("web", device=True)
     for who, way in ((phone, "edits"), (OWNER, "auto"), (SLACK, "edits")):
         refused("only_here", stage.core.start_task, who, text="Work.", project="site", access=way)

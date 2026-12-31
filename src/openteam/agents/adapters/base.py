@@ -69,7 +69,7 @@ class TurnSpec:
     web: bool = False
     ask: bool = False           # with write: the person is asked before each change and command
     edits: bool = False         # with ask: changes of files in the folder need no yes, except the guarded ones
-    mode: str = ""              # with ask, chosen by the person on this computer: "edits" (that, and each command asks) or "auto" (the CLI's own reviewer decides)
+    mode: str = ""              # with ask, chosen by the person on this computer: "edits" (that, and each command asks) or "auto" (it decides on its own, held in the folder by the OS sandbox)
     commands: bool = False      # without write: it may run commands where a sandbox lets them change nothing, see Adapter.boxed
     tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, `allow`, `off` and `only`, see tools.of_seat
     sub: dict | None = None     # the sub-agents it may start, see check_sub; None: none

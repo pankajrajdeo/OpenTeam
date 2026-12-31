@@ -1,5 +1,6 @@
 """What each adapter gives its CLI and reads back from it: arguments, events, sessions and models."""
 import json
+import subprocess
 
 import pytest
 
@@ -35,6 +36,26 @@ def test_commands_of_claude_run_only_inside_its_sandbox(tmp_path, monkeypatch):
     assert "Bash" not in " ".join(build(tmp_path, "claude", commands=True)[0])
     argv, _, _ = build(tmp_path, "claude", write=True, ask=True, edits=True)
     assert json.loads(argv[argv.index("--settings") + 1]) == {"permissions": {"ask": ["Bash"]}}
+
+
+def test_auto_cannot_change_anything_outside_the_project(tmp_path, monkeypatch):
+    claude = adapters.get("claude")
+    monkeypatch.setattr(type(claude), "boxed", True)
+    assert "auto" in adapters.modes("claude")
+    argv, _, _ = build(tmp_path, "claude", write=True, ask=True, mode="auto")
+    found = json.loads(argv[argv.index("--settings") + 1])
+    assert found["sandbox"]["allowUnsandboxedCommands"] is False and found["sandbox"]["enabled"]       # commands cannot leave the sandbox, whatever the classifier thinks
+    [hook] = found["hooks"]["PreToolUse"]
+    assert "Write" in hook["matcher"] and hook["hooks"][0]["command"].endswith(" outside")
+    call = lambda tool, **given: json.loads(subprocess.run(hook["hooks"][0]["command"], shell=True, input=json.dumps({"tool_name": tool, "tool_input": given, "cwd": str(tmp_path)}),
+                                                           capture_output=True, text=True).stdout)
+    assert call("Write", file_path=str(tmp_path / "a.txt")) == {} and call("Edit", file_path="sub/b.py") == {}
+    for refused in (call("Write", file_path="/etc/x"), call("Edit", file_path="../x"), call("Write"), call("Bash", command="rm -r -f /var/tmp/x")):
+        assert refused["hookSpecificOutput"]["permissionDecision"] == "deny"
+    monkeypatch.setattr(type(claude), "boxed", False)
+    assert adapters.modes("claude") == ("edits",)                       # without its sandbox it is not offered
+    parser = adapters.get("codex").parser(TurnSpec(harness="codex", prompt="x", cwd=str(tmp_path), write=True, ask=True, mode="auto"))
+    assert (parser.box, parser.asks, parser.policy()) == ("workspace-write", False, "never")       # nothing escalates past its sandbox, so no reviewer can let anything out
 
 
 def test_codex_sandbox_every_turn(tmp_path):

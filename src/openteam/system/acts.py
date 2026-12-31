@@ -261,6 +261,12 @@ def _beyond(cwd: str, target: str) -> bool:
     return full == folder or not full.is_relative_to(folder)
 
 
+def _inside(cwd: str, target: str) -> bool:
+    """Is this path, as the folder sees it, inside the folder (links followed)?"""
+    folder, path = Path(cwd).resolve(), Path(target).expanduser()
+    return (path if path.is_absolute() else folder / path).resolve().is_relative_to(folder)
+
+
 def dangerous(command: str, cwd: str = ".") -> str | None:
     """Why this command may never run without its own yes, or None: deleting what is outside the folder or all of it, forcing a push, running as the
     administrator, wiping a disk, running a program that was just fetched. A hint, as `sends_out` is: it names only what it knows."""
@@ -463,13 +469,19 @@ def guarded(cwd: str, path: str) -> bool:
 
 
 if __name__ == "__main__":
-    # The hook of a CLI that judges commands by itself (Work without asking, Auto): started as `python -I -S acts.py` before each command. It reads the call
-    # as the CLI writes it and says no to what `dangerous` names; for anything else it says nothing, and the CLI goes on as it decides.
+    # The hook of a CLI that judges by itself (Work without asking, Auto): started as `python -I -S acts.py [outside]` before each tool. It reads the call as the CLI
+    # writes it and says no to what `dangerous` names. With `outside` it also refuses every file tool whose file is not inside the folder, and whatever it cannot read.
     import sys
+    only = "outside" in sys.argv[1:]
     try:
         call = json.load(sys.stdin)
-        why = dangerous(str((call.get("tool_input") or {}).get("command") or ""), str(call.get("cwd") or "."))
+        given, folder = call.get("tool_input") or {}, str(call.get("cwd") or ".")
+        if call.get("tool_name") == "Bash":
+            why = dangerous(str(given.get("command") or ""), folder)
+        else:
+            path = given.get("file_path") or given.get("notebook_path")
+            why = "It changes a file outside the project" if only and (not path or not _inside(folder, str(path))) else None
     except (ValueError, AttributeError, OSError):
-        why = None
+        why = "OpenTeam could not read this call" if only else None
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                               "permissionDecisionReason": f"{why}. OpenTeam refuses this in every mode. Ask the person to do it, or go on without it."}} if why else {}))

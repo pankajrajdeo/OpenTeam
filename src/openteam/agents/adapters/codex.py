@@ -158,7 +158,9 @@ class CodexAsks(CodexParser):
         self.asked: dict = {}      # item id: what it is about to change
         self.live: dict[str, str] = {}
         self.reminded = False
-        self.asks = spec.write and spec.ask
+        # "Auto": no reviewer of Codex may let anything out of the sandbox, which also holds outside writes against a reviewer that is wrong. So it works
+        # in its workspace-write sandbox as a seat that is not asked, and nothing escalates.
+        self.asks = spec.write and spec.ask and spec.mode != "auto"
         self.box = "workspace-write" if spec.write and not self.asks else "read-only"
         self.opened = False                  # was the thread taken out of the archive?
         self.helpers: dict[str, dict] = {}   # per thread of a sub-agent: its step, depth, turn and tokens
@@ -241,7 +243,7 @@ class CodexAsks(CodexParser):
         else:            # newer models bring sub-agents of their own, whatever the features say
             settings["agents.enabled"] = False
         self.call("thread", "thread/resume" if self.spec.session_id else "thread/start", threadId=self.spec.session_id, cwd=self.spec.cwd,
-                  model=self.spec.model, approvalPolicy=self.policy(), approvalsReviewer="auto_review" if self.spec.mode == "auto" else "user",
+                  model=self.spec.model, approvalPolicy=self.policy(), approvalsReviewer="user",
                   sandbox=self.box, config=settings)
 
     def policy(self):

@@ -18,10 +18,10 @@ const WAYS = {
   auto: {
     title: 'Auto',
     icon: 'auto',
-    about: 'Each program’s own reviewer decides, and asks you when unsure',
-    heading: 'Let each program’s own reviewer decide?',
+    about: 'Programs decide on their own, inside a fence: nothing outside the project changes',
+    heading: 'Let each program decide on its own?',
     words: () =>
-      'Claude Code and Codex then judge each step themselves. What they call routine runs without asking you, commands too, with your rights and without OpenTeam’s sandbox. What they find risky waits for your yes. Their reviewers are models and can be wrong. Claude Code is told to refuse a few of the worst commands, such as deleting outside the project or a forced push; Codex’s reviewer is the only judge there.',
+      'Claude Code and Codex then work on their own, inside a fence they cannot leave. Claude Code’s own classifier decides what runs; its commands run in a sandbox and its file tools stay in the project. Codex works in its sandbox, asks for nothing, and does only what the sandbox lets it. Nothing outside the project can be changed, and nothing goes out through the web. What the project’s own files do when run, they do.',
   },
 };
 
