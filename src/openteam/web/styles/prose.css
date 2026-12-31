@@ -48,7 +48,7 @@
 .prose li > :is(* + p, figure, .table, .table-box) {
   margin-top: 6px;
 }
-.prose li.task {
+.prose li.todo {
   list-style: none;
   margin-left: -20px;
 }
