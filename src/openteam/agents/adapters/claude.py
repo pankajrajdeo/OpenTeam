@@ -16,6 +16,7 @@ from ...system.acts import RUNS_LATER, STEERS, guarded
 from .. import fence
 from .. import tools as toolbox
 from ..foreign import servers_in, settings_file
+from . import releases
 from .base import HELPER, SERVER, Adapter, Parser, Registration, _add, _ask, _capture, _delta, _secrets, _status, _window, account_entry, classify
 
 
@@ -271,6 +272,8 @@ class Claude(Adapter):
     icon = ":large_orange_circle:"
     maker, plan = "Anthropic", "Claude"
     installer = ("https://claude.ai/install.sh", "/bin/bash", "https://code.claude.com/docs/en/setup")
+    team, hosts = "Q6L2SF6YDW", ("downloads.claude.ai",)
+    release, put = staticmethod(releases.claude), staticmethod(releases.put_claude)
     tested = "2.1.311"
     forks = "step"
     efforts = ("low", "medium", "high", "xhigh", "max")

@@ -25,6 +25,9 @@ The first version.
 
 **Control**
 
+- Programs are installed from the maker's own download, only when its checksum and (on a Mac) its code signature are the maker's; `openteam doctor` also says who signed the programs found, whether git and the tools of your projects are there, and whether macOS can check certificates.
+- Saved keys and chat tokens go into the Keychain (Secret Service on Linux); a key can be a reference to 1Password or AWS Secrets Manager, with a Check button. Programs get your shell's `PATH` and proxies when a service started OpenTeam, and none of OpenTeam's own build variables.
+
 - Agents are read-only unless you allow more: ask before changes, or work without asking for a limited time.
 - A card shows each action before you allow it.
 - See every change, undo it, go back to an earlier answer, or branch from one. This works in any folder, not only in git.

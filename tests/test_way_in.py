@@ -1,16 +1,24 @@
 """From the install line to the first answer: nobody is turned away. Every program, installer and `curl` here is a stand-in."""
+import hashlib
+import io
+import json
 import os
 import pty
 import re
+import shutil
 import subprocess
+import tarfile
+import urllib.error
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
 from openteam.agents import adapters, programs
+from openteam.agents.adapters import releases
 from openteam.engine.core import Core
 from openteam.engine.db import DB
-from openteam.system import config, routes
+from openteam.system import config, routes, signing
 from openteam.system.callers import Principal, Refused
 from stage import until
 
@@ -89,20 +97,53 @@ def test_where_nobody_can_be_asked_the_ways_are_printed_and_nothing_runs(bare):
     assert all(f"curl -fsSL {a.installer[0]} | {Path(a.installer[1]).name}" in done.stdout for a in MAKERS)
 
 
+def archive(tmp_path, body: str) -> bytes:
+    """What Google publishes for Antigravity: a .tar.gz with the program in it."""
+    stub = tmp_path / "antigravity"
+    stub.write_text(body)
+    stub.chmod(0o755)
+    with tarfile.open(tmp_path / "agy.tar.gz", "w:gz") as tar:
+        tar.add(stub, "antigravity")
+    return (tmp_path / "agy.tar.gz").read_bytes()
+
+
+class Answer:
+    def __init__(self, url, data):
+        self.url, self.data, self.headers = url, io.BytesIO(data), {"Content-Length": str(len(data))}
+
+    read = property(lambda self: self.data.read)
+    geturl = lambda self: self.url
+    close = lambda self: None
+    __enter__ = lambda self: self
+    __exit__ = lambda self, *a: None
+
+
 @pytest.fixture
 def page(tmp_path, monkeypatch):
-    """The page of a computer without Antigravity: route(method, path, …)."""
+    """The page of a computer without Antigravity, whose maker's address is a stand-in: route(method, path, …) and `net`."""
     home = tmp_path / "user"
     (home / ".local" / "bin").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     there = home / ".local" / "bin" / "agy"
     monkeypatch.setattr(type(adapters.ADAPTERS["antigravity"]), "binary", lambda self: str(there) if there.exists() else None)
-    answer = tmp_path / "answer"
-    answer.write_text(INSTALLER.format(program="agy"))
-    monkeypatch.setattr(programs, "CURL", str(program(tmp_path / "curl", f'echo "$*" >> "{tmp_path}/asked"\nwhile [ "$1" != -o ]; do shift; done\ncp "{answer}" "$2"\n')))
+    data = archive(tmp_path, INSTALLER.format(program="agy"))
+    where = "https://storage.googleapis.com/antigravity-public/agy.tar.gz"
+    net = {"asked": [], where: data, f"{releases.AGY}/darwin_arm64.json": json.dumps(
+        {"version": "1.6.7", "url": where, "sha512": hashlib.sha512(data).hexdigest()}).encode()}
+
+    def fetch(url):
+        net["asked"].append(url)
+        if isinstance(net.get(url), Exception):
+            raise net[url]
+        if url not in net:
+            raise urllib.error.HTTPError(url, 404, "", None, None)
+        return Answer(url, net[url])
+    monkeypatch.setattr(programs, "_open", fetch)
+    monkeypatch.setattr(programs, "target", lambda: {"os": "darwin", "arch": "arm64", "musl": False})
+    monkeypatch.setattr(programs.signing, "of", lambda path, team: signing.Signature("ok", team))      # the real check needs a program that Google signed
     core = Core(DB(tmp_path / "home" / "openteam.db"))
-    core.answer, core.asked = answer, tmp_path / "asked"
+    core.net, core.there = net, there
 
     def ask(method, path, **args):
         function, scopes, here, groups = routes.find(method, path)
@@ -124,7 +165,7 @@ def test_a_missing_program_is_installed_and_the_usual_login_signed_in_from_the_p
     ask("POST", "/api/programs/install", harness="antigravity", address="https://evil.example/x.sh")
     until(lambda: ask("GET", "/api/programs/flow")["state"] != "working")
     assert ask("GET", "/api/programs/flow")["state"] == "done", core.programs.now
-    assert core.asked.read_text().split()[-1] == adapters.ADAPTERS["antigravity"].installer[0]
+    assert {urlsplit(u).hostname for u in core.net["asked"][1:]} <= set(adapters.ADAPTERS["antigravity"].hosts), "nothing from another address"
 
     usual = lambda: next(h for h in ask("GET", "/api/logins")["harnesses"] if h["name"] == "antigravity")["logins"][0]
     assert usual()["identity"]["signed_in"] is False and not ask("GET", "/api/logins")["missing"]
@@ -137,12 +178,23 @@ def test_a_missing_program_is_installed_and_the_usual_login_signed_in_from_the_p
     assert core.reading.state(Principal("web"))["page_ready_ms"] == 640, "`openteam doctor` says how long the page took"
 
 
-def test_what_is_no_installer_is_never_run(page):
+def test_a_file_that_is_not_what_the_maker_published_is_never_installed(page, monkeypatch):
     core, ask = page
-    core.answer.write_text("<html>touch $HOME/ran</html>")
-    ask("POST", "/api/programs/install", harness="antigravity")
-    until(lambda: ask("GET", "/api/programs/flow")["state"] != "working")
-    assert "did not answer with an installer" in ask("GET", "/api/programs/flow")["message"]
+    where = next(u for u in core.net if u.endswith(".tar.gz"))
+    good = core.net[where]
+    full = shutil._ntuple_diskusage(10, 10, 0)
+    for why, spoil in (("checksum", lambda m: core.net.update({where: good + b"x"})),
+                       ("signature", lambda m: m.setattr(programs.signing, "of", lambda path, team: signing.Signature("other", "ZZZ"))),
+                       ("offline", lambda m: core.net.update({where: urllib.error.URLError("no route")})),
+                       ("disk", lambda m: m.setattr(programs.shutil, "disk_usage", lambda path: full))):
+        with monkeypatch.context() as m:
+            spoil(m)
+            ask("POST", "/api/programs/install", harness="antigravity")
+            until(lambda: ask("GET", "/api/programs/flow")["state"] != "working")
+            flow = ask("GET", "/api/programs/flow")
+        core.net[where] = good
+        assert (flow["state"], flow["why"]) == ("failed", why), flow
+        assert not core.there.exists() and not list((config.home() / "programs").glob(".staging*")), "nothing of it is left"
 
 
 def test_the_page_waits_for_no_program_and_a_gone_one_is_never_ready(home, tmp_path, monkeypatch):

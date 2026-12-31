@@ -48,7 +48,9 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 
 **On Windows** (beta: not yet tried on a real machine). OpenTeam runs inside WSL 2: run `wsl --install` in PowerShell, then paste the install line in the Linux window, and install the coding programs there too. `openteam open` shows the page in your Windows browser. Known not to work: WSL stops some time after its last window is closed, and OpenTeam with it, so keep one open; the computer is not kept awake from inside WSL; projects under `/mnt/c` are slow, so keep them in the Linux home folder. For the service, turn on systemd in WSL (`systemd=true` under `[boot]` in `/etc/wsl.conf`, then `wsl.exe --shutdown`); without it you start `openteam serve` yourself. Directly in Windows, `openteam --version` works and `openteam install` points you to WSL 2.
 
-**If something does not work**, press **Check everything** under Settings > General, or run `openteam doctor`. It checks the agents, their sign-in, OpenTeam and the connections, and says how to fix what is wrong.
+**If something does not work**, press **Check everything** under Settings > General, or run `openteam doctor`. It checks the agents, whether the Mac says each program was signed by its maker, their sign-in, git, the programs that your projects' setup and checks start, OpenTeam and the connections, and says how to fix what is wrong.
+
+**A program that is missing** (Claude Code, Codex, Antigravity) is installed from Team > Agents, after your yes. OpenTeam downloads it from the maker, compares the file with the checksum that the maker published and, on a Mac, asks whether the maker signed it. A file that fails is deleted and nothing is installed; the page says which check failed. Programs that OpenTeam starts find what your Terminal finds (your `PATH`, proxy, SSH agent), also when the Mac started OpenTeam at login.
 
 ## The page
 
@@ -81,6 +83,7 @@ The list on the left has:
 
 - **Team**: **Members** (name, agent, model, effort, what they are good at), **Agents**, **Groups** (members who work together the same way each time; `@build` then works like a name) and **Memory** (what the team remembers about each project).
 - **Routines**: work at a fixed time, or a goal that is followed until it is reached.
+- **Saved keys.** Keys and chat tokens that you type in are kept in the Keychain of the Mac (on Linux in the keyring), not in files; Settings > Accounts says where. In a field for a key you can write a reference instead, such as `op://vault/item/field` for 1Password or `aws-sm://secret-id?region=us-east-1&field=key` for AWS Secrets Manager. "Check it" says whether it can be read, and never shows the value. It is read when a program starts and is not stored.
 - **Tools**: **Services** (tool servers, MCP, such as an issue tracker; for each tool you say whether it asks first, only looks things up, or is off) and **Skills** (instructions for a kind of work, which you read before adding).
 - **Settings**: **General** (it also checks everything, looks for a newer version and says where everything is kept), [Accounts](accounts.md) and limits, **Projects** (the folders the team may use, each with its checks), **Organizations** and **Phone and chat apps**.
 

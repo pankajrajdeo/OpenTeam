@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from ...system import config, unit
+from ...system import config, keys, shellenv, unit
 from .asked import as_question, choices, chosen
 
 
@@ -126,18 +126,24 @@ def account_dir(harness: str, account: str | None) -> str | None:
     return str(Path(folder).expanduser()) if folder else None
 
 
+# What belongs to the daemon's own start or build, or is a token that only renews its own access: no program that it starts gets it,
+# unless the person writes it under [env] of config.toml.
+DAEMON_ONLY = re.compile(r"npm_|ELECTRON_|NODE_OPTIONS$|\w*REFRESH_TOKEN$")
+
+
 def clean_env() -> dict:
-    """The daemon's environment without the variables that change how a child CLI behaves."""
+    """The environment of the daemon, as the person's shell has it where a service started it, without the variables that change how a
+    child CLI behaves and those of the daemon itself."""
     env = {}
-    for key, value in os.environ.items():
-        if key in CERT_VARS or key == "MCP_CONNECTION_NONBLOCKING":
+    for key, value in shellenv.merged(os.environ).items():
+        if key in CERT_VARS or key == "MCP_CONNECTION_NONBLOCKING" or DAEMON_ONLY.match(key):
             continue
         if any(a.private_env and re.match(a.private_env, key) for a in ADAPTERS.values()):
             continue
         if key.startswith("OPENTEAM_"):
             continue
         env[key] = value
-    env.update({key: str(value) for key, value in config.load()["env"].items()})
+    env.update({key: keys.live(str(value)) for key, value in config.load()["env"].items()})      # a value may be a reference, see system/keys.py
     return env
 
 
@@ -388,8 +394,11 @@ class Adapter:
     registers = True          # can `openteam install` tell it about OpenTeam? See `registration`
     maker = plan = ""         # who makes it, and the subscription it works with, as people call them
     installer: tuple = ()     # the maker's own installer: (its address, the shell it is written for, the page of the maker that names it).
-                              # One that needs an administrator password, Homebrew or Node does not belong here. install.sh has the same
-    installer_env: dict = {}  # what keeps that installer from asking something
+                              # One that needs an administrator password, Homebrew or Node does not belong here. install.sh runs it; the page does not
+    team = ""                 # the maker's Team ID in Apple's developer programme, which a signed copy names (system/signing.py)
+    hosts: tuple = ()         # the addresses the maker's files come from; nothing from another one is downloaded
+    release = staticmethod(lambda target, get: None)    # what the maker published for this computer, see releases.py. The page installs from it
+    put = staticmethod(lambda root, release, run: None)  # puts the checked files in place
 
     # ---- what it can do ----
     efforts: tuple = ()
@@ -471,11 +480,11 @@ class Adapter:
         override = os.environ.get(self.env_var)
         if override:
             return override
-        found = shutil.which(self.program)
+        found = shutil.which(self.program, path=shellenv.merged(os.environ).get("PATH"))
         # In WSL the PATH of Windows comes last; a Windows program there cannot run in Linux and is not the one meant.
         if found and not (found.startswith("/mnt/") and unit.wsl()):
             return found
-        for folder in self.fallbacks + ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin"):
+        for folder in (config.home() / "programs" / "bin", *self.fallbacks, "/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin"):
             path = Path(folder).expanduser() / self.program
             if path.is_file() and os.access(path, os.X_OK):
                 return str(path)
@@ -594,7 +603,7 @@ def _secrets(entry: dict) -> dict:
     """Keys that the person typed on the page, from the file of that login (mode 600)."""
     try:
         found = json.loads(Path(entry["secrets"]).expanduser().read_text())
-        return {str(k): str(v) for k, v in found.items()}
+        return {str(k): keys.live(str(v)) for k, v in found.items()}
     except (KeyError, OSError, ValueError, AttributeError):
         return {}
 

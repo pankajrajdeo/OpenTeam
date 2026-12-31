@@ -45,7 +45,8 @@ It needs all of these. If one is missing it is not added, and read-only is not w
 | `asks` | Say `True` only if you saw that every tool waits, including ones without a permission rule, and that a no holds |
 | `confines_reads` | Needed to answer a channel (channel agents) |
 | `private_env`, `paid_env` | Variables that change behaviour (no seat inherits them), and ones that could bill another account (only from `[env]` or the login) |
-| `installer` | The maker's own installer, which must need no administrator password; `install.sh` holds the same addresses. Without it the page does not offer to install |
+| `installer` | The maker's own install line, which must need no administrator password; `install.sh` runs it. Without it the page does not offer to install |
+| `team`, `hosts`, `release`, `put` | How the page installs it, see `adapters/releases.py`: the maker's Team ID (a signed copy names it), the addresses its files come from (the first is shown to the person), `release(target, get)` reads what the maker published (version, address, SHA-256 or SHA-512) and `put(root, release, run)` puts the checked files in place |
 | `refuses()` | Why it must not start in a folder, such as commands the project brings |
 
 ## Checklist for the pull request

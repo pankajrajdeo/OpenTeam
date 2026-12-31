@@ -53,3 +53,22 @@ def context() -> ssl.SSLContext:
 def use() -> None:
     """From now on for every connection of this process that brings no context of its own."""
     ssl._create_default_https_context = context
+
+
+def reachable() -> bool | None:
+    """Does the trust service of macOS answer? When it does not (after an update, or a login that went stale), `gh` and other Go programs fail with
+    "x509: OSStatus -26276", while curl and Node go on, having their own TLS. `security verify-cert` asks the service itself about one certificate
+    that the system trusts. False only for a clear no; None when nothing could be found out, which counts as well."""
+    if sys.platform != "darwin" or not SYSTEM.is_file():
+        return None
+    one = re.search(ONE, SYSTEM.read_text(errors="replace"), re.S)
+    if not one:
+        return None
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "one.pem")
+            file.write_text(one[0] + "\n")
+            done = subprocess.run([SECURITY, "verify-cert", "-c", str(file)], stdin=subprocess.DEVNULL, capture_output=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.returncode == 0 or (False if done.returncode > 0 else None)

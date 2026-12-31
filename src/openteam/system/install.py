@@ -10,6 +10,8 @@ import importlib
 import json
 import os
 import plistlib
+import re
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -22,7 +24,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..agents import adapters
-from . import config, unit
+from . import config, shellenv, signing, trust, unit
 
 NAME = "openteam"
 DAEMON = "com.openteam.daemon"
@@ -540,6 +542,62 @@ def _registered(harness: str, folder: str | None):
             "run `openteam install" + (f" --{adapter.account_option} {folder}" if folder else "") + "`")
 
 
+def _signed(name: str, adapter, path: str):
+    """Is the program that was found the one its maker signed? Only a Mac can say."""
+    said = signing.of(path, adapter.team)
+    if said.state == "ok":
+        return True, f"{name} is signed by {adapter.maker}", ""
+    if said.state == "script":
+        return None, f"{name} is a script that another program runs, so it has no signature to check", ""
+    if said.state == "unchecked":
+        return None
+    who = {"other": f"{name} is signed by somebody else than {adapter.maker}", "unsigned": f"{name} is not signed by {adapter.maker}",
+           "broken": f"the signature of {name} does not hold"}[said.state]
+    return None if said.state == "unsigned" else False, who, f"install it again from Settings > Agent programs, or remove {path}"
+
+
+GIT_FROM = (2, 31)         # GIT_CONFIG_COUNT, with which OpenTeam keeps a repository's own programs from running
+
+
+def _git():
+    from ..projects import folders
+    program = folders._program()
+    if not program:
+        return False, "git was not found, and projects need it", "install it, on a Mac with `xcode-select --install`"
+    try:
+        said = subprocess.run([program, "--version"], capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False, f"git at {program} does not start", "install it again"
+    found = re.search(r"(\d+)\.(\d+)", said)
+    if found and tuple(map(int, found.groups())) < GIT_FROM:
+        return False, f"git {found[0]} is too old: OpenTeam needs {GIT_FROM[0]}.{GIT_FROM[1]} or newer", "update git"
+    return True, said.strip() or "git works", ""
+
+
+SHELL_WORDS = {"cd", "export", "source", "echo", "test", "set", "if", "then", "else", "fi", "for", "do", "done", "while", "exit", "true", "false", "eval", "exec", "time", "command", "env", "sudo", "["}
+
+
+def _first_word(line: str) -> str:
+    try:
+        words = shlex.split(line, comments=True)
+    except ValueError:
+        return ""
+    while words and re.fullmatch(r"[A-Za-z_]\w*=.*", words[0]):       # FOO=1 make test
+        words.pop(0)
+    return words[0] if words else ""
+
+
+def _tools_of_projects():
+    """The programs that the setup and checks of each project start, which must be on this computer for them to work."""
+    path = shellenv.merged(os.environ).get("PATH")
+    for name in config.load()["projects"]:
+        entry = config.project(name)
+        lines = [line for text in (entry["setup"], *(c["command"] for c in entry["checks"])) for line in text.splitlines()]
+        for word in dict.fromkeys(filter(None, map(_first_word, lines))):
+            if word not in SHELL_WORDS and not word.startswith((".", "/", "~", "$", "(", "{")) and not shutil.which(word, path=path):
+                yield None, f"project {name}: `{word}` is started by its setup or checks and was not found", "install it, or change what the project runs under Settings > Projects"
+
+
 def _github():
     """Only pull requests need it, so without it nothing is wrong."""
     from ..projects import github
@@ -562,6 +620,8 @@ def checks():
         adapter = adapters.ADAPTERS[name]
         if found["ok"]:
             yield True, " ".join(filter(None, [name, found["version"], "at", found["path"]])), ""
+            if adapter.team and (signed := _signed(name, adapter, found["path"])):
+                yield signed
             if adapter.experimental:
                 yield None, f"{name} is experimental", f"{adapter.experimental}. {adapter.read_only}"
             elif adapters.newer(found["version"], adapter.tested):
@@ -575,6 +635,11 @@ def checks():
             yield None, f"{name}: {found['reason']}", "install it, or leave this member out of your groups"
     if not any(f["ok"] for f in available.values()):
         yield False, "no coding CLI works", f"install one of these: {adapters.labels()}"
+    yield _git()
+    yield from _tools_of_projects()
+    if (reached := trust.reachable()) is not None:
+        yield ((True, "macOS checks certificates", "") if reached else
+               (False, "the certificate service of macOS does not answer, so gh and other programs fail with “x509 … -26276”", "log out and in again, or restart the Mac"))
     bad = [v for v in adapters.CERT_VARS if os.environ.get(v)]
     if bad:
         yield (None, f"this shell sets {' and '.join(bad)}, which can stop codex and uv from connecting",
