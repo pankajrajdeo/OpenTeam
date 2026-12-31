@@ -23,6 +23,7 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 
 - Slack, Microsoft Teams and Telegram in a real workspace.
 - OAuth sign-ins of connected services, real GitHub pull requests, copying a project from GitHub.
+- Have it checked with real agents: tried once each way on this Mac (see the commit); not with paid API logins, nor with a check that runs into a used-up limit for real.
 - AWS Bedrock, a really used-up limit, an overloaded service.
 - Going back with real agents for files only, conversation only, and undo (both together was tried with Claude Code).
 - A real phone, Safari, Firefox, a screen reader, a printed page.

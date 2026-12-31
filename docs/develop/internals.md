@@ -33,7 +33,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `memory.py`, `notes.py`, `gate.py`, `recall.py` | What the team remembers and may save; looking up earlier work |
 | `routines.py`, `looks.py`, `goals.py`, `standing.py`, `proposals.py` | Tasks that run by themselves; what they look at first; goals; commands allowed every time; proposals |
 | `skills.py`, `skill_sources.py`, `pictures.py` | Skills and where they come from; profile pictures |
-| `findings.py`, `orders.py` | Notes at lines; reading a large change in order |
+| `findings.py`, `orders.py`, `review.py` | Notes at lines; reading a large change in order; a change checked by an agent of another maker |
 | `desk/` | Channel agents: `service` (the clock), `agents`, `sources`, `channel`, `team`, `answers`, `run`, `counts`, `gaps`, `text`, `page`, `routes` |
 
 ### projects/, folders and files
@@ -152,6 +152,7 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `POST /api/rooms/ID/undo`, `/copy` | O W | Undo one run; save or remove the separate copy |
 | `POST /api/rooms/ID/bring` `{settle?}` | W | Bring the result into the project's folder |
 | `POST /api/findings/ID/dismiss` `{note}` | O W | Set a finding aside |
+| `POST /api/rooms/ID/check` `{who?}` P | O W | Have the change checked; `changes` carries `review: {last, next, other, no, since, again, ran, tally}`. 409 `nothing`, `busy`, `twice`, `nobody`, `limit`, `not_kept` |
 | `POST /api/files` (body is the file) P | O W C | Upload |
 | `GET /api/files/ID` | O W C | A file of a message |
 | `GET /api/files/ID/preview[?sheet=N&from=ROW]`, `GET /api/rooms/ID/file?path=P[&preview&sheet=&from=&part=&version=&text&download]` | O W | Preview, or the file itself; `text` gives the whole text and `hash` of a file that can be changed by hand |
@@ -177,6 +178,7 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `GET /api/todo?room=` or `?project=` | O W C | Tasks |
 | `POST /api/todo`, `/todo/ID` `{do}` | O W | Add; `start`, `done`, `open`, `again`, `drop`, `stop`, `change` |
 | `POST /api/todo/done` | C | `done 3: …` in a thread |
+| `POST /api/rooms/ID/check-results` `{on}` | H | The switch on the plan: check the result of shared work in this project |
 | `GET /api/routines` | O W | Routines, check-backs and targets |
 | `POST /api/routines` | H | Make or change one (`id`) |
 | `POST /api/routines/ID/goal` `{decide, text}`, `/allowed` `{remove}` | H | The person's word on a goal; drop an allowed command |
@@ -418,6 +420,8 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 ## Findings, reading order, checks
 
 - `submit_result` `points` (at most 20) and `settled` are stored in `findings` over the room family. The server reads the quoted line itself; a wrong path or line keeps the point without a place. A dismissed finding's repeat is dismissed. Two members on one place is not proof.
+- A check (`crew/review.py`) is a run of its own, beside the work in the same conversation, with an unsaved group flow of one member at phase `check` and `flow.review`. Its policy has `write: False, web: False`, whatever the seat may do. Its prompt has the person's requests (without those that only passed on findings, `findings.asked`), the tasks' `done_when`, the diff since the last check, and what OpenTeam recorded as run (`outcome.checked`, the commands with exit codes); never the author's answer. The checker: a member whose program has another maker than the one that changed most files (`edits`), with room in its limit, else a fresh seat `NAME-2` of the same maker. Two checks after one request of the person, then 409 `twice`. Table `reviews(id, room, home, run, project, seat, harness, edit, tree, round, auto, state, found, why, at, ended)`: `auto` 0 pressed, 1 the result of shared work, 2 the check inside a group (counted only). The tally is one query over `project, state='done'`.
+- Shared work: `handout._wake` asks `reviews.of_work` first. With the switch on (default: two makers can check), the joined result is checked before the lead hears of the tasks; a refusal or a failed check is kept as a row with `why` and the lead hears "Not checked by a second agent, because …". A check never waits for a limit (`lasting.limit`).
 - A diff's parts are hunks `file#1`; `views/panel/order.js` cuts the same way. A part not offered or given twice is refused; the page shows the rest as "The rest".
 - `projects.json` holds `{NAME: FOLDER}` or `{NAME: {folder, setup, checks, after_join}}`; `[projects.NAME]` in `config.toml` wins. A project has `setup` and up to six checks. They run with the person's rights, outside every sandbox, so only a click on this computer starts them (by name); `propose_check` only adds a proposal.
 - Exception: `after_join` (off by default) runs checks after each join, in the team's copy only, never on a stranger's code, and removes what they changed. `check_runs.tree` and `after` decide whether a result is `current`.

@@ -80,12 +80,13 @@ export function changer(run) {
   );
 }
 
-export async function tell(text, to) {
+export async function tell(text, to, more = {}) {
   await api('/api/thread', {
     origin_ref: app.talk.ref,
     text,
     to: [to === 'lead' ? 'crew' : to],
     request_id: crypto.randomUUID(),
+    ...more,
   });
   $('announce').textContent = `Sent to ${label(to)}.`;
   hooks.refresh();

@@ -189,7 +189,7 @@ class Tasks(Handout, Joining):
         for row in rows:
             by_room.setdefault(row["room"], []).append(row)
         whole = {room: self.of(room) if room else [] for room in by_room}
-        return {"crew": {**self.crew(project), "checks": self.core.reviews.on(project)}, "tasks": self._with_used([{**self.shown(t, whole[t["room"]]), "talk": t["talk"]} for t in rows])}
+        return {"crew": self.crew(project), "tasks": self._with_used([{**self.shown(t, whole[t["room"]]), "talk": t["talk"]} for t in rows])}
 
     def _with_used(self, tasks: list[dict]) -> list[dict]:
         found = used.of_tasks(self.db, [t["id"] for t in tasks])
@@ -592,7 +592,7 @@ def _done(call):
 
 @route("POST", "/api/projects/([^/]+)/crew", "owner", "web", here=True)
 def _crew(call, name):
-    return call.core.tasks.save_crew(call.p, name, **{k: call.args[k] for k in ("lead", "members", "people", "plan_first", "check") if k in call.args})
+    return call.core.tasks.save_crew(call.p, name, **{k: call.args[k] for k in ("lead", "members", "people", "plan_first") if k in call.args})
 
 
 @route("POST", "/api/rooms/([^/]+)/check-results", "owner", "web", here=True)

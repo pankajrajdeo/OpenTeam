@@ -25,10 +25,11 @@ import { changed, lookAgain, readChanged, workRoom, markYours } from './changed.
 import { checksPart } from './checks.js';
 import { compareButton } from '../conversation/branches.js';
 import { fileView } from './file-change.js';
-import { findingCards, isOpen, meant, tally } from './findings.js';
+import { findingCards, isOpen, meant } from './findings.js';
 import { large, stepView } from './order.js';
 import { openPull, pullOf } from './pulls.js';
 import { changer, dropRemark, keepRemarks, message, remarksOf, seats, spoken, tell } from './remarks.js';
+import { reviewPart } from './review.js';
 import { lookAtTodo, todo } from './todo.js';
 
 const reading = new Map(); // conversation and piece of work: { on, step, wanted }, for reading in order
@@ -116,6 +117,12 @@ function build(box, roomId, run) {
     findings: [],
     mine: (name) => !!found?.mine?.some((m) => m.name === name), // changed by hand in this conversation
     to: () => to ?? changer(run),
+    show: (f) => {
+      files.get(f.path)?.fold(false);
+      const card = box.querySelector(`[data-finding="${f.id}"]`);
+      if (card) toTop(card);
+      card?.focus({ preventScroll: true });
+    },
     fail: (words) => {
       wrong = words;
       drawTop();
@@ -282,15 +289,7 @@ function build(box, roomId, run) {
           ]
         : []),
       ...(more ? [{ key: 'tools', sign: `${more.textContent}${steps.on}`, make: () => more }] : []),
-      ...(view.findings.some((f) => !isOpen(f))
-        ? [
-            {
-              key: 'tally',
-              sign: tally(view.findings),
-              make: () => h('p', { class: 'quiet small' }, `${tally(view.findings)}.`),
-            },
-          ]
-        : []),
+      ...reviewPart(roomId, found.files.length ? found.review : null, view, () => readChanged(roomId, run)),
       ...elsewhere.map((f) => ({
         key: `finding ${f.id}`,
         sign: f.state,
@@ -623,11 +622,7 @@ function build(box, roomId, run) {
       copy && app.talk?.branch?.files && !app.me?.device
         ? { el: compareButton() }
         : copy
-          ? bringButton(
-              roomId,
-              { files: found.files.length, open, unseen: found.files.filter((f) => !f.seen).length, base: found.base },
-              drawAll,
-            )
+          ? bringButton(roomId, found, view.findings, drawAll)
           : null;
     const said =
       saved ||

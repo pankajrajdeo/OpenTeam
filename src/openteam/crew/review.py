@@ -9,9 +9,11 @@ person pressed, 1 for the result of shared work, 2 for the check inside a group,
 from __future__ import annotations
 
 import json
+import logging
 import time
 
 from ..engine import outcome, prompts
+from ..engine.db import ACTIVE
 from ..projects import folders as projects
 from ..projects import records, states
 from ..system.callers import OWNER, Refused, refuse, shown_name
@@ -27,6 +29,7 @@ ASKED_CHARS = 3_000
 COMMANDS = 30
 MARKED = "\n\n## Earlier in this conversation\n"
 LEFT = "It was checked twice. What is left is yours to decide."
+log = logging.getLogger("openteam")
 
 
 def _count(n: int, word: str) -> str:
@@ -91,12 +94,12 @@ class Reviews:
     # ---- who checks ------------------------------------------------------------------------------------------------
 
     def _able(self, home: dict) -> list[dict]:
-        """The seats that can look at a project without changing it, in the order of the team. The programs without a name come last."""
-        core = self.core
+        """The seats that can look at a project without changing it, in the order of the team, of programs that answer here. The programs without a name come last."""
+        core, ready = self.core, {n for n, s in self.core._agents().items() if s["ok"]}
         seats, own = list(core.tasks.hands(home).values()), json.loads(home.get("crew") or "null") or core.tasks.crew(home["project"])["members"]
         if not own:
-            seats += [{"name": n, "harness": n} for n, s in core._agents().items() if s["ok"] and n not in {x["harness"] for x in seats}]
-        return [s for s in seats if core.adapters.read_only(s["harness"]) and not core.adapters.outside(s["harness"])]
+            seats += [{"name": n, "harness": n} for n in ready if n not in {x["harness"] for x in seats}]
+        return [s for s in seats if s["harness"] in ready and core.adapters.read_only(s["harness"]) and not core.adapters.outside(s["harness"])]
 
     def _maker(self, harness: str) -> str:
         return self.core.adapters.about(harness).maker or harness
@@ -175,7 +178,7 @@ class Reviews:
             # Read again: another press may have come first while git was at work.
             if self.db.one(f"SELECT 1 FROM reviews WHERE state='running' AND home IN ({','.join('?' * len(look['family']))})", *look["family"]):
                 raise refuse("busy", "It is being checked already.", 409)
-            place = room["id"] if room else core._new_room(f"Check by {shown_name(one['name'])}", home["cwd"], home["project"], origin, None if home["lead"] else thread, rules, roster, parent_room=home["id"] if home["lead"] else None,
+            place = room["id"] if room else core._new_room(f"Check by {shown_name(one['name'])}" if home["lead"] else home["name"], home["cwd"], home["project"], origin, None if home["lead"] else thread, rules, roster, parent_room=home["id"] if home["lead"] else None,
                                                            talk=None if home["lead"] else talk, access=home["access"], branch=home["branch"], base=home["base"])
             if not home["lead"] and talk and talk.startswith("room:"):
                 self.db.run("UPDATE rooms SET talk=? WHERE id=? AND talk IS NULL", talk, talk.removeprefix("room:"))
@@ -245,7 +248,7 @@ class Reviews:
         handed, found, why = json.loads(turn["submitted"] or "{}").get("findings"), 0, None
         if state == "done" and handed:
             left = self.db.value("SELECT count(*) FROM findings WHERE state IN ('open','still') AND room=?", row["room"])
-            found = self._points([turn]) or (0 if handed == "none" else int(not left))
+            found = self._points([turn]) or int(handed != "none")
             if not left and not found:
                 self.db.run("UPDATE tasks SET checked=1 WHERE room=? AND kind='member' AND state='done' AND checked IS NULL", row["home"])
         else:
@@ -302,14 +305,16 @@ class Reviews:
 
     # ---- the result of shared work -------------------------------------------------------------------------------------
 
-    def of_work(self, room: dict, run: dict) -> str | None:
-        """All tasks are joined: the result is checked before the lead hears of it. None while that goes on; else what the lead is told.
-        Whatever goes wrong here is said, and never keeps the work."""
+    def of_work(self, run: dict, news: list[dict]) -> list[int] | None:
+        """The tasks of shared work are settled: the whole result is checked before the lead hears of them (handout._wake). None while a
+        second agent checks it; else the notice for the lead, if there is one. Whatever goes wrong here is said, and never holds up the work."""
+        room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
         if self.db.one("SELECT 1 FROM reviews WHERE home=? AND state='running'", room["id"]):
             return None
-        look = self._look(room["id"]) if self.on(room["project"]) else None
+        failed = any(t["state"] in ("failed", "stopped") for t in news)          # the lead hears of it at once, and the check comes at the end
+        look = self._look(room["id"]) if self.on(room["project"]) and not failed else None
         if not look:
-            return ""
+            return []
         now = look["rows"][-1]["id"]
         if look["fresh"] and (look["last"] or {}).get("edit") != now:       # once for each state, also when it failed
             try:
@@ -317,11 +322,22 @@ class Reviews:
                 return None
             except Refused as error:
                 if error.code == "nothing":
-                    return ""
-                if error.code != "twice":
-                    self.db.insert("reviews", home=room["id"], project=room["project"], edit=now, round=0, auto=1, state="failed",
-                                   why=error.message[:1].lower() + error.message[1:].rstrip("."), at=time.time(), ended=time.time())
-        return self.word(room["id"])
+                    return []
+                why = None if error.code == "twice" else error.message[:1].lower() + error.message[1:].rstrip(".")
+            except Exception:
+                log.exception("the result of %s could not be given to a second agent", room["id"])
+                why = "of an error in OpenTeam, written in its log"
+            if why:
+                with self.db.tx():
+                    self.db.insert("reviews", home=room["id"], project=room["project"], edit=now, round=0, auto=1, state="failed", why=why, at=time.time(), ended=time.time())
+        said = self.word(room["id"])
+        if not said:
+            return []
+        said, by = self._lead_hears(room["id"], said)
+        with self.db.tx():
+            if self.core._run(run["id"])["state"] not in ACTIVE:
+                return []
+            return [self.core._message(room["id"], run["id"], "openteam", "notice", said, ["lead"], ref_run=by)]
 
     def word(self, room_id: str, look: dict | None = None) -> str:
         """How the result was checked, in a sentence or two. Empty when nobody was asked to."""
@@ -342,7 +358,7 @@ class Reviews:
     def _left(self, room_id: str) -> list[dict]:
         return [f for f in findings.of(self.core, room_id) if f["state"] in findings.OPEN]
 
-    def lead_hears(self, room_id: str, said: str) -> tuple[str, int | None]:
+    def _lead_hears(self, room_id: str, said: str) -> tuple[str, int | None]:
         """What is added for the lead, and the run whose answer goes along."""
         look = self._look(room_id)
         last, more = look and look["last"], ""
