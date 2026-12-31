@@ -107,6 +107,12 @@
   min-width: 0;
 }
 
+/* what was allowed for longer: the command is what the row is about */
+.mono.allowed-words {
+  color: inherit;
+  font-weight: 600;
+}
+
 /* rows: a name, a second line, and at most a button and a menu at the end */
 #settings-body .rows .what > span,
 .r.bare > .what > span {

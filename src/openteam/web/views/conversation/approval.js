@@ -308,7 +308,7 @@ export function approvalCard(a, many, { place = homeOf(a.room)?.room, title = 'a
   );
   const card = h(
     'section',
-    { class: 'yours-card decides', 'aria-labelledby': title },
+    { class: 'yours-card decides', role: 'group', 'aria-labelledby': title },
     h(
       'header',
       {},

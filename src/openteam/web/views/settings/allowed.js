@@ -7,11 +7,8 @@ import { row, rows } from '../../parts/row.js';
 import { api } from '../../app/server.js';
 import { announce } from '../notices.js';
 
-const named = (text) => {
-  const el = h('span', { class: 'mono' }, text);
-  Object.assign(el.style, { color: 'inherit', fontWeight: '600' }); // the command is what the row is about
-  return el;
-};
+// The command is what the row is about.
+const named = (text) => h('span', { class: 'mono allowed-words' }, text);
 const where = (a) =>
   a.scope === 'project'
     ? 'In every conversation in this project'

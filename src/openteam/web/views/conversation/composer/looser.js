@@ -21,7 +21,7 @@ const WAYS = {
     about: 'Programs decide on their own, inside a fence: nothing outside the project changes',
     heading: 'Let each program decide on its own?',
     words: () =>
-      'Claude Code and Codex then work on their own, inside a fence they cannot leave. Claude Code’s own classifier decides what runs; its commands run in a sandbox and its file tools stay in the project. Codex works in its sandbox, asks for nothing, and does only what the sandbox lets it. Nothing outside the project can be changed, and nothing goes out through the web. What the project’s own files do when run, they do.',
+      'Claude Code and Codex then work on their own, inside a fence they cannot leave: nothing outside the project can be changed, and nothing goes out through the web. Claude Code decides for itself what runs, in a sandbox. Codex asks for nothing and does only what its sandbox lets it. What the project’s own files do when they run, they do.',
   },
 };
 

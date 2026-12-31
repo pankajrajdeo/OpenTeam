@@ -24,6 +24,7 @@
 .waits-card .yours-card > .from {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--s12);
   min-width: 0;
@@ -106,6 +107,9 @@
 }
 .waits-card .awaits {
   padding: 0;
+}
+.waits-card .awaits > p {
+  overflow-wrap: anywhere;
 }
 .waits-card .awaits > .cut {
   justify-self: stretch;

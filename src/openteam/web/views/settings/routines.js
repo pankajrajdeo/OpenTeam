@@ -179,9 +179,10 @@ function decide(r, what, heading, about, words, asks) {
 }
 
 // Why the last run that failed did: its first line.
+// It wraps: what to do about it is often at the end of the line.
 const lastReason = (r) => {
   const why = r.paused === 'failures' && (r.why || r.history.find((one) => one.error)?.error);
-  return why ? h('p', { class: 'cut quiet', dir: 'auto', title: visible(why) }, visible(why.split('\n')[0])) : '';
+  return why ? h('p', { class: 'quiet', dir: 'auto', title: visible(why) }, visible(why.split('\n')[0])) : '';
 };
 
 // The proof can be long: its start is in sight, and the rest is said to be there.

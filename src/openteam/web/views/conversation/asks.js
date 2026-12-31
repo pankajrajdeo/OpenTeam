@@ -71,7 +71,7 @@ export function toolCard(ask, { title = 'asks-title', leave = null } = {}) {
       );
   return h(
     'section',
-    { class: 'yours-card', 'aria-labelledby': title },
+    { class: 'yours-card', role: 'group', 'aria-labelledby': title },
     h(
       'header',
       {},
@@ -138,7 +138,7 @@ export function questionCard(q, many, { title = 'asks-title', answer = null } = 
   }
   return h(
     'section',
-    { class: 'yours-card', 'aria-labelledby': title },
+    { class: 'yours-card', role: 'group', 'aria-labelledby': title },
     h(
       'header',
       {},

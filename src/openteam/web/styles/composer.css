@@ -683,12 +683,29 @@ button.says::after {
 /* Why one does not work may be long: it has a line of its own, under the name. */
 .first-run li > .st.failed {
   grid-area: 2 / 2 / 3 / -1;
+  width: 0; /* its words wrap in the columns of the row and do not widen them */
+  min-width: 100%;
   padding-bottom: var(--s8);
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 .first-run li > .st.failed + .b {
   grid-area: 1 / 3 / 2 / -1;
   justify-self: end;
+}
+/* On a narrow screen any word before a button goes under the name too, so that it is read in full. */
+@media (max-width: 420px) {
+  .first-run li > .st:has(+ .b) {
+    grid-area: 2 / 2 / 3 / -1;
+    width: 0;
+    min-width: 100%;
+    padding-bottom: var(--s8);
+    white-space: normal;
+  }
+  .first-run li > .st:has(+ .b) + .b {
+    grid-area: 1 / 3 / 2 / -1;
+    justify-self: end;
+  }
 }
 /* The first time, under the tasks: who is on this computer. Every row has one height, whatever it says. */
 .first-run.roll {

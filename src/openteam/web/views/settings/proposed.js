@@ -1,4 +1,4 @@
-// A routine or a skill that a member proposes: all of it, with "Add" and "No". Shown at the head of the page where it would be kept.
+// A routine or a skill that a member proposes: all of it, with "Add" and "Do not add". Shown at the head of the page where it would be kept.
 import { h } from '../../parts/element.js';
 import { label } from '../../parts/words.js';
 import { button, plainButton } from '../../parts/button.js';
@@ -50,7 +50,7 @@ export function card(p, tell, added, by = null) {
           'div',
           { class: 'acts' },
           button('Add', () => answer(true), { 'aria-label': `Add: ${p.name}` }),
-          plainButton('No', () => answer(false), { 'aria-label': `No: ${p.name}` }),
+          plainButton('Do not add', () => answer(false), { 'aria-label': `Do not add: ${p.name}` }),
         ),
     wrongAt(key),
   );

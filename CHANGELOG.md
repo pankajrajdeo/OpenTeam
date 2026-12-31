@@ -12,6 +12,7 @@ The first version.
 - Add other agents: OpenCode, Gemini CLI, GitHub Copilot and more, any that speaks ACP, or one behind an A2A address.
 - Second opinion: two members answer on their own and check each other, side by side.
 - Have it checked: an agent of another maker checks a change, read-only and with what was really run, before it counts as done; you decide.
+- Design pass over the newest screens: a failed or paused item says in full why and what to do (wrapping, "Open Accounts" after a sign-in failure), "Do not add" instead of "No", a question that says what stands still, and a first-minute list that holds at 320 px.
 - Shared work with a plan and a board; groups; routines; memory of each project; skills and tool servers (MCP).
 - Organizations: projects with one goal, and what the team remembers for all of them and for each group; nothing crosses between two of them.
 - The first minute: the page opens at once and you can write while the agents are still being asked; a message waits and goes when it is known who can take it. `openteam doctor` says how long the page took.

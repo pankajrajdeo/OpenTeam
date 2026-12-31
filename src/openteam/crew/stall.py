@@ -24,7 +24,7 @@ from ..system.processes import free_memory, tree_memory
 log = logging.getLogger("openteam")
 
 STILL_S = 10 * 60
-QUESTION = "This work stopped. Go on, or stop it?"
+QUESTION = "This work stands still: nobody works on it and nothing waits for you. Go on, or stop it?"
 OPTIONS = ["Go on", "Stop it"]
 ASK = ["Go on", "Stop"]          # about a turn: the words that `lasting.answered` knows
 CALLS = ("command", "read", "edit", "search", "web", "tool", "image")       # the steps that are calls; planning, thinking and saying are not

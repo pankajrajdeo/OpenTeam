@@ -350,6 +350,7 @@ export function endRow(run) {
                 run.why ? `${run.why.says} ${run.why.next}` : reasonOf(run) || 'The program gave no reason.',
               )
             : '',
+          bad && run.why?.reason === 'auth' ? h('a', { class: 'b low', href: '#settings=usage' }, 'Open Accounts') : '',
           again ? button('Write it again', again, { class: 'low' }) : '',
         ),
     // A failure that has a name says what to do; the program's own words stay behind it.

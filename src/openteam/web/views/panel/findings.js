@@ -196,7 +196,11 @@ export const meant = (f) =>
     ? h(
         'p',
         { class: 'quiet small' },
-        f.path ? `${f.path}: there is no such line in the files.` : 'No place in the files was named.',
+        f.path
+          ? f.line
+            ? `${f.path}: there is no such line in the files.`
+            : `${f.path}: no line was named.`
+          : 'No place in the files was named.',
       )
     : h(
         'div',

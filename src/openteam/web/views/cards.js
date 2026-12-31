@@ -145,10 +145,17 @@ function limit({ data }, { id, send }) {
 
 function broke(item, { id, send }) {
   const { state, error } = item.data;
-  return frame(id, 'warn', newsWords(state)?.[1] ?? 'Failed', error ? h('p', { dir: 'auto' }, visible(error)) : '', [
-    button('Mark as read', () => send(`/api/conversations/${encodeURIComponent(item.talk)}/looked`, { on: true })),
-    h('a', { class: 'b main', href: hrefOf(item.talk) }, 'Look at it'),
-  ]);
+  const words = newsWords(state)?.[1] ?? 'Failed';
+  return frame(
+    id,
+    'warn',
+    item.name ? `${words}: ${item.name}` : words,
+    error ? h('p', { dir: 'auto' }, visible(error)) : '',
+    [
+      button('Mark as read', () => send(`/api/conversations/${encodeURIComponent(item.talk)}/looked`, { on: true })),
+      h('a', { class: 'b main', href: hrefOf(item.talk) }, 'Look at it'),
+    ],
+  );
 }
 
 function remember({ data: p }, { id, leave, send }) {
