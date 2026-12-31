@@ -13,6 +13,7 @@ import json
 import re
 import time
 
+from ..crew import stall
 from ..crew.routines import person_spoke, shown_time
 from ..projects import folders as projects
 from ..system import config
@@ -316,10 +317,14 @@ class Lasting:
     def answered(self, turn: dict, text: str, seq: int) -> None:
         """"Stop" leaves everything as it is. Any other word lets the member go on, and it is told what was said."""
         said = text.strip().rstrip(".!").strip().lower()
+        why = stall.NOTES.get((turn["error"] or "").partition(": ")[0])         # OpenTeam stopped it: it went round in circles, and the like
+        if said == "stop" and why:                     # the person ends what went wrong: that is a stop, not a loss
+            return self.core.turns.fail({**turn, "tree": None}, "cancelled", "You chose to stop it. Its files are as they were left.", {})
         if said == "stop":
             return self.core.turns.fail({**turn, "tree": None}, "lost", "OpenTeam stopped during this work, and you chose not to go on. Its files are as they were left.", {})
         told = {} if said == "go on" else {"seqs": json.dumps([*json.loads(turn["seqs"]), seq])}
-        return self._again(turn, 1, NOTE + "\n\nThe person has looked at it and lets you go on.", waits=0, **told)
+        note = NOTE.replace("OpenTeam stopped while you were at work", why) if why else NOTE
+        return self._again(turn, 1, note + "\n\nThe person has looked at it and lets you go on.", waits=0, **told)
 
 
 @route("POST", r"/api/rooms/([^/]+)/instead", "owner", "web")

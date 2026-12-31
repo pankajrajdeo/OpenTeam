@@ -17,6 +17,7 @@ The first version.
 - The first minute: the page opens at once and you can write while the agents are still being asked; a message waits and goes when it is known who can take it. `openteam doctor` says how long the page took.
 - "Waits for you": everything that wants an answer as cards in one list, on the computer and on the phone.
 - Secrets: chat webhook addresses and the keys of more services are removed, and so is every key you gave OpenTeam by its exact value. Text from GitHub, chat colleagues and skill sources loses hidden characters, calls nothing, and says when it tries to give an agent orders. A failed program no longer shows its command line.
+- Runaway work: a member that repeats itself, fails five times in a row, makes very many calls or takes very much memory is stopped and you are asked; a second member waits while memory is short; a failure has a name and says what to do; a member's page says why it shows what it shows; every process a turn started is stopped with it.
 
 **Files and pages**
 

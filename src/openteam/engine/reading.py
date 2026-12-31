@@ -20,7 +20,7 @@ from ..system import config
 from ..system.callers import Principal, Refused, check_int
 from ..system.config import CHATS
 from ..system.routes import route
-from . import awake, interrupt, outcome, prompts
+from . import awake, failures, interrupt, outcome, prompts
 from .db import ACTIVE
 from .posts import gist
 
@@ -64,13 +64,13 @@ class Reading:
                            **({"resume": self.core.adapters.resume_command(s["harness"], s["session_id"], room["cwd"], json.loads(s["session_key"] or "[0,0,null]")[2])}
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self.core._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
-                                               "started", "ended", "error", "until")}, "team": self.core.groups.shown(flow := json.loads(r["flow"] or "null")),
+                                               "started", "ended", "error", "until")}, **failures.why(r), "team": self.core.groups.shown(flow := json.loads(r["flow"] or "null")),
                           "two": comparing.of_run(self.core, r, flow),
                           "quiet": self._quiet(r, turns), "changed": r["id"] in changed, "answers": bool(json.loads(r["policy"]).get("answers")),
                           **({"did": outcome.of_run(self.core, r)} if r["id"] in told else {}),
                           "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
-                                                "error", "started", "ended")}, **({"behind": self.core.turns.behind(t), "waits": self.core.turns.waits(t), "paused": self.core.lasting.paused(t, offer=True)} if t["state"] == "queued" and p.scope not in CHATS else {}),
+                                                "error", "started", "ended")}, **failures.why(t), **({"behind": self.core.turns.behind(t), "waits": self.core.turns.waits(t), "paused": self.core.lasting.paused(t, offer=True)} if t["state"] == "queued" and p.scope not in CHATS else {}),
                            "usage": json.loads(t["usage"] or "{}"),
                            **{k: json.loads(t[k] or "[]") for k in ("seqs", "told")}} for t in turns],
                 "steps": self.core.steps.of_room(room_id), "approvals": self.core.approvals.of_room(room_id),

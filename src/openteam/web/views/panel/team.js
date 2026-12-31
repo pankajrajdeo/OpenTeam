@@ -151,7 +151,11 @@ function nowOf(one) {
         ),
     });
   if (t?.error && !one.now)
-    out.push({ key: 'error', sign: t.error, make: () => h('p', { class: 'error' }, visible(t.error)) });
+    out.push({
+      key: 'error',
+      sign: t.error,
+      make: () => h('p', { class: 'error' }, t.why ? `${t.why.says} ${t.why.next}` : visible(t.error)),
+    });
   if (!t) out.push({ key: 'not', sign: '', make: () => h('p', { class: 'quiet' }, 'Has nothing to do yet.') });
   return out;
 }
