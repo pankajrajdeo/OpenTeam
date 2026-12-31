@@ -266,21 +266,56 @@
   text-wrap: pretty;
 }
 
-/* floating over the page, at the lower right; the whole width on a narrow window */
+/* a sheet along the bottom, right of the list; the view above is shorter by its height (--term-h, --term-left: views/terminal/floating.js) */
+.app.term-docked > :is(.work, .panel) {
+  margin-bottom: var(--term-h);
+}
 .term-float {
   position: fixed;
   z-index: var(--z-float);
-  right: var(--s16);
-  bottom: calc(var(--s16) + env(safe-area-inset-bottom));
+  right: 0;
+  bottom: 0;
+  left: var(--term-left, 0px);
   display: flex;
   flex-direction: column;
-  width: min(760px, calc(100vw - 2 * var(--s16)));
-  height: min(460px, calc(100dvh - 2 * var(--s48)));
+  height: var(--term-h, 40dvh);
+  padding-bottom: env(safe-area-inset-bottom);
   overflow: hidden;
-  border-radius: var(--r-out);
+  border-radius: var(--r-out) var(--r-out) 0 0;
   background: var(--ground);
   box-shadow: var(--float);
   container: panel / inline-size;
+}
+.term-edge {
+  position: absolute;
+  z-index: 2;
+  inset: -4px 0 auto;
+  height: 8px;
+  cursor: row-resize;
+  touch-action: none;
+  outline-offset: -2px;
+}
+.term-edge:focus-visible {
+  outline-color: transparent;
+}
+.term-edge::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0;
+}
+.term-edge:focus-visible::after,
+.sizing .term-edge::after {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .term-edge:hover::after {
+    opacity: 1;
+  }
 }
 .term-float[hidden] {
   display: none;

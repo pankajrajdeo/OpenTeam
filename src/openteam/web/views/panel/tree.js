@@ -15,6 +15,7 @@ import { api } from '../../app/server.js';
 import { homeOf } from '../conversation/talk.js';
 import { GROUP_ICONS, groupOf, middle } from './file-names.js';
 import { editorItems } from './outside.js';
+import { moveDialog } from './move.js';
 import { upload } from './viewer.js';
 
 const EVERY = 3500; // between two looks for changes made outside
@@ -480,6 +481,7 @@ function make(room, hands) {
               },
               { line: true },
               { title: 'Rename', icon: 'edit', keys: 'F2', act: () => rename(r) },
+              { title: 'Move to…', icon: 'folder', act: () => moveDialog(at(room), r, (into) => moveTo(r.path, into)) },
               { title: 'Delete…', icon: 'trash', bad: true, act: () => ask(r) },
               { line: true },
             ]
@@ -650,6 +652,15 @@ function make(room, hands) {
     }
   });
 
+  async function moveTo(from, into) {
+    busyAt = Date.now();
+    const result = await api(`${at(room)}/tree-do`, { do: 'move', path: from, to: into });
+    if (into) toggle(into, true);
+    await Promise.all([read(dirOf(from)), read(into)]);
+    v.hands.moved(from, result.path);
+    told(result, `Moved ${last(result.path)} into ${into || 'the project folder'}.`);
+  }
+
   async function dropped(e, into) {
     marked = null;
     mark();
@@ -659,11 +670,7 @@ function make(room, hands) {
       if (mine) {
         const from = JSON.parse(mine).path;
         if (JSON.parse(mine).room !== room || dirOf(from) === into) return;
-        const result = await api(`${at(room)}/tree-do`, { do: 'move', path: from, to: into });
-        if (into) toggle(into, true);
-        await Promise.all([read(dirOf(from)), read(into)]);
-        v.hands.moved(from, result.path);
-        told(result, `Moved ${last(result.path)} into ${into || 'the project folder'}.`);
+        await moveTo(from, into);
         return;
       }
       const files = [...e.dataTransfer.files];

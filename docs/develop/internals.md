@@ -413,7 +413,7 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 
 - `web/` is served without sign-in: `app/`, `views/`, `parts/`, `styles/`, `voice/`, `assets/` (layout in [AGENTS.md](../../AGENTS.md)). `app/theme.js` runs before drawing.
 - `index.html` gets `/v/<mark>/` before its scripts, styles and pictures, from names, sizes and times of all files (`http.py:_mark`). A module's own asset names go through `asset()` in `parts/element.js`.
-- The terminal (`views/terminal/`): `link.js` holds the terminals of the page and their one stream, `screen.js` loads xterm.js from `assets/vendor` the first time and makes its style elements constructed sheets and its letter colours style properties, so the content policy stays as it is; `deck.js` draws tabs, panes, find and the saved commands (`saved.js`); `floating.js` is the one not tied to a conversation; `panel/terminal.js` is the panel's tab and the Control ` key.
+- The terminal (`views/terminal/`): `link.js` holds the terminals of the page and their one stream, `screen.js` loads xterm.js from `assets/vendor` the first time and makes its style elements constructed sheets and its letter colours style properties, so the content policy stays as it is; `deck.js` draws tabs, panes, find and the saved commands (`saved.js`); `floating.js` is the one not tied to a conversation, a sheet along the bottom that shortens `.work` and `.panel` by `--term-h` (the height, kept in the browser; its top edge is a separator); `panel/terminal.js` is the panel's tab and the Control ` key.
 - To work without spending quota, see the trial daemon in [AGENTS.md](../../AGENTS.md).
 
 ## Chat apps
