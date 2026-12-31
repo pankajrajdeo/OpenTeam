@@ -6,6 +6,8 @@ What changes for somebody who updates. Versions before 1.0 may change anything, 
 
 The first public version.
 
+- Second opinion: with one press two members of different programs answer the same question on their own and check each other. Both answers stand side by side, with what they agree on and where they differ below them, also on the phone and in the exported file. When a check cannot be read as a list, it is shown as text.
+- The first screen asks for one thing: an AI to connect where none is ready, otherwise a first task in plain words. The first task makes the team from the programs you have, and "Undo" takes that back. "Getting started" is gone.
 - What the team learns about a project is remembered by itself, for members of every program, and you can undo each piece. It waits for your yes where words of others were involved, such as a web page or a colleague's message. Longer notes are plain Markdown files that you can read and edit.
 - Everybody has a face: 103 ready-made pictures to choose from, or one of your own, for each member, the Team lead and yourself.
 - Other agents can join the team: OpenCode, Gemini CLI, Pi and more from a list, any program that speaks ACP, and any agent behind an address that speaks A2A, such as one on LangSmith. OpenCode and a local LangGraph server were tried with real turns, the others were not yet.

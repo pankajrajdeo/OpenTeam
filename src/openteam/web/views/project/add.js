@@ -67,7 +67,7 @@ export function addProject(done = () => {}, asks = '') {
   };
   draw();
   // One button for what most people want; a path, a new folder and GitHub are the other ways.
-  const other = h('details', { class: 'more' }, h('summary', {}, asks ? 'Find it here' : 'Other ways'),
+  const other = h('details', { class: 'more' }, h('summary', {}, asks ? 'Find it in a list' : 'Other ways'),
     h('div', { class: 'stacked' }, asks ? '' : segments('What kind of project', [['have', 'My folder'], ['empty', 'New folder'], ['github', 'GitHub']], kind, (value) => { kind = value; own = own && !!name.value; draw(); }), spot));
   const chosen = h('p', { class: 'small', role: 'status' });
   const add = submit(asks ? 'Use this folder' : 'Add project');

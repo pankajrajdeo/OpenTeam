@@ -19,6 +19,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `engine/sessions.py` | `core.sessions`: the tokens of the doors and of the page |
 | `crew/members.py` | `core.crew`: named members, which agents may be used, who leads, and the check of seats (`_roster`) |
 | `crew/saved_teams.py` | Groups (saved teams): the list, who may be in them, the ways of working and the questions to the person (see Groups). `channels/teams.py` is Microsoft Teams |
+| `crew/comparing.py` | Where two members who check each other agree and where they differ (see Groups) |
 | `crew/tasks.py` | Shared work: the team of a project, its lead, and the list of tasks (see Shared work) |
 | `crew/handout.py` | The part of `Tasks` that starts tasks, reminds, and wakes the lead |
 | `crew/joining.py` | The part of `Tasks` that joins finished work, and `bring` and `settle` between the team's copy and the project |
@@ -228,6 +229,8 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 Groups, members and coding agents share one set of names: `core.crew.name_free`. A member that is renamed is renamed in the groups. A group gives no rights: `ready(name, write)` returns the seats, of which only the one that `works` may write, and only if the caller may let it.
 
 **Starting.** `start_team(team=NAME, write=False)` on MCP and in the core, `@NAME` in `say_in_thread` (page, chat apps and `openteam group run`). With several members, `@NAME` makes a lead room whose run waits and a room for the group under it; the lead's only turn is the summing up. `rooms.team` is the copy the room was made with. The same group called again in a conversation goes on in its room, unless its `version` is another one by then.
+
+**Two who check each other** (`crew/comparing.py`). Only for `deliberation` with exactly two members, begun on the page (door `web`); chat apps and MCP work as before. In the phase `open` `submit_result` also asks for `claims` (the statements that the answer stands on), in `settle` for `compare` (`[{claim, mine?, verdict: agree|differ|changed, why}]`, one entry for each statement of the other). Code joins the two, no model does: a statement that either of them disputes is a difference. One entry that makes no sense makes the whole list of that member unreadable, because the entry left out could be the one that disagrees; the check is then shown as text. `flow.rounds_of` says which round each phase was. A run in `GET /api/rooms/ID` has `two`: `{names, open, settle, asked, read, agree: [{text, changed}], differ: [{sides: {NAME: {text, why}}}], left}`; `left` counts statements that nobody compared. The page draws it in `views/conversation/two.js`, the export with `comparing.lines`, and the lead is told not to repeat it.
 
 **Without saving.** `way` in a message makes a group of the members in `to` for this conversation (`unsaved`), with the rights and limits of a saved one. The order of the names gives the parts: `relay` with two works, checks; with more plans, works, checks; `review` works, then checks; `deliberation` all check. Its `version` comes from the members and the way, so the same members go on in the same room.
 
