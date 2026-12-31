@@ -8,6 +8,7 @@ from ..system import config
 from ..system.callers import Refused
 from ..system.config import CHATS
 from ..system.redact import redact
+from . import failures
 from .db import ACTIVE, LIVE
 
 MODES = ("parallel", "deliberation")
@@ -174,7 +175,7 @@ class Runs:
         said = short if room["lead"] or wanted else ""
         if (room["lead"] or state != "done" or error or wanted) and not self.core.routines.quiet(run["id"]):
             self.core._deliver(room["id"], run["id"], "result" if ended or (short and state == "done") else "failure",
-                               "\n\n".join(filter(None, [ended, said, error])) or f"The run ended: {state}.")
+                               "\n\n".join(filter(None, [ended, said, error, (failures.named(state, error) or {}).get("next")])) or f"The run ended: {state}.")
         if not run["parent_run"]:
             self.core.accounts.share.ended(run)
         if run["policy"].get("answers"):

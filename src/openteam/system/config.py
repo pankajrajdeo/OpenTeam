@@ -24,7 +24,8 @@ DEFAULTS = {
              "models": [],        # models its teams may use; empty means any
              "max_teams": 3},     # team runs it may start for one request
     "limits": {"seats": 6, "turns": 24, "minutes": 30, "turn_minutes": 15,
-               "hours": 4, "runs_per_hour": 40, "auto_per_day": 60, "parallel_turns": 8, "tasks_at_once": 3},
+               "hours": 4, "runs_per_hour": 40, "auto_per_day": 60, "parallel_turns": 8, "tasks_at_once": 3,
+               "tool_calls": 500},
     "slack": {"runs_per_day": 40},
     "teams": {"runs_per_day": 40},
     "telegram": {"runs_per_day": 40},

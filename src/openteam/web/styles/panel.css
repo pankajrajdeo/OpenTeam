@@ -400,6 +400,33 @@ a.ov-row {
 .member-head .card-head > div {
   flex: 1 1 160px;
 }
+.member-why {
+  display: grid;
+  gap: var(--s8);
+  margin-bottom: var(--s24);
+}
+.member-why h3 {
+  margin: 0;
+}
+.why-list {
+  display: grid;
+  gap: var(--s8);
+  font-size: var(--t14);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.why-list li:has(> .st) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4) var(--s8);
+}
+.why-list .st {
+  white-space: normal;
+}
+.why-list time {
+  font-variant-numeric: tabular-nums;
+}
 .line-now {
   display: flex;
   align-items: center;

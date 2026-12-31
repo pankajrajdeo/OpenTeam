@@ -343,9 +343,19 @@ export function endRow(run) {
           bad ? state('failed', endWords(run)) : said ? '' : h('span', {}, `${endWords(run)}.`, used ? ` ${used}` : ''),
           lines.length ? '' : change,
           run.findings ? linkButton(`See ${count(run.findings, 'finding')}`, () => changesPanel(run.home.room.id)) : '',
-          bad ? h('span', { class: 'why' }, reasonOf(run) || 'The program gave no reason.') : '',
+          bad
+            ? h(
+                'span',
+                { class: 'why' },
+                run.why ? `${run.why.says} ${run.why.next}` : reasonOf(run) || 'The program gave no reason.',
+              )
+            : '',
           again ? button('Write it again', again, { class: 'low' }) : '',
         ),
+    // A failure that has a name says what to do; the program's own words stay behind it.
+    bad && run.why && reasonOf(run)
+      ? fold(`own${run.id}`, 'What the program said', h('div', { class: 'prose', dir: 'auto' }, reasonOf(run)))
+      : '',
     lines,
   );
 }

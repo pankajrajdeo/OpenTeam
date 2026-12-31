@@ -21,7 +21,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `sessions.py`, `shelf.py`, `yours.py` | Tokens; pin, archive, export; what waits for the person |
 | `lasting.py`, `interrupt.py`, `awake.py` | Work that lasts and goes on after a failure; a message that counts now; keeping the Mac awake |
 | `backs.py`, `branches.py` | Going back to a point; branches of a conversation |
-| `outcome.py`, `waiting.py` | What a piece of work did; what others ask for |
+| `outcome.py`, `failures.py`, `waiting.py` | What a piece of work did; why a failure failed, in a few named reasons; what others ask for |
 
 ### crew/, how members and people work together
 
@@ -72,7 +72,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `system/install.py`, `unit.py`, `app.py`, `client.py` | launchd and systemd, registration, doctor; `unit.py` is the Linux part: the user unit, desktop and WSL detection, the browser in WSL; the Mac app (`macapp/*.swift`); the command line's calls to the daemon |
 | `system/checkup.py` | "Check everything" in the settings (the doctor) and the question for a newer version |
 | `system/acts.py` | Steps as people see them; judging commands; files whose change needs its own yes |
-| `system/redact.py`, `outside.py`, `trust.py`, `processes.py`, `watch.py` | Secret patterns, and `know`/`know_named` (values that are known as secrets, in four spellings, longest first; fed by `tools.known`, `clean_env`, a login's `keys.json`, a sign-in header); text of others (`tidy` takes out hidden characters, `quote` breaks `$name`, `@file`, `/command`, `steers` names injection phrases; `prompts.frame(strange=True)`, `waiting.add`, `skill_sources.warnings` use them); certificates; process groups and `failure()` (what a failed child may say: no command line, query or key, one line); `openteam watch` |
+| `system/redact.py`, `outside.py`, `trust.py`, `processes.py`, `watch.py` | Secret patterns, and `know`/`know_named` (values that are known as secrets, in four spellings, longest first; fed by `tools.known`, `clean_env`, a login's `keys.json`, a sign-in header); text of others (`tidy` takes out hidden characters, `quote` breaks `$name`, `@file`, `/command`, `steers` names injection phrases; `prompts.frame(strange=True)`, `waiting.add`, `skill_sources.warnings` use them); certificates; trees of processes and their memory, the free memory of the computer, and `failure()` (what a failed child may say: no command line, query or key, one line); `openteam watch` |
 | `__main__.py` | The `openteam` command |
 
 ## HTTP API
@@ -341,6 +341,10 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - **The fifth** (setting `keep_fifth`, default on): `pause.held(core, seats)` holds only work that nobody asked for just now (routines, goals, check-backs, waking a lead) while a window of a subscription login is over 80%. Windows of one model (", " in the name) do not count.
 - **Stall** (`crew/stall.py`): unsettled shared work with no turn, question, approval, check-back, join, open task of a person, `not_before` or full login for `STILL_S` wakes the lead once, then asks "Go on" or "Stop it". State is setting `stall:RUN`, keyed by what was done, so one standstill is asked about once.
 - `core.turns.waits(turn)` is the page's sentence; `lasting.in_vain(room)` is asked before a check-back or redo.
+- **A turn that goes round in circles** (`crew/stall.py` `Watch`, kept at `core.steps.watch`, fed by `Steps.record`). Only a top-level call that has just ended counts (`CALLS`: command, read, edit, search, web, tool, image; not `room: ` tools). The same call (kind, title, input, diff) with the same result (state, exit, output with its numbers left out, so a time is no news) three times among the last ten, or five failed calls in a row, or `limits.tool_calls` (500) calls of the whole work since the person last wrote in it (counted after each ten of the turn), or a process tree over 8 GB (at most half the memory; read every 10 s by `Scheduler._memory`) sets `Watch.stopped[turn]` and the cancel signal. `Scheduler._work` then calls `stall.stopped`: the turn is `lost` with `error` `stuck|calls|memory: …`, and the person is asked "Go on" or "Stop" as after a cut-off (`lasting.asked`/`answered`, the note names the reason). "Stop" is a `cancelled` turn. State is in memory and ends with the turn.
+- **Memory.** `Turns.full` refuses a place while another turn is at work and `processes.free_memory()` (macOS `kern.memorystatus_level`, Linux `MemAvailable`, good for 2 s) is under 1 GiB: "Starts when there is more free memory." A turn alone always begins. Time stands still meanwhile, as for any wait for a place.
+- **Process trees.** `processes.kill_group` remembers every process it sees below the leader (pid with its start time, from one `ps` table), sends TERM, then KILL, and looks again after 0.3, 0.7, 1.5 and 2.5 s, so a child that left the group or whose parent has gone is stopped too.
+- **Named failures** (`engine/failures.py`): `reason(state, error)` is one of `auth quota capacity network filter model context program timeout stalled`, or none. `reading.room` gives each run and turn `why: {reason, says, next}`; the chat apps get `next` after the error text. The program's own words are never replaced.
 
 ## Logins and limits
 

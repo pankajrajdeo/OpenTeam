@@ -5,6 +5,7 @@ import json
 import time
 from pathlib import Path
 
+from ..crew.stall import Watch
 from ..system.callers import Refused
 from ..system.redact import redact
 from ..system.routes import route
@@ -38,6 +39,7 @@ def _clean(value, most: int = TEXT):
 class Steps:
     def __init__(self, core):
         self.core, self.db = core, core.db
+        self.watch = Watch(core)
 
     def record(self, turn_id: int, step: dict) -> None:
         """Add a step, or bring the one with the same key up to date. `picture` is (kind, bytes) or a path."""
@@ -77,6 +79,7 @@ class Steps:
             self.core._event("step", turn["room"], turn["run"], self.shown(row))
         if turn["tree"] and row["kind"] in CHANGES and not row["parent"] and state in ("done", "failed"):
             self.core.states.after_step(row)
+        self.watch.step(turn, row)
 
     def shown(self, row: dict) -> dict:
         """One line about a step. The latest plan comes whole; the rest of the details are fetched when a step is opened."""
@@ -107,6 +110,7 @@ class Steps:
 
     def close(self, turn_id: int, state: str) -> None:
         """A turn has ended, so nothing of it runs any more."""
+        self.watch.forget(turn_id)
         self.db.run("UPDATE steps SET state=?, ended=? WHERE turn=? AND state='running'", state, time.time(), turn_id)
         self.db.run("DELETE FROM events WHERE type='step' AND at<?", time.time() - EVENT_S)
 

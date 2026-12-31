@@ -97,7 +97,9 @@ export function timeline() {
       if (!(wrote.get(key) < m.seq)) wrote.set(key, m.seq);
     }
   const errors = new Map(
-    rooms().flatMap((r) => r.runs.filter((run) => run.state === 'failed').map((run) => [run.id, run.error ?? ''])),
+    rooms().flatMap((r) =>
+      r.runs.filter((run) => ['failed', 'timeout'].includes(run.state)).map((run) => [run.id, run.error ?? '']),
+    ),
   );
   const backs = rooms().flatMap((room) =>
     (room.backs ?? []).map((back) => ({
