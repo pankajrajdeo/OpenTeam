@@ -15,7 +15,7 @@ import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { fileContext } from '../panel/viewer.js';
-import { toolsActs } from '../project/blocked.js';
+import { beside, toolsActs } from '../project/blocked.js';
 import { announce } from '../notices.js';
 import { fail, write } from './compose.js';
 import { fold, said } from './message.js';
@@ -133,7 +133,7 @@ function goBack(m, kind) {
     ways.replaceChildren(h('h3', { 'aria-hidden': 'true' }, 'What goes back'), all);
     if (!found.why) return undefined;
     for (const input of all.querySelectorAll('input:not([value=talk])')) input.disabled = true;
-    return ways.append(h('p', { class: 'why' }, found.why), toolsActs());
+    return ways.append(h('p', { class: 'why' }, beside(found.why)), toolsActs());
   }
 
   // What would happen, for the present choice. An answer to an earlier choice is passed over.
@@ -152,7 +152,7 @@ function goBack(m, kind) {
     const first = !found;
     found = now;
     if (what && what !== 'talk' && found.why) ways.replaceChildren();      // it became impossible meanwhile
-    if (inside && (found.why || !found.files.length)) return about.replaceChildren(...(found.why ? [h('p', {}, found.why), toolsActs()] : files(found)));
+    if (inside && (found.why || !found.files.length)) return about.replaceChildren(...(found.why ? [h('p', {}, beside(found.why)), toolsActs()] : files(found)));
     what = found.why ? 'talk' : what ?? found.what;
     if (what !== found.what) return read();
     drawWays();

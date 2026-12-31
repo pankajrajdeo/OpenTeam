@@ -299,6 +299,8 @@ ALTER TABLE memory_proposals ADD COLUMN title TEXT;
 ALTER TABLE memory_proposals ADD COLUMN about TEXT;
 ALTER TABLE memory_proposals ADD COLUMN kind TEXT;
 ALTER TABLE memory_proposals ADD COLUMN reason TEXT;
+""", """
+ALTER TABLE routines ADD COLUMN web INTEGER NOT NULL DEFAULT 1;
 """]
 
 # What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this

@@ -18,7 +18,7 @@ import { announce } from '../notices.js';
 import { memberPanel } from '../panel/member.js';
 import { fileCards, fileContext } from '../panel/viewer.js';
 import { doAgain } from '../talk-actions.js';
-import { toolsActs } from '../project/blocked.js';
+import { beside, toolsActs } from '../project/blocked.js';
 
 export const said = (m) => (m.sender === 'human' ? m.text.split(/\n\n## (?:Earlier in this conversation|What GitHub says)\n/)[0] : m.text);
 const contextOf = (m) => fileContext(m.home.room.id, m.files ?? [], { root: m.home.room.cwd });
@@ -138,7 +138,7 @@ function theirs(m, more) {
 export function entry(m, { same, last, open, turn, held, more }) {
   const key = `m${m.seq}`;
   const to = m.recipients.filter((r) => r !== 'human');
-  if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, h('span', {}, linked(m.text.replace(/^(The work is split into \d+ tasks?):\n[\s\S]*/, '$1.')))),
+  if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, h('span', {}, linked(beside(m.text).replace(/^(The work is split into \d+ tasks?):\n[\s\S]*/, '$1.')))),
     m.sender === 'openteam' && /command line tools of Apple/.test(m.text) ? toolsActs() : '');
   if (m.sender === 'human') return m.who ? theirs(m, more) : mine(m, held, more);
   if (m.kind === 'note') return folded(key, `${capital(who(m.sender))} to ${everyone(to)}: ${m.text.split('\n')[0].slice(0, 90)}${m.text.length > 90 ? '…' : ''}`, m);

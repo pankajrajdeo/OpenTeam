@@ -333,5 +333,16 @@ def test_do_this_again_is_never_allowed_more_than_the_conversation_was(stage, re
         stage.finish(room)
         found = core.routines.again(WEB, room)
         assert (found["access"], found["text"], found["project"]) == (filled, f"Sum up the week ({chosen}).", "site"), chosen
+    assert found["web"] is True
+    core.conversations.set_web(WEB, room, False)
+    assert core.routines.again(WEB, room)["web"] is False
+    seen = []
+    stage.act = lambda seat, spec, tools: seen.append(spec.web) or "ok"
+    core.save_member(WEB, name="Ada", harness="claude", web=True)         # her own right does not open what the routine closed
+    form = {"name": "No web", "text": "Look.", "to": "Ada", "project": "site", "when": {"every": "day", "at": "09:00"}, "web": False}
+    ident = routes.find("POST", "/api/routines")[0](routes.Call(None, core, WEB, form))["id"]      # as the page sends it
+    stage.finish(core.routines.run_now(WEB, ident)["room"])
+    assert seen == [False]
+    core.routines.delete(WEB, ident)
     core.set_access(WEB, room, "read")                      # the person took it back since
     assert core.routines.again(WEB, room)["access"] == "read" and not core.routines.list(WEB)["routines"], "nothing is saved"
