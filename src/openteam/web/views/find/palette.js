@@ -12,7 +12,7 @@ import { fits, found } from '../settings/finds.js';
 import { GROUPS } from '../settings/map.js';
 import { address } from '../settings/page.js';
 import { talks, waitsForYou } from '../talks.js';
-import { showKeys } from './keys.js';
+import { lettersOn, NEXT, showKeys, toNextWaiting } from './keys.js';
 
 const WAIT = 140;
 let box = null;
@@ -32,10 +32,11 @@ function starts() {
   const setting = (title, page, words) => ({ key: title, glyph: 'plus', title, words, act: to(address(page, { do: 'new' })) });
   return [
     { key: 'new', glyph: 'plus', title: 'New conversation', words: 'start write ask task chat', act: to('#new') },
+    ...(talks().some(waitsForYou) ? [{ key: 'next', glyph: 'hand', title: 'Next conversation that waits', words: 'jump answer allow for you', kbd: NEXT, act: toNextWaiting }] : []),
     ...(app.me?.projects ?? []).map((p) => ({ key: `new ${p.name}`, glyph: 'plus', title: `New conversation in ${p.name}`, words: 'start write ask task', act: () => { hooks.choose(p.name); location.hash = 'new'; } })),
     ...(here ? [setting('New routine', 'routines', 'schedule add every day'), setting('New member', 'crew', 'agent add'), setting('New group', 'teams', 'add team'), setting('Add a project', 'projects', 'folder new')] : []),
     { key: 'archived', glyph: 'archive', title: 'Archived conversations', words: 'old hidden', act: to('#archived') },
-    { key: 'keys', glyph: 'command', title: 'Keys', words: 'keyboard shortcuts help', act: showKeys },
+    { key: 'keys', glyph: 'command', title: 'Keys', words: 'keyboard shortcuts help', kbd: lettersOn() ? '?' : '', act: showKeys },
   ];
 }
 
@@ -44,7 +45,7 @@ const ranked = (all, typed, most) => all.map((i) => [fits(typed, i.title, i.word
 function groups(typed) {
   const known = talks();
   if (!typed) {
-    return [['Conversations', known.slice(0, 6).map(talk)], ['Start something', starts().slice(0, 1)],
+    return [['Conversations', known.slice(0, 6).map(talk)], ['Start something', starts().filter((s) => ['new', 'next', 'keys'].includes(s.key))],
       ['Settings', GROUPS.filter((g) => !(g.here && app.me?.device)).map((g) => ({ key: g.id, glyph: 'settings', title: (app.me?.device && g.away) || g.title, act: to(address(g.id)) }))]];
   }
   const named = ranked(known.map((t) => ({ ...talk(t), words: t.project })), typed, 6);
@@ -72,7 +73,7 @@ function draw() {
   if (!items.some((i) => i.key === chosen)) chosen = items[0]?.key ?? '';
   list.replaceChildren(...parts.map(([title, own], n) => h('div', { role: 'group', 'aria-labelledby': `go-group-${n}` }, h('h3', { id: `go-group-${n}` }, title), own.map((i) => h('div', {
     role: 'option', id: idOf(i), 'data-key': i.key, class: 'go', 'aria-selected': 'false', onclick: () => take(i), onpointermove: () => { if (chosen !== i.key) { chosen = i.key; mark(); } } },
-  icon(i.glyph), h('span', { class: 'what' }, h('span', { class: 'cut', dir: 'auto' }, i.title), i.about ? h('small', { class: 'cut', dir: 'auto' }, i.about) : ''))))));
+  icon(i.glyph), h('span', { class: 'what' }, h('span', { class: 'cut', dir: 'auto' }, i.title), i.about ? h('small', { class: 'cut', dir: 'auto' }, i.about) : ''), i.kbd ? h('kbd', {}, i.kbd) : '')))));
   const looking = typed && hits.words !== typed;
   said.textContent = hits.problem && typed ? 'The texts of the conversations could not be searched just now.' : items.length ? '' : looking ? 'Looking…' : `Nothing found for “${typed}”.`;
   said.hidden = !said.textContent;
@@ -103,7 +104,8 @@ function build() {
   input = h('input', { type: 'text', role: 'combobox', 'aria-label': 'Go to a conversation, a project or a setting, or start something', 'aria-expanded': 'true', 'aria-controls': 'go-list', 'aria-autocomplete': 'list', placeholder: 'Go to… or start something', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'go' });
   list = h('div', { id: 'go-list', role: 'listbox', 'aria-label': 'What fits' });
   said = h('p', { class: 'quiet', role: 'status' });
-  box = h('dialog', { class: 'palette', 'aria-label': 'Go to' }, h('div', { class: 'with-i' }, icon('search', 's'), input), list, said, h('p', { class: 'sr', role: 'status' }));
+  box = h('dialog', { class: 'palette', 'aria-label': 'Go to' }, h('div', { class: 'with-i' }, icon('search', 's'), input), list, said, h('p', { class: 'sr', role: 'status' }),
+    h('p', { class: 'foot quiet', 'aria-hidden': 'true' }, '↑↓ choose · ↵ open · Esc close'));
   input.addEventListener('input', () => {
     chosen = '';
     const typed = input.value.trim();

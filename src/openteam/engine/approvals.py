@@ -50,6 +50,9 @@ class Approvals:
                 clean["secret"] = True
         # Added after the comparison above: these are OpenTeam's own words and no part of the action.
         clean.update(touches(kind, clean, hidden))
+        undo = self.core.states.would_undo(turn_id, kind, detail)
+        if undo is not None:
+            clean["undo"] = undo
         with self.db.changed:
             turn = self.db.one("SELECT * FROM main.turns WHERE id=?", turn_id)
             if not turn or turn["state"] != "running":

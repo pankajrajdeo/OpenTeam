@@ -50,6 +50,7 @@ def test_one_yes_is_for_one_action_and_a_yes_for_the_task_only_for_the_like_of_i
     room, heard = asking(stage, command("make test"), command("make test"), command("make test"), edit("a.py"), edit("b.py"), command("rm -r x"), command("ls"))
     first = pending(stage)
     assert (first["state"], first["title"], first["seat"]) == ("pending", "Run make test", "lead") and not heard
+    assert first["detail"]["undo"] is True and not stage.core.states.would_undo(first["turn"], "edit", {"path": "../outside, .git/config"})       # said only when so
     assert answer(stage, True)["state"] == "allowed"                     # once
     until(lambda: heard)
     assert pending(stage)["id"] != first["id"]

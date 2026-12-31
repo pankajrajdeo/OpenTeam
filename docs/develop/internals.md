@@ -110,7 +110,7 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `GET /api/chats` | W | Places a routine can post to |
 | `GET /api/events?after=&room=` | O W C | Server-sent events; `Last-Event-ID` resumes; a comment line every 15 s |
 | `GET /api/deliveries`, `POST /api/deliveries/ID` `{state, remote_id?, error?}` | O C | A chat app takes and settles its own posts |
-| `POST /api/approvals/ID` `{allow, scope?, note?, edited?}` P | W C | Yes or no |
+| `POST /api/approvals/ID` `{allow, scope?, note?, edited?}` P | W C | Yes or no. An approval's `detail.undo`: whether a kept copy lets the change be undone (of a command: its changes to kept files) |
 | `GET /api/approvals/ID/original` | H | The unmasked text of a cut or masked action |
 
 ### Members, groups, settings

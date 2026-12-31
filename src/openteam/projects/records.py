@@ -84,6 +84,26 @@ def is_record(repo: str) -> bool:
     return Path(repo).parent == root()
 
 
+def would_keep(top: str, path: str) -> bool:
+    """Whether a state of the folder `top` holds the file at `path`, so that a change to it can be undone. It need not be there yet."""
+    full, base = Path(os.path.realpath(path)), Path(os.path.realpath(top))
+    if full == base or not full.is_relative_to(base):
+        return False
+    parts = full.relative_to(base).parts
+    above = [base.joinpath(*parts[:i]) for i in range(1, len(parts))]
+    if ".git" in parts or any(os.path.lexists(a / ".git") for a in above):          # a project with a history of its own
+        return False
+    if not of(top):                     # git keeps all but what it is told to ignore
+        return folders.git(top, "check-ignore", "-q", "--", str(full)).returncode == 1
+    if NOISE.match(full.name) or any(p.startswith(".") or PROGRAMS.match(p) for p in parts[:-1]) or any((a / "pyvenv.cfg").exists() for a in above):
+        return False
+    try:
+        info = full.lstat()
+    except OSError:                     # a new file
+        return not (full.name.startswith(".") or _secret(str(full), full.name))
+    return _why_not(str(full), full.name, info) is None
+
+
 def refused(folder: str) -> str | None:
     """Why no state of this folder is kept, whatever is in it. The words follow a colon."""
     real, home = Path(os.path.realpath(folder)), Path.home().resolve()

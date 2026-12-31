@@ -22,6 +22,10 @@
 .yours-card .careful { display: flex; gap: var(--s8); font-weight: 500; } .yours-card .careful svg { color: var(--bad); }
 .yours-card .below { flex: none; margin-inline: auto; color: var(--quiet); }
 .yours-card > .acts { flex: none; justify-content: flex-end; padding: var(--s8) var(--s16) var(--s16); }
+.yours-card > .undo, .yours-card > .why-not { flex: none; padding: var(--s8) var(--s16) 0; }
+.key-hint, .answer > kbd { display: none; }
+.asks.keyed .key-hint { display: block; flex: none; margin-top: calc(-1 * var(--s8)); padding: 0 var(--s16) var(--s8); font-size: var(--t12); text-align: end; }
+.asks.keyed .answer > kbd { display: inline; margin-right: var(--s8); font-weight: 400; }
 .yours-card .inner > .more > .stacked > .acts { justify-content: flex-start; }
 .answers { display: grid; flex: 0 1 auto; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); grid-auto-rows: max-content; gap: var(--s8); min-height: 60px; padding: 2px var(--s16) var(--s16); overflow-y: auto; overscroll-behavior: contain; }
 .answers.short { grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); } .answers.short > .answer { text-align: center; }
@@ -34,7 +38,9 @@
 @media (max-width: 700px) {
   .dock > .col { padding-left: calc(var(--s8) + env(safe-area-inset-left)); padding-right: calc(var(--s8) + env(safe-area-inset-right)); }
   .yours-card .more .acts > * { flex: 1; min-width: 0; height: auto; white-space: normal; line-height: 1.3; }
+  .yours-card.decides > .acts { flex-wrap: wrap; justify-content: space-between; } .yours-card.decides > .acts > .first { flex-basis: 100%; margin-left: 0; } .yours-card.decides > .acts > .main { margin-left: auto; }
 }
+@media (max-width: 700px), (pointer: coarse) { .asks.keyed .key-hint, .asks.keyed .answer > kbd { display: none; } }
 /* While something waits for the person, the card has the room, and the conversation above keeps its share. */
 .dock:has(.yours-card) { max-height: min(72dvh, 100dvh - 144px); }
 .dock:has(.yours-card) > .col { display: flex; flex-direction: column; } .dock .col > * { flex: none; }
@@ -42,6 +48,7 @@
 @media (max-height: 700px) { .yours-card:not(.decides) { max-height: 50dvh; } }
 /* On a short screen a yes or no comes before a message: the box waits until it is given. */
 @media (max-height: 560px) { .dock:has(.decides) .composer { display: none; } }
+@media (max-height: 700px) { .dock:has(.why-not:not([hidden])) .composer { display: none; } }        /* the reason is being written, not a message */
 @media (max-height: 480px) { .dock { padding-bottom: calc(var(--s8) + env(safe-area-inset-bottom)); } .dock:has(.yours-card) { max-height: calc(100dvh - 104px); } .yours-card > header { min-height: 36px; padding-block: 2px; } .yours-card > .inner { padding-block: var(--s4); } .yours-card > .acts { flex-wrap: nowrap; padding: var(--s4) var(--s8) var(--s8); } .answers { padding: 0 var(--s8) var(--s8); min-height: 52px; } }
 body.keyboard .dock { padding-bottom: var(--s8); }
 body.keyboard dialog { max-height: calc(var(--seen) - 16px); margin-top: var(--s8); }

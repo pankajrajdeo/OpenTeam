@@ -75,7 +75,7 @@ People and agents work together on a project. Every view answers within seconds:
 
 - What an agent does is seen as it does it: named steps, sub-agents, what it waits for and why. Never a bare "Thinking…".
 - "Stop" is always in reach while something runs.
-- An approval shows all that will happen (command, whole change, receiver, text as sent). Long content folds but is never cut without saying so; a command folds only where the server says (`detail.fold`). The sentence on what it touches comes from the server; the agent's reason is quoted as its own. Silence, closing and Escape are never a yes. The answer stays in history.
+- An approval shows all that will happen (command, whole change, receiver, text as sent). Long content folds but is never cut without saying so; a command folds only where the server says (`detail.fold`). The sentence on what it touches comes from the server; the agent's reason is quoted as its own. Silence, closing and Escape are never a yes. No single key allows or answers anything: A or a number goes to the button, Enter presses it. Whether it can be undone is said only as the server knows it (`detail.undo`). The answer stays in history.
 - The strength of a question matches the stake: reading is not asked about; sending, deleting and paying always, and always what an agent sends out.
 - Done, stopped, failed and cut off look different.
 - New text follows only a reader at the bottom; others get "New below". A live update never takes focus, typed text, selection, scroll or an open part away, and never rebuilds a region for one value.

@@ -58,6 +58,7 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 - **Choose where they work.** Pick the project, and whether they look only, ask first, or change files. A separate copy of the project leaves your files alone until you take the changes over.
 - **See everything they do:** each step and each changed file. PDF, Word, Excel, CSV and images open beside the conversation; drag the edge of that panel to change its width.
 - **See how full a conversation is.** From half full, a ring stands beside the model under the message box. A new conversation starts with an empty context.
+- **Keys.** Alt Shift N (⌥⇧N on a Mac) goes to the next conversation that waits for you, and / to the message box. A number and Enter answer a question, A and Enter allow something once. ? lists all keys.
 - **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo. It works in any folder. Files that are not kept, such as very large ones, are named.
 - **Find it again.** Conversations last. Search also finds words with typing errors.
 - **Dictate.** The microphone turns speech into text on your computer with [TinyASR](https://github.com/dkaraush/tinyasr). The first time it downloads about 35 MB. Your voice is not sent anywhere.

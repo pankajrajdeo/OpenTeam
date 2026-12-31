@@ -252,6 +252,23 @@ class States:
                 self.core._message(room["id"], None, "openteam", "notice", f"What is changed in this folder cannot be undone here: {why}.", ["human"])
         return ident
 
+    def would_undo(self, turn_id: int, kind: str, detail: dict) -> bool | None:
+        """For an action that waits for a yes: whether it could be undone. An edit can when a copy is kept of every file it names;
+        of a command only what it changes in such files, which the page says. None: there is nothing to say."""
+        if kind == "read":
+            return None
+        edit = self.db.one("SELECT folder FROM edits WHERE turn=? AND ended IS NULL AND before IS NOT NULL ORDER BY id DESC LIMIT 1", turn_id)
+        if kind == "web" or not edit:
+            return False
+        if kind != "edit":
+            return True
+        path = str(detail.get("path") or "")
+        if not path:
+            return None
+        cwd = self.db.value("SELECT r.cwd FROM turns t JOIN rooms r ON r.id=t.room WHERE t.id=?", turn_id)
+        names = [path] if os.path.exists(os.path.join(cwd, path)) else path.split(", ")
+        return all(records.would_keep(edit["folder"], os.path.join(cwd, os.path.expanduser(name))) for name in names)
+
     def end(self, ident: int | None) -> dict | None:
         """After it. A change that changed nothing leaves no trace."""
         row = self.db.one("SELECT * FROM edits WHERE id=? AND ended IS NULL", ident)

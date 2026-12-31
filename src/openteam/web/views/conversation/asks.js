@@ -14,8 +14,10 @@ import { app } from '../../app/state.js';
 import { api } from '../../app/server.js';
 import { hooks } from '../../app/hooks.js';
 import { sayBad } from '../said.js';
+import { lettersOn, writes } from '../find/keys.js';
 
 const connected = new Map();       // question: the name under which its tool server was connected from here
+let settled = () => false;          // a card that has just come up does not take a key yet
 
 async function reply(ask, choice) {
   try { await api(`/api/toolasks/${ask.id}`, { do: choice, tool: connected.get(ask.id) }); } catch (error) { sayBad(error.message); }
@@ -48,7 +50,9 @@ function questionCard(q, many) {
   const short = q.options?.every((o) => o.length < 15);
   return h('section', { class: 'yours-card', 'aria-labelledby': 'asks-title' },
     h('header', {}, icon('hand'), h('h2', { id: 'asks-title', tabindex: '-1' }, `${label(q.sender)} needs your answer`), h('span', { class: 'small num' }, many > 1 ? `1 of ${many}` : '')),
-    inner, below(inner), q.options?.length ? h('div', { class: `answers${short ? ' short' : ''}` }, q.options.map((o) => h('button', { type: 'button', class: 'answer', dir: 'auto', onclick: (e) => { if (!early(e)) send(o); } }, o))) : '');
+    inner, below(inner), q.options?.length ? h('div', { class: `answers${short ? ' short' : ''}` }, q.options.map((o, i) => h('button', { type: 'button', class: 'answer', dir: 'auto', onclick: (e) => { if (!early(e)) send(o); } },
+      i < 9 ? h('kbd', { 'aria-hidden': 'true' }, String(i + 1)) : '', o))) : '',
+    q.options?.length ? h('p', { class: 'key-hint quiet' }, 'A number, then ', h('kbd', {}, '↵'), ', answers') : '');
 }
 
 export function drawAsks() {
@@ -66,5 +70,38 @@ export function drawAsks() {
     if (id) announce(ask ? `${label(ask.seat)} waits for your yes or no.` : question ? `${label(question.sender)} needs your answer.` : `${label(wanted.member ?? wanted.seat)} asks for a tool.`);
     // What was answered has gone: the focus is on what came in its place, never on a button of it.
     if (held) (box.querySelector('h2') ?? $('text')).focus({ preventScroll: true });
+    settled = unread();
   } else if (many > 1) box.querySelector('header .num').textContent = `1 of ${many}`;
+  // Numbers and hints stand only where the keys work: keys of one letter switched on, and for a question only one open.
+  const keyed = lettersOn() && (!!ask || (!!question && many === 1));
+  box.classList.toggle('keyed', keyed);
+  box.querySelectorAll('.answer').forEach((b, i) => (keyed && i < 9 ? b.setAttribute('aria-keyshortcuts', String(i + 1)) : b.removeAttribute('aria-keyshortcuts')));
 }
+
+// The card that the keys mean: the one of the conversation in view, when nothing lies over it.
+function inView() {
+  const card = app.view === 'talk' ? $('asks').firstElementChild : null;
+  if (!card?.checkVisibility()) return null;
+  const { left, top, width, height } = card.querySelector('header').getBoundingClientRect();
+  return card.contains(document.elementFromPoint(left + width / 2, top + height / 2)) ? card : null;
+}
+
+// A to "Allow once", 1 to 9 to an answer. No key alone allows anything, and none does while a field, a menu or a dialog is in use.
+document.addEventListener('keydown', (e) => {
+  const n = /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
+  if (!(n || (e.key.toLowerCase() === 'a' && !e.shiftKey)) || e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !lettersOn()) return;
+  const at = document.activeElement;
+  if (at && at !== document.body && (!$('main').contains(at) || writes(at) || at.matches('input, [role="menu"] *, [role="listbox"] *'))) return;
+  const card = document.querySelector('dialog[open], :popover-open') ? null : inView();
+  if (!card || settled({ detail: 0 })) return;
+  const approval = card.matches('.decides');
+  const target = approval ? !n && card.querySelector('.acts > .b.main') : n && $('asks').classList.contains('keyed') && card.querySelectorAll('.answer')[n - 1];
+  if (!target || !target.checkVisibility()) return;
+  e.preventDefault();
+  target.focus({ focusVisible: true });
+});
+// A key that is held down presses no button of a card. Escape leaves the card, and answers nothing.
+$('asks').addEventListener('keydown', (e) => {
+  if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest('button')) e.preventDefault();
+  if (e.key === 'Escape' && !e.defaultPrevented && $('text').checkVisibility()) { e.preventDefault(); e.stopPropagation(); $('text').focus({ preventScroll: true }); }
+});

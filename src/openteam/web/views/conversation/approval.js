@@ -15,6 +15,10 @@ const WANTS = { command: 'wants to run a command', edit: 'wants to change', read
 const SHORT_REASON = 120;      // a longer one stands below the heading
 const UNKNOWN = 'OpenTeam cannot tell what this changes';
 let moreOpen = false;          // whoever opened "more" once finds it open in the next card
+// What the server knows about taking it back, in a few words.
+const undone = ({ kind, detail }) => (detail.undo === undefined ? ''
+  : kind === 'edit' ? (detail.undo ? 'You can undo this later, under Changes.' : 'This change cannot be undone here.')
+    : kind === 'web' ? 'This cannot be undone.' : detail.undo ? 'Only changes to files OpenTeam keeps can be undone.' : 'What this does cannot be undone here.');
 const careful = (words) => h('p', { class: 'careful' }, icon('warn'), words);
 const code = (text) => h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(text)));
 
@@ -55,6 +59,13 @@ export function approvalCard(a, many) {
 
   /* the answer */
   const why = h('textarea', { rows: 2, maxlength: 500, dir: 'auto' });
+  const whyNot = h('div', { class: 'why-not', id: `why-${a.id}`, hidden: true }, field(`Tell ${label(a.seat)} why not (optional)`, why));
+  const sayWhy = plainButton('Don’t allow, and say why…', () => {
+    whyNot.hidden = !whyNot.hidden;
+    sayWhy.setAttribute('aria-expanded', String(!whyNot.hidden));
+    if (!whyNot.hidden) why.focus();
+  }, { class: 'first', 'aria-expanded': 'false', 'aria-controls': `why-${a.id}` });
+  whyNot.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sayWhy.click(); sayWhy.focus(); } });
   let going = false;
   const decide = (allow, scope) => async (e) => {
     if (going || early(e)) return;
@@ -62,7 +73,7 @@ export function approvalCard(a, many) {
     card.setAttribute('aria-busy', 'true');
     problem.hidden = true;
     try {
-      await api(`/api/approvals/${a.id}`, { allow, scope, note: allow ? undefined : why.value.trim() || undefined, edited: allow && edited && !edited.hidden ? edited.value : undefined }, { patience: 30000 });
+      await api(`/api/approvals/${a.id}`, { allow, scope, note: allow || whyNot.hidden ? undefined : why.value.trim() || undefined, edited: allow && edited && !edited.hidden ? edited.value : undefined }, { patience: 30000 });
       const room = homeOf(a.room);
       if (room) room.approvals = room.approvals.map((x) => (x.id === a.id ? { ...x, state: allow ? 'allowed' : 'denied' } : x));
       announce(allow ? 'Allowed.' : 'Not allowed.');
@@ -93,11 +104,10 @@ export function approvalCard(a, many) {
   const touches = `${detail.touches ?? UNKNOWN}${a.kind === 'edit' && !detail.outside && place?.project ? ` in ${place.project}` : ''}.`;
   const folded = !!detail.fold && !!shown;         // the server says which command may wait out of sight
 
-  const more = h('details', { class: 'more', open: moreOpen, ontoggle: (e) => { moreOpen = e.currentTarget.open; } },
+  const more = !(folded || edit || task || every) ? '' : h('details', { class: 'more', open: moreOpen, ontoggle: (e) => { moreOpen = e.currentTarget.open; } },
     h('summary', {}, folded ? 'Show the command' : 'More choices'),
     h('div', { class: 'stacked' }, folded ? [shown, edited ?? ''] : '',
-      edit || task ? h('div', { class: 'acts left' }, edit, task) : '', every,
-      field(`Tell ${label(a.seat)} why not (optional)`, why)));
+      edit || task ? h('div', { class: 'acts left' }, edit, task) : '', every));
 
   const inner = h('div', { class: 'inner', tabindex: '0', role: 'region', 'aria-label': 'What will happen' },
       detail.alarm ? careful(touches) : h('p', {}, touches),
@@ -116,6 +126,8 @@ export function approvalCard(a, many) {
   const card = h('section', { class: 'yours-card decides', 'aria-labelledby': 'asks-title' },
     h('header', {}, icon('hand'), h('h2', { id: 'asks-title', tabindex: '-1' }, headed ? says() : [wants, a.kind === 'command' ? '' : [' ', subject]]),
       h('span', { class: 'small num' }, many > 1 ? `1 of ${many}` : '')),
-    inner, h('div', { class: 'acts' }, button('Don’t allow', decide(false), { class: 'first' }), below(inner), once));
+    inner, undone(a) ? h('p', { class: 'undo quiet small' }, undone(a)) : '', whyNot,
+    h('div', { class: 'acts' }, sayWhy, below(inner), button('Don’t allow', decide(false)), once),
+    h('p', { class: 'key-hint quiet' }, h('kbd', {}, 'A'), ', then ', h('kbd', {}, '↵'), ' to allow'));
   return card;
 }
