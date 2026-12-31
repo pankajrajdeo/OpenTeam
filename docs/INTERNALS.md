@@ -76,6 +76,7 @@ class TurnResult:
     error: str | None = None
     denied: list[str] = field(default_factory=list)
     mcp_connected: bool | None = None
+    began: bool = False          # with session_lost: work was done before that, so the turn is not simply run again
     mark: str | None = None      # the place in the CLI's own session where this turn ended; kept in turns.mark
 
 runner.run_turn(spec, *, on_start=(pid, pid_started), on_session=(session_id), cancel=threading.Event) -> TurnResult
@@ -87,6 +88,8 @@ adapters.read_only(harness) -> str | None    # what read-only means for this CLI
 adapters.lists_files(harness), adapters.reads_web(harness, write), adapters.writes_confined(harness) -> bool
 adapters.newer(version, tested) -> bool; adapters.labels() -> str    # the products, without the experimental ones
 ```
+
+A turn without `still_s` ends at `timeout_s`, and earlier when no line at all came from the CLI for `SILENT_S`. The error then names the command that was still running. An error in the words of a CLI gets one sentence on what to do in front (`HELP` in `base.py`); the CLI's own words stay behind it, because `lasting.PASSES` looks for some of them.
 
 Every process a turn starts has `OPENTEAM_CHILD=openteam` in its environment, so `openteam` is the marker to pass to `kill_orphan`. `pid_started` is Unix seconds.
 
@@ -225,7 +228,7 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 ## Work that lasts (`engine/lasting.py`)
 
 - **`runs.until`** makes a run a lasting one: it works in a separate copy, or it became shared work (`lasting.shares`, called by `tasks` when the first task begins), and its door is no chat app. A child has the `until` of its parent. Behind it `_begin` refuses with `limit_time`, and `lasting.deadline(run)` still leaves `limits.minutes` for a last turn. `lasting.heard(run)` moves it on with each word of the person, `set_hours` at once. Sleep, time away, open approvals and a pause for a used-up limit are added to it.
-- **The end of a lasting turn** comes from `TurnSpec.still_s` in the runner (nothing new for `turn_minutes`), or from `Runs.expire`, which ends the process when the time of the run is over.
+- **The end of a lasting turn** comes from `TurnSpec.still_s` in the runner (nothing new for `turn_minutes`; twice as long while a command or tool runs), or from `Runs.expire`, which ends the process when the time of the run is over.
 - **Cut off.** `turns.interrupted` gives a turn that had `tree` to `lasting.cut_off`. It is queued again under the same number with `attempt + 1` (so `_once` and the messages know what it did), and the keys of its old steps get a suffix, because a CLI counts from the start. Else the turn is `lost` and `core._ask` puts the question of OpenTeam with `turn`; `questions._close` finds it with `lasting.asked`. Any answer but "Stop" lets it go on.
 - **`turns.not_before`, `turns.waits`** (columns): a pause after a failure that matches `PASSES`. `claim` leaves such a turn out until then.
 - **`core.turns.waits(turn)`** is the sentence of a queued turn for the page: when it goes on, or that no place is free (`full`). `core.turns.waiting` has the runs whose time stands still.
@@ -327,6 +330,8 @@ A write from the web page or a chat app needs a grant for that project and door,
 **Turns.** A `round` turn gets the transcript since the seat's `last_seq_seen` up to its `input_to_seq` and moves that mark when its answer is saved. `handoff`, `followup` and `inbox` turns get only the entries listed in `seqs` and do not move it; one without a session also gets the transcript. A turn token works only while its turn runs. The bridge passes the client's folder and a request id in `params._meta` as `openteam/cwd` and `openteam/request_id`.
 
 A lead also has `ask_user` and `submit_result`. A question asked in a child room is copied to its lead's room, and an answer in either place closes both. Without `to` an answer goes to the oldest open question of the run, with `to` to the oldest of each named seat; `say` returns `answered` and `still_open`. A question gets its delivery only when it is the oldest one open.
+
+A CLI can also ask by itself in the middle of a turn: a tool server that wants to know something (`adapters/asked.py` says which forms are shown), or `request_user_input` of Codex. The parser calls `put`, the runner `on_ask` with the kind `question`, and `core.questions.put` posts an ordinary question of that member and waits. The answer goes back into the same turn (`held`). When nobody waits any more, or with `later` (Codex asks without waiting), it begins a turn like any other answer.
 
 A turn keeps its `pid` until its process has ended, also when it is cancelled, and `recover` stops every process that still has one. `start_team` and `continue_team` of a lead turn that runs again return `already_started` with what the earlier attempt started.
 

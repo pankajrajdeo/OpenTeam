@@ -4,7 +4,7 @@ import threading
 import pytest
 from stage import SLACK, WEB, FakeAdapters, Stage, git, until
 
-from openteam.engine import approvals
+from openteam.engine import approvals, questions
 from openteam.engine.core import Core
 from openteam.engine.db import DB
 from openteam.system.callers import OWNER, Principal, Refused
@@ -170,3 +170,29 @@ def test_a_chat_app_cannot_answer_for_a_conversation_it_does_not_show(stage):
     stage.core.set_decide_from(WEB, "slack", True)
     refused("not_found", stage.core.approvals.decide, SLACK, pending(stage)["id"], True)
     assert not heard
+
+
+def test_a_question_of_the_cli_itself_is_answered_in_the_same_turn_and_a_late_answer_begins_one(stage, monkeypatch):
+    def put(tools, text, **more):
+        return tools.ask(kind="question", title=text, detail={"options": ["Mon", "Tue"], "later": False, **more})
+    got = []
+
+    def act(seat, spec, tools):
+        if len(stage.turns) == 1:
+            got.append(put(tools, "Which day?"))
+            monkeypatch.setattr(questions, "WAIT_S", 0)
+            got.append(put(tools, "Which hour?"))
+            put(tools, "And the colour?", later=True)
+        return "done"
+    stage.act = act
+    core = stage.start().core
+    begun = core.start_task(WEB, text="Work.", project="site", access="read")
+    room, asked = begun["room"], lambda: [q["text"] for q in core._open_questions(begun["run"])]
+    until(lambda: asked() == ["Which day?"])
+    core.say(WEB, room, text="Tue")
+    assert until(lambda: len(got) == 2 and got)[0] == {"allow": True, "message": "Tue", "edited": None}
+    assert not got[1]["allow"] and "in a later turn" in got[1]["message"]
+    until(lambda: asked() == ["Which hour?", "And the colour?"])
+    core.say(WEB, room, text="Ten")
+    until(lambda: len(stage.turns) == 2)
+    assert "Ten" in stage.prompts("lead")[1] and "Tue" not in stage.prompts("lead")[1]

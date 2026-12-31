@@ -2,6 +2,7 @@
 import json
 import os
 import stat
+import subprocess
 import time
 from pathlib import Path
 
@@ -264,3 +265,16 @@ def test_what_openteam_used_is_counted_by_day_and_member(core):
     history = core.accounts.overview()["history"]
     assert len(history["days"]) == 14 and history["days"][-1]["runs"] == 2 and history["days"][-1]["input"] == 200
     assert {(m["name"], m["harness"], m["turns"]) for m in history["members"]} == {("Ada", "claude", 1), ("codex", "codex", 1)}
+
+
+@pytest.mark.parametrize("harness", ["claude", "codex", "antigravity"])
+def test_a_check_of_the_sign_in_that_takes_too_long_is_not_signed_out(core, harness, monkeypatch):
+    def slow(argv, **_):
+        raise subprocess.TimeoutExpired(argv, 30)
+    before = core.accounts.identity(harness, None)
+    assert before["signed_in"]
+    monkeypatch.setattr(adapters.base.subprocess, "run", slow)
+    core.accounts.known[harness, None] = (0, before)       # long ago, so it is asked again
+    assert core.accounts.identity(harness, None) == before
+    core.accounts.known.clear()
+    assert core.accounts.identity(harness, None)["signed_in"] is None

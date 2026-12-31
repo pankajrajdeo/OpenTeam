@@ -112,6 +112,7 @@ class Antigravity(Adapter):
     lists_files = False
     web = "writing"
     tools = True
+    paid_env = r"(GEMINI|GOOGLE)_API_KEY$|GOOGLE_GEMINI_BASE_URL$"   # 1.6.6 uses them only where its settings say so, and ours do not
     login, login_check = "agy login", ("models",)
     parser = AntigravityParser
     forks = "answer"
@@ -136,7 +137,7 @@ class Antigravity(Adapter):
 
     def identity(self, entry):
         code, _ = _status([self.binary() or self.program, "login", "--status"], self.login_env(entry))
-        return {"signed_in": code == 0, "how": "Google account" if code == 0 else None}
+        return {"signed_in": None if code is None else code == 0, "how": "Google account" if code == 0 else None}
 
     def registration(self, name, bridge, env):
         flags = [x for pair in env for x in ("--env", pair)]
