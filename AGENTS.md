@@ -47,7 +47,7 @@ Tests are in `tests/`: `conftest.py` has the common fixtures, `stage.py` is a co
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -e '.[test,slack,teams]'
-.venv/bin/python -m pytest -q -n auto               # everything, about half a minute, no model calls
+.venv/bin/python -m pytest -q -n auto               # everything, about a minute, no model calls
 .venv/bin/python -m pytest -q tests/test_core.py    # one file; files can run at the same time
 ```
 

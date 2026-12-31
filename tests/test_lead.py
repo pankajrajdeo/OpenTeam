@@ -42,8 +42,9 @@ def test_a_chat_writes_only_with_a_grant_and_reads_no_web(stage, repo, home):
     task = stage.core.start_task(SLACK, text="now fix it", project="site")
     stage.finish(task["room"])
     assert [spec.write for seat, spec in stage.turns if seat == "w"] == [True]
-    stage.core.grant("site", "slack", hours=-1)
-    assert stage.core.grants() == []
+    stage.core.grant("site", "slack", hours=-1)                     # a grant whose time is over opens nothing
+    task = stage.core.start_task(SLACK, text="and again", project="site")
+    assert "refused no_write_grant" in stage.finish(task["room"])["answers"][0]["answer"] and stage.core.grants() == []
 
 
 def test_a_grant_that_ends_makes_the_rest_of_the_run_read_only(stage, repo, home):

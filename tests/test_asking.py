@@ -125,6 +125,8 @@ def test_codex_works_in_no_looser_sandbox_and_with_no_tool_server_of_the_person(
     monkeypatch.setenv("FAKE_CLI", "[[fake box=workspaceWrite]]")
     result, *_ = run(tmp_path, "codex", "[[fake do=touch no.txt]]")
     assert result.status == "failed" and "sandbox" in result.error and not made(tmp_path)
+    for write, ask, box in ((False, False, "read-only"), (True, True, "read-only"), (True, False, "workspace-write")):      # what is asked for
+        assert adapters.get("codex").parser(TurnSpec("codex", "x", str(tmp_path), write=write, ask=ask, mcp_url="u")).box == box
     parser = adapters.get("codex").parser(TurnSpec("codex", "x", str(tmp_path), write=True, ask=True, mcp_url="u"))
     parser.event({"method": "mcpServer/startupStatus/updated", "params": {"name": "room", "status": "ready"}})
     assert not parser.abort
