@@ -127,3 +127,15 @@ More decisions are in [the status page](status.md#decisions).
 ## Later
 
 Steering a turn in progress without stopping it, approval forms in MCP clients, Linux service files, one Slack app per member, more CLIs.
+
+## Similar projects
+
+Others work on the same problem, and one of them may suit you better:
+
+- [Deliberation](https://github.com/antonbabenko/deliberation): an MCP server and Claude Code plugin for a second opinion or a consensus of many models, also through API keys. It keeps the disagreement and measures which models help.
+- [consensus-mcp](https://github.com/StGarca/consensus-mcp): a panel of models reviews each change, or a strong model plans while a cheaper one writes in a git worktree.
+- [PAL MCP](https://github.com/BeehiveInnovations/pal-mcp-server): many models and CLIs behind one MCP server, with tools for review, debugging and consensus.
+- [CLI Agent Orchestrator](https://github.com/awslabs/cli-agent-orchestrator): long-running sessions of many coding CLIs in tmux, led by one of them.
+- [OpenBot](https://github.com/CopilotKit/OpenBot): a shared workspace of agents for a whole organisation. Some rules of OpenTeam, such as limits on hand-offs and answers passed on word for word, were learned from its documentation.
+
+OpenTeam is for one person and one computer: the CLIs already installed there, with their own logins, in rooms that last, reached from an agent, a page or a phone. Agents are read-only by default, and a run always ends.

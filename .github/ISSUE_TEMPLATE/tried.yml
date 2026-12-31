@@ -1,0 +1,26 @@
+name: I tried it
+description: How the install and the first answer went on your computer. Good news counts too.
+labels: [tried]
+body:
+  - type: input
+    id: system
+    attributes:
+      label: Computer and system
+      placeholder: MacBook Air M3, macOS 26.2
+    validations: {required: true}
+  - type: input
+    id: programs
+    attributes:
+      label: Which AI programs and plans
+      placeholder: Claude Code (Pro), Codex (Plus)
+    validations: {required: true}
+  - type: input
+    id: minutes
+    attributes:
+      label: Minutes from the install line to the first answer
+  - type: textarea
+    id: stopped
+    attributes:
+      label: Where you got stuck, or "nowhere"
+      description: Remove names, home folders and tokens from what you paste.
+    validations: {required: true}

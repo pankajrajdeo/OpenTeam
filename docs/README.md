@@ -18,3 +18,5 @@
 - [Internals](develop/internals.md): module map, HTTP API and rules
 - [Front end](develop/frontend.md): the standard for the page
 - [Adapters](develop/adapters.md): how to add a coding agent
+
+To cite OpenTeam, use "Cite this repository" on the page of the repository.

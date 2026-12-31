@@ -28,7 +28,7 @@ jobs:
         env:
           AT: https://github.com/${{ github.repository }}/blob/${{ github.event.release.tag_name }}
           RAW: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.release.tag_name }}
-        run: sed -E -i -e "s#(!\[[^]]*\]\()(docs/)#\1$RAW/\2#g" -e "s#(\]\()([A-Za-z][A-Za-z0-9_./-]*(\#[^)]*)?\))#\1$AT/\2#g" README.md
+        run: sed -E -i -e "s#(!\[[^]]*\]\()(docs/)#\1$RAW/\2#g" -e "s#(<img src=\")(src/)#\1$RAW/\2#g" -e "s#(\]\()([A-Za-z][A-Za-z0-9_./-]*(\#[^)]*)?\))#\1$AT/\2#g" README.md
       - run: python -m pip install build twine
       - run: python -m build
       - run: python -m twine check --strict dist/*

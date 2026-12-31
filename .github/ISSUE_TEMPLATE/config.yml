@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A question or an idea
+    url: https://github.com/pankajrajdeo/OpenTeam/discussions
+    about: Ask here first. Issues are for things that are wrong.
+  - name: A security problem
+    url: https://github.com/pankajrajdeo/OpenTeam/security/advisories/new
+    about: In private, please. SECURITY.md says what to write.
