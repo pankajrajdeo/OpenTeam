@@ -23,12 +23,16 @@ Chat apps         --(outbound connections only)---+      |
 
 | Term | Meaning |
 |---|---|
-| Room | A saved conversation: its members, transcript, CLI session ids and folder |
+| Room | A saved place where members work: their transcript, CLI session ids and folder. A *conversation* on the page is the lead's room with the rooms it started |
 | Seat | One member: name, harness, model, effort, role, account, write flag |
 | Run | One request to a room and everything it causes. **Limits apply per run**, so an old room can always be continued |
 | Turn | One execution of one seat's CLI: the unit of queueing, retry and accounting |
 | Lead | A CLI session the daemon starts to coordinate when no coding agent is present (page, chat apps) |
-| Group | A saved set of members, how they work and where they ask (in code: a saved team) |
+| Crew | The members a person has named, and what belongs to them. The page says Team |
+| Group | A saved set of members, how they work and where they ask. MCP calls the room it starts a team |
+| Harness | A coding CLI as OpenTeam sees it, with what it can do. The page says agent |
+| Door | A way in: MCP, page, command line, chat app |
+| Desk | An agent that answers other people in a chat channel. The page says channel agent |
 | Shared work | A project's list of tasks, done by members in separate copies and joined |
 
 *Continue* (`continue_team`) keeps the seats, CLI sessions and transcript. *Start another like it* (`start_team(like=room)`) copies the members only, with fresh sessions. A group is a template: a room keeps the copy it was made with, and a group never carries rights.
@@ -121,8 +125,16 @@ Message kinds: `ask`, `answer`, `question`, `note`, `refused`, `notice`. Turn an
 | Code decides who comes next | Predictable, and no model can widen its own rights |
 | Socket mode in chat apps | No public address, and a bot can only talk where it was added |
 | A doubled chat post over a lost one | Microsoft Teams cannot be asked what was posted |
-
-More decisions are in [the status page](status.md#decisions).
+| SQLite only | One file, nothing to set up |
+| No Docker | A container cannot use the agents and logins on the computer |
+| Plain HTML, CSS, JavaScript | No build step |
+| Python standard library only | Nothing to install beside it; chat SDKs are optional |
+| uv first, pipx also | One command |
+| Dictation, no voice calls | Decided for now |
+| Few tests | Each must be worth its time |
+| A step that writes is never repeated blindly | It could do the same thing twice |
+| A channel agent for others needs an API key, Bedrock or a team plan | Personal subscriptions may not answer others' questions |
+| No WhatsApp | Meta's terms |
 
 ## Later
 

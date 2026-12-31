@@ -31,7 +31,7 @@ Issues = "https://github.com/pankajrajdeo/OpenTeam/issues"
 Changelog = "https://github.com/pankajrajdeo/OpenTeam/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-test = ["pytest>=7", "pytest-xdist>=3"]
+test = ["pytest>=7", "pytest-xdist>=3", "ruff>=0.14"]
 slack = ["slack_sdk>=3.30"]
 teams = ["microsoft-teams-apps>=2.2.1,<3"]
 
@@ -46,6 +46,14 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 openteam = ["web/**/*", "engine/instructions/*.md", "system/macapp/*.swift"]
+
+[tool.ruff]
+line-length = 160
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "RUF100"]
+ignore = ["E731"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

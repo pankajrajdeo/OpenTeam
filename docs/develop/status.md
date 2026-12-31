@@ -43,18 +43,3 @@ Tried with real programs: going back (all three), lasting work after a hard stop
 1. The install line in a fresh macOS account, and a few non-programmers using it for ten minutes.
 2. Slack, a phone and Safari with real accounts and devices.
 3. A two-week trial of the channel agent. No new features before it is over.
-
-## Decisions
-
-| Decision | Why |
-|---|---|
-| SQLite only | One file, nothing to set up |
-| No Docker | A container cannot use the agents and logins on the computer |
-| Plain HTML, CSS, JavaScript | No build step |
-| Python standard library only | Nothing to install beside it; chat SDKs are optional |
-| uv first, pipx also | One command |
-| Dictation, no voice calls | Decided for now |
-| Few tests | Each must be worth its time |
-| A step that writes is never repeated blindly | It could do the same thing twice |
-| A channel agent for others needs an API key, Bedrock or a team plan | Personal subscriptions may not answer others' questions |
-| No WhatsApp | Meta's terms |

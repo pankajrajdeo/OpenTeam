@@ -21,7 +21,7 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          for said in "$(PYTHONPATH=src python -c 'import openteam; print(openteam.__version__)')" "$(sed -n 's/^version: //p' CITATION.cff)"; do
+          for said in "$(PYTHONPATH=src python -c 'import openteam; print(openteam.__version__)')" "$(sed -n 's/^version: //p' CITATION.cff)" $(python -c 'import json; s = json.load(open("plugin/server.json")); print(s["version"], *[p["version"] for p in s["packages"]])'); do
             [ "$TAG" = "v$said" ] || { echo "The tag is $TAG, and the files say $said."; exit 1; }
           done
       - name: Links of the README work outside of GitHub too

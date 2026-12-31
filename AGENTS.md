@@ -24,17 +24,17 @@ The back end is `src/openteam/`, one package per concern:
 | `crew/` | Members, shared work, groups, routines, memory, skills, channel agents |
 | `projects/` | git, separate copies, undo, checks, pull requests, files, search |
 | `agents/` | One adapter per CLI, added agents, accounts, tool servers |
-| `system/` | What everything stands on: callers, config, routes, redaction, install, the Mac app |
+| `system/` | What the others share: callers, config, routes, redaction. Also what puts OpenTeam on the computer and keeps it there: install, app, watch, the Mac app |
 
-`engine/core.py` makes one object for each subject of `engine/`, `crew/`, `projects/` and `agents/` (`core.work`, `core.tasks`, …) and hands itself to it. They reach each other through the core: `core.turns.behind(…)`, or `core.say(…)` for the operations listed in `DOORS`. What they share without the core is in `system/`, imported at the top of a file. `channels/` never touches the core: it speaks HTTP.
+`engine/core.py` makes one object for each subject of `engine/`, `crew/`, `projects/` and `agents/` (`core.work`, `core.tasks`, …) and hands itself to it. They reach each other through the core: `core.turns.behind(…)`, or `core.say(…)` for the operations listed in `DOORS`. `engine/`, `crew/` and `projects/` are one layer that meets in the core, so they may call each other; `agents/` knows none of them. A name such as `core._message` is for the inside of the daemon: it does not check who asks, which the front door has done. What they share without the core is in `system/`, imported at the top of a file. `channels/` never touches the core: it speaks HTTP.
 
 The front end is `src/openteam/web/`: `app/` (start, state, address, server), `views/` (what fills a place on the page), `parts/` (shared by several views; they know neither server nor view), `styles/` (tokens and one file per view or part), `voice/`, `assets/`.
 
 Tests are in `tests/`: `conftest.py` has common fixtures, `stage.py` a core and scheduler with in-process turns, `fakes/` stand-ins for the CLIs (directives listed in `fake.py`), and `test_conformance.py` is the contract every adapter passes.
 
-**Where new things go.** A new operation: a module in the package of its concern, with a class that gets the core, its routes in the same file with `@route`, and add it to the import line in `server/http.py`. A new view: a file in `views/` and one in `styles/`. No file above 800 lines: split by concern first. Nothing named `utils`, `helpers` or `common`.
+**Where new things go.** A new operation: a module in the package of its concern, with a class that gets the core, its routes in the same file with `@route`, and add it to the import line in `server/http.py`. A new view: a file in `views/` and one in `styles/`. No file of code above 800 lines: split by concern first (style sheets and tests may be longer). Nothing named `utils`, `helpers` or `common`.
 
-In code `crew` means what the page calls the team, and `teams` (saved teams) what the page calls groups.
+The code has some words that the page does not use, such as room, seat, crew and desk. [Concepts](docs/develop/design.md#concepts) says what each means.
 
 ## Commands
 
@@ -42,6 +42,8 @@ In code `crew` means what the page calls the team, and `teams` (saved teams) wha
 python3 -m venv .venv && .venv/bin/pip install -e '.[test,slack,teams]'
 .venv/bin/python -m pytest -q -n auto               # everything, under 90 seconds, no model calls
 .venv/bin/python -m pytest -q tests/test_core.py    # one file; files can run at the same time
+.venv/bin/ruff check --fix                          # Python: unused names, order of imports
+npx prettier@3.10.3 --write src/openteam/web        # the page: one format, no build step
 ```
 
 A trial daemon that spends nothing and touches nothing of yours:

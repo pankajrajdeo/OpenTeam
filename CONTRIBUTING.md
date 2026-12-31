@@ -18,14 +18,15 @@ Thank you. [AGENTS.md](AGENTS.md) holds the layout, the commands and the rules t
 ## Before a pull request
 
 - Run `python -m pytest -q -n auto`. No account or model call is needed.
-- Add no dependency and no build step.
+- Run `ruff check` for Python and `npx prettier --write src/openteam/web` for the page. GitHub checks both.
+- Add no dependency and no build step. Ruff and Prettier are tools for you, not parts of OpenTeam.
 - Remove names, home folders, tokens and session ids.
 
 You agree that your work is published under the [Apache 2.0 licence](LICENSE).
 
 ## Making a release
 
-1. Write the version into `src/openteam/__init__.py` and `CITATION.cff`, and its date into [CHANGELOG.md](CHANGELOG.md).
+1. Write the version into `src/openteam/__init__.py`, `CITATION.cff` and `plugin/server.json` (twice), and its date into [CHANGELOG.md](CHANGELOG.md).
 2. When the tests on `main` are green, make a release on GitHub with the tag `v` and the version, such as `v0.1.0`.
 
 [release.yml](.github/workflows/release.yml) then builds the package, checks it, and publishes it to PyPI. It needs no password: PyPI trusts this workflow, in the environment `pypi`.
