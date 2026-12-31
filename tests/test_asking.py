@@ -109,6 +109,15 @@ def test_a_session_goes_on_and_a_lost_one_is_reported(tmp_path, harness, monkeyp
     assert run(tmp_path, harness, "three", session_id=first.session_id)[0].status == "session_lost"
 
 
+def test_codex_takes_a_thread_out_of_the_archive_and_works_in_no_looser_sandbox(tmp_path, monkeypatch):
+    first, *_ = run(tmp_path, "codex", "one")
+    monkeypatch.setenv("FAKE_CLI", "[[fake archived]]")
+    assert run(tmp_path, "codex", "two", session_id=first.session_id)[0].status == "done"
+    monkeypatch.setenv("FAKE_CLI", "[[fake box=workspaceWrite]]")
+    result, *_ = run(tmp_path, "codex", "[[fake do=touch no.txt]]")
+    assert result.status == "failed" and "sandbox" in result.error and not list((tmp_path / "work").iterdir())
+
+
 def test_a_tool_server_of_the_person_ends_the_turn(tmp_path, monkeypatch):
     """Nobody would be asked about what its tools do."""
     parser = adapters.get("codex").parser(TurnSpec("codex", "x", str(tmp_path), write=True, ask=True, mcp_url="u"))

@@ -9,6 +9,8 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake crash]]                exit 1 after naming the session, with no result
     [[fake quota]] [[fake auth]]  the CLI's quota or sign-in error
     [[fake lost]]                 on a resume: the session is unknown
+    [[fake archived]]             codex app-server, on a resume: the thread is in the archive (only in FAKE_CLI)
+    [[fake box=TYPE]]             codex app-server: the sandbox that it says it took (only in FAKE_CLI)
     [[fake forgot]]               copilot, on a resume: a new session under the old id
     [[fake empty]]                an empty answer
     [[fake deny=Bash]]            report a denied tool
@@ -33,6 +35,7 @@ With FAKE_STATE set to a folder, session totals grow from turn to turn.
 import json
 import os
 import re
+import select
 import subprocess
 import sys
 import time
@@ -251,11 +254,24 @@ def codex_app(argv):
     if resumed and "[[fake lost]]" in prompt_later:
         emit(id=start["id"], error={"code": -32600, "message": f"no rollout found for thread id {resumed}"})
         read_event()
+    if resumed and "[[fake archived]]" in prompt_later:
+        emit(id=start["id"], error={"code": -32600, "message": f"session {resumed} is archived. Run `codex unarchive {resumed}` to unarchive it first."})
+        again = read_event()
+        assert (again["method"], again["params"]) == ("thread/unarchive", {"threadId": resumed}), again
+        reply(again, thread={"id": resumed})
+        start = read_event()
+        assert start["method"] == "thread/resume" and start["params"] == params
+    tools = [k.split(".")[1] for k in params["config"] if k.startswith("mcp_servers.") and k.count(".") == 1]
     subs = params["config"].get("features.multi_agent") is True
     assert subs == ("--enable" in argv and "multi_agent" not in switched_off)
     assert params["approvalsReviewer"] == "user"
-    assert (params["approvalPolicy"], params["sandbox"]) in ([("on-request", "read-only")] + (subs or len([k for k in params["config"] if k.count(".") == 1]) > 1) * [("never", "read-only"), ("never", "workspace-write")])
-    reply(start, thread={"id": thread}, model=params.get("model") or "fake-codex")
+    assert (params["approvalPolicy"], params["sandbox"]) in ([("on-request", "read-only")] + (subs or len(tools) > 1) * [("never", "read-only"), ("never", "workspace-write")])
+    box = re.search(r"\[\[fake box=(\w+)\]\]", prompt_later)
+    reply(start, thread={"id": thread}, model=params.get("model") or "fake-codex",
+          sandbox={"type": box[1] if box else {"read-only": "readOnly", "workspace-write": "workspaceWrite"}[params["sandbox"]], "networkAccess": False})
+    assert box or not [t for t in tools if t != "room"] or not select.select([sys.stdin], [], [], 0.3)[0], "the turn waits for the tool servers"
+    for name in tools:
+        emit(method="mcpServer/startupStatus/updated", params={"name": name, "status": "ready"}) if name != "room" else None
     for name in off:
         emit(method="mcpServer/startupStatus/updated", params={"name": name, "status": "starting"})
     turn = read_event()

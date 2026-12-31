@@ -33,7 +33,7 @@ At most one at a time in a folder, only when it was asked for, and always in a f
 | | Can write and run | Options |
 |---|---|---|
 | Claude Code | **Anything that you can**: it has a shell without a sandbox | `--permission-mode bypassPermissions --tools Bash,Read,Edit,Write,Glob,Grep,NotebookEdit` |
-| Codex | In the working folder and the temporary folders; no network from its shell | `--sandbox workspace-write` |
+| Codex | In the working folder and the temporary folders; no network from its shell, also where your own Codex settings open more | `--sandbox workspace-write` |
 | Antigravity | **Anything that you can** | `--mode accept-edits`, rule `allow: command(*)` |
 | GitHub Copilot (experimental) | **Anything that you can** | `--allow-tool=shell,write,room` |
 

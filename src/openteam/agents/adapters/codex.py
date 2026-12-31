@@ -113,7 +113,7 @@ class CodexParser(Parser):
                 self.mcp = True
 
     def finish(self, code, stderr):
-        if "no rollout found" in stderr and self.spec.session_id:
+        if re.search(r"no rollout found|is archived\. Run", stderr) and self.spec.session_id:
             self.status, self.error = "session_lost", stderr.strip()[-400:]
         elif "MCP servers failed to initialize" in stderr:
             self.mcp, self.status, self.error = False, "failed", stderr.strip()[-400:]
@@ -144,8 +144,12 @@ class CodexAsks(CodexParser):
         self.live: dict[str, str] = {}
         self.reminded = False
         self.asks = spec.write and spec.ask
+        self.box = "workspace-write" if spec.write and not self.asks else "read-only"
+        self.opened = False                  # was the thread taken out of the archive?
         self.helpers: dict[str, dict] = {}   # per thread of a sub-agent: its step, depth, turn and tokens
         self.under = None                    # the step of the sub-agent whose news is being handled
+        self.settled: set[str] = set()       # tool servers that have started, or could not
+        self.begun = False
 
     def call(self, ident, method, **params):
         self.send({"id": ident, "method": method, "params": {k: v for k, v in params.items() if v is not None}})
@@ -161,27 +165,49 @@ class CodexAsks(CodexParser):
             self.notice(method, params)
         elif event.get("error"):
             message = str(event["error"].get("message") or "the request failed")
-            lost = ident == "thread" and self.spec.session_id and re.search(r"no rollout|not found|unknown thread", message, re.I)
-            self.fail(message, "session_lost" if lost else None) if ident in ("begin", "config", "thread", "turn") else None
+            if ident == "thread" and "is archived" in message and not self.opened:
+                self.opened = True
+                self.call("unarchive", "thread/unarchive", threadId=self.spec.session_id)
+                return
+            lost = ident in ("thread", "unarchive") and self.spec.session_id and re.search(r"no rollout|not found|unknown thread|is archived", message, re.I)
+            self.fail(message, "session_lost" if lost else None) if ident in ("begin", "config", "unarchive", "thread", "turn") else None
         elif ident == "begin":
             self.send({"method": "initialized"})
             self.call("config", "config/read", cwd=self.spec.cwd, includeLayers=False)
         elif ident == "config":
-            self.open((event.get("result") or {}).get("config") or {})
+            self.found = (event.get("result") or {}).get("config") or {}
+            self.open(self.found)
+        elif ident == "unarchive":
+            self.open(self.found)
         elif ident == "thread":
             result = event.get("result") or {}
             self.session((result.get("thread") or {}).get("id"))
             self.model = result.get("model")
-            if not self.abort:
-                self.call("turn", "turn/start", threadId=self.session_id, input=[{"type": "text", "text": self.spec.prompt + (f"\n\n{self.HOW}" if self.asks else "")}],
-                          model=self.spec.model, effort=self.spec.effort, summary="concise")
+            self.guard(result.get("sandbox") or {})
+            self.start()
         elif ident == "turn":
             self.turn = ((event.get("result") or {}).get("turn") or {}).get("id")
+
+    def guard(self, given):
+        """Codex says in which sandbox it really works. A looser one than the asked for ends the turn before it begins."""
+        fits = ("readOnly", "workspaceWrite") if self.box == "workspace-write" else ("readOnly",)
+        if not self.abort and (given.get("type") not in fits or given.get("networkAccess") or given.get("writableRoots")):
+            self.fail(f"Codex did not take the sandbox that OpenTeam asked for ({self.box}), so the turn was not begun. A setting of Codex on this computer may "
+                      f"forbid it. It says: {json.dumps(given)}", "failed")
+            self.abort = True
+
+    def start(self):
+        """Begin the turn once every tool server has started or failed: what is missing then, the model never sees. Codex waits by itself
+        only for ours, which is `required`, and gives up on each after `startup_timeout_sec`."""
+        if self.session_id and not self.begun and not self.abort and self.settled >= set(self.spec.tools):
+            self.begun = True
+            self.call("turn", "turn/start", threadId=self.session_id, input=[{"type": "text", "text": self.spec.prompt + (f"\n\n{self.HOW}" if self.asks else "")}],
+                      model=self.spec.model, effort=self.spec.effort, summary="concise")
 
     def open(self, found):
         settings = {f"mcp_servers.{name}": {
             **({"url": e["url"], "http_headers": e["headers"]} if "url" in e else {"command": toolbox.start(e)[0], "args": toolbox.start(e)[1:], "env": e["env"]}),
-            "enabled": True, "required": False, "default_tools_approval_mode": "prompt" if e["ask"] else "approve", "disabled_tools": e["off"],
+            "enabled": True, "required": False, "startup_timeout_sec": 20, "default_tools_approval_mode": "prompt" if e["ask"] else "approve", "disabled_tools": e["off"],
             **({"enabled_tools": e["allow"]} if e["only"] else {}), **({"tools": {tool: {"approval_mode": "approve"} for tool in e["allow"]}} if e["ask"] else {})}
             for name, e in self.spec.tools.items()}
         settings |= {f"mcp_servers.{name if re.fullmatch('[A-Za-z0-9_-]+', name) else json.dumps(name)}.enabled": False
@@ -189,6 +215,7 @@ class CodexAsks(CodexParser):
         if self.spec.mcp_url:
             settings[f"mcp_servers.{SERVER}"] = {"url": self.spec.mcp_url, "bearer_token_env_var": "OPENTEAM_TOKEN",
                                                  "default_tools_approval_mode": "approve", "required": True}
+        settings |= {"sandbox_workspace_write.network_access": False, "sandbox_workspace_write.writable_roots": []}   # what the person opened for own work
         if self.spec.sub:
             own = self.spec.sub["model"] not in ("any", "same")
             settings.update({"features.multi_agent": True, "agents.max_concurrent_threads_per_session": self.spec.sub["at_once"],
@@ -197,7 +224,7 @@ class CodexAsks(CodexParser):
                              **({"agents.default_subagent_reasoning_effort": self.spec.sub["effort"]} if self.spec.sub.get("effort") else {})})
         self.call("thread", "thread/resume" if self.spec.session_id else "thread/start", threadId=self.spec.session_id, cwd=self.spec.cwd,
                   model=self.spec.model, approvalPolicy="on-request" if self.asks else "never", approvalsReviewer="user",
-                  sandbox="workspace-write" if self.spec.write and not self.asks else "read-only", config=settings)
+                  sandbox=self.box, config=settings)
 
     def step(self, key, *args, parent=None, **more):
         super().step(key, *args, parent=parent or self.under, **more)
@@ -285,6 +312,9 @@ class CodexAsks(CodexParser):
                 self.missing(name, params.get("error"))
             elif state == "ready":
                 toolbox.noted(name, "works")
+            if state in ("ready", "failed", "cancelled"):
+                self.settled.add(name)
+                self.start()
         elif method == "turn/completed":
             turn = params.get("turn") or {}
             self.finished = True
