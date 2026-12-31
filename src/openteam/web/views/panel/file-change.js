@@ -3,6 +3,7 @@ import { h, icon } from '../../parts/element.js';
 import { linkButton } from '../../parts/button.js';
 import { diffView, plusMinus } from '../../parts/diff.js';
 import { note } from '../../parts/notice.js';
+import { unfold, unfolded } from '../../parts/move.js';
 import { path } from '../../parts/path.js';
 import { state } from '../../parts/state.js';
 import { count } from '../../parts/words.js';
@@ -64,11 +65,11 @@ export function fileView(file, i, all, view) {
     body.replaceChildren(lines.el, f.gone ? '' : h('p', { class: 'pad-in' }, linkButton('Open the file', () => openFile(at), { 'data-open': idOf(at) })));
   };
   const show = (on) => {
-    body.hidden = !on;
-    toggle.setAttribute('aria-expanded', String(on));
     if (on && !lines) fill();
+    unfold(body, on);
+    toggle.setAttribute('aria-expanded', String(on));
   };
-  const toggle = h('button', { type: 'button', class: 'name', 'aria-controls': body.id, onclick: () => { show(body.hidden); opened.set(key, !body.hidden); } });
+  const toggle = h('button', { type: 'button', class: 'name', 'aria-controls': body.id, onclick: () => { show(!unfolded(body)); opened.set(key, unfolded(body)); } });
   const head = () => toggle.replaceChildren(icon('right', 's'), path(f.name), tagOf(f), plusMinus(f), flag);
   const seen = seenBox(f.name, f.seen, async (on, box) => {
     opened.delete(key);
@@ -87,10 +88,10 @@ export function fileView(file, i, all, view) {
     head();
     late = null;
     lines = null;
-    if (body.hidden) body.replaceChildren(); else fill();
+    if (unfolded(body)) fill(); else body.replaceChildren();
   };
   return {
-    el, key: f.name, folded: () => body.hidden, fold: (on) => { opened.set(key, !on); show(!on); },
+    el, key: f.name, folded: () => !unfolded(body), fold: (on) => { opened.set(key, !on); show(!on); },
     redraw: () => { drawFlag(); lines?.redraw(); },
     // A remark that is being written is not taken away; the new lines wait until the person asks for them.
     update(next) {

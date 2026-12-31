@@ -5,6 +5,7 @@ import { iconButton, plainButton } from '../parts/button.js';
 import { ago, label, list, everyone, capital } from '../parts/words.js';
 import { keyed } from '../parts/keyed.js';
 import { pick } from '../parts/menu.js';
+import { slide, unfold } from '../parts/move.js';
 import { dialogOpen } from '../parts/dialog.js';
 import { bones, failed } from '../parts/notice.js';
 import { state } from '../parts/state.js';
@@ -106,8 +107,8 @@ function projectBox(project) {
     const every = whole.has(id);
     keyed(rows, (every ? all : all.filter((t, i) => i < SOME || isOpen(t))).map((t) => talkRow(t)));
     unfolds(toggle, key);
-    rows.hidden = folded.has(key);
-    more.hidden = rows.hidden || all.length <= SOME;
+    unfold(rows, !folded.has(key));
+    more.hidden = folded.has(key) || all.length <= SOME;
     more.textContent = every ? 'Show less' : `Show ${all.length - SOME} more`;
     more.setAttribute('aria-expanded', String(every));
   };
@@ -134,7 +135,7 @@ export function drawList() {
   for (const [key, rows] of [['yours', yours], ['pinned', pinned.map((t) => talkRow(t, { pin: false }))]]) {
     $(key).hidden = !rows.length;
     unfolds($(key).querySelector('.head-fold'), key);
-    $(key).querySelector('ul').hidden = folded.has(key);
+    unfold($(key).querySelector('ul'), !folded.has(key));
     keyed($(key).querySelector('ul'), rows);
   }
   const projects = Map.groupBy(plain ? all.filter((t) => app.shelf || (!waitsForYou(t) && !t.pinned)) : [], (t) => t.project);
@@ -190,7 +191,7 @@ const phone = matchMedia('(max-width: 700px)');
 function hideList(hide) {
   const inside = $('side').contains(document.activeElement);
   const onShow = document.activeElement === $('list-show');
-  $('app').classList.toggle('nolist', hide);
+  slide(() => $('app').classList.toggle('nolist', hide));
   store.set('side', hide ? 'hidden' : null);
   if (hide && inside) $('list-show').focus({ preventScroll: true });
   if (!hide && onShow) $('list-hide').focus({ preventScroll: true });

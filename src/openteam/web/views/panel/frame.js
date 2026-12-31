@@ -7,6 +7,7 @@
 //   focus   what gets the focus, as a selector
 import { $, h } from '../../parts/element.js';
 import { iconButton } from '../../parts/button.js';
+import { slide } from '../../parts/move.js';
 import { store } from '../../app/store.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
@@ -39,8 +40,8 @@ function closeTab(id) {
 function drawFrame() {
   const { panel } = app;
   const wide = store.get('panel-wide') === 'yes';
-  $('app').classList.toggle('open', !!panel);
-  $('app').classList.toggle('wider', !!panel && wide);
+  const is = $('app').classList;
+  if (is.contains('open') !== !!panel || is.contains('wider') !== (!!panel && wide)) slide(() => { is.toggle('open', !!panel); is.toggle('wider', !!panel && wide); }, () => { if (!app.panel) $('panel-body').replaceChildren(); });
   $('panel-wider').setAttribute('aria-pressed', String(wide));
   $('panel-open').setAttribute('aria-expanded', String(!!panel));
   if (!panel) return;
@@ -64,7 +65,7 @@ function drawFrame() {
 export function drawPanel() {
   const { panel } = app;
   drawFrame();
-  if (!panel) { drawn = null; $('panel-body').replaceChildren(); return; }
+  if (!panel) { drawn = null; return; }
   const box = $('panel-body').lastElementChild;
   if (drawn === panel || (drawn?.body && drawn.body === panel.body)) { drawn = panel; panel.update?.(box); return; }
   drawn = panel;

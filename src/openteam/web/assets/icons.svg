@@ -38,7 +38,7 @@
 <symbol id="chevron" viewBox="0 0 20 20"><path d="M6 8l4 4 4-4"/></symbol>
 <symbol id="warn" viewBox="0 0 20 20"><path d="M10 3.25l7.25 13H2.75zM10 8.25v3.75M10 14.25h.01"/></symbol>
 <symbol id="compose" viewBox="0 0 20 20"><path d="M9.5 3.8H5.6a1.9 1.9 0 0 0-1.9 1.9v8.7a1.9 1.9 0 0 0 1.9 1.9h8.7a1.9 1.9 0 0 0 1.9-1.9v-3.9M14.6 3.3a1.5 1.5 0 0 1 2.1 2.1l-6.4 6.4-2.7.6.6-2.7z"/></symbol>
-<symbol id="crew" viewBox="0 0 20 20"><g fill="currentColor" stroke="none"><rect x="3" y="3" width="6.4" height="6.4" rx="1.9"/><rect x="10.6" y="3" width="6.4" height="6.4" rx="1.9"/><rect x="3" y="10.6" width="6.4" height="6.4" rx="1.9"/><circle cx="13.8" cy="13.8" r="3.3"/></g></symbol>
+<symbol id="crew" viewBox="0 0 20 20"><g stroke="none"><path fill="currentColor" d="M10.39 2.17A7.84 7.84 0 1 0 17.83 9.61H13.28A3.31 3.31 0 1 1 10.39 6.72Z"/><rect x="11.47" y="2.16" width="6.37" height="6.37" rx="1.91" fill="var(--seat, currentColor)"/></g></symbol>
 <symbol id="right" viewBox="0 0 20 20"><path d="M8 6l4 4-4 4"/></symbol>
 <symbol id="wider" viewBox="0 0 20 20"><path d="M16.5 4v12M12.5 10h-9M7 6.500L3.5 10 7 13.5"/></symbol>
 <symbol id="todo" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/></symbol>

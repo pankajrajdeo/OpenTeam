@@ -6,6 +6,10 @@
 .gate { max-width: 34rem; margin: 18vh auto 0; padding: 0 var(--s24); }
 .gate h1 { font-size: var(--t24); } .gate p { margin: var(--s8) 0 var(--s24); }
 
+/* The list and the panel on their way out: beside the layout, which is at its end already. See parts/move.js */
+.app { overflow: clip; }
+.app > .leaving { display: flex !important; position: fixed; top: 0; bottom: 0; z-index: var(--z-panel); }
+
 /* the list */
 .side { display: flex; flex-direction: column; min-height: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--side); }
 .brand { display: flex; align-items: center; gap: var(--s4); min-height: 56px; padding: 0 var(--s12) 0 var(--s16); }

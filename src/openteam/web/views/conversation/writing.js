@@ -4,7 +4,9 @@ import { update as refill } from '../../parts/text.js';
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-// Text comes in uneven pieces. It is let out a few words at a time, and each new phrase fades in.
+// Text comes in uneven pieces. It is let out a few words at a time, and each word fades in softly, one a little after the other.
+const PACE = 90;
+const APPEAR = 700;      // --appear in tokens.css
 export class Writing {
   constructor(box, context) { Object.assign(this, { box, context, text: '', shown: 0, phrases: [], timer: 0 }); }
 
@@ -14,7 +16,7 @@ export class Writing {
     this.text = text;
     this.box.hidden = !text;
     if (still.matches || !this.box.isConnected && this.shown) { this.shown = text.length; this.draw(); return; }
-    if (!this.timer) this.timer = setInterval(() => this.step(), 90);
+    if (!this.timer) this.timer = setInterval(() => this.step(), PACE);
   }
 
   step() {
@@ -22,11 +24,13 @@ export class Writing {
     if (left > 0) {
       let to = this.shown + Math.max(14, Math.ceil(left / 7));
       while (to < this.text.length && !/\s/.test(this.text[to])) to++;
-      this.phrases.push({ from: this.shown, at: performance.now() });
+      const from = this.shown;
       this.shown = Math.min(to, this.text.length);
+      const words = [...this.text.slice(from, this.shown).matchAll(/\s*\S+\s*/g)];
+      words.forEach((w, i) => this.phrases.push({ from: from + w.index, at: performance.now() + PACE * i / words.length }));
       this.draw();
     } else if (!this.phrases.length) { clearInterval(this.timer); this.timer = 0; }
-    this.phrases = this.phrases.filter((p) => performance.now() - p.at < 700);
+    this.phrases = this.phrases.filter((p) => performance.now() - p.at < APPEAR + PACE);
   }
 
   // Blocks that did not change stay as they are. In the others, what lies behind the first phrase that still fades is

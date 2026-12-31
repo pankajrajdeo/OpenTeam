@@ -10,7 +10,7 @@
 .tile::before { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 0; z-index: var(--z-float); display: none; max-width: 280px; padding: 4px var(--s8); overflow: hidden; border-radius: var(--r-in); background: var(--text); color: var(--ground); line-height: 1.4; text-overflow: ellipsis; pointer-events: none; }
 .tile:focus-visible::before { display: block; } .tile[aria-expanded="true"]::before { display: none; }
 .tile .one { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r); background: var(--mine, var(--chosen)); color: var(--on-m); font-size: var(--t12); font-weight: 600; }
-.tile.crew .one { background: var(--text); color: var(--ground); }
+.tile.crew .one { --seat: var(--you); background: var(--text); color: var(--ground); }
 .tile.m1 { --mine: var(--m1); } .tile.m2 { --mine: var(--m2); } .tile.m3 { --mine: var(--m3); } .tile.m4 { --mine: var(--m4); } .tile.m5 { --mine: var(--m5); } .tile.m6 { --mine: var(--m6); } .tile.m7 { --mine: var(--m7); } .tile.m8 { --mine: var(--m8); }
 .tile .full { display: none; max-width: 140px; } .tile[aria-pressed="true"] { padding-right: 12px; background: var(--field); } .tile[aria-pressed="true"] .full { display: block; }
 .tile.rest { padding: 0 10px; color: var(--quiet); }
@@ -48,7 +48,7 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .ground { display: flex; gap: var(--s4); padding: 2px var(--s4) 0; }
 .ground button { position: relative; display: flex; min-width: 0; min-height: 28px; align-items: center; padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--text); font-size: var(--t13); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .ground button::after { content: ""; position: absolute; inset: -2px 0 -6px; } .ground button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
-.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .nearly { flex: none; color: var(--you-text); } .ground .on-web { margin-inline-start: 10px; } .ground .far .on-web, .ground .far .on-web svg { color: var(--quiet); } .ground button svg { color: var(--quiet); } #place { flex: none; max-width: 40%; } #access { flex: none; } #model { margin-left: auto; } .ground .chev { margin-inline-start: 6px; } #access.far, #access.far svg { color: var(--far); } #model .effort { color: var(--quiet); }
+.ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } #model .effort { flex: 0 99 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ground .nearly { flex: none; color: var(--you-text); } .ground .on-web { margin-inline-start: 10px; } .ground .far .on-web, .ground .far .on-web svg { color: var(--quiet); } .ground button svg { color: var(--quiet); } #place { flex: none; max-width: 40%; } #access { flex: none; } #model { margin-left: auto; } .ground .chev { margin-inline-start: 6px; } #access.far, #access.far svg { color: var(--far); } #model .effort { color: var(--quiet); }
 @media (max-width: 480px) { .ground { gap: 0; } #place:has(~ #branch:not([hidden])) ~ #access .cut { display: none; } #model { flex: none; max-width: 45%; } .ground .chev { display: none; } #model .effort { display: none; } }
 
 /* Under the first conversations: what one can ask. */

@@ -95,7 +95,7 @@ dialog .acts { justify-content: flex-end; margin-top: var(--s8); }
 /* face.js: a person is round, a member is not */
 .face { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r); background: var(--m1); color: var(--on-m); font-size: var(--t13); font-weight: 600; line-height: 1; }
 .face.m2 { background: var(--m2); } .face.m3 { background: var(--m3); } .face.m4 { background: var(--m4); } .face.m5 { background: var(--m5); } .face.m6 { background: var(--m6); } .face.m7 { background: var(--m7); } .face.m8 { background: var(--m8); }
-.face:is(.me, .crew) { background: var(--text); color: var(--ground); }
+.face:is(.me, .crew) { --seat: var(--you); background: var(--text); color: var(--ground); }
 .face:is(.me, .person) { border-radius: var(--r-full); } .face.person { background: var(--chosen); color: var(--text); }
 .face svg { width: 16px; height: 16px; stroke-width: 2; }
 .face.tiny { width: 22px; height: 22px; border-radius: var(--r-in); font-size: var(--t12); } .face.tiny:is(.me, .person) { border-radius: var(--r-full); } .face.tiny svg { width: 14px; height: 14px; }

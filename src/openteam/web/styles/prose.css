@@ -52,6 +52,6 @@
 .diagram .error { padding: var(--s8) var(--s12); }
 .diagram-source { max-height: 420px; padding: var(--s12); overflow: auto; background: var(--side); }
 
-.fresh { animation: fresh var(--panel) ease-out both; }
+.fresh { animation: fresh var(--appear) cubic-bezier(.33, 0, .3, 1) both; }
 @keyframes fresh { from { opacity: 0; } }
 @media (pointer: coarse) { .file-link::after { content: ""; position: absolute; inset: -10px -4px; } .code figcaption, .diagram figcaption { min-height: 44px; } }

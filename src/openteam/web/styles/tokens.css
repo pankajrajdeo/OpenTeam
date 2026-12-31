@@ -66,7 +66,7 @@
   --rest:  0 1px 2px rgb(12 13 16 / .05), 0 4px 16px -4px rgb(12 13 16 / .10);                                    /* the message box */
   --float: 0 0 0 1px var(--rim), 0 2px 6px rgb(12 13 16 / .06), 0 16px 40px -8px rgb(12 13 16 / .22);      /* menus and dialogs */
   /* movement */
-  --press: 100ms; --quick: 150ms; --quick-out: 110ms; --panel: 220ms; --panel-out: 160ms;
+  --press: 100ms; --quick: 150ms; --quick-out: 110ms; --panel: 220ms; --panel-out: 160ms; --appear: 700ms;
   --ease: cubic-bezier(.23, 1, .32, 1);
   /* layers */
   --z-bar: 1; --z-panel: 2; --z-float: 3; --z-skip: 4;
