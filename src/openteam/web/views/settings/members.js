@@ -37,7 +37,7 @@ function member(m) {
     about: [
       h('span', {}, brand(m.harness, 'in'), engineWords(m)),
       m.role ? h('span', { dir: 'auto' }, m.role) : '',
-      with_?.ok
+      with_?.ok || with_?.looking
         ? ''
         : state('failed', with_?.off ? `${label(m.harness)} is switched off` : `${label(m.harness)} is not ready`),
     ],

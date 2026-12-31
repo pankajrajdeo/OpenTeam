@@ -7,7 +7,7 @@ import { addProject } from '../project/projects.js';
 import { talks } from '../talks.js';
 import { blanks, fail, giveBack, lend, mark, setting, write } from './compose.js';
 import { couple } from './composer/second.js';
-import { connect, connectSign, connects, isFirst, known, look, looking } from './first.js';
+import { answered, connect, connectSign, connects, isFirst, look, roll } from './first.js';
 import { makeStarters, newTeam, startersDue } from './starters.js';
 
 const FEW = 3; // with this many conversations a person knows what to write
@@ -74,7 +74,7 @@ async function begin(card) {
     }, card.folder);
     return;
   }
-  if (card.pair && !couple()) {
+  if (card.pair && answered() && !couple()) {
     second = true;
     drawIdeas();
     $('ideas').querySelector('a, button')?.focus();
@@ -86,7 +86,8 @@ async function begin(card) {
   drawIdeas();
   if (!startersDue()) return;
   try {
-    team = await makeStarters();
+    const names = await makeStarters(); // waits until the programs have answered
+    team = names.length ? names : null;
   } catch (error) {
     fail(error.message);
   }
@@ -101,7 +102,11 @@ const row = (card) =>
       'button',
       { type: 'button', onclick: () => begin(card) },
       h('b', {}, card.title),
-      h('span', {}, card.pair && !couple() ? 'Needs a second AI program. See which ones fit' : card.about),
+      h(
+        'span',
+        {},
+        card.pair && answered() && !couple() ? 'Needs a second AI program. See which ones fit' : card.about,
+      ),
     ),
   );
 // On a phone no folder can be added, so what needs one is offered only where there is one.
@@ -115,7 +120,7 @@ export function drawIdeas() {
   const written = !!$('text').value.trim();
   const now = JSON.stringify([
     fresh && [
-      known(),
+      answered(),
       isFirst(),
       connects(),
       connectSign(),
@@ -135,10 +140,6 @@ export function drawIdeas() {
     box.replaceChildren();
     return;
   }
-  if (!known() && isFirst()) {
-    box.replaceChildren(looking());
-    return;
-  }
   if (couple()) second = false;
   if (connects() || second) {
     box.replaceChildren(
@@ -153,8 +154,11 @@ export function drawIdeas() {
     );
     return;
   }
+  // An answer that comes in must not take the focus from the task or the button that has it.
+  const focused = [...box.querySelectorAll('button, a')].indexOf(document.activeElement);
   box.replaceChildren(
     h('ul', { class: 'tasks' }, offered().map(row)),
+    isFirst() ? roll() : '',
     team
       ? newTeam(team, () => {
           team = null;
@@ -163,6 +167,7 @@ export function drawIdeas() {
         })
       : '',
   );
+  if (focused >= 0) box.querySelectorAll('button, a')[focused]?.focus({ preventScroll: true });
 }
 
 $('text').addEventListener('input', () => {

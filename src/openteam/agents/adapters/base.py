@@ -499,6 +499,8 @@ class Adapter:
             version = match.group(0) if match else out.strip()[:60] or None
             if not out:
                 reason = f"`{path} --version` failed"
+        except subprocess.TimeoutExpired:
+            reason = f"{self.label} did not answer in 15 seconds"
         except (OSError, subprocess.SubprocessError) as error:
             reason = f"`{path}` did not run: {type(error).__name__}"
         return path, version, reason

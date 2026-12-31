@@ -74,6 +74,19 @@ async function loadState() {
     drawFoot();
   }
   draw();
+  follow();
+}
+
+// While a program is still being asked, the state is read again. Once, the daemon is told how long the page took.
+let following = 0;
+let told = false;
+function follow() {
+  clearTimeout(following);
+  if (!app.me) return;
+  if (Object.values(app.me.harnesses).some((s) => s.looking || s.age != null)) following = setTimeout(loadState, 600);
+  if (told || app.me.device) return;
+  told = true;
+  api('/api/page-ready', { ms: Math.round(performance.now()) }).catch(() => {});
 }
 
 // Many events come together: they make one reading.

@@ -32,6 +32,7 @@ import { goes, sentence } from './composer/goes.js';
 import { drawGround } from './composer/ground.js';
 import { shutList } from './composer/lists.js';
 import { makeStarters, startersDue, tellTeam } from './starters.js';
+import { answered, asking, connects, settled } from './first.js';
 import { drawTiles } from './composer/tiles.js';
 import { drawQuotes, keepQuotes, quoted, quotesOf } from './quotes.js';
 
@@ -347,7 +348,7 @@ function shape() {
 let can = false; // whether the arrow sends now
 let stops = null; // since when the same place is "Stop"
 function drawSend(full, whole) {
-  const busy = app.sending.has(app.id ?? '') || !!app.dictating?.ending;
+  const busy = app.sending.has(app.id ?? '') || holding || !!app.dictating?.ending;
   const work = stoppable().filter((s) => !s.waits);
   const mode = app.dictating
     ? 'done'
@@ -395,7 +396,7 @@ export function drawBox() {
   const said = !!(text.trim() || attached.some((f) => f.row));
   const uploading = attached.filter((f) => !f.row && !f.failed).length;
   const reading = linked()?.reading;
-  const whole = !!app.me && !!app.online && said && !uploading && !reading && (!app.id || !!app.talk);
+  const whole = !!app.me && app.online !== false && said && !uploading && !reading && (!app.id || !!app.talk);
   const members = app.me ? crew(to) : [];
   $('composer').classList.toggle('talks', !!app.dictating);
   $('text-label').textContent = question ? `Your answer to ${who(question.sender)}` : 'Message';
@@ -490,6 +491,47 @@ export function mark(words) {
 /* ---------- sending ---------- */
 
 let making = false; // the first team, for the first task
+let holding = false; // a first message waits until the programs have answered
+
+// Sent before the programs have answered: the words stay in the box, and go when it is known who can take them.
+async function hold(other) {
+  const pressed = $('text').value;
+  holding = true;
+  const names = asking().map(label);
+  fail(
+    `Looking for ${list(names) || 'your AI programs'}. Your message starts as soon as ${names.length === 1 ? 'it answers' : 'they answer'}.`,
+    true,
+  );
+  drawBox();
+  await settled();
+  holding = false;
+  if (app.id) {
+    hooks.tell(
+      'held',
+      'Your message for a new conversation was not sent yet. It is kept.',
+      h('a', { class: 'b', href: '#new', onclick: () => hooks.tell('held') }, 'Open it'),
+    );
+    drawBox();
+    return;
+  }
+  // What goes is what was there when Send was pressed: changing or clearing the words takes the press back.
+  if ($('text').value !== pressed) {
+    fail(
+      $('text').value.trim() ? 'You changed the message, so it was not sent. Press Send when it is ready.' : '',
+      true,
+    );
+    drawBox();
+    return;
+  }
+  if (connects()) {
+    fail('No AI program is ready here. Sign in to one or install one below. Your message stays here.');
+    hooks.redraw();
+    return;
+  }
+  fail('');
+  drawBox();
+  await send(undefined, other);
+}
 
 // `option` is a choice of the open question that was pressed.
 export async function send(option, other) {
@@ -510,7 +552,9 @@ export async function send(option, other) {
   const key = id ?? '';
   const held = own ? quotesOf(id) : [];
   const text = words && held.length ? `${words}\n\n${quoted(held)}` : words;
-  if (!text || making || app.sending.has(key) || (own && !can)) return;
+  if (!text || making || holding || app.sending.has(key)) return;
+  if (own && !id && app.online !== false && !answered()) return hold(other); // also while the page still loads
+  if (own && !can) return;
   if (own && startersDue()) {
     making = true;
     try {

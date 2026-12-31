@@ -44,6 +44,7 @@ export function health(a) {
   if (seen?.asking) return state('doing', 'Starting it and asking what it can do');
   if (seen?.sign_in) return state('yours', 'You have to sign in');
   if (seen && !seen.ok) return state('failed', spoken(seen.reason ?? 'It does not answer'));
+  if (app.me.harnesses[a.id]?.looking) return state('doing', 'Looking for it…');
   if (!a.ok) return state('failed', spoken(a.reason ?? 'Not found on this computer'));
   return seen ? state('done', 'Works') : state('next', 'Not tried yet');
 }
