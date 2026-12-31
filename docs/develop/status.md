@@ -14,7 +14,7 @@ The automated tests cover these, with stand-ins for the coding agents and chat s
 - Going back (conversation, files or both, with undo), editing, retrying, branching.
 - Memory, routines and goals, channel agents, tool servers and skills.
 - Files beside the conversation: previews, editing by hand with conflicts, undo and earlier versions, quoting a part, printing.
-- Dictation: tried in Chrome with recorded speech, not with a real microphone.
+- Dictation: tried with recorded speech in Chrome and in Apple's WebKit, which the Mac app uses, not with a real microphone.
 - Web page, MCP server, Mac app, phone over Tailscale, Slack, Telegram, Microsoft Teams (preview).
 
 Tried with real programs: going back (all three), lasting work after a hard stop, approvals and tool-server questions (Claude Code, Codex), and the Mac app on an Intel Mac with made-up data. On 31 December 2026, on one Mac with all three: a second opinion of two makers, shared work in six parts, approvals, memory across members, a page made and opened beside the conversation, and Claude Code's commands in its own sandbox.
