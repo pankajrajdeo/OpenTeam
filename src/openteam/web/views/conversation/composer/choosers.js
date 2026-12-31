@@ -7,6 +7,7 @@ import { caution } from '../../../parts/notice.js';
 import { form } from '../../../parts/field.js';
 import { pick } from '../../../parts/menu.js';
 import { app, mayLead, named, ready } from '../../../app/state.js';
+import { sendsWith } from '../../../app/send-key.js';
 import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
 import { addProject, allowChanges, branches, branchesNow, endChanges } from '../../project/projects.js';
@@ -124,9 +125,15 @@ function whens() {
       checked: now,
       act: set(true),
     },
-    { heading: `${/Mac|iP/.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+Enter does the other once` },
+    { heading: `${otherKey()} does the other once` },
   ];
 }
+// The key that sends with the other moment.
+const otherKey = () => {
+  const mac = /Mac|iP/.test(navigator.platform);
+  if (sendsWith() === 'mod') return mac ? '⌘\u202f⇧\u202fEnter' : 'Ctrl Shift Enter';
+  return mac ? '⌘\u202fEnter' : 'Ctrl Enter';
+};
 export const pickWhen = (button) => pick(button, 'When they get your message', whens());
 
 /* ---------- the team lead of a new conversation: who answers when nobody is named ---------- */

@@ -4,6 +4,7 @@ import { label, list, who } from '../../parts/words.js';
 import { hasBrand } from '../../parts/brand.js';
 import { tone } from '../../parts/face.js';
 import { drafts, store } from '../../app/store.js';
+import { sendKey } from '../../app/send-key.js';
 import { app, named, ready } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
@@ -364,7 +365,8 @@ function drawSend(full, whole) {
   }[mode];
   button.className = `slot send ${mode}${can || mode === 'done' ? ' on' : ''}`;
   button.setAttribute('aria-label', words);
-  button.title = touch.matches ? words : `${words}${{ done: ' (Enter)', up: ' (Enter)', stop: '' }[mode]}`;
+  const key = { done: 'Enter', up: sendKey() }[mode];
+  button.title = touch.matches || !key ? words : `${words} (${key})`;
   button.setAttribute('aria-disabled', String(mode === 'up' && !can));
   busy ? button.setAttribute('aria-busy', 'true') : button.removeAttribute('aria-busy');
   const sign = busy ? 'ring' : mode;

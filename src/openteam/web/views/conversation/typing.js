@@ -2,6 +2,7 @@
 import { $ } from '../../parts/element.js';
 import { app } from '../../app/state.js';
 import { dictate, dropDictation, endDictation } from '../../voice/dictate.js';
+import { sendsWith } from '../../app/send-key.js';
 import { attach, pressSend, send, typed } from './compose.js';
 import { pickModel } from './composer/model.js';
 import { pickAccess, pickBranch, pickMore, pickPlace } from './composer/choosers.js';
@@ -68,9 +69,13 @@ text.addEventListener('keydown', (e) => {
       return;
     }
   }
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && !touch.matches))) {
+  if (e.key !== 'Enter') return;
+  const command = e.ctrlKey || e.metaKey;
+  // With ⌘ Enter as the key, Enter alone makes a new line, and ⇧ with it takes the other moment (now, or after this step).
+  const mod = sendsWith() === 'mod';
+  if (command || (!mod && !e.shiftKey && !e.altKey && !touch.matches)) {
     e.preventDefault();
-    send(undefined, e.ctrlKey || e.metaKey);
+    send(undefined, mod ? e.shiftKey : command);
   }
 });
 $('mic').addEventListener('click', dictate);
