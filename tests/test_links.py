@@ -3,8 +3,7 @@ from openteam.system.callers import OWNER, Principal
 from pathlib import Path
 
 import pytest
-from stage import AGENT, SLACK, WEB, git
-from test_core import home, refused, repo, stage  # noqa: F401  fixtures
+from stage import AGENT, SLACK, WEB, git, refused
 from test_pulls import KEY, PHONE, ask, cwd, hub, ready, send, work  # noqa: F401  fixtures
 
 

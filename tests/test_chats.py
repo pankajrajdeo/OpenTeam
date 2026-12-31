@@ -20,8 +20,7 @@ from fake_teams import APP, CHAT, SERVICE, TENANT, USER as TEAMS_USER, FakeTeams
 from fake_telegram import BOT, TOKEN, USER as TELEGRAM_USER, FakeTelegram
 from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.web import WebClient
-from stage import WEB, Stage, until
-from test_core import refused
+from stage import WEB, Stage, refused, until
 
 from openteam.channels import door, settings as channels, slack, teams, telegram
 from openteam.server.http import Server

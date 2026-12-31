@@ -6,8 +6,7 @@ import time
 from pathlib import Path
 
 import pytest
-from stage import SLACK, WEB, git, until
-from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+from stage import SLACK, WEB, configure, git, refused, until
 
 from openteam.agents.adapters import TurnResult
 from openteam.crew import handout, joining, tasks

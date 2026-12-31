@@ -4,8 +4,7 @@ import os
 import time
 
 import pytest
-from stage import SLACK, WEB, until
-from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+from stage import SLACK, WEB, configure, refused, until
 from test_server import Client, site  # noqa: F401
 
 from openteam.system import config

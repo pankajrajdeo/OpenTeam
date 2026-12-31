@@ -1,6 +1,5 @@
 """The terminal view of a conversation."""
-from stage import WEB
-from test_core import configure, home, repo, stage  # noqa: F401  fixtures
+from stage import WEB, configure
 
 from openteam.system import watch
 

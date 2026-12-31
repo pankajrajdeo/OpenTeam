@@ -3,6 +3,9 @@ import os
 import tempfile
 from pathlib import Path
 
+import pytest
+from stage import Stage, git
+
 from openteam.agents.adapters import ADAPTERS
 
 for name in list(os.environ):
@@ -13,3 +16,28 @@ for adapter in ADAPTERS.values():
     os.environ[adapter.env_var] = str(Path(__file__).parent / "fakes" / adapter.program)
 os.environ["OPENTEAM_GH_BIN"] = str(Path(__file__).parent / "fakes" / "gh")
 os.environ["FAKE_GH"] = tempfile.mkdtemp(prefix="openteam-gh-")
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("OPENTEAM_PORT", raising=False)
+    return tmp_path / "home"
+
+
+@pytest.fixture
+def repo(tmp_path):
+    folder = tmp_path / "repo"
+    folder.mkdir()
+    (folder / "a.py").write_text("one\n")
+    git(folder, "init", "-q")
+    git(folder, "add", ".")
+    git(folder, "commit", "-qm", "first")
+    return folder.resolve()
+
+
+@pytest.fixture
+def stage(home, tmp_path):
+    made = Stage(home)
+    yield made
+    made.stop()

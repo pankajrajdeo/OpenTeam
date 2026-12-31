@@ -1,7 +1,6 @@
 """Findings: what a checker found stands at its line, is repaired or set aside, and is settled by its number."""
 import pytest
-from stage import SLACK, WEB, Stage, until
-from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+from stage import SLACK, WEB, Stage, configure, refused, until
 from test_saved_teams import ended, save, start
 
 from openteam.crew import findings

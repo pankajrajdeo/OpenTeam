@@ -4,8 +4,7 @@ import threading
 import time
 
 import pytest
-from stage import AGENT, SLACK, WEB, Stage, git, until
-from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+from stage import AGENT, SLACK, WEB, Stage, configure, git, refused, until
 
 from openteam.agents.adapters import TurnResult
 from openteam.crew import saved_teams
