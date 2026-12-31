@@ -9,7 +9,6 @@ import { hooks } from '../../app/hooks.js';
 import { projectHref } from '../../app/address.js';
 import { active, projectRoom, rooms } from '../conversation/talk.js';
 import { running, stop } from '../head.js';
-import { blank } from './blank.js';
 import { changed, lookAgain, workRoom } from './changed.js';
 import { changesPanel } from './changes.js';
 import { crewPanel } from './crew.js';
@@ -21,6 +20,10 @@ import { atWork, workRow } from './work.js';
 const FIRST = 5;
 const ENDED = ['done', 'failed', 'timeout', 'cancelled', 'lost'];
 const FAILED = ['failed', 'timeout', 'lost'];
+
+// What the other tabs show, said while there is nothing to show here yet.
+const SHOWS = { changes: 'What your team edits', files: 'What was added or made', crew: 'Who takes part' };
+const offers = () => hooks.panelTabs.filter((t) => SHOWS[t.id] && (t.offered?.() ?? true));
 
 // One row: a picture, words, what stands at the right, and where a press leads.
 const row = (glyph, words, end, open, more = {}) => h('button', { type: 'button', class: 'ov-row', onclick: open, ...more }, icon(glyph), h('span', { class: 'ov-words', dir: 'auto' }, words), end ?? '');
@@ -69,7 +72,8 @@ export function overviewPanel() {
         files.length > FIRST ? h('button', { type: 'button', class: 'ov-row ov-more', onclick: filesPanel }, `Show ${files.length - FIRST} more`) : '') }] : []),
       ...(where ? [where] : []),
       ...(turns.length ? [{ key: 'finished', sign: `${turns.length} ${failed}`, make: () => section('', row('done', `${turns.length} finished`, failed ? h('span', { class: 'ov-bad' }, `${failed} failed`) : null, crewPanel)) }] : []),
-      ...(!work.length && !changes.length && !files.length && !turns.length ? [{ key: 'none', sign: '', make: () => blank('list', 'Nothing here yet', 'Write to your team. What they do and make shows up here.') }] : [])]);
+      ...(!work.length && !changes.length && !files.length ? [{ key: 'open', sign: offers().map((t) => t.id).join(), make: () => section('Also here',
+        offers().map((t) => row(t.icon, [t.words, h('small', {}, SHOWS[t.id])], null, t.open))) }] : [])]);
     if (work.length) {
       const head = box.querySelector('.ov-head');
       const several = work.length > 1;

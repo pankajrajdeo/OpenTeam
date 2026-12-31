@@ -244,7 +244,7 @@ const more = () => {
     files(),
     { title: 'Write to someone', about: 'Only they answer', icon: 'agent', keys: '@', act: () => put('@') },
     { line: true },
-    together() ? { title: 'How they work', about: 'Together, in turns or as reviewers', value: team ? label(team.name) : WAYS[to.length > 1 ? way ?? 'parallel' : 'share'][0], icon: 'people', more: ways } : null,
+    together() ? { title: 'How they work', about: 'Together or in turns', value: team ? label(team.name) : WAYS[to.length > 1 ? way ?? 'parallel' : 'share'][0], icon: 'people', more: ways } : null,
     app.id || !ready().length ? null : { title: 'Team lead', about: 'Answers when you name nobody', value: leadName(), icon: 'say', more: leads },
     working().length && app.id ? { title: 'When they get it', about: 'While they are at work', value: mine().now ? 'Now' : 'After this step', icon: 'after', more: whens } : null,
     shown ? null : { title: 'Project', about: 'Where your team works', value: setting().project?.name ?? 'None', icon: 'folder', act: () => pickPlace($('plus')) },

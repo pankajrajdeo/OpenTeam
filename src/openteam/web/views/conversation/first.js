@@ -17,7 +17,7 @@ const STARTERS = {
 };
 const HOME = { claude: 'https://code.claude.com/docs/en/setup', codex: 'https://developers.openai.com/codex/cli', antigravity: 'https://antigravity.google/' };
 
-const signedOut = (name) => { const own = logins.data?.harnesses.find((a) => a.name === name)?.logins ?? []; return own.length > 0 && own.every((l) => l.identity?.signed_in === false); };
+export const signedOut = (name) => { const own = logins.data?.harnesses.find((a) => a.name === name)?.logins ?? []; return own.length > 0 && own.every((l) => l.identity?.signed_in === false); };
 const able = () => ready().filter((n) => STARTERS[n] && !signedOut(n));
 
 export const isFirst = () => !!app.me && !app.me.device && !named().length;

@@ -50,12 +50,15 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .ground button { position: relative; display: flex; flex: none; min-height: 28px; align-items: center; justify-content: center; padding: 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--text); font-size: var(--t13); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .ground button::after { content: ""; position: absolute; inset: -2px 0 -6px; } .ground button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
 .ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .cut { max-width: 22ch; } #model .effort { color: var(--quiet); } .ground .nearly { flex: none; color: var(--you-text); } .ground .on-web { margin-inline-start: 10px; } .ground .far .on-web, .ground .far .on-web svg { color: var(--quiet); } .ground button svg { color: var(--quiet); } #access.far, #access.far svg { color: var(--far); } #model { margin-left: auto; } .ground .chev { margin-inline-start: 6px; }
-.ground .effort.tiny { display: none; } .ground .tiny .cut { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .ground button.tiny .chev { margin-inline-start: 2px; } .ground button.tiny .effort { display: none; }
+.ground .effort.tiny { display: none; } .ground .tiny .cut { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .ground button.tiny .chev { display: none; } .ground button.tiny { min-width: 32px; } .ground button.tiny .effort { display: none; }
 @media (max-width: 480px) { .ground { gap: 0; } .ground button { padding: 0 6px; } .ground .chev { margin-inline-start: 2px; } }
 
 /* Under the first conversations: what one can ask. */
 .ideas { display: grid; justify-items: start; gap: var(--s12); margin-top: var(--s24); padding: 0 var(--s8); }
 .ideas.spent { visibility: hidden; } .ideas ul { width: 100%; } .ideas li + li { border-top: 1px solid var(--line); }
+.getting { width: 100%; padding: var(--s4) var(--s12) var(--s8) var(--s16); border: 1px solid var(--line); border-radius: var(--r-out); }
+.getting header, .getting li { display: flex; align-items: center; gap: var(--s8); min-height: var(--control); } .getting h3 { font-size: var(--t14); font-weight: 600; } .getting header > .b { margin-inline-start: auto; }
+.getting li > span { flex: 1; min-width: 0; } .getting li > svg { flex: none; color: var(--quiet); } .getting li.done { color: var(--quiet); } .getting li.done > svg { color: var(--good); }
 .first-run { width: 100%; } .first-run h3 { font-weight: 500; } .first-run li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s12); min-height: 48px; } .first-run li > b { font-weight: 500; } .first-run .acts { justify-content: flex-start; margin-top: var(--s8); }
 .ideas li button { width: 100%; min-height: 44px; padding: var(--s8); border: 0; background: none; color: var(--quiet); text-align: start; cursor: pointer; }
 
