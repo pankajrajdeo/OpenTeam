@@ -214,7 +214,7 @@ def test_undo_puts_back_what_the_run_changed_and_leaves_the_persons_edits(stage,
     assert (repo / "cloned" / "x").exists() and (repo / "notes" / "mine.md").read_text() == "mine\n"
     assert {p.name: p.read_text() for p in repo.iterdir() if p.is_file()} == {
         "a.py": "my uncommitted a\n", "b.py": "my edit after\n", "mine.txt": "my new file\n", "later.txt": "later\n"}
-    assert "took back" in stage.messages(room, "notice")[-1]["text"]
+    assert "taken back" in stage.messages(room, "notice")[-1]["text"]
 
 
 def test_a_project_begins_in_a_new_folder_or_from_github(stage, user, home, monkeypatch):
