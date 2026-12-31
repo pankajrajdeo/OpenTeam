@@ -10,7 +10,7 @@ from stage import SLACK, WEB, git, until
 from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
 
 from openteam.agents.adapters import TurnResult
-from openteam.crew import tasks
+from openteam.crew import handout, joining, tasks
 from openteam.projects import folders as projects
 from openteam.system import config
 from openteam.system.callers import OWNER, Principal, Refused
@@ -82,7 +82,7 @@ def test_members_work_at_the_same_time_and_their_work_comes_together(stage, repo
     assert not (repo / "part1.py").exists()               # the person has not brought it in
     [woken] = [spec for seat, spec in stage.turns if seat == "lead"][1:]
     assert "Task 1, Part one (Ada): done, not checked. Changed and joined: part1.py." in woken.prompt and "3. [done] Check the whole (Lin)" in woken.prompt
-    assert tasks.bring(stage.core, WEB, room) == {"files": ["part1.py", "part2.py"], "branch": git(repo, "branch", "--show-current").strip()}
+    assert joining.bring(stage.core, WEB, room) == {"files": ["part1.py", "part2.py"], "branch": git(repo, "branch", "--show-current").strip()}
     assert (repo / "part2.py").read_text() == "part 2\n" and stage.core.room(WEB, room)["room"]["tasks"] == {"all": 3, "done": 3, "yours": 0}
     assert not stage.core.holding
 
@@ -139,7 +139,7 @@ def test_work_that_never_passes_a_check_fails_and_without_the_switch_nothing_run
 
     def work(number, spec, tools):
         write(spec, "a.py", "broken\n")
-        stage.core.db.run("UPDATE tasks SET repairs=?", tasks.REPAIRS)
+        stage.core.db.run("UPDATE tasks SET repairs=?", joining.REPAIRS)
     room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}], work)
     stage.finish(room, 20)
     [task] = listed(stage, room).values()
@@ -313,7 +313,7 @@ def test_a_task_for_a_person_waits_without_keeping_the_crew_busy(stage, repo, ho
     until(lambda: stage.core.room(WEB, room)["room"]["state"] == "done")
     now = listed(stage, room)
     assert now[1]["yours"] and now[2]["waits_for"] == [1] and stage.core.room(WEB, room)["room"]["tasks"]["yours"] == 1
-    stage.core.db.run("UPDATE tasks SET created=created-?", tasks.REMIND_S)
+    stage.core.db.run("UPDATE tasks SET created=created-?", handout.REMIND_S)
     until(lambda: any("Task 1 still waits for you: Try it on a phone." in m["text"] for m in stage.messages(room, "notice")))
     stage.core.tasks.tick()
     assert sum("still waits" in m["text"] for m in stage.messages(room, "notice")) == 1       # once, not every day
@@ -411,7 +411,7 @@ def test_without_git_one_member_changes_the_folder_after_the_other(stage, tmp_pa
     room = crew(stage, folder, home, [{"title": "Methods", "for": "Ada"}, {"title": "Results", "for": "Grace"}], work)
     stage.finish(room, 20)
     assert at_once == [1, 1] and (folder / "section2.md").exists() and not stage.core.room(WEB, room)["room"]["copy"]
-    refused("invalid", tasks.bring, stage.core, WEB, room)
+    refused("invalid", joining.bring, stage.core, WEB, room)
 
 
 def test_after_a_message_from_a_phone_the_crew_asks_before_each_change(stage, repo, home):
@@ -438,7 +438,7 @@ def test_stopping_the_lead_stops_all_and_the_person_can_go_on(stage, repo, home)
             threading.Event().wait(20)
     room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace", "after": [1]}], work)
     until(lambda: listed(stage, room).get(1, {}).get("state") == "doing" and len(stage.turns) == 2)
-    refused("busy", tasks.bring, stage.core, WEB, room)
+    refused("busy", joining.bring, stage.core, WEB, room)
     stage.core.cancel(WEB, room)
     until(lambda: not stage.core.signals)
     assert {t["state"] for t in listed(stage, room).values()} == {"stopped"}
@@ -479,7 +479,7 @@ def test_what_a_plan_may_not_say(stage, repo, home):
     assert said == ["not_found"] + ["invalid"] * 6
     read = stage.core.say_in_thread(WEB, origin_ref="web:read", text="x", project="site", access="read")["room"]
     stage.finish(read)
-    refused("busy", tasks.bring, stage.core, WEB, room) if stage.core._active(room) else None
+    refused("busy", joining.bring, stage.core, WEB, room) if stage.core._active(room) else None
 
 
 def test_the_list_of_a_project(stage, repo, home):
@@ -521,10 +521,10 @@ def test_bringing_in_what_no_longer_fits(stage, repo, home):
     room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}], lambda number, spec, tools: write(spec, "a.py", "the crew\n") if number else None)
     stage.finish(room, 20)
     (repo / "a.py").write_text("the person\n")
-    assert "not joined" in refused("not_joined", tasks.bring, stage.core, WEB, room).message or True
+    assert "not joined" in refused("not_joined", joining.bring, stage.core, WEB, room).message or True
     assert (repo / "a.py").read_text() == "the person\n"
     git(repo, "commit", "-qam", "mine")
-    assert "a.py" in refused("conflict", tasks.bring, stage.core, WEB, room).message
+    assert "a.py" in refused("conflict", joining.bring, stage.core, WEB, room).message
     assert (repo / "a.py").read_text() == "the person\n" and not git(repo, "status", "--porcelain")
     copy = Path(stage.core.room(WEB, room)["room"]["cwd"])
     before = stage.act
@@ -534,10 +534,10 @@ def test_bringing_in_what_no_longer_fits(stage, repo, home):
         write(spec, "a.py", "both\n")
         return "settled"
     stage.act = settles
-    tasks.settle(stage.core, WEB, room)
+    joining.settle(stage.core, WEB, room)
     stage.finish(room, 20)
     stage.act = before
-    assert tasks.bring(stage.core, WEB, room)["files"] == ["a.py"] and (repo / "a.py").read_text() == "both\n"
+    assert joining.bring(stage.core, WEB, room)["files"] == ["a.py"] and (repo / "a.py").read_text() == "both\n"
 
 
 def test_a_saved_team_with_one_task_list(stage, repo, home):

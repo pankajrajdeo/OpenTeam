@@ -20,6 +20,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `crew/members.py` | `core.crew`: named members, which agents may be used, who leads, and the check of seats (`_roster`) |
 | `crew/saved_teams.py` | Saved teams: the list, who may be in them, the ways of working and the questions to the person (see Saved teams). `channels/teams.py` is Microsoft Teams |
 | `crew/tasks.py` | Shared work: the crew of a project, its lead, and the list of tasks (see Shared work) |
+| `crew/handout.py` | The part of `Tasks` that starts tasks, reminds, and wakes the lead |
+| `crew/joining.py` | The part of `Tasks` that joins finished work, and `bring` and `settle` between the crew's copy and the project |
 | `crew/proposals.py` | Routines and skills that a member proposes, until the person says yes or no |
 | `crew/standing.py` | Commands that the person allowed every time for one routine |
 | `crew/terminal.py`, `crew/used.py`, `crew/progress.py` | A task that the person's own terminal session does; what the work used; the one line on how far it is |
@@ -206,7 +208,7 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 
 `GET /api/state` has `teams` (for the page: members with what they work with now, and `problem` when it cannot start), and a run in `GET /api/rooms/ID` has `team` `{way, phase, ...}`. `projects.changed`, `states.of_run` and `states.take_back` are the parts of `/changes` and `/undo` that a team uses too.
 
-## Shared work (`crew/tasks.py`)
+## Shared work (`crew/tasks.py`, `handout.py`, `joining.py`)
 
 `plan_tasks` puts tasks into the table `tasks`; from then on `Tasks.tick`, in a thread of the scheduler, starts, joins and wakes. The run of the lead stays open while `holds` says so.
 

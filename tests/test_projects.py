@@ -7,7 +7,7 @@ import pytest
 from stage import WEB, Stage, git
 from test_server import site  # noqa: F401  the server inside the test
 
-from openteam.crew import tasks
+from openteam.crew import joining
 from openteam.projects import begin, folders as projects  # noqa: F401  the first adds routes
 from openteam.system import config, routes
 from openteam.system.callers import OWNER, Refused
@@ -199,12 +199,12 @@ def test_no_program_that_a_repository_names_is_run(repo, tmp_path, monkeypatch):
     (Path(folder) / "two.md").write_text("two\n")
     (Path(folder) / "three.dat").write_text("two\n")
     assert projects.tree(folder)["files"].keys() == {"two.md", "three.dat"} and len(projects.diff(folder, base)["files"]) == 2
-    assert tasks.commit(folder, "Work") is None
+    assert joining.commit(folder, "Work") is None
     (repo / "two.md").write_text("three\n")
-    assert tasks.commit(str(repo), "Meanwhile") is None
+    assert joining.commit(str(repo), "Meanwhile") is None
     assert projects.git(str(repo), "merge", "--no-edit", branch).returncode and "<<<<<<<" in (repo / "two.md").read_text()
     (Path(folder) / "one.txt").write_text("two\n")
-    assert projects.files_tree(folder) is None and "a=b" in tasks.commit(folder, "More")
+    assert projects.files_tree(folder) is None and "a=b" in joining.commit(folder, "More")
     assert set(ran.read_text().split()) == {"mine"}
 
 
