@@ -12,7 +12,6 @@ The first version.
 - Add other agents: OpenCode, Gemini CLI, GitHub Copilot and more, any that speaks ACP, or one behind an A2A address.
 - Second opinion: two members answer on their own and check each other, side by side.
 - Have it checked: an agent of another maker checks a change, read-only and with what was really run, before it counts as done; you decide.
-- Design pass over the newest screens: a failed or paused item says in full why and what to do (wrapping, "Open Accounts" after a sign-in failure), "Do not add" instead of "No", a question that says what stands still, and a first-minute list that holds at 320 px.
 - Shared work with a plan and a board; groups; routines; memory of each project; skills and tool servers (MCP).
 - Organizations: projects with one goal, and what the team remembers for all of them and for each group; nothing crosses between two of them.
 - The first minute: the page opens at once and you can write while the agents are still being asked; a message waits and goes when it is known who can take it. `openteam doctor` says how long the page took.
@@ -24,8 +23,7 @@ The first version.
 
 **Files**
 
-- Files tab, after a review against all 30 design skills: a new file goes to the top of the project unless you chose a row, long names are cut in the middle so the ending stays, "Conversation" says what it will show, the save rules use a tick box, the terminal on Control ` is a sheet that never covers the message box, "Move to…" moves a file without dragging, and the list beside an open file is 240 px wide below 1600 px.
-- The Files tab shows the whole project as a tree: hidden files, git's word on each (changed, new, added, conflict, ignored), natural order, big folders a page at a time, changes from outside within seconds. Make, rename, move (drag), delete and copy in (drop), each with Undo as far as a copy is kept.
+- The Files tab shows the whole project as a tree: hidden files, git's word on each (changed, new, added, conflict, ignored), natural order, big folders a page at a time, changes from outside within seconds. Make, rename, move (drag, or "Move to…" in the menu), delete and copy in (drop), each with Undo as far as a copy is kept.
 - Search in files (Cmd Shift F): words or a pattern, capitals, whole words, which files; a hit opens at its line. Key files and what git ignores are not read.
 - Open a file by name (Cmd P), also `name:12` at a line, files opened lately first.
 - Open in an editor found on the computer (Visual Studio Code, Cursor, Windsurf, Zed, Sublime Text, Xcode, JetBrains), the last one remembered for the project, Cmd Option O.
@@ -51,7 +49,6 @@ The first version.
 
 - Programs are installed from the maker's own download, only when its checksum and (on a Mac) its code signature are the maker's; `openteam doctor` also says who signed the programs found, whether git and the tools of your projects are there, and whether macOS can check certificates.
 - Saved keys and chat tokens go into the Keychain (Secret Service on Linux); a key can be a reference to 1Password or AWS Secrets Manager, with a Check button. Programs get your shell's `PATH` and proxies when a service started OpenTeam, and none of OpenTeam's own build variables.
-
 - Agents are read-only unless you allow more: ask before changes, or work without asking for a limited time.
 - A card shows each action before you allow it.
 - Ask less, only on the page of this computer: "Auto-accept edits" (changes go through, every command asks) and "Auto" (Claude Code and Codex work on their own in a fence: nothing outside the project can be changed). Asking about everything stays the default; a phone or chat app in the work brings it back.
@@ -78,7 +75,6 @@ The first version.
 - Light and dark, text size, width, an easier font, more contrast; notices with a sound; Enter or Cmd Enter to send; keys for everything.
 - Dictation on your own computer, with a waveform while you speak. It works without the internet and loses nothing when a connection breaks. Settings show the language and the speech models, and remove them.
 - One button checks the whole setup and says what to repair.
-- A check of the new screens against all 30 design skills: headings that wrap at 320 px, goals of organizations in two lines, folders of earlier sessions by name, the place of the memory in the address, a settings search that finds organizations, saved keys and earlier sessions, a removed separate copy that says so, and focus that returns after an install.
 
 **Accounts and setup**
 

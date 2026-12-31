@@ -28,7 +28,9 @@ If something does not work, `openteam doctor` finds out why.
 ## What it does
 
 - A larger job is split among members with names, each running on Claude Code, Codex, Antigravity or another agent. A board shows who is doing what.
+- An agent of another company checks a change before it counts as done. It only reads, its findings stand at the lines, and you decide what is repaired.
 - You choose whether agents only read, ask before each change, or work without asking. You see every changed file and can undo it.
+- The project's files, a search in them and a terminal are beside the conversation. You can also continue sessions that you began with Claude Code, Codex or Antigravity in a terminal.
 - Work can go on for hours. It survives a restart and waits when a usage limit runs out. Routines run at set times.
 - It is useful for letters, tables, PDFs and research with sources as well as for code.
 - You can use it as a page in your browser, as a Mac app, or from inside your own coding agent (MCP). Your phone, Slack, Telegram and Microsoft Teams are in beta.
