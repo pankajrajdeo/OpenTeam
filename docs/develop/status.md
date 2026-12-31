@@ -1,0 +1,60 @@
+# Where OpenTeam stands
+
+State on 2026-12-31. The first version, 0.1.0, is about to be released. See the [changelog](../../CHANGELOG.md) for what an update changes and [the design](design.md) for what OpenTeam does and why.
+
+## What works
+
+The automated tests cover these, with stand-ins for the coding agents and chat services.
+
+- Conversations: continue, archive, pin, export, search (also with typing errors).
+- Claude Code, Codex and Antigravity together: in parallel, with a checking round, or with a lead. Named members, groups, sub-agents, model and effort changeable mid-conversation.
+- Approvals, the steps of each answer, images and files both ways.
+- Projects, separate copies, setup commands and checks, pull requests.
+- Shared work on one task list; work that goes on for hours, also after a restart.
+- Going back (conversation, files or both, with undo), editing, retrying, branching.
+- Memory, routines and goals, channel agents, tool servers and skills.
+- Web page, MCP server, Mac app, phone over Tailscale, Slack, Telegram, Microsoft Teams (preview).
+
+Tried with real programs: going back (all three), lasting work after a hard stop, approvals and tool-server questions (Claude Code, Codex), and the Mac app on an Intel Mac with made-up data. On 31 December 2026, on one Mac with all three: a second opinion of two makers, shared work in six parts, approvals, memory across members, a page made and opened beside the conversation, and Claude Code's commands in its own sandbox.
+
+## Not tested yet
+
+- Slack, Microsoft Teams and Telegram in a real workspace.
+- OAuth sign-ins of connected services, real GitHub pull requests, copying a project from GitHub.
+- AWS Bedrock, a really used-up limit, an overloaded service.
+- Going back with real agents for files only, conversation only, and undo (both together was tried with Claude Code).
+- A real phone, Safari, Firefox, a screen reader.
+- Sleep, a closed lid, a power cut.
+- The Mac app on Apple silicon, its menu bar, notices, dictation and start at login, and the one-line install from GitHub.
+- A new Mac: the install line with no coding program, the installers of Anthropic, OpenAI and Google (by it or from the page), a first sign-in from the page, the macOS folder question's name, "Open System Settings". Tried with stand-ins only.
+- Added agents: all but OpenCode (no accounts), LangSmith's cloud with a key, the Linux sandbox (`bwrap`), a sandboxed agent on Apple silicon.
+
+## Known limits
+
+- One person, one computer. It runs on macOS; on Linux the tests pass, but you start the daemon yourself.
+- Files that a setup command creates and git does not ignore count as the team's work.
+- A memory over 6,000 characters is not tidied by itself.
+- Undo in a folder without git needs `git`, which a Mac without Apple's command line tools lacks (the page says how to get it). Empty folders do not come back, and a restored file has lost its Finder tags. Not tried with a real iCloud, OneDrive or Dropbox folder.
+- After Claude Code has shortened its own memory, it may be unable to go back before that point, and then starts fresh. Not checked with the real program.
+- Microsoft Teams loses messages while the computer sleeps. Channel agents read them again only if the app has two permissions ([Microsoft Teams](../teams.md#every-message)).
+
+## What comes next
+
+1. The install line in a fresh macOS account, and a few non-programmers using it for ten minutes.
+2. Slack, a phone and Safari with real accounts and devices.
+3. A two-week trial of the channel agent. No new features before it is over.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| SQLite only | One file, nothing to set up |
+| No Docker | A container cannot use the agents and logins on the computer |
+| Plain HTML, CSS, JavaScript | No build step |
+| Python standard library only | Nothing to install beside it; chat SDKs are optional |
+| uv first, pipx also | One command |
+| Dictation, no voice calls | Decided for now |
+| Few tests | Each must be worth its time |
+| A step that writes is never repeated blindly | It could do the same thing twice |
+| A channel agent for others needs an API key, Bedrock or a team plan | Personal subscriptions may not answer others' questions |
+| No WhatsApp | Meta's terms |

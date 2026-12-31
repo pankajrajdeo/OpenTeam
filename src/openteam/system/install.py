@@ -585,7 +585,7 @@ def _chat_checks(name: str):
     elif not status["linked"]:
         yield False, f"{title} is on but no person is linked", f"{setup}, then send the code to the bot"
     elif status["running"] and status.get("problem"):
-        yield False, f"{title}: {status['problem']}", f"if it stays, look in docs/{name.upper()}.md and run {setup} again"
+        yield False, f"{title}: {status['problem']}", f"if it stays, see https://github.com/pankajrajdeo/OpenTeam/blob/main/docs/{name}.md and run {setup} again"
     else:
         yield status["running"], f"{title} process " + ("is running" if status["running"] else "is not running"), f"`openteam {name} on`"
 

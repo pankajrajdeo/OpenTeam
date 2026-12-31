@@ -1,5 +1,5 @@
 """The contract that every adapter must keep, checked with its fake. A new adapter is tested here without a change to
-this file; what is special about one CLI belongs in test_adapters.py. docs/ADAPTERS.md explains the rules."""
+this file; what is special about one CLI belongs in test_adapters.py. docs/develop/adapters.md explains the rules."""
 import os
 import re
 import threading

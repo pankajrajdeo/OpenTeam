@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlparse
 
 
 class FakeApi:
-    """Rooms, runs and deliveries as docs/INTERNALS.md describes them. The test plays the agents."""
+    """Rooms, runs and deliveries as docs/develop/internals.md describes them. The test plays the agents."""
 
     def __init__(self, door="slack"):
         self.door = door

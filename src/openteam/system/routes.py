@@ -1,4 +1,4 @@
-"""The routes of /api that are not in server.py. A module adds its own with @route; server.py looks them up here."""
+"""The routes of /api that are not in server/http.py. A module adds its own with @route; http.py looks them up here."""
 from __future__ import annotations
 
 import re

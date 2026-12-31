@@ -4,7 +4,7 @@
 
 Ask one question, and Claude and Codex answer it separately, check each other, and show you where they disagree. Or give them a larger job: they share the parts, ask you before they change anything, and you can undo their changes. All of it in one conversation, on your own computer.
 
-![A tea shop asks whether to open on Sundays. Ada, who works with Claude, and Grace, who works with Codex, answer side by side](docs/page.png)
+![A tea shop asks whether to open on Sundays. Ada, who works with Claude, and Grace, who works with Codex, answer side by side](docs/images/page.png)
 
 - **A second opinion in one press.** Two answers side by side, then what they agree on and where they differ.
 - **A team that shares the work.** Members with names, each on Claude Code, Codex or Antigravity. A board shows who does what and what waits for you.
@@ -21,7 +21,7 @@ You need a Mac and a Claude, ChatGPT or Google AI subscription. One is enough. W
 curl -LsSf https://raw.githubusercontent.com/pankajrajdeo/OpenTeam/main/install.sh | sh
 ```
 
-It installs OpenTeam, builds the [Mac app](docs/MAC-APP.md) on your computer and opens it. It needs no administrator password.
+It installs OpenTeam, builds the [Mac app](docs/mac-app.md) on your computer and opens it. It needs no administrator password.
 
 - **None of Claude Code, Codex and Antigravity is there?** It asks which subscription you have, and after your yes runs the installer that Anthropic, OpenAI or Google publishes. The page can install the others later.
 - **Not signed in?** The page has a "Sign in" button that starts the program's own sign-in. OpenTeam does not see your password or keep the sign-in.
@@ -63,12 +63,12 @@ OpenTeam contains no model. A small program on your computer keeps the conversat
 
 | You want to | Read |
 |---|---|
-| see everything the page can do, all commands and settings | [Guide](docs/GUIDE.md) |
-| call the team from Claude Code, Codex or Antigravity | [From an agent](docs/GUIDE.md#from-an-agent) |
-| use it on your phone | [Phone](docs/PHONE.md) |
-| write to it from a chat app | [Slack](docs/SLACK.md), [Telegram](docs/TELEGRAM.md), [Microsoft Teams](docs/TEAMS.md) (preview) |
-| add Gemini CLI, Cursor, Copilot, LangGraph and others | [Other agents](docs/ADAPTERS.md#agents-that-a-person-adds) |
-| know what was tried with the real services, and what was not | [Tracker](docs/TRACKER.md) |
+| see everything the page can do, all commands and settings | [Guide](docs/guide.md) |
+| call the team from Claude Code, Codex or Antigravity | [From an agent](docs/guide.md#from-an-agent) |
+| use it on your phone | [Phone](docs/phone.md) |
+| write to it from a chat app | [Slack](docs/slack.md), [Telegram](docs/telegram.md), [Microsoft Teams](docs/teams.md) (preview) |
+| add Gemini CLI, Cursor, Copilot, LangGraph and others | [Other agents](docs/develop/adapters.md#agents-that-a-person-adds) |
+| know what was tried with the real services, and what was not | [Tracker](docs/develop/status.md) |
 
 <!-- mcp-name: io.github.pankajrajdeo/openteam -->
 
@@ -101,6 +101,6 @@ If you use OpenTeam in your research, "Cite this repository" on the page of the 
 
 ## More
 
-[Guide](docs/GUIDE.md) · [Project tracker](docs/TRACKER.md) · [Design](docs/DESIGN.md) · [Internals](docs/INTERNALS.md) · [Slack setup](docs/SLACK.md) · [Channel agents](docs/CHANNEL-AGENT.md) · [Microsoft Teams setup](docs/TEAMS.md) · [Telegram setup](docs/TELEGRAM.md) · [Add a coding agent](docs/ADAPTERS.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [For coding agents](AGENTS.md) · [Apache 2.0 licence](LICENSE)
+[Guide](docs/guide.md) · [Project tracker](docs/develop/status.md) · [Design](docs/develop/design.md) · [Internals](docs/develop/internals.md) · [Slack setup](docs/slack.md) · [Channel agents](docs/channel-agents.md) · [Microsoft Teams setup](docs/teams.md) · [Telegram setup](docs/telegram.md) · [Add a coding agent](docs/develop/adapters.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [For coding agents](AGENTS.md) · [Apache 2.0 licence](LICENSE)
 
 The names and marks of other products belong to their owners and only say what OpenTeam works with. [Where the marks come from](src/openteam/web/assets/brands/SOURCES.md).

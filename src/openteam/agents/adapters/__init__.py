@@ -2,7 +2,7 @@
 
 An adapter builds one command for one turn and reads its output line by line. The process itself
 belongs to runner.py. The flags of claude, codex and agy were chosen from the live behaviour of the CLIs,
-those of the experimental ones from their documentation; change with care. docs/ADAPTERS.md says how to
+those of the experimental ones from their documentation; change with care. docs/develop/adapters.md says how to
 add one, and tests/test_conformance.py checks every class in ADAPTERS.
 """
 from __future__ import annotations

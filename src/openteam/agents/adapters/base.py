@@ -372,7 +372,7 @@ class Registration(NamedTuple):
 
 
 class Adapter:
-    """What a harness must declare. The defaults are the careful choice; docs/ADAPTERS.md explains each line."""
+    """What a harness must declare. The defaults are the careful choice; docs/develop/adapters.md explains each line."""
 
     # ---- who it is ----
     name = ""                 # what a seat calls it: one lower-case word
