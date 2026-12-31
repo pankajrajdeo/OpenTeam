@@ -26,7 +26,7 @@ from ..system import config
 from ..system.callers import Refused, refuse, shown_name
 from ..system.redact import redact
 from ..system.routes import Download, route
-from . import folders, records, states
+from . import folders, formatting, records, states
 from .files import picture
 from .opening import ways
 from .preview import Bytes, _clean, _encoding, _head, _holds_secret, inside, part, view
@@ -47,9 +47,10 @@ log = logging.getLogger("openteam")
 
 # ---- which file, and what it is as text, and back byte for byte --------------------------------------------------------------------
 
-def found_at(folder: str, target: str) -> Path:
-    """The file, by the name that it has on the disk: on a Mac `readme.md` opens README.md too, and a state knows it by one name only."""
-    path, base = inside(folder, target), Path(folder).resolve()
+def found_at(folder: str, target: str, listed: bool = False, secret: bool = False) -> Path:
+    """The file, by the name that it has on the disk: on a Mac `readme.md` opens README.md too, and a state knows it by one name only.
+    `listed`, `secret`: see `inside`."""
+    path, base = inside(folder, target, listed, secret), Path(folder).resolve()
     if sys.platform == "darwin":
         import fcntl  # Unix only
 
@@ -193,15 +194,16 @@ class Editing:
     def __init__(self, core):
         self.core, self.db = core, core.db
 
-    def _where(self, p, room_id: str, target) -> tuple[dict, Path]:
-        """The conversation and the file, when the person at this computer may change it."""
+    def _where(self, p, room_id: str, target, secret: bool = False) -> tuple[dict, Path]:
+        """The conversation and the file, when the person at this computer may change it. A hidden file may be (the tree shows them); one
+        whose name looks like a key only when the page says that the person asked to see it."""
         self.core._allow(p, "web")
         room = self.core._room(p, room_id)
         if p.device:
             raise refuse("only_here", "This can only be done on the computer that OpenTeam runs on.", 403)
         if room["archived"]:
             raise refuse("archived", "This conversation is archived, so nothing is changed in it.", 409, next="Take it out of the archive first.")
-        path = found_at(room["cwd"], str(target or ""))
+        path = found_at(room["cwd"], str(target or ""), True, secret)
         if not (Path(room["cwd"]) / str(target)).exists():         # reading may guess that `price.py` is src/price.py; writing never does
             raise refuse("not_found", f"There is no file {target} in the folder of this conversation. Nothing was saved.", 404, next="Copy your text before you close it.")
         if not os.access(path, os.W_OK):
@@ -296,11 +298,16 @@ class Editing:
 
     # ---- what the person does --------------------------------------------------------------------------
 
-    def save(self, p, room_id: str, target, text, start) -> dict:
-        """The file with this text, if it is still the one that the person began from."""
-        room, path = self._where(p, room_id, target)
+    def save(self, p, room_id: str, target, text, start, tidy: bool = False, secret: bool = False) -> dict:
+        """The file with this text, if it is still the one that the person began from. With `tidy` the project's formatter and its rules for
+        the end of the file are applied first; the page does not ask for that while the person is still typing."""
+        room, path = self._where(p, room_id, target, secret)
         if not isinstance(text, str) or not isinstance(start, str) or not start or "\0" in text:
             raise refuse("invalid", "Send the `path`, the whole `text` and the `hash` that it began from.")
+        report = {"format": None}
+        if tidy:
+            text, report = formatting.run(self.core, room, path.relative_to(Path(room["cwd"]).resolve()).as_posix(), text)
+        rules = formatting.settings(self.core, self.core._project(room) or room["cwd"])
 
         def make(now: bytes) -> bytes:
             found = read_text(now) if len(now) <= TEXT else None
@@ -308,14 +315,14 @@ class Editing:
                 raise refuse("not_editable", NOT_HERE, 409)
             mark, encoding, old = found
             try:
-                new = mark + with_its_endings(old, text).encode(encoding)
+                new = mark + (formatting.ends(rules, with_its_endings(old, text)) if tidy else with_its_endings(old, text)).encode(encoding)
             except UnicodeEncodeError as error:
                 raise refuse("not_saved", f"{path.name} is saved in an older form of text ({encoding}), which has no sign for “{error.object[error.start].encode('utf-8', 'replace').decode()}”. Nothing was changed.", 409,
                              next="Leave this sign out, or have a member save the file as UTF-8 first.") from None
             if len(new) > TEXT:
                 raise refuse("too_long", "A text of more than 1 MB cannot be saved here. Nothing was changed.", 413)
             return new
-        return self._put(p, room, path, start, make, f"You changed {path.relative_to(Path(room['cwd']).resolve()).as_posix()}.")
+        return {**self._put(p, room, path, start, make, f"You changed {path.relative_to(Path(room['cwd']).resolve()).as_posix()}."), **report}
 
     def undo(self, p, room_id: str, ident) -> dict:
         """Take one change by hand back, as long as the file is still what it made of it."""
@@ -424,7 +431,7 @@ def _earlier(call, room: dict, path: Path, short: str):
 @route("GET", r"/api/rooms/([^/]+)/file", "owner", "web")
 def _file(call, ident):
     room = call.core._room(call.p, ident)
-    path = found_at(room["cwd"], str(call.args.get("path") or ""))
+    path = found_at(room["cwd"], str(call.args.get("path") or ""), "tree" in call.args, "secret" in call.args)
     short = path.relative_to(Path(room["cwd"]).resolve()).as_posix()
     if call.args.get("version"):
         return _earlier(call, room, path, short)
@@ -449,7 +456,7 @@ def _file(call, ident):
 
 @route("POST", r"/api/rooms/([^/]+)/file", "web", here=True)
 def _save(call, ident):
-    return call.core.editing.save(call.p, ident, call.args.get("path"), call.args.get("text"), call.args.get("hash"))
+    return call.core.editing.save(call.p, ident, call.args.get("path"), call.args.get("text"), call.args.get("hash"), call.args.get("tidy") is True, call.args.get("secret") is True)
 
 
 @route("POST", r"/api/rooms/([^/]+)/file-undo", "web", here=True)
@@ -460,7 +467,8 @@ def _undo(call, ident):
 @route("GET", r"/api/rooms/([^/]+)/file-versions", "owner", "web")
 def _versions(call, ident):
     room = call.core._room(call.p, ident)
-    return {"versions": call.core.editing.versions(room, found_at(room["cwd"], str(call.args.get("path") or "")))}
+    path = found_at(room["cwd"], str(call.args.get("path") or ""), "tree" in call.args, "secret" in call.args)
+    return {"versions": call.core.editing.versions(room, path)}
 
 
 @route("POST", r"/api/rooms/([^/]+)/file-versions", "web", here=True)

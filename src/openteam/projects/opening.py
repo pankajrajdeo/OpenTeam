@@ -1,5 +1,5 @@
-"""What the page asks this computer to do: “Show in Finder”, “Open” and “Open in your text editor” for a file of a conversation, System
-Settings, and Apple's installer of its command line tools. Only from the page on this computer, only for what the page may show anyway.
+"""What the page asks this computer to do: “Show in Finder”, “Open”, “Open in your text editor” and “Open in” an editor that is installed (Visual
+Studio Code, Cursor, Zed, JetBrains, Xcode and more) for a file or the folder of a conversation, System Settings, and Apple's installer of its command line tools. Only from the page on this computer, only for what the page may show anyway.
 On Linux `xdg-open` opens a document or a file's folder; it has no way to ask for the text editor.
 
 A file that an agent wrote is opened only when its ending and its first bytes say that it is a document, a table or a picture. Whatever
@@ -10,6 +10,8 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 from ..system import config, unit
@@ -24,6 +26,70 @@ MARKS = {".pdf": b"%PDF-", ".docx": b"PK\x03\x04", ".xlsx": b"PK\x03\x04", ".ppt
 PRIVACY = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"      # Privacy & Security > Files and Folders
 LAID_OUT = {".html", ".htm", ".xhtml", ".xht", ".shtml", ".mht", ".mhtml", ".webarchive", ".rtf", ".rtfd", ".doc", ".docx", ".odt"}      # TextEdit draws these, pictures from the web included
 FINDER = "Show it in the Finder instead."
+
+
+# ---- editors that are installed ----------------------------------------------------------------------------------
+
+# id, name, the programs on a Mac, the command on the PATH, the command inside the program (so that it works without the PATH), how a line is named
+_G, _COLON, _LINE = "-g {file}:{line}", "{file}:{line}", "--line {line} {file}"
+_JET = (("idea", "IntelliJ IDEA", ("IntelliJ IDEA.app", "IntelliJ IDEA CE.app", "IntelliJ IDEA Ultimate.app")), ("pycharm", "PyCharm", ("PyCharm.app", "PyCharm CE.app", "PyCharm Professional.app")),
+        ("webstorm", "WebStorm", ("WebStorm.app",)), ("goland", "GoLand", ("GoLand.app",)), ("rubymine", "RubyMine", ("RubyMine.app",)), ("phpstorm", "PhpStorm", ("PhpStorm.app",)),
+        ("clion", "CLion", ("CLion.app",)), ("rider", "Rider", ("Rider.app",)), ("rustrover", "RustRover", ("RustRover.app",)), ("datagrip", "DataGrip", ("DataGrip.app",)))
+EDITORS = {
+    "vscode": ("Visual Studio Code", ("Visual Studio Code.app", "Visual Studio Code - Insiders.app"), "code", "Contents/Resources/app/bin/code", _G),
+    "cursor": ("Cursor", ("Cursor.app",), "cursor", "Contents/Resources/app/bin/cursor", _G),
+    "windsurf": ("Windsurf", ("Windsurf.app",), "windsurf", "Contents/Resources/app/bin/windsurf", _G),
+    "zed": ("Zed", ("Zed.app", "Zed Preview.app"), "zed", "Contents/MacOS/cli", _COLON),
+    "sublime": ("Sublime Text", ("Sublime Text.app",), "subl", "Contents/SharedSupport/bin/subl", _COLON),
+    "xcode": ("Xcode", ("Xcode.app",), "xed", None, _LINE),
+    **{name: (title, apps, name, f"Contents/MacOS/{name}", _LINE) for name, title, apps in _JET},
+}
+_seen: tuple[float, list[dict]] = (0.0, [])
+
+
+def _program(editor: str) -> tuple[Path | None, str | None]:
+    """Where the program of an editor is (a Mac) and its command, or None for what is not installed."""
+    _, apps, command, inner, _ = EDITORS[editor]
+    if sys.platform == "darwin":
+        for app in apps:
+            for folder in (Path("/Applications"), Path.home() / "Applications"):
+                if (folder / app).is_dir():
+                    return folder / app, str((folder / app / inner)) if inner and (folder / app / inner).is_file() else shutil.which(command)
+        return None, None
+    found = shutil.which(command) if unit.linux() else None
+    return (Path(found), found) if found else (None, None)
+
+
+def installed() -> list[dict]:
+    """The editors on this computer, for one minute remembered."""
+    global _seen
+    if time.monotonic() - _seen[0] > 60 or not _seen[0]:
+        _seen = time.monotonic(), [{"id": i, "name": EDITORS[i][0]} for i in EDITORS if _program(i)[0]]
+    return _seen[1]
+
+
+def launch(editor: str, path: Path, line: int | None = None) -> int:
+    """Start the editor on a file or a folder, at a line where the program can. 0 when it began; it stays as long as it runs."""
+    program, command = _program(editor)
+    if not program:
+        return 1
+    form = EDITORS[editor][4]
+    if command and line and path.is_file():
+        args = [command, *(x.format(file=str(path), line=line) for x in form.split(" "))]
+    elif sys.platform == "darwin":
+        args = [OPEN, "-a", str(program), str(path)]
+    else:
+        args = [command, str(path)]
+    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    try:
+        started = subprocess.Popen(args, env=unit.desktop_env() if unit.linux() else None, start_new_session=True, **quiet)
+    except OSError:
+        return 1
+    threading.Thread(target=started.wait, daemon=True).start()
+    try:
+        return started.wait(3)
+    except subprocess.TimeoutExpired:      # a launcher that stays is the program itself
+        return 0
 
 
 def opens(path: Path) -> bool:
@@ -80,6 +146,22 @@ def show(path: Path) -> int:
     return _run(OPEN, str(path.parent)) if _xdg() else _run(OPEN, "-R", str(path))
 
 
+def remember(core, room: dict, editor: str) -> None:
+    """The editor that the person used last, for each project."""
+    project = core._project(room) or room["cwd"]
+    with core.db.tx():
+        core._set("editors", {**core._setting("editors", {}), project: editor})
+
+
+@route("GET", r"/api/rooms/([^/]+)/editors", "web", here=True)
+def _editors(call, ident):
+    """The editors that can be offered for this conversation's folder, and the one used last in its project."""
+    room = call.core._room(call.p, ident)
+    chosen = call.core._setting("editors", {}).get(call.core._project(room) or room["cwd"])
+    here = installed()
+    return {"editors": here, "chosen": chosen if any(e["id"] == chosen for e in here) else None}
+
+
 @route("POST", "/api/open-permissions", "web", here=True)
 def _permissions(call):
     """The page of System Settings where a folder is switched on for OpenTeam. Nothing of the request goes into the command."""
@@ -114,7 +196,18 @@ def _open(call):
         if row["room"]:
             core._room(call.p, row["room"])
     else:
-        path = inside(core._room(call.p, str(args.get("room")))["cwd"], str(args.get("path") or ""))
+        room = core._room(call.p, str(args.get("room")))
+        # the folder itself goes to an editor; a file from the tree may be hidden, and a key file only when the person asked for it
+        path = Path(room["cwd"]).resolve() if args.get("what") == "app" and not args.get("path") else inside(room["cwd"], str(args.get("path") or ""), "tree" in args, "secret" in args)
+    if args.get("what") == "app":
+        editor = str(args.get("app"))
+        line = args.get("line")
+        if editor not in EDITORS or not _program(editor)[0]:
+            raise Refused("not_found", "This editor is not installed on this computer.", 404)
+        if launch(editor, path, line if isinstance(line, int) and 0 < line < 10_000_000 else None):
+            raise Refused("not_opened", f"{EDITORS[editor][0]} did not open. Open it yourself and choose the folder there.", 409)
+        remember(core, room, editor)
+        return {"opened": path.name}
     if args.get("what") == "finder":
         failed = show(path)
     elif args.get("what") == "editor":

@@ -5,7 +5,7 @@ import stat
 
 import pytest
 
-from openteam.projects import editing, folders
+from openteam.projects import editing, folders, grep, listing, preview, tree
 from openteam.system import routes
 from openteam.system.callers import Principal, Refused
 from stage import OWNER, WEB, git, refused
@@ -179,3 +179,38 @@ def test_a_crash_while_a_file_is_saved_leaves_the_old_one_whole(shop, monkeypatc
     assert "No space left" in refused("not_saved", save, shop, room, "a.md", "mine\n").message
     assert (shop.folder / "a.md").read_text() == LINES and sorted(f.name for f in shop.folder.iterdir() if f.name != ".git") == ["a.md", "b.md"]
     assert not shop.core.states.mine(shop.core._room(WEB, room))
+
+
+@pytest.mark.parametrize("place", ["git"], indirect=True)
+def test_the_tree_shows_everything_reads_neither_ignored_nor_secret_files_and_a_change_can_be_undone(shop):
+    core, folder = shop.core, shop.folder
+    (folder / ".gitignore").write_text("build/\n")
+    (folder / "build").mkdir()
+    (folder / "build" / "out.txt").write_text("needle\n")
+    (folder / ".env").write_text("needle=1\n")
+    (folder / "src").mkdir()
+    (folder / "src" / "a.py").write_text("needle\n")
+    git(folder, "add", "-A")
+    git(folder, "commit", "-qm", "more")
+    room = work(shop, lambda: None)
+    seen = {e["name"]: e for e in tree.listing(folder, "")["entries"]}
+    assert ".git" not in seen and seen["build"]["status"] == "ignored" and "key" in seen[".env"]["marks"] and ".gitignore" in seen
+    assert [f["path"] for f in grep.look(folder, {"q": "needle"})["files"]] == ["src/a.py"]
+    assert [f["path"] for f in listing.quick(str(folder), "out", [])] == [] and ".env" not in {f["path"] for f in listing.quick(str(folder), ".", [])}
+    for hidden in (".git/config", "../x"):
+        with pytest.raises(Refused):
+            tree.listing(folder, hidden)
+    refused("not_shown", preview.inside, str(folder), ".env", True)
+    assert preview.inside(str(folder), ".env", True, True).name == ".env" and preview.inside(str(folder), ".gitignore", True).name == ".gitignore"
+    tree.make(core, WEB, room, "src", "b.py", False)
+    refused("exists", tree.make, core, WEB, room, "src", "b.py", False)
+    assert tree.move(core, WEB, room, "src/b.py", "", None)["path"] == "b.py" and (folder / "b.py").exists()
+    gone = tree.delete(core, WEB, room, "src/a.py")
+    assert not (folder / "src" / "a.py").exists() and gone["edit"]
+    tree.undo(core, WEB, room, gone["edit"])
+    assert (folder / "src" / "a.py").read_text() == "needle\n"
+    for p in (OWNER, Principal("slack"), Principal("web", device=1)):
+        with pytest.raises(Refused):
+            tree.delete(core, p, room, "src/a.py")
+    refused("invalid", tree.delete, core, WEB, room, "")
+    assert (folder / "src" / "a.py").exists()
