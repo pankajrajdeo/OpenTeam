@@ -18,6 +18,8 @@ export function table(view, first) {
   let find = '';
   const { body } = view;
   body.classList.add('table-body');
+  // What "Copy the text" takes: the rows that are loaded, in the order of the file.
+  view.rows = () => ({ header: data.header, rows: data.rows, total: data.total });
   const finder = searchField('Find in the table', 'Find in the table');
   const search = finder.querySelector('input');
   const status = h('p', { class: 'quiet small', role: 'status' });

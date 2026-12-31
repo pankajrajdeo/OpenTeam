@@ -212,6 +212,41 @@ img.in-doc {
   border-left: 0;
   border-top: 1px solid var(--line);
 }
+.files-view.stacked:not(.alone):has(> .file-index.folded) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.file-index.folded {
+  padding-block: var(--s4) calc(var(--s4) + env(safe-area-inset-bottom));
+  overflow: visible;
+}
+.file-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--control);
+  padding: 0 var(--s8);
+  border: 0;
+  border-radius: var(--r-in);
+  background: none;
+  font-size: var(--t13);
+  font-weight: 500;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+.file-fold svg {
+  color: var(--quiet);
+  transform: rotate(-90deg);
+}
+.file-fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.file-fold[hidden] {
+  display: none;
+}
+.file-fold:not([hidden]) + #file-rest {
+  padding-top: var(--s4);
+}
 .file-index > .with-i {
   margin-bottom: var(--s8);
 }
@@ -601,6 +636,7 @@ img.in-doc {
   font-style: normal;
 }
 .grid .row-no {
+  user-select: none;
   position: sticky;
   left: 0;
   z-index: var(--z-bar);
@@ -623,6 +659,8 @@ img.in-doc {
 
 @media (hover: hover) and (pointer: fine) {
   .file-entry:hover,
+  .file-fold:hover,
+  .version:hover,
   .grid thead th button:hover {
     background: var(--hover);
   }
@@ -642,9 +680,173 @@ img.in-doc {
 }
 @media (max-height: 480px) {
   .files-view.stacked:not(.alone) {
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
-  .files-view.stacked:not(.alone) > .file-index {
-    display: none;
+  .files-view.stacked:not(.alone) > .file-index:not(.folded) {
+    max-height: 60dvh;
   }
+}
+
+/* a file that changed, or was just saved */
+.moved > .note {
+  border-radius: 0;
+}
+
+/* changing a file by hand */
+.viewer-body.edit-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.edit-said .note {
+  border-radius: 0;
+}
+.edit-area,
+.edit-theirs {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.edit-theirs {
+  flex-direction: column;
+  border-bottom: 1px solid var(--line);
+}
+.edit-theirs[hidden] {
+  display: none;
+}
+.edit-label {
+  padding: var(--s4) var(--s12);
+}
+.edit-numbers,
+.edit-field {
+  padding: var(--s8) 0 var(--s24);
+  font: var(--t13)/1.6 var(--mono);
+  font-feature-settings: normal;
+  tab-size: 4;
+}
+.edit-numbers {
+  flex: none;
+  box-sizing: content-box;
+  width: 5ch;
+  margin: 0;
+  padding-inline: var(--s8) var(--s12);
+  overflow: hidden;
+  color: var(--quiet);
+  text-align: right;
+  user-select: none;
+}
+.edit-numbers.long {
+  width: 6ch;
+}
+.edit-field {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding-inline: 0 var(--s16);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 0;
+  background: var(--ground);
+  color: var(--text);
+  white-space: pre;
+  resize: none;
+}
+.edit-field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.edit-field.other {
+  padding-inline: var(--s12);
+  background: var(--side);
+}
+.edit-hint {
+  padding: var(--s4) var(--s12) calc(var(--s4) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+
+/* earlier versions */
+.versions {
+  display: grid;
+  justify-items: start;
+  gap: var(--s12);
+  padding: var(--s16);
+}
+.versions h3 {
+  margin: 0;
+  font-size: var(--t14);
+}
+.versions ul {
+  width: 100%;
+}
+.version {
+  display: block;
+  width: 100%;
+  min-height: var(--control);
+  padding: var(--s8);
+  border: 0;
+  border-radius: var(--r-in);
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+.version span {
+  display: grid;
+}
+.version small {
+  color: var(--quiet);
+  font-size: var(--t13);
+}
+.version-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.version-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s8);
+  padding: var(--s8) var(--s16);
+  border-bottom: 1px solid var(--line);
+  background: var(--side);
+}
+.version-bar p {
+  flex: 1 1 160px;
+}
+.version-bar > [role='status']:empty {
+  display: none;
+}
+.version-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* selected.js: the button at a selection */
+.ask-change {
+  position: fixed;
+  z-index: var(--z-float);
+  box-shadow: var(--float);
+}
+.ask-change[hidden] {
+  display: none;
+}
+@media (pointer: coarse) {
+  .edit-numbers,
+  .edit-field {
+    font-size: var(--t16);
+  }
+}
+/* a short document keeps the width of a long one, so that its text does not stand in the middle */
+.holder > .reading {
+  width: 100%;
 }
