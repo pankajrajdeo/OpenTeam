@@ -188,7 +188,7 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `GET /api/agents`, `POST /api/agents` | H | List; add a known one `{id, env?}`, an own command `{kind: "command", label, command, env?, was?}` or an address `{kind: "url", label, url, header?, secret?, was?}` |
 | `POST /api/agents/ID/check`, `/delete` | H | Start once, no model call, up to 45 s; delete (`in_use` while a member uses it) |
 | `GET /api/logins`, `/logins/flow` | H | Logins and missing programs; sign-in progress |
-| `POST /api/logins`, `/logins/again\|code\|cancel\|remove\|use\|default\|check\|takeover` | H | Manage logins |
+| `POST /api/logins`, `/logins/again\|terminal\|cancel\|remove\|use\|default\|check\|takeover` | H | Manage logins |
 | `GET /api/programs/flow`, `POST /api/programs/install` `{harness}`, `/cancel` | H | Install a missing program |
 | `GET`/`POST /api/tools`, `POST /api/tools/NAME/try\|signin\|delete\|use` | GET: O H, POST: H | Tool servers |
 | `GET /api/tools/elsewhere`, `/return-address`, `POST /api/tools/read`, `/bring` | H | Bring in from other programs |

@@ -31,6 +31,7 @@ log = logging.getLogger("openteam")
 FRESH_S = 300           # limits are asked for again after this long at the soonest
 LAGS_S = 300            # so long after a limit was hit, the program's own numbers may still say that there is room
 FLOW_S = 900            # a login that is not finished by then is ended
+TERMINAL = ("open", "-a", "Terminal")      # opens a script in a window of its own
 DAYS = 14
 KINDS = {"subscription": "Subscription", "bedrock": "Company account on AWS Bedrock", "api": "Anthropic Console (API)",
          "vertex": "Google Vertex"}
@@ -566,12 +567,12 @@ class Accounts:
                                         stderr=subprocess.STDOUT, start_new_session=True)
             except OSError:
                 raise refuse("missing", "The program that signs in could not be started.") from None
-            flow = self.flow = {"state": "waiting", "harness": harness, "name": name, "url": "", "code": "", "paste": False,
+            flow = self.flow = {"state": "waiting", "harness": harness, "name": name, "url": "", "code": "", "paste": False, "terminal": False,
                                 "message": "", "proc": proc}
-        threading.Thread(target=self._follow, args=(flow, entry, paste, code, made, check), name="login", daemon=True).start()
+        threading.Thread(target=self._follow, args=(flow, entry, argv, paste, code, made, check), name="login", daemon=True).start()
         return self.progress()
 
-    def _follow(self, flow, entry, paste, code, made, check) -> None:
+    def _follow(self, flow, entry, argv, paste, code, made, check) -> None:
         proc, seen = flow["proc"], ""
         timer = threading.Timer(FLOW_S, self._end, (proc,))
         timer.daemon = True
@@ -591,7 +592,7 @@ class Accounts:
         finally:
             timer.cancel()
         harness, name = flow["harness"], flow["name"]
-        ok = proc.returncode == 0 and flow["state"] == "waiting"
+        ok = (self._in_terminal(flow, entry, argv) if flow["terminal"] else proc.returncode == 0) and flow["state"] == "waiting"
         if ok and check:
             adapter = self.adapter(harness)
             ok = adapter.identity(entry).get("signed_in") is not False
@@ -608,7 +609,7 @@ class Accounts:
                     shutil.rmtree(entry["dir"], ignore_errors=True)
                 if flow["state"] == "waiting":
                     lines = [line.strip() for line in ESCAPES.sub("", seen).splitlines() if line.strip() and "https://" not in line]
-                    flow.update(state="failed", message=(lines[-1][:300] if lines else "The sign-in command ended without a result."))
+                    flow.update(state="failed", message=flow["message"] or ("Start it again." if flow["terminal"] else lines[-1][:300] if lines else "The sign-in command ended without a result."))
         proc.stdin.close()
         proc.stdout.close()
 
@@ -625,16 +626,33 @@ class Accounts:
             return {"state": "none"}
         return {key: value for key, value in flow.items() if key != "proc"}
 
-    def paste(self, code: str) -> dict:
+    def terminal(self) -> dict:
+        """The program wants a code. The person gives it to the program itself, in a terminal: OpenTeam takes no part of a sign-in."""
         flow = self.flow
         if not flow or flow["state"] != "waiting" or not flow["paste"]:
             raise refuse("idle", "No login is waiting for a code.", 409)
-        try:
-            flow["proc"].stdin.write((_words(code, "code", r"[\x21-\x7e]{1,2000}") + "\n").encode())
-            flow["proc"].stdin.flush()
-        except (OSError, ValueError):
-            raise refuse("idle", "The login is not waiting any more. Start it again.", 409) from None
+        flow["terminal"], flow["paste"] = True, False
+        self._end(flow["proc"])
         return self.progress()
+
+    def _in_terminal(self, flow, entry, argv) -> bool:
+        var = self.adapter(flow["harness"]).account_var
+        line = (f"export {var}={shlex.quote(str(entry['dir']))}; " if var and entry.get("dir") else "") + shlex.join(argv)
+        script, done = config.home() / "sign-in.command", config.home() / "sign-in.done"
+        done.unlink(missing_ok=True)
+        config.write_private(script, f"#!/bin/sh\n{line}\ncode=$?\necho $code > {shlex.quote(str(done))}\n[ $code = 0 ] && echo 'You are signed in. Go back to OpenTeam.'\n")
+        script.chmod(0o700)
+        try:
+            if not shutil.which(TERMINAL[0]) or subprocess.run([*TERMINAL, str(script)], capture_output=True, timeout=20).returncode:
+                flow["message"] = f"Run this in a terminal instead: {line}"
+                return False
+            until = time.time() + FLOW_S
+            while flow["state"] == "waiting" and time.time() < until and not done.exists():
+                time.sleep(0.5)
+            return done.exists() and done.read_text().strip() == "0"
+        finally:
+            script.unlink(missing_ok=True)
+            done.unlink(missing_ok=True)
 
     def cancel(self) -> dict:
         flow = self.flow
@@ -718,7 +736,7 @@ def _post(path: str, act) -> None:
 
 _post("/api/logins", Accounts.add)
 _post("/api/logins/again", Accounts.again)
-_post("/api/logins/code", lambda a, args: a.paste(str(args.get("code") or "")))
+_post("/api/logins/terminal", lambda a, args: a.terminal())
 _post("/api/logins/cancel", lambda a, args: a.cancel())
 _post("/api/logins/remove", Accounts.remove)
 _post("/api/logins/use", Accounts.use_found)

@@ -16,32 +16,31 @@ export async function changed() { await Promise.all([readUsage(), logins.load()]
 
 const input = (name, props = {}) => h('input', { name, autocomplete: 'off', spellcheck: 'false', ...props });
 
-// Follows the sign-in that runs: its link, its code, and a field for a code to paste.
+// Follows the sign-in that runs: its link, its code, and the way to a terminal when the program wants a code.
 async function follow(agent) {
   const said = h('p', { role: 'status' }, state('doing', 'Starting'));
   const link = h('p', {});
   const code = h('p', { class: 'code-shown', hidden: true });
-  const paste = input('code');
-  const pasted = h('div', { class: 'pair', hidden: true }, field('Code from the page, if it shows one', paste), button('Send code', async () => {
-    try { await post('/api/logins/code', { code: paste.value }); paste.value = ''; said.replaceChildren(state('doing', 'Checking the code')); } catch (error) { said.replaceChildren(h('span', { class: 'error' }, error.message)); }
-  }));
+  const wants = h('div', { class: 'stacked', hidden: true }, h('p', { class: 'quiet small' }, `Does that page show a code? Give it to ${agent} itself: a Terminal window opens, and it signs in there.`),
+    h('div', {}, button('Finish in Terminal', () => post('/api/logins/terminal').catch((error) => said.replaceChildren(h('span', { class: 'error' }, error.message))))));
   const end = h('div', { class: 'acts' }, cancel());
   const began = Date.now();
-  const view = dialog(`Sign in to ${agent}`, h('div', { class: 'stacked' }, said, link, code, pasted, end));
+  const view = dialog(`Sign in to ${agent}`, h('div', { class: 'stacked' }, said, link, code, wants, end));
   let done = false;
   view.addEventListener('close', async () => { if (!done) { done = true; await post('/api/logins/cancel').catch(() => {}); } }, { once: true });
   while (view.open && !done) {
     const flow = await api('/api/logins/flow').catch((error) => ({ state: 'failed', message: error.message }));
     if (!view.open) return;
     if (flow.state === 'waiting') {
-      said.replaceChildren(state('doing', flow.url ? 'Waiting for you to finish on the sign-in page' : Date.now() - began > 4000 ? 'Finish in the browser window that opens' : 'Starting'));
+      said.replaceChildren(state('doing', flow.terminal ? 'Finish in the Terminal window that opens' : flow.url ? 'Waiting for you to finish on the sign-in page' : Date.now() - began > 4000 ? 'Finish in the browser window that opens' : 'Starting'));
       if (flow.url && !link.firstChild) link.append(h('a', { href: flow.url, target: '_blank', rel: 'noopener noreferrer', class: 'b main' }, 'Go to the sign-in'), h('span', { class: 'quiet small' }, ` ${new URL(flow.url).host}`));
       code.replaceChildren(...(flow.code ? ['Write this code there: ', h('code', {}, flow.code)] : []));
       code.hidden = !flow.code;
-      pasted.hidden = !flow.paste;
+      wants.hidden = !flow.paste;
+      link.hidden = flow.terminal;
     } else {
       done = true;
-      for (const el of [link, code, pasted]) el.remove();
+      for (const el of [link, code, wants]) el.remove();
       said.replaceChildren(flow.state === 'done' ? state('done', 'You are signed in') : flow.state === 'cancelled' ? 'The sign-in was cancelled.' : h('span', { class: 'error' }, `The sign-in did not finish. ${flow.message}`));
       end.replaceChildren(button('Close', close));
       end.firstChild.focus();

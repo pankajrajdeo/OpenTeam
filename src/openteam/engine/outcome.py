@@ -7,7 +7,6 @@ import json
 import os
 import re
 import shlex
-from pathlib import Path
 
 SOME = 20                 # files that are named; the rest is counted
 JOINTS = {"&&", "||", ";", "|", "|&", "&"}

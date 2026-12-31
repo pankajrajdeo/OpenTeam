@@ -4,7 +4,7 @@
 
 - **Agents only read by default.** They change files only when you asked for it, one at a time in a folder, and only in a folder that was named.
 - **From a chat app or the page, changing files needs your yes** for each change, or a grant made on the computer. No message can give one.
-- **Your sign-ins stay yours.** OpenTeam starts the makers' own unchanged programs, signed in by you, and never reads, stores or passes on the sign-in of your Claude, ChatGPT or Google plan. A code that you paste while signing in goes straight to the program that asked. Keys you give it for a company cloud or an added agent, and sign-ins to tool servers, are kept (see [Keys](#keys-network-and-storage)).
+- **Your sign-ins stay yours.** OpenTeam starts the makers' own unchanged programs, signed in by you, and never reads, stores or passes on the sign-in of your Claude, ChatGPT or Google plan. If a sign-in page shows a code, you give it to the program itself, in a Terminal window. Keys you give it for a company cloud or an added agent, and sign-ins to tool servers, are kept (see [Keys](#keys-network-and-storage)).
 - **The page is served to this computer only** (127.0.0.1), and every request about your rooms needs a token.
 
 ## What it does not protect against

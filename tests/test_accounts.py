@@ -29,6 +29,7 @@ def core(tmp_path, monkeypatch):
         if name.startswith(("ANTHROPIC_", "AWS_", "CLAUDE_", "CODEX_HOME")):
             monkeypatch.delenv(name)
     monkeypatch.setattr(adapters, "_available", (float("-inf"), {}))
+    monkeypatch.setattr(accounts, "TERMINAL", ("sh", "-c", 'echo good | sh "$0"'))      # a person who types the code
     core = Core(DB(tmp_path / "home" / "openteam.db"))
     core.tmp = tmp_path
     scheduler = Scheduler(core, "http://127.0.0.1:1/mcp")
@@ -66,7 +67,7 @@ def login(core, name="work", harness="claude", **more):
     started = route(core, "POST", "/api/logins", harness=harness, name=name, **more)
     if started["state"] == "waiting" and harness == "claude":
         until(lambda: core.accounts.progress()["paste"])
-        route(core, "POST", "/api/logins/code", code="good")
+        route(core, "POST", "/api/logins/terminal")          # the code goes to the program there, never through OpenTeam
     until(lambda: core.accounts.progress()["state"] != "waiting")
     return started
 
@@ -175,7 +176,7 @@ def test_logins_found_here_can_be_used_and_only_openteams_own_folders_are_delete
 
 
 def test_every_change_to_logins_is_for_this_computer_only():
-    paths = ["/api/logins", "/api/logins/flow", *(f"/api/logins{p}" for p in ("", "/again", "/code", "/cancel", "/remove", "/use", "/default", "/check", "/takeover"))]
+    paths = ["/api/logins", "/api/logins/flow", *(f"/api/logins{p}" for p in ("", "/again", "/terminal", "/cancel", "/remove", "/use", "/default", "/check", "/takeover"))]
     for method, path in [("GET", p) for p in paths[:2]] + [("POST", p) for p in paths[2:]]:
         function, scopes, here, _ = routes.find(method, path)
         assert here and scopes == ("web",), path
