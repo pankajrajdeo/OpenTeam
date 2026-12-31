@@ -15,6 +15,7 @@ from ..crew.memory import TIDY, TO_PERSON, rules, rules_told
 from ..crew.routines import shown_time
 from ..projects.folders import _files, _names, tree, tree_changes
 from ..projects.links import strange
+from ..projects.states import BRIEF
 from ..system import config
 from ..system.config import CHATS
 from ..system.redact import redact
@@ -53,7 +54,7 @@ class Turns:
             # Two processes must not share a session.
             busy, projects, talks = {(t["room"], t["seat"]) for t in there}, Counter(t["project"] for t in there), Counter(t["talk"] for t in there)
             rows.sort(key=lambda t: (t["told"] is None, projects[t["project"]], talks[t["talk"]], t["id"]))
-            turn = next((t for t in rows if (t["room"], t["seat"]) not in busy and not self.full(t, there) and (not self.behind(t) or self._leads(t))), None)
+            turn = next((t for t in rows if (t["room"], t["seat"]) not in busy and not self.full(t, there) and (not self.behind(t) or self._leads(t) and not self._soon_free(t))), None)
             if not turn:
                 return None
             folder, taken = self._changes_in(turn), self.behind(turn)
@@ -106,6 +107,11 @@ class Turns:
         return self.db.one("SELECT t.seat, t.room, r.name FROM main.turns t JOIN main.rooms r ON r.id=t.room WHERE t.id=?", there) or {
             "seat": "openteam", "room": turn["room"], "name": "finished work is being joined"}
 
+    def _soon_free(self, turn: dict) -> bool:
+        """Is only OpenTeam in its folder, for a moment? A lead waits for that, or it could change nothing in its whole turn."""
+        folder = self._changes_in(turn)
+        return bool(folder) and any(i <= BRIEF and f == folder for i, f in list(self.core.holding.items()))
+
     def _leads(self, turn: dict) -> bool:
         """A lead does not wait for the folder: it answers, and only reads meanwhile."""
         return bool(self.db.value("SELECT lead FROM rooms WHERE id=?", turn["room"]))
@@ -133,6 +139,8 @@ class Turns:
         if write:
             self.core.states.begin(room, turn=turn_id, seat=seat["name"])
         stage = self.core.groups.told(run, seat["name"], room["cwd"])
+        last = self.db.value("SELECT max(started) FROM turns WHERE room=? AND seat=? AND state='done'", room["id"], seat["name"])
+        mine = self.core.states.by_hand(room["cwd"], last) if last else ()
         files = []
         if not write and not room["lead"] and not self.core.adapters.lists_files(seat["harness"]):
             files = _files(room["cwd"])
@@ -153,6 +161,9 @@ class Turns:
             gone = interrupt.withdrawn(self.core, room["id"])
             if far := progress.told(self.core, turn, not session):
                 note.append(far)
+            if mine and session:
+                note.append(f"The person changed these files by hand since your last turn: {_names(sorted(mine))}. Read them again before you rely on what you "
+                            "remember, and keep what the person wrote unless the request says otherwise.")
             if turn["told"]:
                 note.append(interrupt.note(self.core, turn, before))
             if held:
