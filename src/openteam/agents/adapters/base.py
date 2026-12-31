@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -18,7 +19,35 @@ from typing import NamedTuple
 from ...system import config
 from .asked import as_question, choices, chosen
 
-ADAPTERS: dict[str, Adapter] = {}  # by name; __init__.py fills it. It is here because clean_env must know all of them
+
+class Adapters(Mapping):
+    """The coding agents by name: those that are built in, and those that the person added, as they are at this moment. `added` is given by
+    __init__.py. Everybody gets the same picture, also while another thread saves one."""
+
+    def __init__(self):
+        self.built_in: dict[str, Adapter] = {}
+        self.added = dict
+
+    def _now(self) -> dict[str, Adapter]:
+        return {**self.built_in, **self.added()}
+
+    def __getitem__(self, name):
+        return self._now()[name]
+
+    def __iter__(self):
+        return iter(self._now())
+
+    def __len__(self):
+        return len(self._now())
+
+    def values(self):
+        return self._now().values()
+
+    def items(self):
+        return self._now().items()
+
+
+ADAPTERS = Adapters()       # it is here because clean_env must know all of them
 MAX_TEXT = 200_000
 CERT_VARS = ("SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS")
 SERVER = "room"  # the name under which a seat sees the seat tools
@@ -220,6 +249,10 @@ class Parser:
             return
         self.session_id = value
 
+    def farewell(self) -> dict | None:
+        """A message for a CLI whose turn is stopped from outside, if it takes one."""
+        return None
+
     # ---- for whoever watches: nothing here changes the result
 
     def step(self, key, kind=None, title=None, state=None, *, picture=None, parent=None, **detail) -> None:
@@ -290,7 +323,7 @@ class Parser:
     @staticmethod
     def room(used, window) -> dict:
         """How much of what the model can hold at once was taken by its last answer. Left out where the CLI does not say."""
-        return {"room": {"used": used, "of": window}} if used and window else {}
+        return {"context": {"used": used, "size": window}} if used and window else {}
 
     def deny(self, name: str) -> None:
         if name not in self.denied and len(self.denied) < 50:
@@ -346,6 +379,8 @@ class Adapter:
     needs: tuple = ()         # other programs it cannot run without
     tested: str | None = None # the newest version that was tried for real; `doctor` tells about a newer one
     experimental = ""         # why it is not to be relied on yet; empty when it is
+    kind = "cli"              # "cli": built in. "acp" and "url": the person added it, see acp.py and a2a.py
+    registers = True          # can `openteam install` tell it about OpenTeam? See `registration`
 
     # ---- what it can do ----
     efforts: tuple = ()
@@ -358,6 +393,7 @@ class Adapter:
     read_only = ""            # what that means, in full sentences for people
     reads = ""                # what a read-only seat can do, to follow its name: "can read files but ..."
     lists_files = True        # can a read-only seat list a folder? If not, its prompt names the files
+    outside = False           # is it on another computer? Then it gets the words of the request, and no folder, tools or rules
     web = "never"             # who can be given the web: "always", "writing" (only a seat that may write) or "never"
     writes_confined = False   # does the operating system keep a writing seat in its folder?
     asks = False              # can it wait for the person's yes before it changes something? See Parser.ask
@@ -434,6 +470,21 @@ class Adapter:
             if path.is_file() and os.access(path, os.X_OK):
                 return str(path)
         return None
+
+    def present(self) -> tuple[str | None, str | None, str | None]:
+        """(where it is, its version, why it cannot be used), without a model call."""
+        path, version, reason = self.binary(), None, None
+        if not path:
+            return None, None, f"`{self.program}` was not found"
+        try:
+            out = _capture([path, "--version"], clean_env(), timeout=15)
+            match = re.search(r"\d+\.\d+[\w.\-]*", out)
+            version = match.group(0) if match else out.strip()[:60] or None
+            if not out:
+                reason = f"`{path} --version` failed"
+        except (OSError, subprocess.SubprocessError) as error:
+            reason = f"`{path}` did not run: {type(error).__name__}"
+        return path, version, reason
 
     # ---- one turn ----
 

@@ -7,14 +7,12 @@ import time
 
 from ..agents import tools as toolbox
 from ..system import config
-from ..system.callers import OWNER, Principal, Refused, _text
+from ..system.callers import NAMES, NOT_A_SEAT, OWNER, Principal, Refused, _text
 from ..system.config import CHATS
 from ..system.redact import redact
 from .skills import Skills
 
 SEAT_FIELDS = ("name", "harness", "model", "effort", "role", "account", "write", "web", "skills", "tools", "sub")
-RESERVED = {"team", "group", "crew", "project", "channel", "here", "everyone", "gemini", "agy", "openai", "anthropic"}      # no member or group is called so
-NOT_A_SEAT = {"human", "coordinator", "lead", "openteam", "all"}
 
 
 class Crew:
@@ -37,9 +35,19 @@ class Crew:
 
     def name_free(self, name: str, member=None, team=None) -> None:
         """Members, groups and coding agents are all called with @, so no two share a name. `member` or `team` is the one that has it now."""
-        taken = {m["name"].lower() for m in self.members() if m["name"] != member} | {t.lower() for t in self.core.teams.names() if t != team}
-        if name.lower() in taken | set(self.core.adapters.available()) | RESERVED | NOT_A_SEAT:
+        if name.lower() in set(self.core.adapters.available()) | NAMES or not self.is_free(name, member, team):
             raise Refused("bad_name", f"The name {name!r} is taken or reserved. Choose another one.", field="name")
+
+    def is_free(self, name: str, member=None, team=None) -> bool:
+        """Is no other member and no other group called so?"""
+        return name.lower() not in {m["name"].lower() for m in self.members() if m["name"] != member} | {t.lower() for t in self.core.teams.names() if t != team}
+
+    def agent_gone(self, name: str) -> None:
+        """The person took an agent away, see agents/added.py."""
+        with self.db.tx():
+            self.core._set("off", [n for n in self.core._setting("off", []) if n != name])
+            if self.core._setting("lead") == name:
+                self.core._set("lead", None)
 
     def save_member(self, p: Principal, *, name=None, harness=None, model=None, effort=None, role=None, account=None, skills=None, tools=None,
                     sub=None, web=False, was=None) -> dict:
@@ -89,6 +97,8 @@ class Crew:
             raise Refused("invalid", "`off` must be a list of coding agents.", allowed=list(known))
         if lead and str(lead) not in known and not self._member(lead):
             raise Refused("invalid", f"There is no member {lead!r}.", allowed=[*known, *(m["name"] for m in self.members())])
+        if lead and self.core.adapters.outside((self._member(lead) or {"harness": lead})["harness"]):
+            raise Refused("invalid", f"{lead} is on another computer and has none of the tools that a lead needs. Choose another one.")
         with self.db.tx():
             if off is not None:
                 self.core._set("off", sorted(set(off)))
@@ -111,12 +121,14 @@ class Crew:
         if chosen and isinstance(chosen, (dict, str)):               # for this conversation only: a member by its name, or a program and its model
             raw = {k: chosen.get(k) for k in ("harness", "model", "effort", "account", "sub")} if isinstance(chosen, dict) else {"harness": chosen}
             [seat] = self._roster(OWNER, [raw], config.load()["limits"])
+            if self.core.adapters.outside(seat["harness"]):
+                raise Refused("invalid", "An agent on another computer has none of the tools that a lead needs. Choose another one.")
             return {**seat, "name": "lead"}
         chosen = self.core.tasks.crew(project)["lead"] or self.core._setting("lead")
         member = self._member(chosen)
         if member:
             return {**member, "name": "lead"}
-        first = next((name for name, state in agents.items() if state["ok"]), next(iter(agents)))
+        first = next((name for name, state in agents.items() if state["ok"] and not self.core.adapters.outside(name)), next(iter(agents)))
         if chosen and chosen != lead["harness"]:   # the model in the config belongs to another agent
             return {"name": "lead", "harness": chosen}
         return {"name": "lead", "harness": lead["harness"] or first, **{k: lead[k] for k in ("model", "effort", "account")}}
@@ -191,6 +203,8 @@ class Crew:
             if raw.get("web") and not saved and not self.core.adapters.reads_web(harness, seat["write"]):
                 raise Refused("web_not_available", f"{harness} cannot read the web{'' if seat['write'] else ' in a read-only seat'}.",
                               next="Leave out `web`, or use another harness.")
+            if seat["write"] and self.core.adapters.outside(harness):
+                raise Refused("cannot_write", f"{seat['name']} is on another computer and changes nothing here.", next="Leave out `write`.")
             if not seat["write"] and not self.core.adapters.read_only(harness):
                 raise Refused("no_read_only", f"{harness} has no read-only mode that is enforced.",
                               next="Use another harness, or give this seat `write` if the user wants changes.")

@@ -94,6 +94,15 @@ def saved_tools() -> dict:
         return {}
 
 
+def saved_agents() -> dict:
+    """The agents that were added on the page, see agents/added.py. Nothing else brings one: no project, and no line of config.toml."""
+    try:
+        found = json.loads((home() / "agents.json").read_text())
+        return {str(k): dict(v) for k, v in found.items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
 def path() -> Path:
     return home() / "config.toml"
 

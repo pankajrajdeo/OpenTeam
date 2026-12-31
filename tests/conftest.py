@@ -16,8 +16,8 @@ os.environ["OPENTEAM_HOME"] = tempfile.mkdtemp(prefix="openteam-tests-")
 os.environ["GIT_CONFIG_GLOBAL"] = os.path.join(os.environ["OPENTEAM_HOME"], "gitconfig")
 with open(os.environ["GIT_CONFIG_GLOBAL"], "w", encoding="utf-8") as _config:
     _config.write("[user]\n\tuseConfigOnly = true\n[init]\n\tdefaultBranch = main\n")
-for adapter in ADAPTERS.values():
-    os.environ[adapter.env_var] = str(Path(__file__).parent / "fakes" / adapter.program)
+for variable, program in (*((a.env_var, a.program) for a in ADAPTERS.values()), ("OPENTEAM_COPILOT_BIN", "copilot")):
+    os.environ[variable] = str(Path(__file__).parent / "fakes" / program)
 os.environ["OPENTEAM_GH_BIN"] = str(Path(__file__).parent / "fakes" / "gh")
 os.environ["FAKE_GH"] = tempfile.mkdtemp(prefix="openteam-gh-")
 

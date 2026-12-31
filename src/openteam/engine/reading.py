@@ -68,12 +68,18 @@ class Reading:
                 "state": run["state"] if run else "idle", "ask": run["ask"][:300] if run else None,
                 "seats": [s["name"] for s in self.core._seats(room["id"])],
                 "busy": [t["seat"] for t in self.db.all("SELECT DISTINCT seat FROM turns WHERE room=? AND state='running'", room["id"])], "parent_room": room["parent_room"], "ref": self.core.conversations.ref(room),
-                "harnesses": {s["name"]: s["harness"] for s in self.core._seats(room["id"])},
+                "harnesses": {s["name"]: s["harness"] for s in self.core._seats(room["id"])}, "context": self._context(room["id"]),
                 "models": {s["name"]: [s["model"], s["effort"]] for s in self.core._seats(room["id"])},
                 "in_chat": self.core._chat(room), "lead": bool(room["lead"]), "team": json.loads(room["team"])["team"] if room["team"] else None, "shared": bool(room["shared"]), "updated_at": room["updated"],
                 "archived": room["archived"], "pinned": room["pinned"],
                 "access": room["access"], "web": bool(room["web"]), "tasks": self.core.tasks.count(room["id"]), "pull": self.core.pull_watch.brief(room["id"]),
                 "approvals": self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])}
+
+    def _context(self, room_id: str) -> dict:
+        """How much of what its model can hold each member has used, after its latest turn that told it. A session that was lost holds nothing."""
+        rows = self.db.all("SELECT t.seat, t.usage FROM turns t JOIN seats s ON s.room=t.room AND s.name=t.seat AND s.session_id=t.session_id "
+                           "WHERE t.room=? AND t.usage LIKE '%\"context\"%' ORDER BY t.id", room_id)
+        return {r["seat"]: json.loads(r["usage"])["context"] for r in rows if json.loads(r["usage"]).get("context")}
 
     def _quiet(self, run: dict, turns: list[dict]) -> bool:
         """Did every member say there was nothing new, and is there nothing to see? Then the page may fold the run away."""
@@ -239,7 +245,7 @@ class Reading:
                 "projects": [{"name": n, "write": self.core._may_write(p.scope, n), "until": until.get(n), "own": n in own, "checks": [c["name"] for c in config.project(n)["checks"]], "folder": str(f) if p.scope not in CHATS else None,
                               "blocked": blocked(str(Path(str(f)).expanduser().resolve()), 0.5)}
                              for n, f in loaded["projects"].items()],
-                "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.core.adapters.subs(name), "tools": self.core.adapters.tools(name)}
+                "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.core.adapters.subs(name), "tools": self.core.adapters.tools(name), **self.core.adapters.kind(name)}
                               for name, s in self.core._agents().items()},
                 "members": self.core.members(), "teams": self.core.teams.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
                 "lead": self.core._setting("lead"), "leads": self.core.crew.usual_leads(), "keep_awake": self.core._setting("keep_awake", True) if awake.PROGRAM else None, "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],

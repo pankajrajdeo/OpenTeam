@@ -1,6 +1,7 @@
 """Runs one turn: one CLI process in its own process group, streamed, bounded and always reaped."""
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -26,6 +27,7 @@ MAX_LINE = 40_000_000  # a longer output line is dropped
 STDERR_LINES = 60
 ENDING_S = 10.0        # between the answer of a CLI that was asked over its input and its own end
 SILENT_S = 600         # a turn without `still_s` ends when nothing at all came for this long; twice as long while a command or tool runs
+GOODBYE_S = 0.5        # for a CLI that is told that its turn is stopped, before it is
 LINGER_S = 2.0         # output still open this long after the CLI exited: something it started holds it
 
 
@@ -281,6 +283,13 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
                 outbox.put(None)
                 ending = now + ENDING_S
     finally:
+        goodbye = parser.farewell() if stopped else None
+        if goodbye:              # it can keep its session in order. What it says now does not count
+            parser.send(goodbye)
+            end = time.monotonic() + GOODBYE_S
+            while proc.poll() is None and time.monotonic() < end:
+                with contextlib.suppress(queue.Empty):
+                    lines.get(timeout=0.05)
         closed.set()
         outbox.put(None)
         kill_group(proc.pid, proc)  # also sweeps up anything the CLI left running

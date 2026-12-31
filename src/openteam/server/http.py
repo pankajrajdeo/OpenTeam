@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import __version__  # noqa: F401
-from ..agents import accounts, bring, signin  # noqa: F401
+from ..agents import accounts, added, bring, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
 from ..crew import desk, memory, orders, proposals, recall, routines, saved_teams, skills, tasks  # noqa: F401
 from ..engine import approvals, awake, steps, toolasks, waiting  # noqa: F401
@@ -393,6 +393,7 @@ def main() -> int:
         print("openteam: a daemon is running already for this folder", file=sys.stderr)
         return 1
     core = open_core()
+    added.carried_over(core)
     core.ensure_token_files()
     try:
         trust.use()

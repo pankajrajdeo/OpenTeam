@@ -123,8 +123,8 @@ class Turns:
         write = bool(seat["write"] and run["policy"]["write"] and not held and not broken and self.core.teams.may_write(run, seat["name"]))
         asks = write and (bool(run["policy"].get("ask")) or strange(room))
         edits = write and not asks and self.core._asks_beyond(run["policy"]["door"], seat["harness"])
-        if asks and not self.core._can_ask(seat["harness"]):
-            write = asks = False
+        if asks and not self.core._can_ask(seat["harness"]) or self.core.adapters.outside(seat["harness"]):
+            write = asks = edits = False
         before = tree(room["cwd"]) if write else None
         if write:
             self.core.states.begin(room, turn=turn_id, seat=seat["name"])

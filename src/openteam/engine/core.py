@@ -290,6 +290,8 @@ class Core:
 
     def _held_back(self, door: str, policy: dict, seat: dict) -> str | None:
         """Why this seat may not change files, although the conversation allows changes."""
+        if self.adapters.outside(seat["harness"]):
+            return "it is on another computer and changes nothing here."
         if policy.get("ask"):
             return None if self._can_ask(seat["harness"]) else "it cannot ask you before it changes something."
         return self._confined_only(seat["name"], door).message if self._loose(door, [{**seat, "write": True}]) else None

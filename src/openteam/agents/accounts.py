@@ -75,7 +75,7 @@ class Accounts:
     # ---- which login
 
     def adapter(self, harness: str):
-        get = getattr(self.core.adapters, "get", None)
+        get = getattr(self.core.adapters, "about", None)
         return get(harness) if get else None
 
     def entry(self, harness: str, login: str | None) -> dict:
@@ -278,7 +278,7 @@ class Accounts:
         out, wanted, now = [], [], time.time()
         for harness, state in agents.items():
             adapter = self.adapter(harness)
-            if adapter and (adapter.experimental or not state.get("path")):
+            if adapter and (adapter.experimental or adapter.kind != "cli" or not state.get("path")):
                 continue
             default = self.default(harness)
             members = self.core.members()
@@ -349,7 +349,7 @@ class Accounts:
         saved = config.saved_accounts()
         for harness, state in agents.items():
             adapter = self.adapter(harness)
-            if not adapter or adapter.experimental or not state.get("path"):
+            if not adapter or adapter.experimental or adapter.kind != "cli" or not state.get("path"):
                 continue
             logins = []
             for login in self._logins(harness):
