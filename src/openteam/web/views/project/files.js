@@ -50,10 +50,9 @@ function ask(project, f) {
 }
 
 function row(project, f) {
+  // An added file has no place in a folder: the viewer takes it by its id alone.
   const open = () =>
-    openFile(
-      f.id ? { id: f.id, room: f.room, name: f.name, size: f.size } : { room: f.room, path: f.path, size: f.size },
-    );
+    openFile(f.id ? { id: f.id, name: f.name, size: f.size } : { room: f.room, path: f.path, size: f.size });
   const from = [f.by === 'you' ? 'You' : f.by, f.conversation].filter(Boolean).join(', ');
   const more = iconButton(
     'more',
