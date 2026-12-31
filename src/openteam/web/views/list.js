@@ -1,16 +1,20 @@
-// The list at the left: what waits for the person, then the projects with their conversations; what is searched for; what is archived.
+// The list at the left: what waits for the person, what is pinned, then the projects with their conversations; what is searched for;
+// what is archived. Its sections fold, and the whole list can be hidden.
 import { $, h, icon } from '../parts/element.js';
 import { iconButton, plainButton } from '../parts/button.js';
 import { ago, label, list, everyone, capital } from '../parts/words.js';
 import { keyed } from '../parts/keyed.js';
 import { pick } from '../parts/menu.js';
+import { dialogOpen } from '../parts/dialog.js';
 import { bones, failed } from '../parts/notice.js';
 import { state } from '../parts/state.js';
 import { app, named, ready } from '../app/state.js';
+import { store } from '../app/store.js';
 import { hrefOf, withArchived } from '../app/address.js';
 import { readArchived, readRooms } from '../app/load.js';
 import { hooks } from '../app/hooks.js';
 import { CHAT, STATES } from './conversation/talk.js';
+import { usage } from './settings/limits.js';
 import { pullWord } from './panel/pulls.js';
 import { choosing, drawChoosing } from './choosing.js';
 import { drawFound } from './search.js';
@@ -22,38 +26,56 @@ const whole = new Set();        // projects of which all are shown
 
 /* ---------- rows ---------- */
 
+// What a conversation waits for, or how it ended: said in words under its name.
 function says(t) {
   if (t.asks) return state('yours', t.asks > 1 ? `${t.asks} things to allow` : 'Waits for your yes');
   if (t.state === 'needs_input') return state('yours', 'Waits for your answer');
   if (t.yours) return state('yours', t.yours > 1 ? `${t.yours} tasks wait for you` : 'A task waits for you');
-  if (t.state === 'running') return state('doing', t.busy.length > 2 ? `${t.busy.length} at work` : `${capital(everyone(t.busy))} ${t.busy.length === 1 ? 'works' : 'work'}`);
-  if (STATES[t.state]) return state(...STATES[t.state]);
-  return fresh(t) ? h('span', { class: 'st' }, 'New answer') : null;
+  return t.state !== 'running' && STATES[t.state] ? state(...STATES[t.state]) : null;
+}
+
+// Work going on is a ring, something not yet read is a dot: one of them at most, and no second sign for it.
+function sign(t, words) {
+  const who = `${capital(everyone(t.busy))} ${t.busy.length === 1 ? 'works' : 'work'}`;
+  const [kind, said] = words ? [] : t.state === 'running' ? ['ring', who] : fresh(t) ? ['unread', 'New answer'] : [];
+  return kind ? h('span', { class: `newsign ${kind}`, title: said }, h('span', { class: 'sr' }, said)) : '';
 }
 
 const time = (at) => (at ? h('time', { datetime: new Date(at * 1000).toISOString() }, ago(at)) : '');
 
 // A conversation in the list: a link with its menu, or with a box while several are chosen, or the field for its new name.
-function row({ id, title, sign = '', at, jump = null, words = title, under = null, bold = false }) {
+// `pin`: whether it says that it is pinned; the section of the pinned ones says it already.
+function row({ id, title, sign = '', at, jump = null, words = title, under = null, mark = '', pin: says = true }) {
   const field = nameField(id, 'list');
   if (field) return { key: id, sign: 'naming', make: () => h('li', { class: 'item' }, field) };
   const t = talkOf(id) ?? { id, ids: [id], name: title, main: {}, at, state: '' };
   const current = isOpen(t);
-  if (choosing.on) return { key: id, sign: `box|${title}|${choosing.has(t)}`, make: () => h('li', { class: 'item' }, h('label', { class: 'talk' }, h('input', { type: 'checkbox', checked: choosing.has(t), onchange: (e) => choosing.turn(t, e.target.checked) }), h('span', { class: 'cut', dir: 'auto', title }, words))) };
-  return { key: id, sign: [title, sign, at ? ago(at) : '', under?.textContent, under?.firstChild?.className, bold, current, t.pinned, app.shelf].join('|'), make: () => {
+  const pinned = says && t.pinned;
+  if (choosing.on) return { key: id, sign: `box|${title}|${choosing.has(t)}`, make: () => h('li', { class: 'item' }, h('label', { class: 'talk' }, h('input', { type: 'checkbox', checked: choosing.has(t), onchange: (e) => choosing.turn(t, e.target.checked) }), h('span', { class: 'fade', dir: 'auto', title }, words))) };
+  return { key: id, sign: [title, sign, at ? ago(at) : '', under?.textContent, under?.firstChild?.className, mark?.className, mark?.title, current, pinned, app.shelf].join('|'), make: () => {
     const menu = iconButton('more', `More for “${title}”`, () => talkMenu(menu, talkOf(id) ?? t, 'list'), { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
     const link = h('a', { class: 'talk', href: hrefOf(id, jump), 'data-talk': id, 'aria-current': current ? 'page' : null, onclick: () => { if (jump && location.hash === link.hash) { app.jump = jump; hooks.redraw(); } } },
-      h('span', { class: `cut${bold ? ' new' : ''}`, dir: 'auto', title }, words), h('span', { class: 'end' }, t.pinned ? [icon('pin', 's'), h('span', { class: 'sr' }, 'pinned')] : '', time(at)), under ?? '');
+      h('span', { class: 'fade', dir: 'auto', title }, words), h('span', { class: 'end' }, pinned ? [icon('pin', 's'), h('span', { class: 'sr' }, 'pinned')] : '', mark, mark?.classList?.contains('ring') ? '' : time(at)), under ?? '');
     return h('li', { class: 'item', oncontextmenu: (e) => { if (e.shiftKey) return; e.preventDefault(); talkMenu(menu, talkOf(id) ?? t, 'list', { x: e.clientX, y: e.clientY }); } }, link, menu);
   } };
 }
 
-function talkRow(t) {
+function talkRow(t, more = {}) {
   const from = { ...CHAT, cli: 'Terminal' }[t.origin];
-  const now = says(t);
-  const more = [t.pull ? pullWord(t.pull) : '', from ? h('span', { class: 'quiet' }, from) : ''].filter(Boolean);
-  return row({ id: t.id, title: t.name, at: t.at, bold: fresh(t), under: now || more.length ? h('span', { class: 'under' }, now ?? '', more) : null });
+  const words = says(t);
+  const also = [t.pull ? pullWord(t.pull) : '', from ? h('span', { class: 'quiet' }, from) : ''].filter(Boolean);
+  return row({ id: t.id, title: t.name, at: t.at, mark: sign(t, words), under: words || also.length ? h('span', { class: 'under' }, words ?? '', also) : null, ...more });
 }
+
+/* ---------- sections that fold ---------- */
+
+const folded = new Set(store.read('folded', Array.isArray, []));
+function fold(key) {
+  folded.has(key) ? folded.delete(key) : folded.add(key);
+  store.write('folded', folded.size ? [...folded] : null);
+  drawList();
+}
+const unfolds = (button, key) => button.setAttribute('aria-expanded', String(!folded.has(key)));
 
 // What the team proposes and nobody has decided yet. It has no conversation, so its row leads to where it is decided.
 function proposals() {
@@ -74,13 +96,18 @@ function proposals() {
 
 function projectBox(project) {
   const id = `in-${project}`;
+  const key = `project:${project}`;
   const rows = h('ul', { 'aria-labelledby': id });
   const more = plainButton('', () => { whole.has(id) ? whole.delete(id) : whole.add(id); drawList(); }, { class: 'low more' });
-  const box = h('section', {}, h('h2', { id }, project ? h('a', { href: `#project=${encodeURIComponent(project)}`, title: `What goes on in ${project}` }, icon('folder', 's'), h('span', { class: 'cut' }, project)) : 'No project'), rows, more);
+  // The name of a project leads to it, so the folding has a button of its own.
+  const toggle = h('button', { type: 'button', class: `head-fold${project ? ' alone' : ''}`, 'aria-label': project ? `Fold ${project}` : null, onclick: () => fold(key) }, project ? '' : 'No project', icon('right', 's'));
+  const box = h('section', {}, h('h2', { id }, project ? h('a', { href: `#project=${encodeURIComponent(project)}`, title: `What goes on in ${project}` }, icon('folder', 's'), h('span', { class: 'cut' }, project)) : '', toggle), rows, more);
   box.update = (all) => {
     const every = whole.has(id);
-    keyed(rows, (every ? all : all.filter((t, i) => i < SOME || isOpen(t) || t.pinned)).map(talkRow));
-    more.hidden = all.length <= SOME;
+    keyed(rows, (every ? all : all.filter((t, i) => i < SOME || isOpen(t))).map((t) => talkRow(t)));
+    unfolds(toggle, key);
+    rows.hidden = folded.has(key);
+    more.hidden = rows.hidden || all.length <= SOME;
     more.textContent = every ? 'Show less' : `Show ${all.length - SOME} more`;
     more.setAttribute('aria-expanded', String(every));
   };
@@ -101,11 +128,16 @@ export function drawList() {
   const all = talks(app.shelf ? app.archived ?? [] : app.rooms ?? []);
   if (!app.shelf) saw(all);
   const plain = !app.find;
-  const yours = plain && !app.shelf ? [...all.filter(waitsForYou).map(talkRow), ...proposals()] : [];
-  $('yours').hidden = !yours.length;
+  const yours = plain && !app.shelf ? [...all.filter(waitsForYou).map((t) => talkRow(t)), ...proposals()] : [];
+  const pinned = plain && !app.shelf ? all.filter((t) => t.pinned && !waitsForYou(t)) : [];
   $('yours-count').textContent = yours.length;
-  keyed($('yours').querySelector('ul'), yours);
-  const projects = Map.groupBy(plain ? all.filter((t) => app.shelf || !waitsForYou(t)) : [], (t) => t.project);
+  for (const [key, rows] of [['yours', yours], ['pinned', pinned.map((t) => talkRow(t, { pin: false }))]]) {
+    $(key).hidden = !rows.length;
+    unfolds($(key).querySelector('.head-fold'), key);
+    $(key).querySelector('ul').hidden = folded.has(key);
+    keyed($(key).querySelector('ul'), rows);
+  }
+  const projects = Map.groupBy(plain ? all.filter((t) => app.shelf || (!waitsForYou(t) && !t.pinned)) : [], (t) => t.project);
   const order = [...projects.keys()].sort((a, b) => !a - !b);          // what belongs to no project comes last
   keyed($('projects'), order.map((p) => ({ key: p, sign: '', make: () => projectBox(p) })));
   for (const p of order) $('projects').kept.get(p).el.update(projects.get(p));
@@ -123,12 +155,61 @@ export function drawList() {
   $('shelf').hidden = !plain || app.shelf || !put;
   $('shelf').href = withArchived(true);
   $('shelf-count').textContent = put || '';
+  drawGauge();
 }
 
 export function drawFoot() {
   const crew = [...named().map((m) => m.name), ...ready().filter((n) => !named().some((m) => m.harness === n))];
   $('crew-word').textContent = crew.length || !app.me ? 'Settings' : 'Sign in to an agent';
+  drawGauge();
 }
+
+// Beside "Settings", a small ring for the account that is closest to its limit, when a program has told one.
+function drawGauge() {
+  const used = (a) => (a.paid ? null : a.hit ? 100 : a.tight?.used ?? null);
+  const fullest = (usage.data?.harnesses ?? []).filter((a) => a.ok && used(a) != null).sort((a, b) => used(b) - used(a))[0];
+  const gauge = $('gauge');
+  gauge.toggleAttribute('hidden', !fullest);
+  if (!fullest) { $('gauge-word').textContent = ''; return; }
+  const words = `${fullest.label}: ${used(fullest)}% of the limit used`;
+  if ($('gauge-word').textContent === `, ${words}`) return;
+  $('gauge-word').textContent = `, ${words}`;
+  $('settings-link').title = words;
+  $('gauge-part').setAttribute('stroke-dasharray', `${Math.min(100, used(fullest))} 100`);
+  gauge.classList.toggle('near', used(fullest) >= 80);
+}
+setInterval(drawGauge, 1000);       // the numbers come after the list is drawn
+
+/* ---------- hiding the list ---------- */
+
+const mac = /Mac|iP/.test(navigator.platform);
+const keys = mac ? '⌘B' : 'Ctrl+B';
+const phone = matchMedia('(max-width: 700px)');
+
+// Remembered in this browser. On a phone the list is a page of its own, and nothing changes there.
+function hideList(hide) {
+  const inside = $('side').contains(document.activeElement);
+  const onShow = document.activeElement === $('list-show');
+  $('app').classList.toggle('nolist', hide);
+  store.set('side', hide ? 'hidden' : null);
+  if (hide && inside) $('list-show').focus({ preventScroll: true });
+  if (!hide && onShow) $('list-hide').focus({ preventScroll: true });
+}
+$('app').classList.toggle('nolist', store.get('side') === 'hidden');
+for (const [id, name, hide] of [['list-hide', 'Hide the list', true], ['list-show', 'Show the list', false]]) {
+  $(id).title = `${name} (${keys})`;
+  $(id).setAttribute('aria-keyshortcuts', mac ? 'Meta+B' : 'Control+B');
+  $(id).addEventListener('click', () => hideList(hide));
+}
+for (const button of document.querySelectorAll('.head-fold[data-fold]')) button.addEventListener('click', () => fold(button.dataset.fold));
+document.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'b' || !(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) || e.shiftKey || e.altKey || e.defaultPrevented) return;
+  const hidden = $('app').classList.contains('nolist');
+  // Where the panel has taken the list's room, there is nothing to show or hide.
+  if (phone.matches || !app.me || dialogOpen() || (!hidden && !$('side').checkVisibility())) return;
+  e.preventDefault();
+  hideList(!hidden);
+});
 
 $('older').addEventListener('click', () => { app.limit = 500; readRooms().then(drawList); });
 $('list-more').addEventListener('click', () => pick($('list-more'), 'More for the list', [
