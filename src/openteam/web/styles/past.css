@@ -74,9 +74,6 @@
   align-self: start;
   margin-top: 2px;
 }
-.earlier-rows .r:hover {
-  background: var(--hover);
-}
 .earlier-rows .r > time {
   align-self: start;
   margin-top: 2px;
@@ -85,8 +82,23 @@
 .earlier-rows .what {
   grid-template-columns: minmax(0, 1fr);
 }
-.earlier-rows .what > small .path {
+.earlier-rows .what > b {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.earlier-rows .what > small .named {
+  min-width: 0;
   max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.earlier-rows > li,
+.earlier-said-list > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
 }
 .earlier-page > .more {
   justify-self: start;
@@ -118,6 +130,9 @@
   display: grid;
   gap: var(--s16);
   min-width: 0;
+}
+.earlier-head h2 {
+  overflow-wrap: anywhere;
 }
 .earlier-head {
   display: grid;
@@ -162,8 +177,17 @@
   gap: var(--s8);
 }
 .earlier-copies .copyline > code {
-  overflow-x: auto;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.earlier-said-list .body.prose {
+  max-width: 36rem;
+}
+.earlier-said {
+  max-width: 72ch;
+}
+#earlier-tips {
+  flex-basis: 100%;
 }
 .earlier-said-list {
   display: grid;
@@ -210,4 +234,10 @@
   .earlier-said-list > .mine > .body {
     max-width: 92%;
   }
+}
+
+/* the program's mark in the rows of Cmd K stands where the other rows have an icon */
+.go > .official img {
+  width: 20px;
+  height: 20px;
 }

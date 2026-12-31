@@ -130,7 +130,8 @@ class Earlier:
         label = readers()[harness].label
         resume = self.core.adapters.resume_command(harness, past.id, past.folder or ".", None if row["account"] == "main" else row["account"])
         return {**self._shape({**row, "title": clean(past.title) or row["title"], "count": past.count}),
-                "messages": [{"who": s.who, "text": clean(s.text)[:4000], "at": s.at} for s in first + latest],
+                "messages": [{"who": s.who, "text": (text := clean(s.text))[:4000], "at": s.at, **({"cut": True} if len(text) > 4000 else {})}
+                         for s in first + latest],
                 "left_out": max(0, len(said) - len(first) - len(latest)), "label": label, "id": past.id, "path": shown(row["path"]),
                 "resume": resume, "folder_here": bool(past.folder and Path(past.folder).is_dir()), "account": None if row["account"] == "main" else row["account"]}
 

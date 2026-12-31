@@ -15,6 +15,7 @@ import { fileIcon, fileKey, projectFiles } from '../project/files.js';
 import { talks, waitsForYou } from '../talks.js';
 import { lettersOn, NEXT, showKeys, toNextWaiting } from './keys.js';
 import { earlierHref } from '../project/past.js';
+import { brand } from '../../parts/brand.js';
 
 const WAIT = 140;
 let box = null;
@@ -84,7 +85,7 @@ function starts() {
       ? [
           {
             key: 'earlier',
-            glyph: 'clock',
+            glyph: 'terminal',
             title: 'Earlier sessions',
             words: 'terminal claude code codex antigravity continue resume import history',
             act: to('#earlier'),
@@ -180,13 +181,25 @@ function groups(typed) {
     ['Files', hits.files.map(file)],
     [
       'Earlier sessions',
-      hits.earlier.map((s) => ({
-        key: `earlier ${s.key}`,
-        glyph: 'clock',
-        title: s.title,
-        about: [s.label, s.project ?? s.folder].filter(Boolean).join(' · '),
-        act: to(earlierHref(s.key, { q: '', project: '' })),
-      })),
+      [
+        ...hits.earlier.slice(0, 4).map((s) => ({
+          key: `earlier ${s.key}`,
+          mark: s.agent,
+          title: s.title,
+          about: [s.label, s.project ?? s.folder].filter(Boolean).join(' · '),
+          act: to(earlierHref(s.key, { q: '', project: '' })),
+        })),
+        ...(hits.earlier.length > 4
+          ? [
+              {
+                key: 'earlier all',
+                glyph: 'terminal',
+                title: `All earlier sessions with “${typed}”`,
+                act: to(earlierHref(null, { q: typed, project: '' })),
+              },
+            ]
+          : []),
+      ],
     ],
     [
       'Projects',
@@ -255,7 +268,7 @@ function draw() {
                 }
               },
             },
-            icon(i.glyph),
+            i.mark ? brand(i.mark) : icon(i.glyph),
             h(
               'span',
               { class: 'what' },
@@ -295,7 +308,7 @@ async function look() {
     app.me?.device || words.length < 2
       ? []
       : api(`/api/earlier?q=${encodeURIComponent(words)}`)
-          .then((r) => r.sessions.slice(0, 4))
+          .then((r) => r.sessions.slice(0, 5))
           .catch(() => []);
   try {
     all = await api(`/api/search?q=${encodeURIComponent(words)}`);
@@ -303,9 +316,13 @@ async function look() {
     problem = true;
   }
   const files = await named;
-  const before = await earlier;
   if (!box.open || input.value.trim() !== words) return;
-  hits = { words, all, files, earlier: before, problem };
+  hits = { words, all, files, earlier: [], problem };
+  draw();
+  // It may take longer: what was found already is not kept waiting for it.
+  const before = await earlier;
+  if (!box.open || input.value.trim() !== words || hits.words !== words || !before.length) return;
+  hits = { ...hits, earlier: before };
   draw();
 }
 

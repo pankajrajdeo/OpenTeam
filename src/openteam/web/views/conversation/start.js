@@ -28,14 +28,8 @@ function fresh() {
           {},
           h(
             'a',
-            {
-              href: '#earlier',
-              // the sessions of the project that is chosen for the new conversation come first; "Show all" is beside them
-              onclick: (e) => {
-                e.preventDefault();
-                location.hash = earlierHref(null, { q: '', project: projectNow() });
-              },
-            },
+            // the sessions of the project that is chosen for the new conversation; "Show all sessions" is beside them
+            { href: earlierHref(null, { q: '', project: projectNow() }) },
             'Continue a session you began in a terminal',
           ),
         )
@@ -62,7 +56,7 @@ function drawWords() {
     !!app.talk,
     app.talkError?.message,
     app.sending.has(''),
-    !app.id && [!!app.me, connects(), app.stateError?.message],
+    !app.id && [!!app.me, connects(), app.stateError?.message, projectNow()],
   ]);
   if (now === sign) return;
   sign = now;
