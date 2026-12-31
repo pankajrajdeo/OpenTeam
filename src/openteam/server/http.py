@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import faulthandler
-import fcntl
 import hashlib
 import json
 import logging
@@ -370,6 +369,8 @@ def _watch(server: Server, every: float = 30, limit: float = 300) -> None:
 
 
 def main() -> int:
+    import fcntl  # Unix only, and the command line refuses Windows before this
+
     home = config.home()
     (home / "logs").mkdir(parents=True, exist_ok=True, mode=0o700)
     handler = logging.handlers.RotatingFileHandler(home / "logs" / "daemon.log", maxBytes=2_000_000, backupCount=3)

@@ -1,6 +1,5 @@
 """A chat app's saved state: tokens, link, what was already handled, and the code that links a person."""
 import contextlib
-import fcntl
 import hashlib
 import hmac
 import json
@@ -32,6 +31,8 @@ class Store:
     def save(self, **changes):
         """Merge. The lock keeps `setup`, `on` and `off` from racing with `run`."""
         config.home().mkdir(mode=0o700, parents=True, exist_ok=True)
+        import fcntl  # Unix only
+
         with open(self.path(".json.lock"), "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             state = {**self.load(), **changes}
@@ -42,6 +43,8 @@ class Store:
     def only_one(self):
         """Yields True for the one process of this door, False if another holds the place."""
         config.home().mkdir(mode=0o700, parents=True, exist_ok=True)
+        import fcntl  # Unix only
+
         with open(self.path(".run.lock"), "w") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

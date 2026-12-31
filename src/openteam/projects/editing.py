@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import codecs
 import ctypes
-import fcntl
 import hashlib
 import json
 import logging
@@ -52,6 +51,8 @@ def found_at(folder: str, target: str) -> Path:
     """The file, by the name that it has on the disk: on a Mac `readme.md` opens README.md too, and a state knows it by one name only."""
     path, base = inside(folder, target), Path(folder).resolve()
     if sys.platform == "darwin":
+        import fcntl  # Unix only
+
         short = path.relative_to(base)
         with open(path, "rb") as file:
             told = Path(os.fsdecode(fcntl.fcntl(file, fcntl.F_GETPATH, bytes(1024)).rstrip(b"\0")))
