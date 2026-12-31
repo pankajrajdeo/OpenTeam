@@ -140,14 +140,14 @@
     </div>
   </main>
 
-  <aside id="panel" class="panel" aria-label="Panel">
-    <header>
-      <button type="button" id="panel-close" class="b plain only low" aria-label="Close" title="Close"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#close"/></svg></button>
+  <div id="panel" class="panel" role="complementary" aria-label="Panel">
+    <div class="panel-bar">
       <div id="panel-tabs"></div>
       <button type="button" id="panel-wider" class="b plain only low" aria-label="Wider: hide the list of conversations" title="Wider" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#wider"/></svg></button>
-    </header>
+      <button type="button" id="panel-close" class="b plain only low" aria-label="Close the panel" title="Close the panel"><svg class="i at-side" aria-hidden="true"><use href="/assets/icons.svg#panel"/></svg><svg class="i at-phone" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></button>
+    </div>
     <div id="panel-body" class="fill"></div>
-  </aside>
+  </div>
 </div>
 <p id="announce" class="sr" aria-live="polite"></p>
 </body>

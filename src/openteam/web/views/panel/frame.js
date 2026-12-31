@@ -7,18 +7,34 @@
 //   focus   what gets the focus, as a selector
 import { $, h } from '../../parts/element.js';
 import { iconButton } from '../../parts/button.js';
-import { tabs } from '../../parts/tabs.js';
 import { store } from '../../app/store.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { here, leavePanel, panelOf, toPanel } from '../../app/address.js';
+import { strip } from './strip.js';
 
+// On a phone the panel is the whole view, so it is the main part of the page and its name the first heading.
+const small = matchMedia('(max-width: 860px)');
+const title = () => (small.matches ? 'h1' : 'h2');
 let before = null;       // what had the focus when the panel opened
 let drawn = null;        // the panel that is in it now
 let trail = [];          // the panels that lead to this one, for a "back" without a step of the browser
 let following = false;   // the address opens it, not a press
 
 const offered = () => hooks.panelTabs.filter((t) => t.offered?.() ?? true);
+const kept = () => store.read('panel-tabs', Array.isArray, []);
+const open = (id) => offered().find((t) => t.id === id)?.open();
+
+// The tabs that are open: the overview, then the others in the order they were opened.
+const openTabs = () => [offered()[0], ...kept().map((id) => offered().find((t) => t.id === id && !t.fixed)).filter(Boolean)];
+
+function closeTab(id) {
+  const all = openTabs();
+  const at = all.findIndex((t) => t.id === id);
+  store.write('panel-tabs', kept().filter((x) => x !== id));
+  if (app.panel.tab === id) all[at - 1].open(); else drawFrame();
+  $('panel-tabs').querySelector('[aria-selected="true"]')?.focus();
+}
 
 function drawFrame() {
   const { panel } = app;
@@ -28,16 +44,20 @@ function drawFrame() {
   $('panel-wider').setAttribute('aria-pressed', String(wide));
   $('panel-open').setAttribute('aria-expanded', String(!!panel));
   if (!panel) return;
+  $('panel').setAttribute('role', small.matches ? 'main' : 'complementary');
   $('panel').setAttribute('aria-label', panel.title);
   $('panel-body').setAttribute('role', 'tabpanel');
   $('panel-body').setAttribute('aria-label', panel.title);
-  const all = offered().map(({ id, words, count }) => ({ id, words, count: count?.() }));
-  const sign = JSON.stringify([panel.tab, all]);
+  if (panel.tab !== 'overview' && !kept().includes(panel.tab)) store.write('panel-tabs', [...kept(), panel.tab]);
+  const all = openTabs();
+  const more = offered().filter((t) => !all.includes(t)).map((t) => ({ ...t, value: t.value?.() || undefined }));
+  const sign = JSON.stringify([panel.tab, all.map((t) => t.id), more.map((t) => [t.id, t.value])]);
   if ($('panel-tabs').dataset.sign === sign) return;
   $('panel-tabs').dataset.sign = sign;
   const held = $('panel-tabs').contains(document.activeElement);
-  $('panel-tabs').replaceChildren(tabs('What this conversation made', all, panel.tab, (id) => { store.set('panel-tab', id); offered().find((t) => t.id === id).open(); }, 'panel-body'));
-  if (held) $('panel-tabs').querySelector('[aria-selected="true"]')?.focus();
+  $('panel-tabs').replaceChildren(strip({ all, more, chosen: panel.tab, controls: 'panel-body', onpick: open, onclose: closeTab }));
+  if (held) $('panel-tabs').querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+  $('panel-tabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 // Fills the panel once; `update`, if there is one, runs again after each change.
@@ -49,7 +69,7 @@ export function drawPanel() {
   if (drawn === panel || (drawn?.body && drawn.body === panel.body)) { drawn = panel; panel.update?.(box); return; }
   drawn = panel;
   const fresh = h('div', { class: 'panel-view' });
-  $('panel-body').replaceChildren(...(panel.under ? [h('div', { class: 'panel-head' }, iconButton('back', 'Back', back, { class: 'low panel-back' }), h('h2', { class: 'cut', dir: 'auto' }, panel.title))] : [h('h2', { class: 'sr' }, panel.title)]), fresh);
+  $('panel-body').replaceChildren(...(panel.under ? [h('div', { class: 'panel-head' }, iconButton('back', 'Back', back, { class: 'low panel-back' }), h(title(), { class: 'cut', dir: 'auto' }, panel.title))] : [h(title(), { class: 'sr' }, panel.title)]), fresh);
   $('panel-body').scrollTop = 0;
   panel.draw(fresh);
 }
@@ -75,18 +95,18 @@ function show(panel) {
   } else if (panel.focus && find(panel.focus)) find(`${panel.focus}:enabled`)?.focus();
   else if (!was) $('panel-close').focus({ preventScroll: true });
   else if (panel.under || panel.inner) find('.panel-back')?.focus({ preventScroll: true });
-  if ((was || !following) && document.activeElement === document.body) (find('.panel-back') ?? $('panel-close')).focus({ preventScroll: true });
+  if ((was || !following) && document.activeElement === document.body) (find('.panel-back') ?? find('[role="tab"][aria-selected="true"]') ?? $('panel-close')).focus({ preventScroll: true });
 }
 
 function back() {
   if (history.state?.deep > 1) { history.back(); return; }
   const from = trail.pop();
-  if (from) { open(from); return; }
-  if (app.panel.up) app.panel.up(); else offered().find((t) => t.id === app.panel.tab)?.open();
+  if (from) { openAt(from); return; }
+  if (app.panel.up) app.panel.up(); else open(app.panel.tab);
 }
 
 // Opens what an address names. The focus goes to what led away from it.
-function open(id) {
+function openAt(id) {
   following = true;
   try { const [kind, ...parts] = panelOf(id); hooks.panels[kind]?.(...parts); } catch { /* a damaged address */ }
   following = false;
@@ -98,7 +118,7 @@ export function followPanel() {
   if (!id) { if (app.panel) shut(); return; }
   if (app.panel?.id === id || !app.talk) return;
   if (trail.at(-1) === id) trail.pop();
-  open(id);
+  openAt(id);
   if (app.panel?.id !== id) leavePanel();          // nothing opens for it
 }
 
@@ -121,12 +141,8 @@ Object.assign(hooks, { showPanel: show, closePanel, panelBack: back });
 
 $('panel-close').addEventListener('click', closePanel);
 $('panel-wider').addEventListener('click', () => { store.set('panel-wide', store.get('panel-wide') === 'yes' ? null : 'yes'); drawPanel(); });
-// The tab that was looked at last, else the first one with something in it.
-$('panel-open').addEventListener('click', () => {
-  if (app.panel) { closePanel(); return; }
-  const all = offered();
-  (all.find((t) => t.id === store.get('panel-tab')) ?? all.find((t) => (t.some ?? t.count)()) ?? all[0])?.open();
-});
+// It opens with the overview.
+$('panel-open').addEventListener('click', () => { if (app.panel) closePanel(); else open('overview'); });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || !$('panel').contains(document.activeElement) || document.querySelector('dialog[open], :popover-open')) return;
   const full = $('panel').querySelector('.full-toggle:not([hidden])');

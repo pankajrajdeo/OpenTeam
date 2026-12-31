@@ -1,8 +1,7 @@
 // The tab "Team": who is here, what each one does now, its last steps and sub-agents while they go on, and how full its memory is.
 import { $, h } from '../../parts/element.js';
 import { bar } from '../../parts/bar.js';
-import { button, copyButton, linkButton } from '../../parts/button.js';
-import { named } from '../../parts/path.js';
+import { button, linkButton } from '../../parts/button.js';
 import { face } from '../../parts/face.js';
 import { keyed } from '../../parts/keyed.js';
 import { meter } from '../../parts/meter.js';
@@ -11,10 +10,12 @@ import { state } from '../../parts/state.js';
 import { panelId } from '../../app/address.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
-import { active, approvals, phase, projectRoom, rooms, stepsOf } from '../conversation/talk.js';
+import { active, approvals, phase, rooms, stepsOf } from '../conversation/talk.js';
 import { own, stepList, summary } from '../conversation/steps.js';
 import { stop } from '../head.js';
+import { blank } from './blank.js';
 import { memberPanel } from './member.js';
+import { toAsks } from './work.js';
 import { lookAtTodo, todo } from './todo.js';
 
 const LAST = 3;
@@ -65,12 +66,6 @@ export function actOf(one) {
     : ['lead', 'crew'].includes(one.name) ? '' : button(`Write to ${label(one.name)}`, () => writeTo(one.name), { class: 'low' });
 }
 
-// To the card over the message box, where the answer is given.
-function toAsks() {
-  if (small.matches) hooks.closePanel();
-  setTimeout(() => ($('asks').querySelector('h2') ?? $('text')).focus(), small.matches ? 60 : 0);
-}
-
 function nowOf(one) {
   const ask = approvals().find((a) => one.turns.some(({ t }) => t.id === a.turn));
   const task = todo().tasks.find((t) => t.who === one.name && t.state === 'doing') ?? todo().tasks.find((t) => t.who === one.name && t.state === 'open');
@@ -118,14 +113,10 @@ export function crewPanel() {
   const update = (box) => {
     lookAtTodo();
     const all = crew();
-    const busy = rooms().filter(active);
-    const names = all.filter((one) => one.now).map((one) => who(one.name));
-    const folder = projectRoom()?.room.cwd;
     const today = app.me?.usage_today;
     keyed(box, [
-      ...(names.length > 1 ? [{ key: 'several', sign: names.join(), make: () => h('div', { class: 'several' }, state('doing', `${capital(list(names))} are at work`), button('Stop all', () => busy.forEach((r) => stop(r.room.id, active(r).id)), { class: 'low' })) }] : []),
       ...all.map((one) => ({ key: `member ${one.name}`, sign: face(one.name).className, make: () => { const made = card(one.name); cards.set(one.name, made); return made.el; } })),
-      ...(folder ? [{ key: 'folder', sign: folder, make: () => h('section', { class: 'about-all' }, h('h3', {}, named('folder', 'Folder')), h('div', { class: 'command' }, h('code', {}, folder), copyButton(folder))) }] : []),
+      ...(all.length ? [] : [{ key: 'none', sign: '', make: () => blank('people', 'Nobody is here yet', 'Write to your team, and who takes part shows up here.') }]),
       ...(today?.runs ? [{ key: 'today', sign: JSON.stringify(today), make: () => h('section', { class: 'about-all' }, h('h3', {}, 'All conversations today'), h('p', { class: 'quiet small' }, `${count(today.runs, 'task')}${tokens(today) ? `. Tokens: ${tokens(today)}` : ''}.`)) }] : [])]);
     all.forEach((one) => cards.get(one.name).update(one));
   };

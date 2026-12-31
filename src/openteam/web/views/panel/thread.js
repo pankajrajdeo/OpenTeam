@@ -1,4 +1,5 @@
 // The panel of one sub-agent: its task, what it does now, and what it reported.
+import { blank } from './blank.js';
 import { h, icon } from '../../parts/element.js';
 import { linkButton } from '../../parts/button.js';
 import { compact, label, lasted, ticking } from '../../parts/words.js';
@@ -14,7 +15,7 @@ function threadPanel(roomId, turnId, key) {
   const find = () => { const room = homeOf(roomId); const all = room ? stepsOf(room, turnId) : []; return { room, all, step: all.find((s) => s.key === key) }; };
   const draw = (box) => {
     const { room, all, step } = find();
-    if (!step) return box.replaceChildren(h('p', { class: 'quiet' }, 'This sub-agent is not here any more.'));
+    if (!step) return box.replaceChildren(blank('agent', 'This sub-agent is not here any more', 'Open the overview to see who is at work.'));
     if (!box.built) {
       box.built = { path: h('nav', { class: 'path-of', 'aria-label': 'Where this sub-agent belongs' }), about: h('p', { class: 'quiet small' }), failure: h('p', { class: 'error', role: 'alert', hidden: true }), task: h('div', {}), list: h('ol', { class: 'steps' }), answer: h('div', { class: 'prose' }) };
       box.replaceChildren(...Object.values(box.built));
