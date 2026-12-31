@@ -26,8 +26,9 @@ People and agents work together on a project. Every view answers within seconds:
 
 ## Type
 
-- Inter for everything; IBM Plex Mono only for code, commands, paths and output. Both ship with the page.
+- Inter for everything; IBM Plex Mono only for code, commands, paths and output. Both ship with the page. So does Atkinson Hyperlegible, the easier font a person may choose; it is fetched only then.
 - Sizes are tokens: 12, 13, 14, 16, 20, 24 px (rem). Messages and results 16, controls and lists 14, secondary 13, 12 only for text nobody must act on. Fields are 16 px on touch.
+- A person's reading choices (Text size, Width of text, Font, `views/settings/here.js`) are set on the root by `app/theme.js` before the first paint, and `styles/tokens.css` alone says what they change. New text takes a size token, so that Small and Large work. The system's "Increase contrast" strengthens lines and quiet text there, without a setting.
 - Line height 1.5 to 1.6 for text, 1.25 to 1.35 for headings. Lines at most 72 characters; tables, code and diffs may be wider.
 - Weights 400, 500, 600; weight never changes on hover or selection. No letter spacing, no capitals for effect.
 - Headings go h1, h2, h3, use `text-wrap: balance`; text uses `pretty`.

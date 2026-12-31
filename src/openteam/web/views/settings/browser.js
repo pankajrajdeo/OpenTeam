@@ -7,7 +7,7 @@ import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { showKeys } from '../find/keys.js';
 import { noticeLine, readPhone } from './alerts.js';
-import { colours, keySwitch } from './here.js';
+import { colours, font, keySwitch, textSize, textWidth } from './here.js';
 import { act, address, line, part, wrongAt } from './page.js';
 
 export const live = true;
@@ -23,6 +23,9 @@ export function draw() {
       away ? 'This phone' : 'This browser',
       null,
       line('Colours', '', colours()),
+      line('Text size', '', textSize()),
+      line('Width of text', 'Wide gives tables, code and changes more room.', textWidth()),
+      line('Font', 'The easier one tells letters that look alike apart.', font()),
       h('div', { id: 'set-notices' }, h('h2', { class: 'sr', tabindex: '-1' }, 'Notices'), noticeLine()),
       away
         ? ''
