@@ -45,6 +45,7 @@ PROGRAMS = re.compile(r"(node_modules|bower_components|.*\.(app|photoslibrary|mu
 
 NO_GIT = ("the command line tools of Apple are not on this Mac. To get them, open Terminal, type `xcode-select --install` and press Return" if sys.platform == "darwin" else
           "the program `git` is not on this computer. Install it")
+NO_GIT_THEN = "the command line tools of Apple were not on this Mac at that time"
 SETTINGS = """[core]
 \trepositoryformatversion = 0
 \tbare = false
@@ -91,6 +92,11 @@ def refused(folder: str) -> str | None:
     if real.is_relative_to(home / "Library"):
         return "this is where the programs of this Mac keep their data"
     return None if folders.has_git() else NO_GIT
+
+
+def as_of_now(why: str | None) -> str | None:
+    """A reason that was written down with a change, once git has come in between."""
+    return NO_GIT_THEN if why == NO_GIT and folders.has_git() else why
 
 
 def since(folder: str) -> float:

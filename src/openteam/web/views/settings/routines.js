@@ -13,7 +13,7 @@ import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { act, address, notYet, only, part, source, titled, wrongAt } from './page.js';
 import { loadProposed, proposals } from './proposed.js';
-import { DAYS, editRoutine } from './routine.js';
+import { DAYS, READY, editRoutine } from './routine.js';
 import { byHand } from '../said.js';
 
 const OUTCOME = { done: 'Done', failed: 'Failed', timeout: 'Ran out of time', lost: 'Interrupted', cancelled: 'Stopped', deleted: 'Conversation deleted', running: 'Working', starting: 'Starting', looking: 'Looking', nothing: 'Nothing new', limit: 'Left out, because the limit was used up' };
@@ -149,6 +149,10 @@ const fields = (p) => [h('dl', { class: 'facts' }, [
   ['Conversation', p.same ? 'Always the same' : 'A new one each time'],
 ].map(([name, value]) => [h('dt', {}, name), h('dd', { dir: 'auto' }, value)])), h('div', { class: 'quoted', tabindex: '0', role: 'region', 'aria-label': `What to do: ${p.name}` }, h('p', { class: 'told', dir: 'auto' }, visible(p.text)))];
 
+// On an empty page: some to choose from. A press opens the form, filled in.
+const ready = () => part('Start from a ready one', null, rows(READY.map((x) => row({ title: x.name, about: [h('span', {}, x.about), h('span', {}, often(x.when))],
+  end: button('Set up', () => editRoutine({ name: x.name, text: x.text, when: x.when }, read), { 'aria-label': `Set up: ${x.name}` }) }))));
+
 export function draw() {
   const { data } = routines;
   const here = !app.me.device;
@@ -160,7 +164,8 @@ export function draw() {
     notYet(routines, 'Loading the routines') ?? [
       proposals('routine', fields, routines.load),
       data.full ? [note(`${data.full} runs began by themselves in the last 24 hours, and the rest wait.`), byHand()] : '',
-      data.routines.length ? rows([...data.routines].sort((a, b) => needsYou(b) - needsYou(a)).map(routine)) : empty('No routine yet', 'Let somebody run the tests each morning, or look for outdated packages each week, and read the result when you come.', here ? add() : ''),
+      data.routines.length ? rows([...data.routines].sort((a, b) => needsYou(b) - needsYou(a)).map(routine))
+        : [empty('No routine yet', 'Let a member look at your folder at a set time, and read the result when you come.', here ? add() : ''), here && app.me.projects.length ? ready() : ''],
       data.checks.length ? part('Looked at again later', null, h('p', { class: 'quiet' }, 'A member wants to come back to something by itself.'),
         rows(data.checks.map((c) => row({ title: checkWords(c), about: [h('span', { dir: 'auto' }, c.note), h('a', { href: `#room=${encodeURIComponent(c.room)}` }, c.name)], end: here ? cancelCheck(c, routines.load) : '' })))) : '',
     ],

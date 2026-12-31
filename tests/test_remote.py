@@ -12,6 +12,7 @@ import pytest
 from stage import Stage, until
 
 from openteam.engine import approvals
+from openteam.projects import opening
 from openteam.server import remote
 from openteam.server.http import Server
 from openteam.system import routes
@@ -254,7 +255,9 @@ def test_a_phone_talks_answers_stops_uploads_and_allows_once(site, tmp_path):
     assert status == 200 and file["name"] == "notes.txt"
 
 
-def test_everything_else_is_refused_to_a_phone(site):
+def test_everything_else_is_refused_to_a_phone(site, monkeypatch):
+    started = []
+    monkeypatch.setattr(opening, "_run", lambda *args: started.append(args) or 0)      # never Apple's real installer
     phone = paired(site)
     core = site.core
     room = phone.call("POST", "/api/thread", {"origin_ref": "web:p2", "text": "hello"})[1]["room"]
@@ -265,13 +268,28 @@ def test_everything_else_is_refused_to_a_phone(site):
         core.set_access(Principal("web", device=1), room, "write")
     for path in ("/api/projects", "/api/choose-folder", "/api/members", "/api/crew", f"/api/conversations/{room}/delete", "/api/session",
                  "/api/memory", "/api/pulls/1/ready", "/api/teams", "/api/remote", "/api/remote/code", "/api/remote/devices/1/revoke",
-                 "/api/a-route-added-later"):
+                 "/api/apple-tools", "/api/a-route-added-later"):
         assert code_of(phone.call("POST", path, {})) == "only_here", path
     assert code_of(phone.call("GET", "/api/remote")) == "only_here"
     changing = [(scopes, here) for _, pattern, scopes, here, _ in routes.TABLE if "/api/remote" in pattern.pattern]
     assert changing and all(scopes == ("web",) and here for scopes, here in changing)
     owner = Client(site.main_port, Host=f"127.0.0.1:{site.main_port}", Origin=None, Authorization=f"Bearer {site.owner}")
     assert owner.call("POST", "/api/remote", {"on": True})[0] == 403         # nor an agent's client on the computer
+    assert owner.call("POST", "/api/apple-tools", {})[0] == 403 and not started
+    assert routes.find("POST", "/api/apple-tools")[1:3] == (("web",), True)
+
+
+def test_the_setup_names_the_first_step_that_does_not_hold(tailscale, monkeypatch):
+    seen = lambda: remote.status()["step"]
+    monkeypatch.setenv("OPENTEAM_TAILSCALE_BIN", str(tailscale.folder / "missing"))
+    assert seen() == 0
+    monkeypatch.setenv("OPENTEAM_TAILSCALE_BIN", str(tailscale.bin))
+    tailscale.set(status={"BackendState": "NeedsLogin"})
+    assert seen() == 1
+    tailscale.set(status={"BackendState": "Running", "Self": {"DNSName": NAME + "."}})
+    assert seen() == 2
+    tailscale.set(status={"BackendState": "Running", "Self": {"DNSName": NAME + "."}, "CertDomains": [NAME]})
+    assert seen() == 3
 
 
 # ---- tailscale ---------------------------------------------------------------------------------------------------

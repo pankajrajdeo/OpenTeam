@@ -6,6 +6,9 @@ What changes for somebody who updates. Versions before 1.0 may change anything, 
 
 The first public version.
 
+- "Do this again" on a finished conversation opens a new routine filled in from it, never with more access than it had. An empty Routines page offers ready ones.
+- "Your phone" is four steps with a tick each, which check themselves again; the one that does not hold says what to do.
+- On a Mac without Apple's command line tools, the page and the install line offer to install them, and the page notices when they are there.
 - What the team learns about a project is remembered by itself, for members of every program, and you can undo each piece. It waits for your yes where words of others were involved, such as a web page or a colleague's message. Longer notes are plain Markdown files that you can read and edit.
 - Everybody has a face: 103 ready-made pictures to choose from, or one of your own, for each member, the Team lead and yourself.
 - Other agents can join the team: OpenCode, Gemini CLI, Pi and more from a list, any program that speaks ACP, and any agent behind an address that speaks A2A, such as one on LangSmith. OpenCode and a local LangGraph server were tried with real turns, the others were not yet.

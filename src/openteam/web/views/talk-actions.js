@@ -124,6 +124,16 @@ export function remove(all) {
   h('div', { class: 'acts' }, cancel(), submitForGood(one ? 'Delete conversation' : `Delete ${count(all.length, 'conversation')}`))));
 }
 
+/* ---------- again, by itself ---------- */
+
+// The form of a new routine, filled from what this conversation was asked. Nothing is saved or run before the person saves it there.
+export async function doAgain(room) {
+  try {
+    const [found, { editRoutine }] = await Promise.all([api(`/api/conversations/${encodeURIComponent(room)}/again`), import('./settings/routine.js')]);
+    editRoutine(found, async () => { await hooks.reload(); hooks.refresh(); say('Routine added. You find it under Settings > Routines.'); });
+  } catch (error) { sayBad(error.message); }
+}
+
 /* ---------- the rest ---------- */
 
 async function copyLink(t) {
@@ -149,6 +159,7 @@ export function talkMenu(anchor, t, place, at) {
     { title: unread ? 'Mark as read' : 'Mark as unread', icon: 'unread', act: () => { markUnread(t, !unread); hooks.redraw(); } },
     { title: 'Copy link', icon: 'copy', act: () => copyLink(t) },
     { title: 'Export conversation', icon: 'save', act: () => exportAll([t]) },
+    here && ['done', 'partial'].includes(t.state) ? { title: 'Do this again…', icon: 'repeat', act: () => doAgain(t.id) } : null,
     ...(here && isOpen(t) ? compareItems() : []),
     chat && here && !(t.main.in_chat && !t.main.shared) ? { title: t.main.in_chat ? `Stop showing it in ${CHAT[chat]}` : `Continue in ${CHAT[chat]}`, icon: 'say', act: () => share(t, CHAT[chat]) } : null,
     place === 'list' ? { title: 'Select', icon: 'select', act: () => choosing.begin(t.id) } : null,
