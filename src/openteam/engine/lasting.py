@@ -153,6 +153,13 @@ class Lasting:
         self.core._message(run["room"], run["id"], "openteam", "notice", text, turn=turn)
         self.core._deliver(run["room"], run["id"], "notice", text)
 
+    def has_room(self, harness: str, login: str | None) -> None:
+        """A limit ended before its time, or the person bought more: what waits for it goes on now. The caller holds the transaction."""
+        for turn in self.db.all("SELECT * FROM main.turns WHERE state='queued' AND not_before>?", time.time()):
+            seat = self._login(turn)
+            if self.waits_for_limit(turn) and seat[0] == harness and self.core.accounts.resolve(*seat) == login:
+                self.db.run("UPDATE main.turns SET not_before=NULL WHERE id=?", turn["id"])
+
     @staticmethod
     def waits_for_limit(turn: dict) -> bool:
         return turn["state"] == "queued" and (turn["error"] or "").startswith("quota: ") and (turn["not_before"] or 0) > time.time()

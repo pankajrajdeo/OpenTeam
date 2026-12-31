@@ -241,7 +241,7 @@ class Tasks(Handout, Joining):
                                by_who="lead", created=time.time())
             listed = "\n".join(f"{r['number']}. {r['title']} ({self._for(r)})" + (f", after {', '.join(map(str, json.loads(r['after'])))}" if r["after"] != "[]" else "") for r in rows)
             if first:
-                silent = "\n\n" + ("The lead did not say whether anything leaves this computer." if goes_out is None else "Nothing leaves this computer, as the lead says.")
+                silent = "\n\n" + ("The plan does not say whether it sends or publishes anything. Ask, if that matters to you." if goes_out is None else "By this plan nothing is sent or published.")
                 seq = core._ask(run, "openteam", f"The lead has split the work:\n\n{listed}{leaves or silent}\n\nShall the team begin? Anything else you write changes the plan.", options=["Begin", "Stop"])
                 self.db.run("UPDATE tasks SET asked=? WHERE room=? AND state='planned'", seq, room["id"])
             else:

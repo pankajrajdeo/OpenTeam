@@ -1,4 +1,4 @@
-// Settings > This browser and computer: what counts only here.
+// Settings > General: this browser and this computer.
 import { h } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
 import { toggle } from '../../parts/choice.js';
@@ -12,7 +12,7 @@ import { act, address, line, part, wrongAt } from './page.js';
 
 export const live = true;
 export const enter = () => { readPhone(); };
-export const title = (at) => (app.me?.device ? 'This phone' : at.page === 'notices' ? 'Notices' : 'This browser and computer');
+export const title = (at) => (app.me?.device ? 'This phone' : at.page === 'notices' ? 'Notices' : 'General');
 
 export function draw() {
   const away = app.me.device;

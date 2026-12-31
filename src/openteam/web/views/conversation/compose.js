@@ -1,6 +1,7 @@
 // The message box: what is written, the files that go with it, where and how the team works on it, and sending. Its parts are in composer/.
 import { $, h, icon } from '../../parts/element.js';
 import { label, list, who } from '../../parts/words.js';
+import { hasBrand } from '../../parts/brand.js';
 import { tone } from '../../parts/face.js';
 import { drafts, store } from '../../app/store.js';
 import { app, named, ready } from '../../app/state.js';
@@ -152,7 +153,7 @@ function crew(to) {
     const name = p.name.toLowerCase();
     const work = at(name);
     const state = name === 'crew' ? null : app.me?.harnesses[p.harness];
-    return { name: p.name, title: label(p.name), look: name === 'crew' ? 'crew' : `m${tone(p.name)}`, about: p.about, on: gets.has(name), work: !!work, asks: asks.has(name),
+    return { name: p.name, title: label(p.name), look: name === 'crew' ? 'crew' : `m${tone(p.name)}`, mark: p.name === p.harness && hasBrand(p.name), about: p.about, on: gets.has(name), work: !!work, asks: asks.has(name),
       away: state && !state.ok ? state.reason ?? 'not found' : '', seat: work?.turn.seat, room: work?.room.room.id, run: work?.turn.run };
   });
 }

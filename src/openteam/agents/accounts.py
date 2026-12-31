@@ -29,6 +29,7 @@ from .share import Share
 log = logging.getLogger("openteam")
 
 FRESH_S = 300           # limits are asked for again after this long at the soonest
+LAGS_S = 300            # so long after a limit was hit, the program's own numbers may still say that there is room
 FLOW_S = 900            # a login that is not finished by then is ended
 DAYS = 14
 KINDS = {"subscription": "Subscription", "bedrock": "Company account on AWS Bedrock", "api": "Anthropic Console (API)",
@@ -152,8 +153,9 @@ class Accounts:
             elif hit := record.get("hit"):
                 if full and not hit.get("until"):
                     hit.update(until=full[-1]["resets_at"], window=full[-1]["name"])
-                elif (began or now) >= hit["at"] and any(w["name"] == hit.get("window") and w["used"] < 100 for w in windows):
-                    record.pop("hit")   # only when the very limit that was hit has room again, as told after it was hit
+                elif (began or now) >= hit["at"] + LAGS_S and any(w["name"] == hit.get("window") and w["used"] < 100 for w in windows):
+                    record.pop("hit")   # only when the very limit that was hit has room again, as told well after it was hit
+                    self.core.lasting.has_room(harness, login)
             self.core._set(self._key(harness, login), record)
 
     def seen(self, harness: str, account: str | None, event: dict) -> None:
@@ -187,8 +189,10 @@ class Accounts:
             self.core._set(self._key(harness, login), {**self.record(harness, login), "refused": True})
         elif result.status == "done":
             record = self.record(harness, login)
-            if [key for key in ("hit", "refused") if record.pop(key, None)]:
+            if gone := [key for key in ("hit", "refused") if record.pop(key, None)]:
                 self.core._set(self._key(harness, login), record)
+                if "hit" in gone:
+                    self.core.lasting.has_room(harness, login)
         self.want([(harness, login)], force=result.status == "quota")
 
     def full_until(self, harness: str, account: str | None, whole: bool = False) -> float | None:

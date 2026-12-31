@@ -80,7 +80,7 @@ Members, Groups and Memory are under Team; Services and Skills are under Tools. 
 
 - **Accounts**, which show your limits, and hold more logins if you have them, also [Claude through AWS Bedrock](docs/ACCOUNTS.md#claude-through-aws-bedrock) (not yet tried against AWS).
 - **Projects**, the folders the team may use, each with its checks.
-- **Phone and chat apps**, and **This browser and computer**.
+- **Phone and chat apps**, and **General** (colours, notices, keys).
 
 The page also works [on your phone](docs/PHONE.md), over your own private network.
 

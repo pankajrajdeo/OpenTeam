@@ -10,7 +10,7 @@ export const GROUPS = [
   { id: 'usage', title: 'Accounts' },
   { id: 'projects', title: 'Projects' },
   { id: 'chat', title: 'Phone and chat apps', here: true },
-  { id: 'page', title: 'This browser and computer', away: 'This phone' },
+  { id: 'page', title: 'General', away: 'This phone' },
 ];
 
 export const PAGES = {
@@ -26,6 +26,6 @@ export const PAGES = {
   chat: { title: 'Phone and chat apps', group: 'chat', load: () => import('./chats.js') },
   phone: { title: 'Your phone', group: 'chat', load: () => import('./phone.js') },
   agents: { title: 'Channel agents', group: 'chat', load: () => import('./agents/agents.js') },
-  page: { title: 'This browser and computer', group: 'page', load: () => import('./browser.js') },
+  page: { title: 'General', group: 'page', load: () => import('./browser.js') },
   notices: { title: 'Notices', group: 'page', load: () => import('./browser.js') },
 };

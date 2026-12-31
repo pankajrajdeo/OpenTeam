@@ -1,5 +1,6 @@
-// The team in the box: a face for each member. Who gets the message has its name beside it.
+// The team in the box: a face for each member, and its own mark for a program without a name. Who gets the message has its name beside it.
 import { $, h, icon } from '../../../parts/element.js';
+import { brand } from '../../../parts/brand.js';
 import { photo, pictureOf } from '../../../parts/face.js';
 
 const made = new Map();
@@ -25,12 +26,12 @@ function tile(m, press, short) {
     made.set(m.name, el);
   }
   el.member = m;
-  const front = pictureOf(m.name) ?? (m.look === 'crew' ? 'crew' : short.get(m));
+  const front = pictureOf(m.name) ?? (m.look === 'crew' ? 'crew' : m.mark ? `mark ${m.name}` : short.get(m));
   if (el.dataset.front !== front) {
     el.dataset.front = front;
-    el.firstChild.replaceChildren(pictureOf(m.name) ? photo(front) : m.look === 'crew' ? icon('crew', 's') : front);
+    el.firstChild.replaceChildren(pictureOf(m.name) ? photo(front) : m.look === 'crew' ? icon('crew', 's') : m.mark ? brand(m.name, 'fill') : front);
   }
-  el.className = `tile ${m.look}${m.away ? ' away' : ''}`;
+  el.className = `tile ${m.mark && !pictureOf(m.name) ? 'marked' : m.look}${m.away ? ' away' : ''}`;
   el.setAttribute('aria-pressed', String(m.on));
   el.setAttribute('aria-disabled', String(!!m.away));
   const busy = m.asks || m.work;

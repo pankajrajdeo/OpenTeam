@@ -30,7 +30,7 @@ It cannot allow something for a whole task or change a command before allowing i
 
 ## Notices
 
-Settings > This phone, and on the computer Settings > This browser and computer. They say when something waits for you, and when a task that took more than a minute has ended.
+Settings > This phone, and on the computer Settings > General. They say when something waits for you, and when a task that took more than a minute has ended.
 
 On a phone they use Web Push **without content**: the push service of Apple, Google or Mozilla gets an empty message and the address of your subscription, signed with a key that is made on your computer (`~/.openteam/vapid.pem`). The phone then asks your computer what happened, over Tailscale. OpenTeam sends to no other host. This needs the `openssl` command. On an iPhone, notices work only for the page on the home screen.
 

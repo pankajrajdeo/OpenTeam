@@ -196,5 +196,13 @@ def test_the_person_ends_the_waiting_for_a_limit(stage, repo, home):
     assert "and this" in stage.prompts("codex")[-1] and waiting(stage, room)
     other = core.lasting.instead(WEB, room, core.room(OWNER, room)["runs"][-1]["id"], "codex")["room"]
     assert stage.finish(other)["state"] == "done" and states(room) == ["cancelled"] and "look" in stage.prompts("claude")[-1]
+    room = ask(7, "codex")
+    waiting(stage, room)
+    stage.act = lambda seat, spec, tools: "done"
+    for later in (1, 400):                               # right after it was hit the program's own numbers lag behind; later they count
+        assert states(room) == ["running"]
+        core.accounts._keep("codex", None, {"windows": [{"name": "Day", "used": 3, "resets_at": None}]}, "cli", began=time.time() + later)
+    assert stage.finish(room)["state"] == "done"
+    stage.act = lambda seat, spec, tools: used_up(stage, "codex", 3600)
     used_up(stage, "claude", 3600)
     assert "instead" not in waiting(stage, ask(6, "codex"))         # nobody else has room, and a second login of the same program is never named
