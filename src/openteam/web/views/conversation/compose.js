@@ -150,13 +150,6 @@ function fit(line, says) {
   if (!says || !words) return;
   words.textContent = says.words;
   if (says.short !== says.words && words.offsetHeight > 24) words.textContent = says.short;
-  // Beside the tiles it comes after them. Without room there it has a row above them, and comes first, for Tab too.
-  const tiles = $('tiles');
-  const above = !tiles.hidden && Math.abs(line.offsetTop - tiles.offsetTop) > 20;
-  if (above === (line.nextElementSibling === tiles)) return;
-  const had = document.activeElement === line;
-  if (above) tiles.before(line); else tiles.after(line);
-  if (had) line.focus();
 }
 
 // The sentence is a button where the way or the moment can be changed. The same sentence stays as it is.
@@ -190,19 +183,9 @@ function drawText() {
   $('text').dir = $('mirror').dir = value ? (/^[^A-Za-z]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(value.replace(/@[\w-]+/g, '')) ? 'rtl' : 'ltr') : 'auto';
 }
 
-// On a narrow box a text of several lines gets the whole width, and goes back when it is short again.
-// Plus stands below the text then, so Tab comes to it after the text.
-let wide = 0;
-function tall(length) {
-  wide = length;
-  $('write').classList.toggle('tall', !!length);
-  if (length) $('mic').before($('plus')); else $('write').prepend($('plus'));
-}
 function shape() {
   const text = $('text');
   if (!CSS.supports('field-sizing', 'content')) { text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px`; }
-  if (wide && text.value.length < wide && !text.value.includes('\n')) tall(0);
-  if (!wide && text.value && $('write').clientWidth < 560 && text.clientHeight > 60) tall(text.value.length);
 }
 
 let can = false;         // whether the arrow sends now
@@ -258,7 +241,7 @@ export function drawBox() {
   shape();
   drawSend(full, whole);
 }
-new ResizeObserver(() => drawBox()).observe($('crew-row'));
+new ResizeObserver(() => drawBox()).observe($('write'));
 
 export function typed() {
   drafts.set(app.id, $('text').value);
@@ -268,7 +251,6 @@ export function typed() {
 // What is kept for the conversation that opens now.
 export function openDraft() {
   $('text').value = drafts.get(app.id);
-  tall(0);
   shutList();
   drawFiles();
   fail('');

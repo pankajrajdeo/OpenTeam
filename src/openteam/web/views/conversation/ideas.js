@@ -1,0 +1,29 @@
+// Under the box of the first conversations: what one can ask. A press writes it into the box; nothing is sent. It goes away by itself.
+import { $, h, icon } from '../../parts/element.js';
+import { button } from '../../parts/button.js';
+import { app, ready } from '../../app/state.js';
+import { hooks } from '../../app/hooks.js';
+import { addProject } from '../project/projects.js';
+import { talks } from '../talks.js';
+import { setting, write } from './compose.js';
+
+const FEW = 3;               // with this many conversations a person knows what to write
+const IN_PROJECT = ['Explain how this project is built and where to start reading', 'Find the part most likely to break, and say why', 'Look for a small bug and repair it in a separate copy'];
+const WITHOUT = ['Compare two ways to store settings for a small app', 'Write a checklist for a first release'];
+
+let sign = '';
+export function drawIdeas() {
+  const box = $('ideas');
+  const project = setting().project?.name ?? '';
+  const now = JSON.stringify([!!app.id, app.view, !!app.me && !!app.rooms && ready().length > 0 && talks().length < FEW, project, !!app.me?.device]);
+  box.classList.toggle('spent', !!$('text').value.trim());      // it keeps its room, so that the box does not jump
+  if (now === sign) return;
+  sign = now;
+  box.hidden = !!app.id || !app.me || !app.rooms || !ready().length || talks().length >= FEW;
+  if (box.hidden) { box.replaceChildren(); return; }
+  box.replaceChildren(
+    ...(project || app.me.device ? [] : [button([icon('folder', 's'), 'Add a project'], () => addProject((name) => { hooks.choose(name); hooks.redraw(); }))]),
+    h('ul', {}, (project ? IN_PROJECT : WITHOUT).map((words) => h('li', {}, h('button', { type: 'button', onclick: () => { write(words); drawIdeas(); } }, words)))));
+}
+
+$('text').addEventListener('input', drawIdeas);

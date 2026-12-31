@@ -19,7 +19,7 @@
 .card { display: flex; align-items: center; gap: 4px; padding-right: 6px; border: 1px solid var(--line); border-radius: var(--r-out); background: var(--raised); text-align: start; }
 .card .open { display: flex; flex: 1; align-items: center; min-width: 0; gap: 12px; padding: 8px 10px; border: 0; border-radius: var(--r); background: none; text-align: start; cursor: pointer; }
 .mark { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--r); background: color-mix(in oklab, var(--tone, var(--quiet)) 15%, var(--raised)); color: var(--tone, var(--quiet)); font: 600 var(--t12)/1 var(--mono); }
-.m-pdf { --tone: var(--bad); } .m-xlsx, .m-xlsm, .m-csv, .m-tsv { --tone: var(--good); } .m-docx, .m-md { --tone: var(--accent); } .m-pptx { --tone: var(--m3-text); }
+.m-pdf { --tone: var(--bad); } .m-xlsx, .m-xlsm, .m-csv, .m-tsv { --tone: var(--good); } .m-docx, .m-md { --tone: var(--accent); } .m-pptx { --tone: var(--code-text); }
 .what { display: grid; min-width: 0; }
 .what strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t14); font-weight: 500; }
 .what span { color: var(--quiet); font-size: var(--t13); font-weight: 400; overflow-wrap: anywhere; }

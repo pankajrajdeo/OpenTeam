@@ -36,7 +36,7 @@
 <symbol id="settings" viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></symbol>
 <symbol id="chevron" viewBox="0 0 20 20"><path d="M6 8l4 4 4-4"/></symbol>
 <symbol id="warn" viewBox="0 0 20 20"><path d="M10 3.25l7.25 13H2.75zM10 8.25v3.75M10 14.25h.01"/></symbol>
-<symbol id="crew" viewBox="0 0 20 20"><path d="M3.5 6h7M6.5 10h10M3.5 14h5" stroke-width="2.5"/></symbol>
+<symbol id="crew" viewBox="0 0 20 20"><g fill="currentColor" stroke="none"><rect x="3" y="3" width="6.4" height="6.4" rx="1.9"/><rect x="10.6" y="3" width="6.4" height="6.4" rx="1.9"/><rect x="3" y="10.6" width="6.4" height="6.4" rx="1.9"/><circle cx="13.8" cy="13.8" r="3.3"/></g></symbol>
 <symbol id="right" viewBox="0 0 20 20"><path d="M8 6l4 4-4 4"/></symbol>
 <symbol id="wider" viewBox="0 0 20 20"><path d="M16.5 4v12M12.5 10h-9M7 6.500L3.5 10 7 13.5"/></symbol>
 <symbol id="todo" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/></symbol>

@@ -2,7 +2,6 @@
 import { $, h, icon } from '../parts/element.js';
 import { iconButton, plainButton } from '../parts/button.js';
 import { ago, label, list } from '../parts/words.js';
-import { face } from '../parts/face.js';
 import { keyed } from '../parts/keyed.js';
 import { pick } from '../parts/menu.js';
 import { bones, failed } from '../parts/notice.js';
@@ -125,7 +124,6 @@ export function drawList() {
 
 export function drawFoot() {
   const crew = [...named().map((m) => m.name), ...ready().filter((n) => !named().some((m) => m.harness === n))];
-  $('crew-faces').replaceChildren(...crew.slice(0, 5).map((n) => face(n, 'tiny')));
   $('crew-word').textContent = crew.length || !app.me ? 'Settings' : 'Set up the crew';
 }
 

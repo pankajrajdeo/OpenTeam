@@ -1,5 +1,5 @@
 /* The page of a project with its tabs, what goes on in all of them, and the choice of a folder for a new one. */
-.project-frame { max-width: 1120px; padding: 0 var(--s24) var(--s48); }
+.project-frame { max-width: 1168px; margin: 0 auto; padding: 0 var(--s24) var(--s48); }
 .project-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s12); margin-bottom: var(--s16); border-bottom: 1px solid var(--line); } .project-top .tabs { margin-left: -10px; } .project-top .tabs .st { gap: 4px; }
 .project-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s32); }
 .project-frame h2 { font-size: var(--t16); }
@@ -17,7 +17,7 @@ a.r { margin: 0 calc(-1 * var(--s8)); padding-inline: var(--s8); border-radius: 
 .going .name { position: relative; color: inherit; font-weight: 500; overflow-wrap: anywhere; text-decoration: none; } .going .name::after { content: ""; position: absolute; inset: -8px -8px; }
 .going .stands { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s12); margin-top: 2px; color: var(--quiet); font-size: var(--t13); overflow-wrap: anywhere; } .going .stands > span { min-width: 0; } .going .stands a { position: relative; min-height: 24px; color: inherit; }
 .with-icon { display: inline-flex; align-items: center; gap: 4px; }
-#at-work-body { max-width: 760px; } #at-work-body > section + section { margin-top: var(--s32); }
+#at-work-body { max-width: 808px; } #at-work-body > section + section { margin-top: var(--s32); }
 .going-link { display: flex; align-items: center; gap: var(--s8); min-height: 36px; margin-bottom: var(--s8); padding: 0 var(--s8); border-radius: var(--r-in); color: inherit; font-weight: 500; text-decoration: none; outline-offset: -2px; } .going-link .ring { color: var(--accent); } .going-link[aria-current] { background: var(--chosen); } .going-link .count { margin-left: auto; }
 
 .add-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s16); }
