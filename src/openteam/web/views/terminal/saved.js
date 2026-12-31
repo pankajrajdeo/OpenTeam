@@ -22,12 +22,13 @@ const ABOUT = {
 
 export const runSaved = (where, saved) => open(where, { saved: saved.id });
 
-// savedBar({ project, run, key }) -> { el, nth(i) }
+// savedBar({ project, run, key }) -> { el, first, nth(i) }. Without a saved command the row is not there; `first`, a button for the head, saves one.
 export function savedBar({ project, run, key }) {
   let list = [];
   let problem = '';
   let gone = null; // { one, before }: the command just deleted, for Undo
   const el = h('div', { class: 'term-saved', role: 'group', 'aria-label': 'Saved commands' });
+  const first = iconButton('command', 'Save a command', () => edit(null), { class: 'low' });
   const address = `/api/terminal-commands${project ? `?project=${encodeURIComponent(project)}` : ''}`;
 
   function draw() {
@@ -56,9 +57,10 @@ export function savedBar({ project, run, key }) {
         ),
       ),
     );
+    first.hidden = list.length > 0;
+    el.hidden = !list.length && !problem && !gone;
     el.replaceChildren(
-      ...(list.length ? [row] : []),
-      list.length ? more : plainButton([icon('plus', 's'), 'Save a command'], () => edit(null), { class: 'low' }),
+      ...(list.length ? [row, more] : []),
       problem ? h('span', { class: 'quiet small', role: 'status' }, problem) : '',
       gone
         ? h(
@@ -170,5 +172,5 @@ export function savedBar({ project, run, key }) {
   }
 
   load();
-  return { el, nth: (i) => list[i] ?? null, reload: load };
+  return { el, first, nth: (i) => list[i] ?? null, reload: load };
 }

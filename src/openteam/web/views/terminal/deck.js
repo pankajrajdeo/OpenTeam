@@ -23,7 +23,8 @@ const tabName = (list) => {
   return `${nameOf(first.info)}${list.length > 1 ? ` +${list.length - 1}` : ''}`;
 };
 
-export function deck({ key, where, mine, project, folder, file }) {
+// `atStart` and `atEnd` stand before the tabs and after the tools: what the floating one chooses and closes with.
+export function deck({ key, where, mine, project, folder, file, atStart = '', atEnd = '' }) {
   let busy = false;
   let problem = null;
   let selection = '';
@@ -39,8 +40,8 @@ export function deck({ key, where, mine, project, folder, file }) {
     class: 'low',
     'aria-expanded': 'false',
   });
-  const tools = h('div', { class: 'term-tools' }, quote, split, findButton);
   const bar = savedBar({ project, run: (c) => runIt(c), key: SAVED_KEY });
+  const tools = h('div', { class: 'term-tools' }, quote, bar.first, split, findButton, atEnd);
   const findField = h('input', {
     type: 'search',
     'aria-label': 'Find in the output',
@@ -66,6 +67,7 @@ export function deck({ key, where, mine, project, folder, file }) {
     h(
       'div',
       { class: 'term-head' },
+      atStart,
       tabsEl,
       iconButton('plus', 'New terminal', () => openOne(false), { class: 'low' }),
       tools,

@@ -63,6 +63,9 @@
   font-size: var(--t13);
   cursor: pointer;
 }
+.term-tab > [role='tab']:focus-visible {
+  outline-offset: -2px; /* the row of tabs scrolls and would cut it */
+}
 .term-tab .ring {
   width: 12px;
   height: 12px;
@@ -94,6 +97,9 @@
   padding: var(--s4) var(--s8);
   border-bottom: 1px solid var(--line);
   background: var(--ground);
+}
+.term-saved[hidden] {
+  display: none;
 }
 .term-saved-row {
   display: flex;
@@ -329,27 +335,12 @@
 .term-float[hidden] {
   display: none;
 }
-.term-float-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s8);
-  min-height: 48px;
-  padding: var(--s4) var(--s8) var(--s4) var(--s16);
-  border-bottom: 1px solid var(--line);
-}
-.term-float-head h2 {
-  margin: 0;
-  font-size: var(--t14);
-  font-weight: 600;
-}
-.term-float-head select {
+.term-head > select {
+  flex: none;
   min-width: 0;
-  max-width: 240px;
+  max-width: 200px;
   min-height: var(--small);
   font-size: var(--t13);
-}
-.term-float-head > .b {
-  margin-left: auto;
 }
 .term-float-body {
   display: flex;

@@ -1,10 +1,11 @@
-// The floating terminal: over every view, with its own tabs, in the folder of a project the person chooses. It belongs to no
+// The floating terminal: along the bottom of every view, with the tabs of the project the person chooses. It belongs to no
 // conversation. Hiding it leaves its terminals running; closing a terminal's tab stops it.
 import { $, h } from '../../parts/element.js';
 import { iconButton } from '../../parts/button.js';
 import { app } from '../../app/state.js';
 import { store } from '../../app/store.js';
 import { deck } from './deck.js';
+import { shells } from './link.js';
 import { styled } from './screen.js';
 
 const LEAST = 240; // the sheet
@@ -16,6 +17,7 @@ let chosen = null;
 let before = null;
 
 const projects = () => app.me?.projects ?? [];
+const openIn = (name) => [...shells.values()].filter((s) => !s.info.room && s.info.project === name).length;
 
 // The terminal is a sheet along the bottom, right of the list: the view above is made shorter by as much, so that the message box
 // stays in sight. Its top edge can be dragged or moved with the arrows, and this browser keeps the height.
@@ -82,27 +84,15 @@ function edgeOf() {
   return edge;
 }
 
+const select = h('select', { id: 'term-float-project', 'aria-label': 'Project of the terminals' });
+const hide = iconButton('close', 'Hide the terminal (Control `)', () => toggleFloating(), { class: 'low' });
+
 function build() {
-  const select = h('select', { id: 'term-float-project', 'aria-label': 'Project of a new terminal' });
   const body = h('div', { class: 'term-float-body' });
-  box = h(
-    'section',
-    { class: 'term-float', 'aria-labelledby': 'term-float-title', hidden: true },
-    edgeOf(),
-    h(
-      'div',
-      { class: 'term-float-head' },
-      h('h2', { id: 'term-float-title' }, 'Terminal'),
-      h('label', { class: 'quiet small', for: select.id }, 'in'),
-      select,
-      iconButton('close', 'Hide the terminal (Control `)', () => toggleFloating(), { class: 'low' }),
-    ),
-    body,
-  );
+  box = h('section', { class: 'term-float', 'aria-label': 'Terminal', hidden: true }, edgeOf(), body);
   select.addEventListener('change', () => {
-    chosen = select.value;
-    store.set('terminal-project', chosen);
-    fill();
+    store.set('terminal-project', select.value);
+    toggleFloating(select.value); // to the terminals of that project, or a first one there
   });
   box.addEventListener('keydown', (e) => {
     if (
@@ -121,14 +111,22 @@ function build() {
 }
 
 function fill() {
-  const select = $('term-float-project');
-  select.replaceChildren(...projects().map((p) => h('option', { value: p.name }, p.name)));
+  select.replaceChildren(
+    ...projects().map((p) =>
+      h(
+        'option',
+        { value: p.name },
+        p.name === chosen || !openIn(p.name) ? p.name : `${p.name}, ${openIn(p.name)} open`,
+      ),
+    ),
+  );
   select.value = chosen;
   made?.stop();
   const body = box.querySelector('.term-float-body');
   if (!projects().length) {
     made = null;
     body.replaceChildren(
+      h('div', { class: 'term-head' }, h('div', { class: 'term-tools' }, hide)),
       h(
         'div',
         { class: 'term-blank' },
@@ -141,12 +139,14 @@ function fill() {
   }
   const project = chosen;
   made = deck({
-    key: 'float',
+    key: `float:${chosen}`,
     where: () => ({ project: chosen }),
-    mine: (info) => !info.room,
+    mine: (info) => !info.room && info.project === project,
     project,
     folder: () => projects().find((p) => p.name === chosen)?.folder ?? chosen,
     file: () => {},
+    atStart: select,
+    atEnd: hide,
   });
   body.replaceChildren(made.el);
   return made.draw();
@@ -161,7 +161,7 @@ export async function toggleFloating(project) {
     (before?.isConnected ? before : document.body).focus?.();
     return;
   }
-  before = document.activeElement;
+  if (box.hidden) before = document.activeElement;
   const names = projects().map((p) => p.name);
   const wanted = [
     project,
