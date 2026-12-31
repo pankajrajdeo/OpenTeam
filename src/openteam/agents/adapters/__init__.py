@@ -17,7 +17,7 @@ import uuid
 
 from ...system import config
 from .antigravity import Antigravity
-from .base import ADAPTERS, CERT_VARS, Adapter, Invalid, Registration, TurnResult, TurnSpec, _capture, account_dir, clean_env  # noqa: F401
+from .base import ADAPTERS, CERT_VARS, Adapter, Invalid, NoCopy, Registration, TurnResult, TurnSpec, _capture, account_dir, clean_env  # noqa: F401
 from .claude import Claude
 from .codex import Codex
 from .copilot import Copilot

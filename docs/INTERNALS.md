@@ -9,6 +9,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `engine/work.py` | `core.work`: starting a team or a task, going on with a room, waking it, stopping it |
 | `engine/runs.py` | `core.runs`: a run begins, takes its next step after each turn, and ends |
 | `engine/turns.py` | `core.turns`: who is next, what a turn is told (`prepare`), what becomes of its answer, recovery |
+| `engine/lasting.py` | `core.lasting`: for how many hours work goes on without the person, and a turn that was cut off or failed for a reason that passes |
+| `engine/awake.py` | Keeps the Mac awake while somebody works |
 | `engine/questions.py` | `core.questions`: what a member asks the person, and the answer |
 | `engine/seat_tools.py` | `core.seat_tools`: what a member can do from inside its turn |
 | `engine/conversations.py` | `core.conversations`: the lead's room and its teams as one conversation; its access, web, name and deletion |
@@ -25,6 +27,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `crew/skills.py`, `crew/skill_sources.py`, `crew/giving.py` | Skills, where new ones come from, and who has what |
 | `engine/runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
 | `projects/preview.py` | What the page shows of a file (see Files on the page) |
+| `engine/backs.py` | `core.backs`: going back to a point, undoing that, and what is set aside (see Going back) |
+| `projects/states.py` | `core.states`: the files before and after everything that OpenTeam changes, and taking a change out again (see States of files) |
 | `projects/checks.py` | The setup and checks of a project, and running them (see Checks of a project) |
 | `projects/pulls.py`, `projects/github.py` | Pull requests: what would be sent, and sending it; the calls of `gh` and git behind them (see Pull requests) |
 | `projects/pullwatch.py` | What becomes of a pull request: its checks and comments, and who goes on with it |
@@ -72,6 +76,7 @@ class TurnResult:
     error: str | None = None
     denied: list[str] = field(default_factory=list)
     mcp_connected: bool | None = None
+    mark: str | None = None      # the place in the CLI's own session where this turn ended; kept in turns.mark
 
 runner.run_turn(spec, *, on_start=(pid, pid_started), on_session=(session_id), cancel=threading.Event) -> TurnResult
 runner.kill_orphan(pid, pid_started, marker) -> bool
@@ -105,7 +110,12 @@ Bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and o
 | `GET /api/rooms/ID` | `{room, seats, runs, turns, messages, children, last_event, steps, approvals, live}`. An approval has `until`: without an answer by then it is not done |
 | `POST /api/tasks` `{text, project?, request_id}` | Start a lead conversation. Returns `{room, run}` |
 | `POST /api/rooms/ID/say` `{text, to?, request_id}` | Continue, or answer an open question |
-| `POST /api/rooms/ID/cancel` `{run?, request_id}` | Stop the active run; with `run`, only that one (else `not_active`) |
+| `GET /api/rooms/ID/back?seq=\|before=&what=&who=` | What going back would do: `{words, what, files, stays, members, count, work, rest, why, seen}`. The page on this computer only, like the next two |
+| `POST /api/rooms/ID/back` `{seq\|before, what, who?, stop?, seen?, say?, request_id}` | Go back to after answer `seq`, or to before the person's message `before`; `say` `{text}` is sent in its place |
+| `POST /api/backs/ID/undo` | Undo that. `GET /api/backs/ID/messages` gives what was set aside (owner and page) |
+| `POST /api/rooms/ID/cancel` `{run?, seat?, request_id}` | Stop the active run; with `run`, only that one (else `not_active`). With `seat` only that member, and the run goes on where it can without them |
+| `POST /api/conversations/ID/hours` `{hours}` | 1, 2, 4, 8, 12 or 24: how long work goes on here without a word of the person. `room.hours` and `until` of a run in `GET /api/rooms/ID` |
+| `POST /api/keep-awake` `{on}` | Only on this computer. `keep_awake` in `GET /api/state` |
 | `GET /api/conversations/ID` | `{ref, rooms: [room in full]}`: everything of the conversation that a room belongs to. Owner and page only, like the next two |
 | `POST /api/conversations/ID/rename` `{name}`, `/delete` | Rename its room; delete all of it |
 | `POST /api/conversations/ID/shelf` `{archived?, pinned?}` | Archive (`busy` while the crew is at work) or pin. `GET /api/rooms` leaves archived ones out, `?archived=1` gives only those. The next message in one brings it back (trigger `unarchive`). Pinned ones are never deleted for age |
@@ -183,7 +193,7 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 - `message_teammate` is not offered. What the person says in the middle goes to the members that work now and into the next turn of the others (`say(under=)` names the lead's message it belongs to).
 - What a member may use (`skills`, `tools`, `web`, `sub`) belongs to the member, named or not. A team has no such setting.
 
-`GET /api/state` has `teams` (for the page: members with what they work with now, and `problem` when it cannot start), and a run in `GET /api/rooms/ID` has `team` `{way, phase, ...}`. `projects.changed`, `of_run` and `take_back` are the parts of `/changes` and `/undo` that a team uses too.
+`GET /api/state` has `teams` (for the page: members with what they work with now, and `problem` when it cannot start), and a run in `GET /api/rooms/ID` has `team` `{way, phase, ...}`. `projects.changed`, `states.of_run` and `states.take_back` are the parts of `/changes` and `/undo` that a team uses too.
 
 ## Shared work (`crew/tasks.py`)
 
@@ -209,6 +219,15 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 | `GET /api/folders?at=` | The folders inside one, for the choice of a project: `branch` (null outside git), `project` when it is one already. The page on this computer only |
 | `POST /api/projects/new {name, within, from?}` | A project in a new folder: an empty git repository with a first commit, or a clone of `from` (`OWNER/REPO` or an address on GitHub). What fails leaves no folder. The page on this computer only, see `projects/begin.py` |
 | `POST /api/rooms/ID/bring {settle?}` | Bring the result into the project's own folder; the page only |
+
+## Work that lasts (`engine/lasting.py`)
+
+- **`runs.until`** makes a run a lasting one: it works in a separate copy, or it became shared work (`lasting.shares`, called by `tasks` when the first task begins), and its door is no chat app. A child has the `until` of its parent. Behind it `_begin` refuses with `limit_time`, and `lasting.deadline(run)` still leaves `limits.minutes` for a last turn. `lasting.heard(run)` moves it on with each word of the person, `set_hours` at once. Sleep, time away, open approvals and a pause for a used-up limit are added to it.
+- **The end of a lasting turn** comes from `TurnSpec.still_s` in the runner (nothing new for `turn_minutes`), or from `Runs.expire`, which ends the process when the time of the run is over.
+- **Cut off.** `turns.interrupted` gives a turn that had `tree` to `lasting.cut_off`. It is queued again under the same number with `attempt + 1` (so `_once` and the messages know what it did), and the keys of its old steps get a suffix, because a CLI counts from the start. Else the turn is `lost` and `core._ask` puts the question of OpenTeam with `turn`; `questions._close` finds it with `lasting.asked`. Any answer but "Stop" lets it go on.
+- **`turns.not_before`, `turns.waits`** (columns): a pause after a failure that matches `PASSES`. `claim` leaves such a turn out until then.
+- **`core.turns.waits(turn)`** is the sentence of a queued turn for the page: when it goes on, or that no place is free (`full`). `core.turns.waiting` has the runs whose time stands still.
+- **`lasting.in_vain(room)`** is asked before a check-back wakes somebody and before a lead has a task done again.
 
 ## Logins and limits
 
@@ -370,6 +389,22 @@ A run that OpenTeam started (the message it began with is from `openteam`, or it
 ## Changes: remarks and seen marks (`projects/folders.py`, `web/views/panel/changes.js`)
 
 `GET /api/rooms/ID/changes` gives each file its `parts` and `seen`. `POST /api/rooms/ID/seen {path, hashes, on}` (scope `web`) keeps the marks in the table `seen(room, path, hash, at)`, so it holds on every device and goes when the lines change. Remarks on lines stay in the browser (`localStorage.remarks`, by conversation) until they are sent as one ordinary message through `/api/thread`, each as `path:from-to`, the quoted lines and the words. Another module adds a part to the panel with `hooks.changesParts.push((box, room, changes) => ...)`: it gets an empty box, the room and what `/changes` answered (with `run`, or null), each time the panel is drawn.
+
+## States of files (`projects/states.py`)
+
+Everything through which OpenTeam changes a folder has a row in `edits` (a turn that may write, a task that is joined, `settle`, "Undo these changes"), with the files before and after it as commits under `refs/openteam/e/ID/a` and `/b`: `begin(room, turn=|task=)` before it, `end(id)` while the folder is still held. A change that changed nothing leaves no row. Without a state (more than 200 MB unknown to git, more than 20 s, a crash in between) `why` says so in words that follow a colon. `tick` removes them after 60 days; deleting a conversation removes its states at once (`forget`).
+
+`fit(top, now, [(from, to), ...]) -> (state, names)` takes changes out of the state `now`, the latest first, and never restores a folder as it was. A file that is as the change left it becomes what it was; one that was changed since is joined with `git merge-file`; when both changed the same place, or it is no text, it stays whole and is named. `lay(top, now, state)` then writes the files that differ. "Undo these changes" (`take_back`) is all or nothing. `held(folder)` keeps everybody else from writing there meanwhile.
+
+## Going back (`engine/backs.py`)
+
+A point is the number S of the last message that still counts. A member goes back when it had a turn that ended after S, because a turn is the only way in which it hears anything. `moves` says how: `keep`; `copy`, in a copy of its session made at the mark of its last turn before S (`seats.copy_of`, which `prepare` hands to the runner as `TurnSpec.copy_of`); `fresh`, with the reason, when there is no mark or its model, login or sub-agents changed; `new`, when it had not worked yet. The old session is never changed. A copy that fails is started fresh once, with a notice.
+
+What is set aside keeps its rows in `messages`, `turns`, `runs`, `tasks` and `rooms`, with the number of the `backs` row in `aside`. `db.py` puts views of the same names before these tables that leave such rows out, so every query sees only what counts. **A query that must see everything names the table: `main.turns`.** These do: use and limits, the lookup of one turn or run by its number, the end of turns after a crash, deleting, and the search of the page, which labels what it finds.
+
+The order is: state of the files saved, `backs` row `doing` with the state to reach, files, then all marks in one transaction. `recover` puts the files back when it finds a row `doing`. Files are refused while another conversation writes there; a files-only step (`what="files"`, `who`) changes no session and sets nothing aside. Undo works until somebody writes or works in the conversation. `team_status`, `team_result` and `read_transcript` say `went_back: {to, at, messages}`.
+
+On the page `views/conversation/back.js` has the menu of a message (`moreOf`), the one form for going back, editing and trying again, and the row that stays (`backRow`). `timeline()` in `talk.js` puts that row in the place of the notices to the members (`backs[].seqs`). A message that is sent again keeps its receivers, files and way of working.
 
 ## Memory (`crew/memory.py`)
 

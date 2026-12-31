@@ -47,7 +47,7 @@ def _replace(core, run: dict, old: dict, seq: int, stop: list[int]) -> None:
     new = core.db.insert("turns", **keep, state="queued", told=json.dumps(json.loads(old["told"] or "[]") + [seq]))
     core.db.run("UPDATE files SET turn=? WHERE turn=?", new, old["id"])  # what it showed goes with its next answer
     core._turn_state(new, "queued")
-    core.db.update("runs", run["id"], deadline=time.time() + config.load()["limits"]["minutes"] * 60)
+    core.db.update("runs", run["id"], deadline=core.lasting.deadline(run))
     name = old["seat"]
     core._message(run["room"], run["id"], "openteam", "notice",
                   f"{'The lead' if name == 'lead' else name[:1].upper() + name[1:]} was stopped to read this. "

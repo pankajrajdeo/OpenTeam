@@ -24,27 +24,24 @@ class Runs:
         """A new run in an existing room. The caller holds the transaction. With `flow` a saved team decides who comes when;
         with `waits` nobody works yet, because a team is started for this run in the same transaction."""
         limits, now = config.load()["limits"], time.time()
-        # Shared work that waits for a login's limit may wait for days, and takes nobody's place meanwhile.
-        if self.db.value(f"SELECT count(*) FROM runs r WHERE state IN {LIVE} AND NOT (EXISTS (SELECT 1 FROM tasks WHERE room=r.room AND state='open' AND "
-                         "not_before>?) AND NOT EXISTS (SELECT 1 FROM turns WHERE run=r.id AND state IN ('queued','running')))", now) >= limits["active_runs"]:
-            raise Refused("limit_active", f"{limits['active_runs']} runs are active already.", 429,
-                          next="Wait for one to finish or cancel one.")
-        if self.db.value("SELECT count(*) FROM runs WHERE started>?", now - 3600) >= limits["runs_per_hour"]:
-            raise Refused("limit_hour", f"{limits['runs_per_hour']} runs were started within the last hour.", 429)
+        self.room_left()
         if parent_run:
             policy = self.core._under(policy, self.core._run(parent_run)["policy"])
         policy = self.core.routines.marked(policy)      # refused when too many started by themselves today
         door = policy["door"]
         if door in CHATS and parent_run is None:
             most = config.load()[door]["runs_per_day"]
-            if self.db.value("SELECT count(*) FROM runs WHERE started>? AND parent_run IS NULL AND "
+            if self.db.value("SELECT count(*) FROM main.runs WHERE started>? AND parent_run IS NULL AND "
                              "json_extract(policy,'$.door')=?", now - 86400, door) >= most:
                 raise Refused("limit_day", f"{door.capitalize()} may start {most} runs a day, and they are used up.", 429,
                               next=f"Continue on the machine, or raise {door}.runs_per_day in the config.")
+        until = self.core.lasting.begins(room, door, self.core._run(parent_run) if parent_run else None)
+        if flow and until:                      # instead of the minutes of the config; what the team was given itself stays
+            flow = {**flow, "lasts": max(1, round((until - now) / 60))}
         run_id = self.db.insert("runs", room=room, parent_run=parent_run, ask=redact(ask), mode=mode,
                                 rounds=ROUNDS.get(mode, 1), base_seq=0, seats=json.dumps(seats),
                                 policy=json.dumps(policy), state="queued", started=now, flow=json.dumps(flow) if flow else None,
-                                deadline=self.core.teams.deadline(flow) if flow else now + limits["minutes"] * 60, tree_before=json.dumps(before))
+                                deadline=self.core.teams.deadline(flow) if flow else until or now + limits["minutes"] * 60, until=until, tree_before=json.dumps(before))
         for text in notices:
             self.core._message(room, run_id, "openteam", "notice", text)
         base = self.core._message(room, run_id, sender, "ask", ask, seats, files=self.core.files.attach(files, room) if files else None)
@@ -59,8 +56,14 @@ class Runs:
             for seat in seats:
                 self._queue(run, seat, "round")
         if door in CHATS:
-            self.core._deliver(room, run_id, "ack", "Working on it.")
+            self.core._deliver(room, run_id, "ack", self.core.turns.full({"room": room}) or "Working on it.")
         return run_id
+
+    def room_left(self) -> None:
+        """Refused when this hour is used up. What was set aside counts too: it was used."""
+        most = config.load()["limits"]["runs_per_hour"]
+        if self.db.value("SELECT count(*) FROM main.runs WHERE started>?", time.time() - 3600) >= most:
+            raise Refused("limit_hour", f"{most} runs were started within the last hour.", 429)
 
     def _queue(self, run: dict, seat: str, kind: str, seqs=(), depth: int = 0, parent: int | None = None,
                input_to: int | None = None) -> bool:
@@ -151,7 +154,7 @@ class Runs:
         elif len(bad) < len(final):
             state = "done"
         else:
-            state = "timeout" if "timeout" in states else "failed"
+            state = "timeout" if "timeout" in states else "cancelled" if states == {"cancelled"} else "failed"
         self.finish(run, state, "; ".join(filter(None, [left, *(f"{name}: {t['error']}" for name, t in bad.items())])) or None, now_tree)
 
     def finish(self, run: dict, state: str, error: str | None, now_tree: dict | None, wake: bool = True) -> None:
@@ -180,25 +183,31 @@ class Runs:
                                  f"The team \"{room['name']}\" (room {room['id']}) ended: {state}." +
                                  (f" {error.rstrip('.')}." if error else ""),
                                  ["lead"], ref_run=run["id"])
-        self.db.update("runs", parent["id"], deadline=time.time() + config.load()["limits"]["minutes"] * 60)
+        self.db.update("runs", parent["id"], deadline=self.core.lasting.deadline(parent))
         if not self._queue(parent, "lead", "inbox", [seq]):
             self.advance(parent["id"])
 
     def slept(self, seconds: float) -> None:
         """The machine was asleep: that time does not count for any run."""
         with self.db.tx():
-            self.db.run(f"UPDATE runs SET deadline=deadline+? WHERE state IN {ACTIVE}", seconds)
+            self.db.run(f"UPDATE runs SET deadline=deadline+?, until=until+? WHERE state IN {ACTIVE}", seconds, seconds)
 
     def expire(self) -> None:
-        """End runs that are over their time. A running turn has its own, equal limit; this is the net below."""
-        rows = self.db.all(f"SELECT id FROM runs r WHERE state IN {LIVE} AND deadline<? AND NOT EXISTS (SELECT 1 FROM runs c "
+        """End runs that are over their time. A running turn has its own, equal limit, and this is the net below; one that may last
+        is ended here, unless it waits for the person."""
+        rows = self.db.all(f"SELECT id, room, until FROM runs r WHERE state IN {LIVE} AND deadline<? AND NOT EXISTS (SELECT 1 FROM runs c "
                            f"WHERE c.parent_run=r.id AND c.state IN {ACTIVE})", time.time())
         for row in rows:
-            turns = self.db.all(f"SELECT * FROM turns WHERE run=? AND state IN {LIVE}", row["id"])
-            if any(t["id"] in self.core.signals for t in turns):
+            if row["id"] in self.core.turns.waiting:        # for a free place: that time does not count
                 continue
+            at_work = [t["id"] for t in self.db.all(f"SELECT id FROM turns WHERE run=? AND state IN {LIVE}", row["id"]) if t["id"] in self.core.signals]
+            if at_work and (not row["until"] or any(map(self.core.approvals.waiting, at_work))):
+                continue
+            now_tree = self.core.turns.turn_tree(at_work[0]) if at_work else {}
+            why = self.core.lasting.over(row["room"]) if row["until"] and row["until"] < time.time() else "the time of this run was used up"
             with self.db.tx():
-                for turn in turns:
-                    self.core.turns.fail({**turn, "tree": None}, "timeout", "the time of this run was used up", {})
-                self.advance(row["id"])
+                for turn in self.db.all(f"SELECT * FROM turns WHERE run=? AND state IN {LIVE}", row["id"]):
+                    self.core.turns.fail(turn if turn["id"] in at_work else {**turn, "tree": None}, "timeout", why, now_tree)
+                self.advance(row["id"], now_tree or None)
+            self.core.work.halt(at_work)
         self.core.teams.expire()

@@ -43,22 +43,22 @@ class Reading:
             return {
                 "room": {**self.summary(room), "cwd": room["cwd"] if p.scope not in CHATS else None,
                          "origin_ref": room["origin_ref"], "created": room["created"], "branch": room["branch"], "base": room["base"],
-                         "copy": projects.is_copy(room["cwd"]), "copy_gone": projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir()},
+                         "hours": self.core.lasting.hours(room_id), "copy": projects.is_copy(room["cwd"]), "copy_gone": projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir()},
                 "seats": [{**{k: s[k] for k in SEAT_FIELDS}, "write": bool(s["write"]), "web": bool(s["web"]),
                            **{k: json.loads(s[k] or "[]") for k in ("skills", "tools")}, "sub": json.loads(s["sub"] or "null"),
                            **({"resume": self.core.adapters.resume_command(s["harness"], s["session_id"], room["cwd"], json.loads(s["session_key"] or "[0,0,null]")[2])}
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self.core._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
-                                               "started", "ended", "error")}, "team": self.core.teams.shown(json.loads(r["flow"] or "null")),
+                                               "started", "ended", "error", "until")}, "team": self.core.teams.shown(json.loads(r["flow"] or "null")),
                           "quiet": self._quiet(r, turns),
                           "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
-                                                "error", "started", "ended")}, **({"behind": self.core.turns.behind(t)} if t["state"] == "queued" and p.scope not in CHATS else {}),
+                                                "error", "started", "ended")}, **({"behind": self.core.turns.behind(t), "waits": self.core.turns.waits(t)} if t["state"] == "queued" and p.scope not in CHATS else {}),
                            "usage": json.loads(t["usage"] or "{}"),
                            **{k: json.loads(t[k] or "[]") for k in ("seqs", "told")}} for t in turns],
                 "steps": self.core.steps.of_room(room_id), "approvals": self.core.approvals.of_room(room_id),
                 "live": {str(t): v for t, v in self.core.live.items() if any(x["id"] == t for x in turns)},
-                "messages": messages, "children": [self.summary(c) for c in children if self.core._visible(p, c)],
+                "messages": messages, "backs": self.core.backs.of_room(room_id), "children": [self.summary(c) for c in children if self.core._visible(p, c)],
                 "last_event": self.db.value("SELECT coalesce(max(id),0) FROM events")}
 
     def summary(self, room: dict) -> dict:
@@ -98,7 +98,7 @@ class Reading:
         return {"room": room_id, "name": room["name"], "run": run["id"], "state": run["state"], "mode": run["mode"],
                 "round": run["round"], "rounds": run["rounds"], "seats": seats,
                 "questions": [{"from": q["sender"], "text": q["text"]} for q in self.core._open_questions(run["id"])],
-                "turns_used": len(turns), "elapsed_s": int((run["ended"] or time.time()) - run["started"])}
+                "turns_used": len(turns), "elapsed_s": int((run["ended"] or time.time()) - run["started"]), **self.core.backs.told(room_id)}
 
     def result(self, p: Principal, room_id: str, run_id=None) -> dict:
         self.core._allow(p, "owner", "lead", "web", *CHATS)
@@ -123,7 +123,7 @@ class Reading:
                "error": run["error"],
                "questions": [{"from": q["sender"], "text": q["text"]} for q in self.core._open_questions(run["id"])],
                "notices": [m["text"] for m in self.core._messages("run=? AND kind IN ('notice','refused')", run["id"]) if m["text"] != interrupt.TAKEN_BACK],
-               "usage": self._usage(self.db.all("SELECT usage FROM turns WHERE run=?", run["id"])), "warning": prompts.UNTRUSTED}
+               "usage": self._usage(self.db.all("SELECT usage FROM turns WHERE run=?", run["id"])), "warning": prompts.UNTRUSTED, **self.core.backs.told(room_id)}
         if run["state"] == "needs_input":
             out["next"] = ("Ask the user, then pass the answer with continue_team. With several questions, send one answer each "
                            "and name the seat in `to`; without `to` it goes to the oldest question.")
@@ -163,12 +163,15 @@ class Reading:
             if page and used > 2 * RESULT_CHARS:
                 break
             page.append(row)
-        return {"entries": page, "next_after": page[-1]["seq"] if len(page) < len(rows) else None, "warning": prompts.UNTRUSTED}
+        return {"entries": page, "next_after": page[-1]["seq"] if len(page) < len(rows) else None, "warning": prompts.UNTRUSTED,
+                **(self.core.backs.told(room_id) if p.scope != "seat" else {})}
 
     def pick(self, room_id: str, run_id) -> dict:
         run = self.core._latest(room_id) if run_id is None else None
         if run_id is not None and self.db.one("SELECT 1 FROM runs WHERE id=? AND room=?", run_id, room_id):
             run = self.core._run(run_id)
+        if not run and self.db.one("SELECT 1 FROM main.runs WHERE room=? AND id=coalesce(?,id)", room_id, run_id):
+            raise Refused("set_aside", "The person went back to a point before this work, so its result does not count any more.", 404, **self.core.backs.told(room_id))
         if not run:
             raise Refused("not_found", f"No run {run_id} in this room.", 404)
         return run
@@ -235,12 +238,12 @@ class Reading:
                 "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.core.adapters.subs(name), "tools": self.core.adapters.tools(name)}
                               for name, s in self.core._agents().items()},
                 "members": self.core.members(), "teams": self.core.teams.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
-                "lead": self.core._setting("lead"), "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
+                "lead": self.core._setting("lead"), "keep_awake": self.core._setting("keep_awake", True), "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
                 "limits": loaded["limits"], "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,
                 "approvals": len(self.core.approvals.pending()), "proposals": self.core.memory.count(), "check_proposals": [w["project"] for w in self.core._setting("check_proposals", [])], "routines_stuck": self.core.routines.stuck(),
                 "questions": 0 if p.device else self.db.value("SELECT count(*) FROM desk_questions WHERE state='waiting' AND channel!=''"),
-                "usage_today": {"runs": self.db.value("SELECT count(*) FROM runs WHERE started>?", day),
-                                **self._usage(self.db.all("SELECT usage FROM turns WHERE started>?", day))}}
+                "usage_today": {"runs": self.db.value("SELECT count(*) FROM main.runs WHERE started>?", day),
+                                **self._usage(self.db.all("SELECT usage FROM main.turns WHERE started>?", day))}}
 
     def wait(self, p: Principal, room_id: str, seconds: float) -> None:
         """Return when the latest run has finished or needs an answer, or after `seconds`."""

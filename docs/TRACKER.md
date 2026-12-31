@@ -1,6 +1,6 @@
 # Project tracker
 
-State on 2026-12-30. "main" below means the branch `main` at commit d18d0b9, before this file was added. Update this file whenever a part is joined.
+State on 2026-12-30, evening. Update this file whenever a part is joined.
 
 ## 1. What OpenTeam is
 
@@ -13,13 +13,15 @@ In OpenTeam, people and coding agents work together as a team on a project. The 
 | Core: conversations, teams, approvals, files, projects, memory, search, routines, pull requests, channel agents, tools and skills | Done on `main` | The automated test suite, with stand-ins for the coding agents | See section 8 |
 | New page: list, conversation, message box, side panel | Done on `main` | The automated test suite | Safari, Firefox, a screen reader, a real phone |
 | Name OpenTeam | Done on `main` | The automated test suite | Moving an installed copy from the old name |
-| Project page and shared work | Being built on `work` | Not recorded | Last checks (section 4) |
-| Settings | Being built on `settings` | Not recorded | Last checks |
-| Going back to an earlier step | Being built on `backs` | The engine is done | Buttons, real agents, whole test suite |
+| Project page and shared work | Done on `main` | The test suite; in a browser at 1440, 1024, 390 and 320 px | A copy from GitHub, the folder window of macOS, real agents |
+| Settings in four groups, find with Cmd K | Done on `main` | The test suite; 22 pages with axe | Real sign-ins |
+| Going back, editing a message, trying again | Done on `main` | The test suite; Claude Code, Codex and Antigravity went back for real | Files only, conversation only and Undo with real agents |
+| New look and mark | Done on `main` | The test suite; every pair of colours measured in light and dark | Safari, Firefox, a real phone |
 | Background projects that last | Being built on `durable` | Not yet | Everything |
+| Gaps in driving the three programs | Being built on `cli` | Not yet | |
+| Mac app | Being built on `macapp` | Not yet | |
+| Integrations: chats, tool servers, GitHub as a way in | Being built on `reach` | Not yet | |
 | Slack, Teams, Telegram | Done on `main`, Teams as a preview | Stand-ins for the services | A real workspace |
-
-The last run of the whole test suite on `main` had 752 tests, 1 of them skipped.
 
 ## 3. Done on main
 
@@ -37,24 +39,29 @@ The last run of the whole test suite on `main` had 752 tests, 1 of them skipped.
 - The new page. The message box has one button: it sends, or it stops the work while somebody works and the box is empty. The side panel has Changes, Files and Crew.
 - The code is split into packages (see [AGENTS.md](../AGENTS.md)).
 - The name OpenTeam.
+- A page for each project (Work, Remembered, Set-up) and "At work" for all of them.
+- Settings in four groups with a search.
+- Going back to an earlier point: conversation, files or both, with Undo. Editing a message and trying again.
+- A new look: grey without a tint, blue for work, gold for "waits for you"; one message box with the crew in it.
+- A command that would send out a file with keys can be allowed only once and only on this computer.
 
 ## 4. Being built
 
 Each branch may have work that is not yet committed in its working copy. Look with `git status` there before you do anything.
 
-| Branch | What it does | What is left |
-|---|---|---|
-| `work` | A page for each project (Work, Remembered, Set-up), shared work shown in the conversation, "At work" for all projects | Last checks: dark colours, widths of 1024 and 320 pixels, keyboard, axe (an automatic accessibility check), without network, whole test suite |
-| `settings` | Settings in four groups, find anything with Cmd K, keys, a refused entry names its field, the chart of use when empty | Last repairs and checks |
-| `backs` | Go back to an earlier step: the conversation only, the files only, or both, with Undo. Only members that did something after that point go back | Buttons on the page, "Try again" on finished answers, a check with the real agents, whole test suite. The engine is in `src/openteam/engine/backs.py` |
-| `durable` (started from `backs`) | Background projects that last: work goes on after the program is stopped hard, longer time with a limit, fair places between projects, waiting in line instead of a refusal at the limit of 8, stopping one member only | All of it, and a proof by stopping the program while three projects are at work. New code is in `src/openteam/engine/lasting.py` |
+| Branch | What it does |
+|---|---|
+| `durable` | Work that goes on after the program is stopped hard, fair places between projects, waiting in line, stopping one member only, keeping the computer awake, an end when nothing moves |
+| `cli` | "Ask me first" asks before every command of Claude Code (a hole was found and confirmed), keys that change who pays, false "signed out", questions of tool servers, clearer errors |
+| `macapp` | A small Mac app (Swift, built on the person's own Mac by `openteam app install`): window, menu bar, badge, notices |
+| `reach` | What waits is told in the chat apps, results of routines, a longer list of tool servers, a colleague's message waits for "Run" or "Ignore", GitHub as a way in |
+
+What was learned from OpenWorker and OpenMausBot is in the private hand-over. Decided: this product is finished, not replaced by one of them. In OpenMausBot, Slack, Teams and the shared board run only with its cloud; separate copies of a project and a channel agent were not found in it.
 
 ## 5. Next steps, in this order
 
-1. Join `work`, `settings`, `backs` and `durable` into `main`.
-   - `settings` already contains a recent `main`. A normal `git merge` should do.
-   - `work` and `backs` each made their own commit for the new name. So the first of them is merged with commit a71820e as the common starting point: `git merge-recursive a71820e -- HEAD BRANCH`, solve conflicts, `git add` the files, then `git commit-tree $(git write-tree) -p HEAD -p BRANCH -m "Merge BRANCH"` and `git merge --ff-only` to the commit it prints. `durable` comes after `backs`.
-   - Run the whole test suite after each.
+1. Join `cli`, `durable`, `macapp` and `reach` into `main`, each with the whole test suite.
+   - Then small things for the team: a question to a member that has finished gets an answer, one line of progress for each task, routines and skills that a member proposes, "Allow this every time" for one routine, use per task, tasks taken from a terminal.
 2. Going back, further steps: start a new branch of the conversation from a step; compare two and keep one; steps inside an answer.
 3. Apply all 30 design skills again, by name, to the finished page. Then write the inspection report.
 4. Check the page with real agents.

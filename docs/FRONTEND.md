@@ -37,12 +37,13 @@ People and agents work together on a project. The page shows who works on what, 
 ## 4. Colour and surface
 
 - Every colour is a named token with a light and a dark value. No literal colour outside the token file.
-- Nine tenths neutral. One accent, for the main action, the current choice, links and focus. Green and red only for a state. Gold says one thing only: this waits for you. Each of them always together with a word or a sign.
-- The colour of a member marks its avatar and nothing else. People are round, members are square with soft corners. A program (Claude, Codex, Antigravity) is named in words, never by letters in a circle.
-- Text 4.5:1 (24 px and more 3:1), including placeholders and quiet text. Edges of controls, icons with a meaning and the focus ring 3:1. Both themes, each measured.
+- Nine tenths grey, and the grey has no tint. The one main action of a view is black, or white in the dark. Blue is work going on, the current choice, links and focus. Gold says one thing only: this waits for you. Green and red only for a state. Each of them always together with a word or a sign.
+- A state colours a pale surface and its sign, never a whole block: solid blue or gold is for signs of at most 24 px.
+- The colour of a member marks its avatar and nothing else, one of eight, each dark enough for white letters. The mark of OpenTeam speaks the same language: three members, square, and one person, round and gold. People are round, members are square with soft corners. A program (Claude, Codex, Antigravity) is named in words, never by letters in a circle.
+- Text 4.5:1 (24 px and more 3:1), including placeholders and quiet text. Edges of empty fields and boxes to tick, icons with a meaning and the focus ring 3:1. A button with words, a choice with a value and the message box have a thin line only (`--rim`), because their content shows them. Both themes, each measured.
 - Dark: ground not black, text not white, raised surfaces lighter. Changing the theme is not animated.
-- Group with space first, then a line, then a box. No box inside a box, no coloured bar down a side, no gradient, glow or glass. A shadow only on what floats, and never together with a hard border.
-- Radii are tokens: 6 for small things inside others, 8 for controls, 12 for surfaces, full for people and counts. Inside a rounded box the inner radius is the outer one less the gap.
+- Group with space first, then a line, then a box. No box inside a box, no coloured bar down a side, no gradient, glow or glass. A shadow only on what floats and on the message box, with a thin line at most.
+- Radii are tokens: 6 for small things inside others, 9 for controls, 14 for surfaces, 20 for the message box and the card over it, full for people and counts. Inside a rounded box the inner radius is the outer one less the gap.
 - Space comes from 4, 8, 12, 16, 24, 32, 48. Tight inside a group, wide between groups, more above a heading than below.
 
 ## 5. Controls

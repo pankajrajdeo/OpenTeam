@@ -22,6 +22,7 @@ import { drawLive, drawLog } from '../views/conversation/log.js';
 import { drawAsks } from '../views/conversation/asks.js';
 import { drawWorking } from '../views/conversation/working.js';
 import { drawBox, openDraft } from '../views/conversation/compose.js';
+import { drawIdeas } from '../views/conversation/ideas.js';
 import { rooms, take } from '../views/conversation/talk.js';
 import '../views/conversation/typing.js';
 import { dropDictation } from '../voice/dictate.js';
@@ -56,6 +57,7 @@ function draw() {
   drawPanel();
   drawAsks();
   drawBox();
+  drawIdeas();
 }
 
 async function loadState() {
@@ -145,6 +147,7 @@ function route(first = false) {
   if (moved) { dropDictation(); $('mentions').hidden = true; }
   Object.assign(app, { view: to.view, id: to.id, page: to.page, project: to.project, jump: to.jump, shelf: to.shelf });
   document.body.dataset.view = to.view;
+  if (to.view === 'new') $('new-talk').setAttribute('aria-current', 'page'); else $('new-talk').removeAttribute('aria-current');
   landmarks();
   if (first) app.find = $('find').value = to.find; else keepFind(app.find);
   const other = first || to.id !== from.id;

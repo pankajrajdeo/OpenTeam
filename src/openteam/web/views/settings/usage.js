@@ -65,7 +65,9 @@ function head() {
   host.hidden = !near || used(near) < 80;
   if (host.hidden) return;
   if (!$('usage-open')) host.replaceChildren(h('button', { type: 'button', id: 'usage-open', class: 'b plain low', popovertarget: 'usage-pop', title: 'Usage limits' }));
-  $('usage-open').textContent = near.hit ? `${near.label}: limit reached` : `${near.label}: ${near.tight.used} % used`;
+  const room = (words) => h('span', { class: 'room' }, words);        // left out where the head is narrow
+  $('usage-open').replaceChildren(h('span', {}, room(`${near.label}: `), near.hit ? 'limit reached' : `${near.tight.used} %`, near.hit ? '' : room(' used')));
+  $('usage-open').setAttribute('aria-label', near.hit ? `${near.label}: limit reached` : `${near.label}: ${near.tight.used} % used`);
   if ($('usage-pop').matches(':popover-open')) popover();
 }
 

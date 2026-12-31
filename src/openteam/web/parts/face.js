@@ -13,7 +13,7 @@ export function lineUp(names) {
 // 1 to 4: which of the colours for members.
 export const tone = (name) => {
   const at = order.indexOf(name.toLowerCase());
-  return (at >= 0 ? at : [...name].reduce((sum, c) => sum + c.codePointAt(0), 0)) % 4 + 1;
+  return (at >= 0 ? at : [...name].reduce((sum, c) => sum + c.codePointAt(0), 0)) % 8 + 1;
 };
 
 // `person`: somebody of the team who is not a program.
