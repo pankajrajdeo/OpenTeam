@@ -170,7 +170,7 @@ function blocks(view, list) {
     if (block.t === 'h') out.push(h(`h${Math.min(6, block.level + 2)}`, { class: `h${block.level}`, dir: 'auto' }, runs(block.runs)));
     else if (block.t === 'p') out.push(h('p', { class: block.level ? `level-${block.level}` : null, dir: 'auto' }, runs(block.runs)));
     else if (block.t === 'table') {
-      out.push(h('div', { class: 'table', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('tbody', {}, block.rows.map((row) => h('tr', {},
+      out.push(h('div', { class: 'table', tabindex: '0', role: 'group', 'aria-label': 'Table' }, h('table', {}, h('tbody', {}, block.rows.map((row) => h('tr', {},
         row.map((cell) => h('td', { colspan: cell.colspan, rowspan: cell.rowspan }, blocks(view, cell.blocks)))))))));
     } else if (block.t === 'img') {
       out.push(h('img', { class: 'in-doc', src: view.where.preview({ part: block.part }), alt: 'Picture in the document', loading: 'lazy', width: block.width, height: block.height }));

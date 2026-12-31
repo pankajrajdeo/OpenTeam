@@ -206,7 +206,7 @@ function tableOf(top, body, sides, cell) {
   const table = h('table', {},
     h('thead', {}, h('tr', {}, top.map((c, n) => h('th', { scope: 'col', dir: 'auto', class: side(n) }, cell(c))))),
     h('tbody', {}, body.map((r) => h('tr', {}, top.map((_, n) => h('td', { dir: 'auto', class: side(n) }, cell(r[n] ?? '')))))));
-  const scroller = h('div', { class: 'table', tabindex: '0', role: 'region', 'aria-label': 'Table' }, table);
+  const scroller = h('div', { class: 'table', tabindex: '0', role: 'group', 'aria-label': 'Table' }, table);
   return body.length > 5 ? h('div', { class: 'table-box' }, scroller, tableTools(table)) : scroller;
 }
 
