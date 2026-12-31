@@ -30,7 +30,7 @@ export function drawIdeas() {
     ...(card ? [startedCard(drawIdeas)] : []),
     ...(isFirst() ? [firstTeam()] : []),
     ...(!ready().length || project || app.me.device || card ? [] : [button([icon('folder', 's'), 'Add a project'], () => addProject((name) => { hooks.choose(name); hooks.redraw(); }))]),
-    !ready().length ? '' : h('ul', {}, (project ? IN_PROJECT : WITHOUT).map((words) => h('li', {}, h('button', { type: 'button', onclick: () => { write(words); drawIdeas(); } }, words)))));
+    !ready().length || (card && isFirst()) ? '' : h('ul', {}, (project ? IN_PROJECT : WITHOUT).map((words) => h('li', {}, h('button', { type: 'button', onclick: () => { write(words); drawIdeas(); } }, words)))));
 }
 
 $('text').addEventListener('input', drawIdeas);

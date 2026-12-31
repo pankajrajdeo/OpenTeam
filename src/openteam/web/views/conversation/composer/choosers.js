@@ -102,7 +102,7 @@ export function pickPlace(button) {
   if (!app.id) {
     const project = projectNow();
     if (project) branches(project, true).then(() => button.menu?.again());
-    return pick(button, 'Where your team works', () => [...projects(project), project ? { ...where(project), foot: true } : null, ...(project ? gitHub(project) : []), app.me?.device ? null : { title: 'Add a project…', icon: 'plus', foot: true, act: () => addProject((name) => choose({ project: name })) }]);
+    return pick(button, 'Where your team works', () => [...projects(project), project ? { ...where(project), foot: true } : null, ...(project ? gitHub(project).map((i) => ({ ...i, foot: true })) : []), app.me?.device ? null : { title: 'Add a project…', icon: 'plus', foot: true, act: () => addProject((name) => choose({ project: name })) }]);
   }
   const { room } = setting();
   if (room?.project) branches(room.project, true).then(() => button.menu?.again());
@@ -148,7 +148,7 @@ function projects(project) {
   if (all.length <= RECENT + 1) return [...all.map(one), none];
   const used = [project, ...[...talks()].sort((a, b) => b.at - a.at).map((t) => t.project), ...all.map((p) => p.name)];
   const recent = [...new Set(used)].map((name) => all.find((p) => p.name === name)).filter(Boolean).slice(0, RECENT);
-  return [...recent.map(one), { title: 'All projects', icon: 'right', more: () => [all.length > LONG ? { find: 'Search projects' } : null, ...all.map(one)] }, none];
+  return [...recent.map(one), { title: 'All projects', icon: 'list', more: () => [all.length > LONG ? { find: 'Search projects' } : null, ...all.map(one)] }, none];
 }
 
 function where(project) {

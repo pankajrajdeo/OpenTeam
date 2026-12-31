@@ -1,6 +1,6 @@
 // "Getting started", under the box of the first conversations: three things that the page knows to be so or not. It goes when all
 // are done, or when the person puts it away; the browser remembers that.
-import { $, h, icon } from '../../parts/element.js';
+import { $, h } from '../../parts/element.js';
 import { button, iconButton } from '../../parts/button.js';
 import { app, ready } from '../../app/state.js';
 import { store } from '../../app/store.js';
@@ -24,11 +24,13 @@ export function started() {
   return done;
 }
 
+// Only how far one is and what comes next: a list of three would push the box off a small screen.
 export function startedCard(redraw) {
   const all = steps();
+  const next = all.find((s) => !s.done);
   const put = () => { store.set('started', 'hidden'); redraw(); $('text').focus(); };
   return h('section', { class: 'getting', 'aria-labelledby': 'getting-title' },
     h('header', {}, h('h3', { id: 'getting-title' }, 'Getting started'), h('span', { class: 'quiet num' }, `${all.filter((s) => s.done).length} of ${all.length}`),
       iconButton('close', 'Hide “Getting started”', put, { class: 'low' })),
-    h('ul', {}, all.map((s) => h('li', { class: s.done ? 'done' : null }, icon(s.done ? 'done' : 'todo', 's'), h('span', {}, s.words, s.done ? h('span', { class: 'sr' }, ', done') : ''), s.done ? '' : s.act()))));
+    h('p', {}, h('span', {}, next.words), next.act()));
 }
