@@ -13,11 +13,11 @@ export function lineUp(names) {
 // 1 to 4: which of the colours for members.
 export const tone = (name) => {
   const at = order.indexOf(name.toLowerCase());
-  return (at >= 0 ? at : [...name].reduce((sum, c) => sum + c.codePointAt(0), 0)) % 4 + 1;
+  return (at >= 0 ? at : [...name].reduce((sum, c) => sum + c.codePointAt(0), 0)) % 8 + 1;
 };
 
 // `person`: somebody of the team who is not a program.
 export function face(name, size = '', person = false) {
-  const kind = name === 'human' ? 'me' : person ? 'person' : ['lead', 'crew'].includes(name) ? 'crew' : `m${tone(name)}`;
+  const kind = name === 'human' ? 'me' : person ? 'person' : ['lead', 'crew', 'openteam'].includes(name) ? 'crew' : `m${tone(name)}`;
   return h('span', { class: `face ${kind} ${size}`.trim(), 'aria-hidden': 'true' }, kind === 'me' ? icon('agent') : kind === 'crew' ? icon('crew') : [...label(name)][0]);
 }

@@ -14,7 +14,7 @@ from ..system.routes import route
 class Shelf:
     def __init__(self, core):
         self.core, self.db = core, core.db
-        self.db.run("CREATE TRIGGER IF NOT EXISTS unarchive AFTER INSERT ON messages BEGIN UPDATE rooms SET archived=NULL WHERE archived IS NOT NULL AND ("
+        self.db.run("CREATE TRIGGER IF NOT EXISTS main.unarchive AFTER INSERT ON messages BEGIN UPDATE rooms SET archived=NULL WHERE archived IS NOT NULL AND ("
                     "id=new.room OR parent_room=new.room OR EXISTS (SELECT 1 FROM rooms n WHERE n.id=new.room AND "
                     "(rooms.id=n.parent_room OR rooms.parent_room=n.parent_room OR rooms.talk=n.talk OR rooms.origin_ref=n.origin_ref))); END")
 
@@ -53,6 +53,8 @@ class Shelf:
             for m in self.db.all("SELECT * FROM messages WHERE room=? ORDER BY seq", room["id"]):
                 who = {"human": m["who"] or "You", "openteam": "OpenTeam"}.get(m["sender"], m["sender"])
                 out += [f"**{who}**, {day(m['at'])}", m["text"]]
+        back = self.core.backs.told(room_id)
+        out += ["*The person went back in this conversation. What was set aside then is not in this file.*"] if back else []
         name = re.sub(r"[^\w -]+", "", rooms[0]["name"]).strip()[:60] or "Conversation"
         return {"name": f"{name}.md", "text": "\n\n".join(out) + "\n"}
 

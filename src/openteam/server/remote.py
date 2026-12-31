@@ -34,7 +34,7 @@ ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"      # without 0 O 1 I L, which loo
 CODE_S, CODE_TRIES = 600, 5
 APP_PATH = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 # Everything else that changes something is refused to a phone, also a route that is added later.
-PHONE_POSTS = re.compile(r"/api/(thread|link/start|pulls/\d+/(look|seen|ask)|tasks|files|push|rooms/[^/]+/(say|cancel)|conversations/[^/]+/(access|web|shelf|rename)|approvals/\d+)")
+PHONE_POSTS = re.compile(r"/api/(thread|link/start|pulls/\d+/(look|seen|ask)|tasks|files|push|rooms/[^/]+/(say|cancel)|conversations/[^/]+/(access|web|hours|shelf|rename)|approvals/\d+)")
 # What a phone sees before it is paired: the small page for the code, and what installing it needs.
 OPEN_FILES = re.compile(r"/(views/pair\.js|app/theme\.js|styles/(tokens|base|parts|pair)\.css|assets/icon\.svg|assets/icon-[\w-]+\.png|manifest\.webmanifest|sw\.js|offline\.html|assets/fonts/[\w.-]+\.woff2)")
 PUSH_HOSTS = re.compile(r"(.+\.push\.apple\.com|fcm\.googleapis\.com|(.+\.)?push\.services\.mozilla\.com)")
@@ -191,13 +191,13 @@ class Pairing:
             typed = re.sub(r"[\s-]", "", str(typed or "")).upper()
             if not self.code or time.time() > self.until:
                 raise Refused("code_over", "This code is no longer valid.", 401,
-                              next="On the computer, open Settings > Phone and show a new code.")
+                              next="On the computer, open Settings > Phone and chat apps > Your phone and show a new code.")
             if not secrets.compare_digest(typed.encode(), self.code.encode()):
                 self.tries += 1
                 if self.tries >= CODE_TRIES:
                     self.code = None
                     raise Refused("code_over", "Too many wrong tries, so this code has ended.", 401,
-                                  next="On the computer, open Settings > Phone and show a new code.")
+                                  next="On the computer, open Settings > Phone and chat apps > Your phone and show a new code.")
                 raise Refused("bad_code", "That code is not right. Check it and type it again.", 401)
             self.code = None
 
@@ -297,7 +297,7 @@ class PhoneHandler(Handler):
         row = self._device()
         if not row:
             raise Refused("unauthorized", "This phone is not paired.", 401,
-                          next="On the computer, open Settings > Phone and show a code.")
+                          next="On the computer, open Settings > Phone and chat apps > Your phone and show a code.")
         return Principal("web", device=row["id"])
 
     def _send(self, status, body, kind="application/json", cookie=None, **more):

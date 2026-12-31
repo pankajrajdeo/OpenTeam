@@ -469,7 +469,8 @@ def test_crash_recovery_rules(stage, repo):
     rows = {t["seat"]: t for t in core.db.all("SELECT * FROM turns")}
     assert (rows["a"]["state"], rows["a"]["attempt"]) == ("queued", 2)
     assert rows["w"]["state"] == "lost" and rows["t"]["state"] == "failed" and rows["h"]["state"] == "done"
-    assert core.result(OWNER, writer)["state"] == "lost" and "half.py" in core.result(OWNER, writer)["notices"][0]
+    asked = core.result(OWNER, writer)       # in the person's own folder nothing goes on without them
+    assert asked["state"] == "needs_input" and "half.py" in asked["questions"][0]["text"]
     assert core.result(OWNER, twice)["state"] == "failed"
     assert core.result(OWNER, handed)["answers"][0]["answer"] == "handed in before the crash"
 
@@ -508,7 +509,7 @@ def by_hand(core, *seats):
     return out
 
 
-def test_a_lost_write_turn_stays_lost(stage, repo):
+def test_a_write_turn_that_the_person_gives_up_stays_lost(stage, repo):
     """The writer asked a teammate before the crash. The reply must not start it again, nor hide the loss."""
     core = stage.core
     room = stage.team(repo, {"name": "w", "harness": "claude", "write": True}, "b")["room"]
@@ -522,6 +523,8 @@ def test_a_lost_write_turn_stays_lost(stage, repo):
     core.finish_turn(turns["b"][0], TurnResult("done", "b is ready"), {})
     core.recover(lambda pid, started: True)
     stage.start()
+    until(lambda: stage.turns and not core.signals)
+    core.say(OWNER, room, text="Stop")
     result = stage.finish(room)
     assert result["state"] == "lost" and stage.seats() == ["b"]  # only the hand-off
     assert [(m["seat"], m["state"]) for m in result["not_done"]] == [("w", "lost")]
@@ -538,6 +541,8 @@ def test_after_a_lost_write_turn_the_seat_is_read_only(stage, repo):
     core.signals.clear()
     core.recover(lambda pid, started: turns and True)
     stage.start()
+    until(lambda: stage.turns and not core.signals)
+    core.say(OWNER, room, text="Stop")
     assert stage.finish(room)["state"] == "lost"
     assert [spec.write for _, spec in stage.turns] == [False] and "ended as lost" in stage.prompts("w")[0]
 
@@ -557,7 +562,7 @@ def test_a_cancelled_process_is_stopped_after_a_crash(stage, repo):
 # ---- limits and policy ------------------------------------------------------------------------------
 
 def test_limits_are_refused_by_name(stage, repo, home):
-    configure(home, repo, limits={"seats": 2, "runs_per_hour": 2, "active_runs": 1})
+    configure(home, repo, limits={"seats": 2, "runs_per_hour": 2})
     core = stage.core
     refused("limit_seats", stage.team, repo, "a", "b", "c")
     refused("invalid", stage.team, repo, "a", mode="deliberation")
@@ -569,7 +574,6 @@ def test_limits_are_refused_by_name(stage, repo, home):
     plan = stage.team(repo, "a", "b", dry_run=True)
     assert plan["turns_planned"] == 2 and core.rooms(OWNER) == []
     room = stage.team(repo, "a")["room"]
-    refused("limit_active", stage.team, repo, "a")
     core.cancel(OWNER, room)
     core.cancel(OWNER, stage.team(repo, "a")["room"])
     refused("limit_hour", core.say, AGENT, room, text="more")
@@ -1128,6 +1132,10 @@ def test_a_named_member_works_everywhere(stage, repo, home):
     assert [m["name"] for m in core.members()] == ["Bea"]
     core.remove_member(WEB, "bea")
     refused("harness_unavailable", core.say_in_thread, WEB, origin_ref="web:2", text="x", to=["bea"])
+
+
+def test_a_refusal_names_the_field_of_the_form_it_is_about(stage):
+    assert refused("bad_name", stage.core.save_member, WEB, name="two words", harness="claude").body()["field"] == "name"
 
 
 def test_member_names_and_rights(stage):

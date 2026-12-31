@@ -2,7 +2,6 @@
 // through parts/text.js, never as HTML.
 import { $ } from '../parts/element.js';
 import { button } from '../parts/button.js';
-import { dialogOpen } from '../parts/dialog.js';
 import { lineUp } from '../parts/face.js';
 import { running } from '../parts/words.js';
 import { api } from './server.js';
@@ -23,24 +22,19 @@ import { drawLive, drawLog } from '../views/conversation/log.js';
 import { drawAsks } from '../views/conversation/asks.js';
 import { drawWorking } from '../views/conversation/working.js';
 import { drawBox, openDraft } from '../views/conversation/compose.js';
+import { drawIdeas } from '../views/conversation/ideas.js';
 import { rooms, take } from '../views/conversation/talk.js';
 import '../views/conversation/typing.js';
 import { dropDictation } from '../voice/dictate.js';
 import { jumpTo } from '../views/search.js';
 import { drawProject } from '../views/project/project.js';
-import '../views/project/projects.js';
 import { drawAtWork } from '../views/at-work.js';
 import { drawSettings } from '../views/settings/settings.js';
-import '../views/settings/crew.js';
-import '../views/settings/memory.js';
-import '../views/settings/usage.js';
-import '../views/settings/tools/tools.js';
-import '../views/settings/skills/skills.js';
-import '../views/settings/phone.js';
-import '../views/settings/channels.js';
-import '../views/settings/desk.js';
-import '../views/settings/teams.js';
+import '../views/settings/limits.js';
+import '../views/settings/alerts.js';
 import { drawChecks } from '../views/settings/routines.js';
+import '../views/find/keys.js';
+import '../views/find/palette.js';
 
 const touch = matchMedia('(pointer: coarse)');
 
@@ -63,6 +57,7 @@ function draw() {
   drawPanel();
   drawAsks();
   drawBox();
+  drawIdeas();
 }
 
 async function loadState() {
@@ -152,6 +147,7 @@ function route(first = false) {
   if (moved) { dropDictation(); $('mentions').hidden = true; }
   Object.assign(app, { view: to.view, id: to.id, page: to.page, project: to.project, jump: to.jump, shelf: to.shelf });
   document.body.dataset.view = to.view;
+  if (to.view === 'new') $('new-talk').setAttribute('aria-current', 'page'); else $('new-talk').removeAttribute('aria-current');
   landmarks();
   if (first) app.find = $('find').value = to.find; else keepFind(app.find);
   const other = first || to.id !== from.id;
@@ -187,11 +183,6 @@ $('back').addEventListener('click', (e) => { e.preventDefault(); backToList(); }
 $('skip').addEventListener('click', (e) => { e.preventDefault(); ($('dock').hidden ? $('title') : $('text')).focus(); });
 $('find').addEventListener('input', (e) => { app.find = e.target.value.trim(); keepFind(app.find); drawList(); });
 $('gate-retry').addEventListener('click', () => location.reload());
-document.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || dialogOpen() || !$('find').checkVisibility()) return;
-  e.preventDefault();
-  $('find').select();
-});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && app.me) refresh(); });
 setInterval(() => { for (const el of document.querySelectorAll('[data-since]')) { const now = running(+el.dataset.since); if (el.textContent !== now) el.textContent = now; } }, 1000);
 setInterval(drawList, 60000);

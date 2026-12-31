@@ -32,9 +32,11 @@ export function form(send, ...content) {
       try { await send(new FormData(el)); } catch (error) {
         problem.textContent = error.message;
         problem.hidden = false;
-        // The server does not say which field it means. With one field there is no doubt.
+        // The server says which field it means where a form has several. With one field there is no doubt.
+        const named = error.field && [...el.querySelectorAll(`[name="${CSS.escape(error.field)}"]`)].find((x) => !x.disabled);
+        for (let up = named?.parentElement; up && up !== el; up = up.parentElement) if (up.tagName === 'DETAILS') up.open = true;
         const written = [...el.querySelectorAll('input:not([type=checkbox], [type=radio], [type=hidden]), textarea')].filter((x) => x.offsetParent);
-        const at = error.field ? el.elements[error.field] : written.length === 1 ? written[0] : null;
+        const at = named || (written.length === 1 ? written[0] : null);
         if (!at) return;
         at.setAttribute('aria-invalid', 'true');
         at.setAttribute('aria-errormessage', problem.id);

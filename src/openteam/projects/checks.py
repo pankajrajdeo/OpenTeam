@@ -158,7 +158,7 @@ class ProjectChecks:
         else:
             jobs = [("check", c["name"], c["command"]) for c in found["checks"] if names is None or c["name"] in names]
         if not jobs:
-            raise refuse("not_saved", "This project has no such command.", 404, next="Save it under Settings, Projects first.")
+            raise refuse("not_saved", "This project has no such command.", 404, next="Save it under Settings, Crew, Projects first.")
         if self.core.writing(room["cwd"]):
             raise refuse("busy", "A member is changing files here now.", 409, next="Wait for it to finish, then run the checks.")
         with self.db.changed:
@@ -223,7 +223,7 @@ class ProjectChecks:
                     break
                 done.append(self._one(room, kind, name, command, tree, stop))
             # A command may leave files behind, such as a report. That is no change of the work, unless a member wrote meanwhile.
-            wrote = self.db.one("SELECT 1 FROM turns t JOIN rooms r ON r.id=t.room WHERE r.cwd=? AND t.tree IS NOT NULL AND "
+            wrote = self.db.one("SELECT 1 FROM main.turns t JOIN main.rooms r ON r.id=t.room WHERE r.cwd=? AND t.tree IS NOT NULL AND "
                                 "coalesce(t.ended, ?)>=?", cwd, began, began)
             after = None if wrote else projects.files_tree(cwd)
             with self.db.tx():

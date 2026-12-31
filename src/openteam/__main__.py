@@ -320,7 +320,7 @@ def remote_(args):
     if args.action == "on":
         done = remote.turn_on()
         print(f"Ran: {done['command']}\nPhone access is on: {done['url']}\n"
-              "Next: open `openteam open`, then Settings > Phone, and show a code to pair your phone.")
+              "Next: open `openteam open`, then Settings > Phone and chat apps > Your phone, and show a code to pair your phone.")
     elif args.action == "off":
         done = remote.turn_off()
         print("\n".join(filter(None, [f"Ran: {done['command']}" if done.get("command") else "", done.get("note"), "Phone access is off."])))

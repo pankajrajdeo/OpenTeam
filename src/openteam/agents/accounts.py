@@ -58,10 +58,10 @@ def _short(folder) -> str:
     return "~" + text[len(home):] if text == home or text.startswith(home + os.sep) else text
 
 
-def _words(value, name: str, pattern: str = r"[^\x00\r\n]{0,2000}") -> str:
+def _words(value, name: str, pattern: str = r"[^\x00\r\n]{0,2000}", field: str = "") -> str:
     value = str(value or "").strip()
     if not re.fullmatch(pattern, value):
-        raise refuse("invalid", f"Check the field “{name}”: it has a character that cannot be there, or it is too long.")
+        raise refuse("invalid", f"Check the field “{name}”: it has a character that cannot be there, or it is too long.", field=field or name)
     return value
 
 
@@ -187,7 +187,7 @@ class Accounts:
 
     def stopped_by_limit(self, run_id: int) -> dict | None:
         """The seat whose used-up limit ended this run, if that is why it failed."""
-        return self.db.one("SELECT s.harness, s.account FROM turns t JOIN seats s ON s.room=t.room AND s.name=t.seat JOIN runs r ON r.id=t.run "
+        return self.db.one("SELECT s.harness, s.account FROM main.turns t JOIN seats s ON s.room=t.room AND s.name=t.seat JOIN main.runs r ON r.id=t.run "
                            "WHERE t.run=? AND r.state='failed' AND t.state='failed' AND t.error LIKE 'quota:%' ORDER BY t.id DESC LIMIT 1", run_id)
 
     def called(self, harness: str, account: str | None) -> str:
@@ -245,11 +245,11 @@ class Accounts:
         month, today = time.time() - 30 * 86400, time.mktime(date.today().timetuple())
         days = {str(since + timedelta(days=i)): {"day": str(since + timedelta(days=i)), "runs": 0, "input": 0, "output": 0}
                 for i in range(DAYS)}
-        for row in self.db.all("SELECT started FROM runs WHERE started>=?", start):
+        for row in self.db.all("SELECT started FROM main.runs WHERE started>=?", start):
             if day := days.get(str(date.fromtimestamp(row["started"]))):
                 day["runs"] += 1
         members, paid = {}, {}
-        for row in self.db.all("SELECT t.usage, t.started, s.name, s.harness FROM turns t JOIN seats s ON s.room=t.room AND s.name=t.seat "
+        for row in self.db.all("SELECT t.usage, t.started, s.name, s.harness FROM main.turns t JOIN seats s ON s.room=t.room AND s.name=t.seat "
                                "WHERE t.started>=?", min(start, month)):
             used = json.loads(row["usage"] or "{}")
             tokens = {"input": used.get("input") or 0, "output": used.get("output") or 0}
@@ -442,9 +442,9 @@ class Accounts:
     def _new_name(self, harness: str, name) -> str:
         name = str(name or "").strip().lower()
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,23}", name) or name == "main":
-            raise refuse("bad_name", "A name has up to 24 small letters, digits and hyphens, and begins with a letter.")
+            raise refuse("bad_name", "A name has up to 24 small letters, digits and hyphens, and begins with a letter.", field="name")
         if name in (config.load()["accounts"].get(harness) or {}):
-            raise refuse("bad_name", f"There is a login {name!r} already. Choose another name.")
+            raise refuse("bad_name", f"There is a login {name!r} already. Choose another name.", field="name")
         return name
 
     def add(self, args: dict) -> dict:
@@ -462,21 +462,21 @@ class Accounts:
                 entry, keys = self.takeover(str(args["takeover"]))
                 kind, entry = entry["kind"], {k: v for k, v in entry.items() if v}
             given = args.get("keys") or {}
-            keys.update({k: _words(given.get(k), k, r"[\x21-\x7e]{0,4000}") for k in KEYS.get(kind, ()) if given.get(k)})
+            keys.update({k: _words(given.get(k), k, r"[\x21-\x7e]{0,4000}", f"key:{k}") for k in KEYS.get(kind, ()) if given.get(k)})
             if kind in ("bedrock", "vertex"):
                 for field, pattern in (("region", r"[a-z0-9-]{0,40}"), ("profile", r"[\w.+@=,-]{0,100}"), ("project", r"[a-z0-9:.-]{0,80}"),
                                        ("base_url", r"(https://[^\s]{1,300})?"), ("refresh", r"[^\x00\r\n]{0,500}"), ("export", r"[^\x00\r\n]{0,500}")):
                     if value := _words(args.get(field), field, pattern):
                         entry[field] = value
-                models = {f: _words((args.get("models") or {}).get(f), f"{f} model", r"[\w.:/@\[\]-]{0,300}") for f in ("opus", "sonnet", "haiku")}
+                models = {f: _words((args.get("models") or {}).get(f), f"{f} model", r"[\w.:/@\[\]-]{0,300}", f"model:{f}") for f in ("opus", "sonnet", "haiku")}
                 if any(models.values()):
                     entry["models"] = {f: m for f, m in models.items() if m}
                 if args.get("mantle"):
                     entry["mantle"] = True
                 if kind == "bedrock" and not entry.get("region") and not entry.get("profile"):
-                    raise refuse("invalid", "Choose a region, such as us-east-1, or an AWS profile that names one.")
+                    raise refuse("invalid", "Choose a region, such as us-east-1, or an AWS profile that names one.", field="region")
                 if kind == "vertex" and not (entry.get("project") and entry.get("region")):
-                    raise refuse("invalid", "Google Vertex needs a project and a region, such as global.")
+                    raise refuse("invalid", "Google Vertex needs a project and a region, such as global.", field="region" if entry.get("project") else "project")
             folder = self.own_folder(harness, name)
             if folder.exists():
                 shutil.rmtree(folder)     # a login that never finished
@@ -644,7 +644,7 @@ class Accounts:
             if name in (config.load()["accounts"].get(harness) or {}):
                 raise refuse("from_config", "This login is set in config.toml. Remove it there.")
             raise refuse("not_found", "There is no such login.", 404)
-        if self.db.value("SELECT 1 FROM turns t JOIN seats s ON s.room=t.room AND s.name=t.seat WHERE t.state='running' AND s.harness=?", harness):
+        if self.db.value("SELECT 1 FROM main.turns t JOIN seats s ON s.room=t.room AND s.name=t.seat WHERE t.state='running' AND s.harness=?", harness):
             raise refuse("busy", "A member is working with this coding agent now. Wait until it has finished.", 409)
         folder, own = self.own_folder(harness, name), self.own_folder(harness, name).parent
         self._save(harness, name, None)

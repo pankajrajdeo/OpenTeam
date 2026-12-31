@@ -226,7 +226,7 @@ def _round(run: dict, alone: bool) -> str:
 
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
-          files: list[str], lead_note: str | None, minutes: int, messaging: bool, asks: bool = False, edits: bool = False, skills=(), memory: str = "", rules: str | None = None, lately: str = "", checks: str = "", sub: dict | None = None,
+          files: list[str], lead_note: str | None, minutes: int, still: int | None, messaging: bool, asks: bool = False, edits: bool = False, skills=(), memory: str = "", rules: str | None = None, lately: str = "", checks: str = "", sub: dict | None = None,
           web: bool = False, tools=None, withheld=(), stage: dict | None = None, shared: bool = False, order: str = "") -> str:
     lead = bool(room["lead"])
     parts = [_identity(room, seat, seats, write, asks, edits), instructions("lead" if lead else "seat")]
@@ -245,7 +245,8 @@ def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, e
         parts.append(lead_note)
     if files:
         parts.append("You cannot list or search folders. Files in the working folder:\n" + "\n".join(files))
-    parts.append(f"This turn may take {max(1, minutes)} minutes. An answer that is not handed in by then is lost.")
+    parts.append(f"This turn may take {max(1, minutes)} minutes. An answer that is not handed in by then is lost." +
+                 (f" It ends earlier when nothing new comes from you for {still} minutes, so do not start a command that is silent for longer." if still else ""))
     if fresh and brief:
         parts.append("You have no memory of this room's earlier work. It began with this request:\n" +
                      (brief if len(brief) <= ENTRY_CHARS else brief[:ENTRY_CHARS] + " [cut; read_room has it all]"))

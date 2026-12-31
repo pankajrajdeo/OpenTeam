@@ -1,16 +1,15 @@
 // The skills as the page knows them, and the one that is being looked at before it is added.
 import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
-import { address } from '../inside.js';
+import { address, redraw } from '../page.js';
 
 export const skills = { all: null, error: null, look: null };      // look: what /api/skills/look found; nothing of it is kept yet
-export const page = { again() {} };                                // draws the section once more; skills.js fills it in
 export const show = (name) => { location.hash = address('skills', name ? { of: name } : {}); };
-export const read = (look) => { skills.look = look; if (location.hash === address('skills', { do: 'read' })) page.again(); else location.hash = address('skills', { do: 'read' }); };
+export const read = (look) => { skills.look = look; if (location.hash === address('skills', { do: 'read' })) redraw(); else location.hash = address('skills', { do: 'read' }); };
 
 export async function load() {
   try { Object.assign(skills, { all: await api('/api/skills'), error: null }); } catch (error) { skills.error = error; }
-  page.again();
+  redraw();
 }
 export async function changed() { await Promise.all([load(), hooks.reload()]); }
 

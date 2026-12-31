@@ -221,7 +221,7 @@ def finish(query: dict) -> str:
     with _lock:
         mine = _open.pop(query.get("state") or "", None)
     if not mine or mine["until"] < time.time():
-        raise Trouble("This sign-in is not known here, or it took too long. Begin it again in Settings, Tools.")
+        raise Trouble("This sign-in is not known here, or it took too long. Begin it again in Settings, Crew, Tools.")
     if query.get("iss") != mine["says"] and (query.get("iss") or mine["names_issuer"]):
         raise Trouble("The answer came from another service than the one that was asked.")
     if not query.get("code"):

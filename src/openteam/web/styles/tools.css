@@ -1,44 +1,22 @@
-/* Settings > Tools and Settings > Skills */
-.toolbox > p { max-width: 68ch; color: var(--quiet); overflow-wrap: anywhere; } .toolbox > p.error { color: var(--bad); } .toolbox > p + p { margin-top: var(--s4); }
-.toolbox > .acts.under { margin-top: var(--s16); } .left > button:first-child:is(.quiet, .plain) { margin-left: calc(-1 * var(--s12)); } .toolbox p:empty { margin: 0; } .toolbox h2 { outline: none; }
-.sechead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4) var(--s12); }
-.section .sechead h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; } .sechead:has(h3) { margin-top: var(--s24); } .sechead > h3 { margin: 0; } .sechead + p { margin-top: var(--s4); }
-.way-back { padding: 0; border: 0; background: none; font-weight: 400; display: inline-flex; align-items: center; gap: var(--s4); min-height: 32px; margin-left: -4px; color: var(--quiet); font-size: var(--t13); text-decoration: none; } .way-back svg { width: 16px; height: 16px; }
-.toolbox > .rows { margin-top: var(--s12); } .toolbox .r { padding: var(--s12) 0; }
-.r .open { color: inherit; text-decoration: none; } .r .what > small > span { display: block; } .toolbox .st { vertical-align: bottom; } .toolbox .st span { color: inherit; font-size: inherit; font-weight: inherit; } .r .what > small > .two { color: var(--text); }
-.two { display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 76ch; }
-.r:has(.open) { position: relative; } .r .open::after { content: ""; position: absolute; inset: 0; border-radius: var(--r); } .r:has(.open) button { z-index: 1; }      /* the whole row opens it */
-.r .open:focus-visible { outline: none; } .r .open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
-.findbar { margin-top: var(--s16); } .findbar input { width: 100%; } .nothing { padding: var(--s24) 0; color: var(--quiet); }
+/* Tools and skills: what was found somewhere, who may use what, the text of a skill. Routines and memory: the few things of their own. */
+.findbar input { width: 100%; } .nothing { padding: var(--s24) 0; color: var(--quiet); }
+.facts.terms { grid-template-columns: 152px minmax(0, 1fr); font-size: var(--t13); } .facts.terms dt { color: inherit; font-weight: 500; } .facts.terms dd { color: var(--quiet); }
+.tickrow { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: 0 var(--s8); min-height: var(--control); cursor: pointer; } .tickrow small { overflow: hidden; color: var(--quiet); font-size: var(--t13); text-overflow: ellipsis; white-space: nowrap; }
+.uses > li { display: grid; grid-template-columns: minmax(0, 1fr) 176px; align-items: start; gap: var(--s4) var(--s16); padding: var(--s12) 0; } .uses > li + li, .finds > li + li, .contents li + li { border-top: 1px solid var(--line); }
+.uses b { display: block; font-size: var(--t13); font-weight: 600; overflow-wrap: anywhere; } .uses small { display: block; color: var(--quiet); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; } .uses .off b { color: var(--quiet); text-decoration: line-through; }
+.uses summary { list-style: none; cursor: pointer; } .uses details[open] > summary { display: none; }
+.finds > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--s4) var(--s12); padding: var(--s12) 0; } .foundrow input { margin-top: 2px; } .foundrow b { font-weight: 500; overflow-wrap: anywhere; } .foundrow small { display: block; color: var(--quiet); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; } .foundrow small.error { color: var(--bad); }
+.result:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s12); margin-top: var(--s4); font-size: var(--t13); }
+.lookline { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s12); } .lookline .f { flex: 0 1 280px; }
+.skill-text { max-height: 480px; padding: var(--s16); overflow: auto; border-radius: var(--r); background: var(--side); font-size: var(--t13); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.contents li { display: flex; align-items: baseline; gap: var(--s12); padding: 6px 0; font-size: var(--t13); } .contents .mono { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.filechange .diff { border-radius: var(--r); }
 
-.facts { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s4) var(--s12); margin-top: var(--s12); font-size: .875rem; } .facts dt { color: var(--quiet); } .facts dd { overflow-wrap: anywhere; } .facts .mono { font-size: var(--t13); }
-.facts.terms { grid-template-columns: 150px minmax(0, 1fr); margin: var(--s8) 0; font-size: var(--t13); } .facts.terms dt { color: inherit; font-weight: 500; } .facts.terms dd { color: var(--quiet); }
-.mono { font-family: var(--mono); }
-.giving { min-width: 0; margin: 0; padding: 0; border: 0; }
-.tickrow { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: 0 var(--s8); min-height: 36px; font-size: .875rem; cursor: pointer; } .tickrow small { overflow: hidden; color: var(--quiet); font-size: var(--t13); text-overflow: ellipsis; white-space: nowrap; }
-:is(.tickrow, .foundrow) input { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--accent); }
-.toolbox input[type="search"] { width: 100%; } .toolbox > input[type="search"] { margin: var(--s12) 0 var(--s4); }
-.uses > li { display: grid; grid-template-columns: minmax(0, 1fr) 176px; align-items: start; gap: var(--s4) var(--s16); padding: var(--s12) 0; } .uses > li + li { border-top: 1px solid var(--line); }
-.uses select { font-size: .875rem; } .uses b { display: block; font-size: var(--t13); font-weight: 600; overflow-wrap: anywhere; } .uses small { display: block; color: var(--quiet); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; } .uses .off b { color: var(--quiet); text-decoration: line-through; }
-.uses details > summary { cursor: pointer; list-style: none; } .uses details[open] > summary { display: none; }
+#settings-body .now { color: var(--text); }
+.history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s12); }
+.gone-new { display: grid; gap: 2px; width: 100%; } .gone-new li { padding: var(--s4) var(--s12); overflow-wrap: anywhere; } .gone-new .plus { border-radius: 4px; background: var(--good-tint); color: inherit; } .gone-new .minus { border-radius: 4px; background: var(--bad-tint); color: inherit; text-decoration: line-through; }
 
-.finds > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--s4) var(--s12); padding: var(--s12) 0; } .finds > li + li { border-top: 1px solid var(--line); }
-.foundrow > .linkish, .under > .linkish { font-size: .875rem; } .foundrow input { margin-top: 3px; } .foundrow b { font-weight: 500; overflow-wrap: anywhere; } .foundrow small { display: block; color: var(--quiet); font-size: var(--t13); line-height: 1.45; overflow-wrap: anywhere; } .foundrow small.error { color: var(--bad); }
-.result:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s12); margin-top: var(--s4); font-size: var(--t13); } .result .error { font-size: inherit; }
-.lookline { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s12); margin: var(--s16) 0; } .lookline .f { flex: 0 1 280px; }
-.stacked { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s12); }
-.toolbox > .f { margin-top: var(--s12); } .toolbox .memo { width: 100%; font-family: var(--mono); font-size: var(--t13); line-height: 1.6; }
-
-.copyline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); width: 100%; } .copied { flex: 1 1 200px; min-width: 0; padding: var(--s8); border-radius: var(--r); background: var(--side); overflow-wrap: anywhere; user-select: all; }
-dialog .where > .f { width: 100%; } dialog .where > button { justify-self: start; } dialog > .stacked { margin-top: var(--s12); } dialog .keyrow input { font-size: .875rem; } dialog textarea.tall { min-height: 200px; }
-
-.skill-text { max-width: none; max-height: 480px; margin: var(--s8) 0 0; padding: var(--s16); overflow: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--side); font-size: var(--t13); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.files li { display: flex; align-items: baseline; gap: var(--s12); padding: 6px 0; font-size: var(--t13); } .files li + li { border-top: 1px solid var(--line); } .files .mono { flex: 1; min-width: 0; overflow-wrap: anywhere; } .files strong { font-weight: 600; }
-.filechange { margin-top: var(--s8); font-size: var(--t13); } :is(.filechange, .toolbox details) > summary { min-height: 32px; line-height: 32px; cursor: pointer; } .uses details > summary { min-height: 0; line-height: 1.45; } .filechange .diff { border: 1px solid var(--line); border-radius: var(--r); }
-@media (hover: hover) and (pointer: fine) { .r:has(.open):hover .open { text-decoration: underline; text-underline-offset: 3px; } .tickrow:hover span { text-decoration: underline; text-underline-offset: 3px; } }
-@media (max-width: 560px) {
-  .uses > li { grid-template-columns: minmax(0, 1fr); } :is(.facts, .facts.terms) { grid-template-columns: minmax(0, 1fr); gap: 0; } .facts dd { margin-bottom: var(--s8); }
-  .finds > li { grid-template-columns: auto minmax(0, 1fr); } .finds > li > .linkish { grid-column: 2; justify-self: start; }
-}
-@media (pointer: coarse) { .way-back, .tickrow, :is(.filechange, .toolbox details) > summary { min-height: 44px; } :is(.filechange, .toolbox details) > summary { line-height: 44px; } }
-@media (forced-colors: active) { .skill-text, .copied { border: 1px solid; } }
+@media (max-width: 560px) { .uses > li, .facts.terms { grid-template-columns: minmax(0, 1fr); } .finds > li { grid-template-columns: auto minmax(0, 1fr); } .finds > li > .linkish { grid-column: 2; justify-self: start; } }
+@media (pointer: coarse) { .tickrow { min-height: 44px; } }
+@media (hover: hover) and (pointer: fine) { .tickrow:hover span { text-decoration: underline; text-underline-offset: 3px; } }
+@media (forced-colors: active) { .skill-text { border: 1px solid; } }

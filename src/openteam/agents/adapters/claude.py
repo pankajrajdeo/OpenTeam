@@ -50,7 +50,9 @@ class ClaudeParser(Parser):
                     toolbox.noted(server["name"], "works")
         elif kind == "stream_event" and not event.get("parent_tool_use_id"):
             self.stream(event.get("event") or {})
-        elif kind == "assistant":
+        if kind in ("assistant", "user") and not event.get("parent_tool_use_id"):
+            self.mark = event.get("uuid") or self.mark
+        if kind == "assistant":
             helper, model = self.helpers.get(event.get("parent_tool_use_id")), (event.get("message") or {}).get("model")
             if helper is not None and model and helper.get("model") != model:
                 helper["model"] = model
@@ -216,7 +218,7 @@ class ClaudeParser(Parser):
             errors = "; ".join(map(str, event.get("errors") or []))
             self.error = (text or errors or str(event.get("subtype")))[:800]
             code = event.get("api_error_status")
-            if "No conversation found" in self.error:
+            if "No conversation found" in self.error or (self.spec.copy_of and "No message found" in self.error):      # that is not in the memory it kept
                 self.status = "session_lost"
             elif code in (401, 403):
                 self.status = "auth"
@@ -244,7 +246,7 @@ class ClaudeParser(Parser):
         }
 
     def finish(self, code, stderr):
-        if "No conversation found" in stderr and self.spec.session_id:
+        if "No conversation found" in stderr and (self.spec.session_id or self.spec.copy_of):
             self.status, self.error = "session_lost", stderr.strip()[-400:]
         return super().finish(code, stderr)
 
@@ -255,6 +257,7 @@ class Claude(Adapter):
     icon = ":large_orange_circle:"
     tested = "2.1.311"
     own_memory = "off"
+    forks = "step"
     efforts = ("low", "medium", "high", "xhigh", "max")
     read_only_by = "tools removed"
     read_only = ("Only the Read, Glob and Grep tools, confined to the working folder; no shell. "
@@ -502,6 +505,8 @@ class Claude(Adapter):
         argv += ["--disallowedTools", ",".join(shut)]
         if spec.session_id:
             argv += ["--resume", spec.session_id]
+        elif spec.copy_of:         # --resume-session-at is not in its help
+            argv += ["--resume", spec.copy_of["session"], "--resume-session-at", spec.copy_of["mark"], "--fork-session"]
         if not (asks or spec.tools):
             return argv, spec.prompt.encode(), self.env(spec)
         argv += ["--input-format", "stream-json"]

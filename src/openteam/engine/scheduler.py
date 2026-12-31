@@ -13,6 +13,7 @@ import time
 from ..agents.adapters import TurnResult, TurnSpec
 from ..system import config
 from . import runner
+from .awake import Awake
 from .core import Core
 
 log = logging.getLogger("openteam")
@@ -23,6 +24,7 @@ PULLS_S = 5.0
 
 class Scheduler:
     def __init__(self, core: Core, mcp_url: str, run_turn=None, kill_orphan=None):
+        self.awake = Awake(core) if run_turn is None else None
         if run_turn is None:
             run_turn, kill_orphan = runner.run_turn, runner.kill_orphan
         self.core, self.mcp_url, self.run_turn = core, mcp_url, run_turn
@@ -70,6 +72,7 @@ class Scheduler:
                 self.core.search.index_old(self.stopping)
                 self.core.routines.tick()
                 self.core.memory.tick()
+                self.core.states.tick()
             except Exception:
                 log.exception("the routines failed; they go on")
             self.stopping.wait(TICK_S)
@@ -94,6 +97,8 @@ class Scheduler:
             for signal in list(self.core.signals.values()):
                 signal.set()
             self.core.db.changed.notify_all()
+        if self.awake:
+            self.awake.end()
         end = time.monotonic() + seconds
         for thread in [self.main, self.timer, self.joiner, *self.threads]:
             if thread.is_alive():
@@ -114,6 +119,8 @@ class Scheduler:
                 if slept > 5:
                     self.core.slept(slept)
                 self.core.expire()
+                if self.awake:
+                    self.awake.look()
                 self.beat = time.monotonic()
             except Exception:
                 log.exception("the scheduler failed; it goes on")
@@ -146,6 +153,7 @@ class Scheduler:
                 log.exception("turn %s failed inside OpenTeam", turn_id)
                 result = TurnResult("failed", error=f"internal error: {type(error).__name__}: {error}")
             now_tree = core.turn_tree(turn_id)
+            core.states.turn_over(turn_id, now_tree)
             if self.stopping.is_set() and result.status == "cancelled":
                 core.interrupted(turn_id, now_tree, clean=True)
             else:

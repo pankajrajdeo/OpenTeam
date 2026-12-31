@@ -10,7 +10,7 @@ export function programs(s) {
 }
 
 export function contents(s) {
-  const files = h('ul', { class: 'files' }, s.files.map((f) => h('li', {}, h('span', { class: 'mono' }, visible(f.path)), f.program ? h('strong', {}, 'Program') : '', h('span', { class: 'quiet' }, size(f.size)))));
+  const files = h('ul', { class: 'contents' }, s.files.map((f) => h('li', {}, h('span', { class: 'mono' }, visible(f.path)), f.program ? h('strong', {}, 'Program') : '', h('span', { class: 'quiet' }, size(f.size)))));
   return [
     h('h3', {}, 'What it tells a member'),
     h('pre', { class: 'skill-text', tabindex: '0', role: 'region', 'aria-label': 'SKILL.md' }, visible(s.text)),

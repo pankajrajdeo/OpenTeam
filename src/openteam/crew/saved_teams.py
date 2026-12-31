@@ -88,7 +88,7 @@ class SavedTeams:
         self.core._allow(p, "owner", "web")
         name = _text(name, "name")
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_\-]{0,23}", name):
-            raise refuse("bad_name", "A name has up to 24 letters, digits, - and _, and begins with a letter.")
+            raise refuse("bad_name", "A name has up to 24 letters, digits, - and _, and begins with a letter.", field="name")
         about = redact(_text(about, "about")).split("\n")[0][:200] if about else None
         if way not in WAYS:
             raise refuse("invalid", f"There is no way of working {way!r}.", allowed=WAYS)
@@ -104,7 +104,7 @@ class SavedTeams:
         limits = {k: _int(v, k, 1, int(most[k])) for k, v in limits.items() if v is not None}
         least = self._least(way, parts, bool(ask_me.get("plan")))
         if limits.get("turns", most["turns"]) < least:
-            raise refuse("limit_turns", f"This team needs at least {least} turns, and its limit is {limits.get('turns', int(most['turns']))}.")
+            raise refuse("limit_turns", f"This team needs at least {least} turns, and its limit is {limits.get('turns', int(most['turns']))}.", field="turns")
         spec = {"way": way, "rounds": _int(rounds, "rounds", 1, 3) if way == "review" else None, "members": members,
                 "ask_me": {"plan": bool(ask_me.get("plan")), "result": bool(ask_me.get("result")) and way != "share"},
                 "limits": {} if way == "share" else limits}
@@ -231,7 +231,7 @@ class SavedTeams:
             known = self.core._member(m["member"]) if m.get("member") else m
             if not known:
                 raise refuse("member_gone", f"{m['member']} is in the team {team['name']} but is no longer a member.", 409,
-                             next="Change the team in Settings > Teams.")
+                             next="Change the team in Settings > Crew > Teams.")
             works = write and m["part"] == "works"
             seats.append({**{k: known.get(k) for k in MEMBER_FIELDS}, "write": works,
                           "web": bool(known.get("web")) and self.core.adapters.reads_web(known["harness"], works),
@@ -357,7 +357,7 @@ class SavedTeams:
 
     @staticmethod
     def minutes(flow: dict) -> float:
-        return min(flow["limits"].get("minutes") or 10**6, load()["limits"]["minutes"])
+        return min(flow["limits"].get("minutes") or 10**6, flow.get("lasts") or load()["limits"]["minutes"])
 
     @staticmethod
     def grace() -> float:
@@ -562,7 +562,7 @@ class SavedTeams:
             room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
             if p.scope in CHATS and p.scope not in self.core._setting("decide_from", []) and not self.core._may_write(p.scope, self.core._project(room)):
                 raise refuse("not_allowed", "Discarding changes files, which is not allowed from here.", 403, next="Decide it on the OpenTeam page.")
-            projects.take_back(room["cwd"], run)
+            self.core.states.take_back(room, run)
 
     def expire(self) -> None:
         """Silence is never a yes. A question about a result stays, because the files are there."""
@@ -611,13 +611,12 @@ class SavedTeams:
                 "works": works, "again": bool(flow["wishes"]), "findings": findings.told(self.core, run, seat, phase),
                 "proposes": proposes, "changes": self._changes(run, cwd) if phase == "check" and works and not proposes else None}
 
-    @staticmethod
-    def _changes(run: dict, cwd: str) -> str:
+    def _changes(self, run: dict, cwd: str) -> str:
         """The changed files as text: every file by name, and the lines as far as they fit."""
         now = projects.tree(cwd)
         if not now or not json.loads(run["tree_before"] or "{}"):
             return "Not known, because the folder is not a git repository. Open the files that the answer names."
-        found = projects.of_run(cwd, run, now)
+        found = self.core.states.of_run(cwd, run, now)
         out, used = [], 0
         for f in found["files"]:
             size = f" (+{f['added'] or 0} -{f['removed'] or 0}{', new' if f['new'] else ', removed' if f['gone'] else ''})"

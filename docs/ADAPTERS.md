@@ -19,7 +19,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 ## Steps
 
 1. Run the CLI by hand with a cheap model. Save what it prints for: a normal answer, a resumed session, an unknown session id, a refused tool, no sign-in, and a used-up quota if you can get it. Remove personal data.
-2. Make `agents/adapters/PROGRAM.py` and write a parser class in it. `event()` gets each line as an object. Fill in `session_id`, `text`, `model`, `usage`, `mcp`, `denied`, and set `finished` when the CLI says that the turn is over.
+2. Make `agents/adapters/PROGRAM.py` and write a parser class in it. `event()` gets each line as an object. Fill in `session_id`, `mark` (the CLI's own name for the place where the turn ended, if it has one), `text`, `model`, `usage`, `mcp`, `denied`, and set `finished` when the CLI says that the turn is over.
 3. Write the adapter class in the same file, and add it to the list in `__init__.py` (`ADAPTERS`).
 4. Write the fake: a function in `tests/fakes/fake.py` that prints what the real CLI printed, and a small file `tests/fakes/PROGRAM` like the others.
 5. Run `python -m pytest -q tests/test_conformance.py`. It tests your class without a change to the test.
@@ -37,6 +37,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 | `experimental` | Why it cannot be relied on yet. Use this in place of `tested` until step 7 is done |
 | `efforts`, `models()`, `split_model()`, `takes_unlisted()` | What a seat may ask for |
 | `resume`, `session_ids` | Whether it can resume, and what a whole session id looks like. Another id is never given to the CLI |
+| `forks`, `marks`, `fork()` | Whether it can copy a session as it was after an earlier answer (`answer`) or step (`step`), so that a member can go back; whether it needs `mark` for that. `fork()` makes the copy without a model call and returns its id; without it `build()` asks for it when `spec.copy_of` is set. The old session must stay unchanged |
 | `read_only_by` | `tools removed`, `sandbox`, `rules` or `none`. With `none` it can only be a seat that may write |
 | `read_only`, `reads` | The same for people, in sentences, and in a few words for the agent that picks the seats |
 | `lists_files` | Whether a read-only seat can list a folder. If not, its prompt names the files |
@@ -59,6 +60,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 - [ ] The user's own MCP servers, hooks, plugins and settings do not reach a seat.
 - [ ] A project cannot make the CLI run something, or `refuses()` says no.
 - [ ] An unknown session gives `session_lost`, never a new session in silence.
+- [ ] A copy of a session has a new id, and does not know what came after its mark. A mark that is not there gives `session_lost`.
 - [ ] An empty answer, a quota error and a missing sign-in are not `done`.
 - [ ] Usage is of this turn only, or `None` where the CLI does not say.
 - [ ] No other model is ever used in place of the one asked for.

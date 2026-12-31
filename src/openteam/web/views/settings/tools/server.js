@@ -6,7 +6,7 @@ import { form, search } from '../../../parts/field.js';
 import { cancel, close, dialog } from '../../../parts/dialog.js';
 import { pick } from '../../../parts/menu.js';
 import { api } from '../../../app/server.js';
-import { backTo, titled } from '../inside.js';
+import { backTo, titled } from '../page.js';
 import { giving } from '../giving.js';
 import { attempt, changed, show, tools } from './data.js';
 import { edit } from './form.js';
@@ -67,9 +67,9 @@ function choices(tool) {
     { title: 'All off', act: () => save(Object.fromEntries(tool.tools.map((t) => [t.name, 'off']))) },
   ]), { 'aria-haspopup': 'menu' });
   return [h('div', { class: 'sechead' }, h('h3', {}, 'What its tools may do'), tool.own ? all : ''),
-    h('dl', { class: 'facts terms' }, h('dt', {}, 'Asks first'), h('dd', {}, 'You are asked each time, where the crew asks you. In conversations that only read, members do not have it.'),
+    h('details', { class: 'more', 'data-key': 'terms' }, h('summary', {}, 'What the choices mean'), h('dl', { class: 'facts terms' }, h('dt', {}, 'Asks first'), h('dd', {}, 'You are asked each time, where the crew asks you. In conversations that only read, members do not have it.'),
       h('dt', {}, 'Only looks things up'), h('dd', {}, 'Used without asking, in every conversation.'), h('dt', {}, 'Off'), h('dd', {}, 'Members do not get it.')),
-    h('p', { class: 'small quiet' }, 'What the server says about a tool is only a hint. A tool that it adds later asks first.'),
+      h('p', { class: 'small quiet' }, 'What the server says about a tool is only a hint. A tool that it adds later asks first.')),
     tool.own ? '' : h('p', { class: 'small quiet' }, 'This tool server stands in config.toml and is changed there.'), problem, finder ?? '', list];
 }
 

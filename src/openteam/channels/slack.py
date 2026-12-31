@@ -376,7 +376,7 @@ class Bot(ProjectChannel, door.Bot):
             raise Refused("That file is kept outside Slack, so I did not fetch it. Attach the file itself.")
         data, kind = door.download(url, {"Authorization": f"Bearer {self.web.token}"})
         if kind == "text/html" and found.get("mimetype") != "text/html":       # Slack's sign-in page
-            raise Refused("Slack did not hand over the file. The app needs to be updated: see Settings, Chat apps on the OpenTeam page.")
+            raise Refused("Slack did not hand over the file. The app needs to be updated: see Settings, Phone and chat apps on the OpenTeam page.")
         return data
 
     # ---- outgoing

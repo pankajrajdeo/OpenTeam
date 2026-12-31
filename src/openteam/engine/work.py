@@ -206,6 +206,8 @@ class Work:
                 if parent and self.core._open_questions(active["id"]):
                     raise Refused("waiting_for_person", "This team asked the person something, and only the person may answer.",
                                   409, next="End your turn. You are woken when the team is done.")
+                if not parent:
+                    self.core.lasting.heard(active)
                 answered = self.core.questions.answer(active, p.sender, text, door, to, files, bool(p.device))
                 if not answered:
                     self.core._restrict(active, door, bool(p.device))
@@ -329,8 +331,9 @@ class Work:
         space.mkdir(parents=True, exist_ok=True, mode=0o700)
         return str(space.resolve())
 
-    def cancel(self, p: Principal, room_id: str, request_id=None, run=None) -> dict:
-        """Stop the active run; with `run`, only that one, so that a late click cannot stop the next."""
+    def cancel(self, p: Principal, room_id: str, request_id=None, run=None, seat=None) -> dict:
+        """Stop the active run; with `run`, only that one, so that a late click cannot stop the next. With `seat` only that member
+        stops, and the run goes on where it can without them."""
         self.core._allow(p, "owner", "lead", "web", *CHATS)
         room = self.core._room(p, room_id)
         if run is not None and (self.core._active(room_id) or {}).get("id") != run:
@@ -344,6 +347,8 @@ class Work:
                 raise Refused("idle", "Nothing is running in this room.", 409)
             if p.scope == "lead" and run["parent_run"] != self.core._turn(p)["run"]:
                 raise Refused("not_allowed", "A lead can only cancel what it started.", 403)
+            if seat and self._stop_one(run, seat, now_tree, stop):
+                return {"room": room_id, "run": run["id"], "seat": seat, "state": self.core._run(run["id"])["state"]}
             self._cancel(run, now_tree, stop, wake=p.scope != "lead")
             return {"room": room_id, "run": run["id"], "state": "cancelled"}
         result = self.core._once(p, request_id, action, starts=False)
@@ -359,6 +364,19 @@ class Work:
             stop.append(turn["id"])
             self.core._turn_state(turn["id"], "cancelled")
         self.core.runs.finish(run, "cancelled", None, now_tree, wake)
+
+    def _stop_one(self, run: dict, seat: str, now_tree: dict, stop: list[int]) -> bool:
+        """False when nothing is left without this member: then the run ends."""
+        turns = self.db.all(f"SELECT * FROM turns WHERE run=? AND seat=? AND state IN {LIVE}", run["id"], seat)
+        if not turns:
+            raise Refused("not_active", f"{seat} is not at work now, so there was nothing to stop.", 409)
+        if len(run["seats"]) < 2 or self.core.teams.phase(run, seat) in ("plan", "work", "repair"):
+            return False
+        for turn in turns:
+            stop.append(turn["id"])
+            self.core.turns.fail(turn, "cancelled", "you stopped it", now_tree)
+        self.core.advance(run["id"], now_tree)
+        return True
 
     def halt(self, turns: list[int]) -> None:
         for turn in turns:

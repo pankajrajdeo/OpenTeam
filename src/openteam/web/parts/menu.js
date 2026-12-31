@@ -45,7 +45,7 @@ export async function pick(anchor, name, items, spot) {
     if (next) { e.preventDefault(); next.focus(); }
     if (e.key === 'Tab') shut();
   });
-  document.body.append(box);
+  (anchor.closest('dialog, main, aside, [role=navigation]') ?? document.body).append(box);        // in the same part of the page as its button
   anchor.setAttribute('aria-expanded', 'true');
   if (Array.isArray(items)) fill(items); else box.replaceChildren(h('p', { role: 'status' }, 'Loading…'));
   box.showPopover();

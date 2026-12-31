@@ -1,4 +1,4 @@
-// The crew behind the box: small tiles, each a member. Who gets the message stands and has its name; the others sit.
+// The crew in the box: a face for each member. Who gets the message has its name beside it.
 import { $, h, icon } from '../../../parts/element.js';
 
 const made = new Map();
@@ -62,8 +62,8 @@ export function drawTiles(members, press, more) {
   }
   for (const el of wanted) el.hidden = false;
   rest.hidden = true;
-  const room = box.parentElement.clientWidth - 24;
-  const wide = (el) => el.offsetWidth + 4;
+  const room = box.clientWidth;
+  const wide = (el) => el.offsetWidth + 2;
   if (wanted.reduce((sum, el) => sum + wide(el), 0) > room) {
     rest.hidden = false;
     let left = room - 48;

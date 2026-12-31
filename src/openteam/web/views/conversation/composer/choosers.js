@@ -13,7 +13,7 @@ import { engine } from '../../settings/fields.js';
 import { changesPanel } from '../../panel/changes.js';
 import { MOST, addressed, choice, choose, fail, mine, projectNow, setting, stoppable, typed, write } from '../compose.js';
 import { leadRoom, mentioned, people, working } from '../talk.js';
-import { stop } from '../../head.js';
+import { running, stop } from '../../head.js';
 import { WAYS, figure, inOrder } from './ways.js';
 
 export const ACCESS = { read: ['Only reads', 'eye'], ask: ['Asks first', 'asks'], write: ['Changes files', 'edit'] };
@@ -177,8 +177,22 @@ export function pickAccess(button) {
     project.write ? { title: `Change files without asking${project.until ? `, until ${clock.format(project.until * 1000)}` : ''}`, about: 'Codex works without asking, in its sandbox. Claude changes files of the project without asking, and asks before commands.', icon: 'edit', checked: access === 'write', act: () => setAccess('write') }
       : app.me?.device ? null : { title: 'Change files without asking…', about: 'For some hours. Claude still asks before it runs a command.', icon: 'edit', act: () => allowChanges(project.name, () => setAccess('write')) },
     project.write && project.until && !app.me?.device ? { title: 'End that permission now', icon: 'close', act: () => endChanges(project.name) } : null,
-    { line: true }, web(),
+    { line: true }, web(), hours(button),
   ]);
+}
+
+// Work in a separate copy and shared work goes on for hours. A run that does so says until when.
+const HOURS = [1, 2, 4, 8, 12, 24];
+const spoken = (n) => count(n, 'hour', 'hours');
+
+function hours(button) {
+  const { room } = setting();
+  if (!room?.hours) return null;
+  const until = Math.max(0, ...running().map((r) => r.runs.at(-1).until ?? 0));
+  return { title: 'How long work goes on without you…', about: `${spoken(room.hours)}${until ? `, now until ${clock.format(until * 1000)}` : ''}. Each message of yours starts the time again.`, icon: 'after', act: () => pick(button, 'How long work goes on without you', [
+    { heading: 'In a separate copy, and for shared work' },
+    ...HOURS.map((n) => ({ title: spoken(n), checked: n === room.hours, act: () => set('hours', { hours: n }) })),
+  ]) };
 }
 
 /* ---------- Plus and / ---------- */
@@ -211,13 +225,13 @@ export function pickMore() {
 /* ---------- a member that works or waits ---------- */
 
 export function pickMember(member, tile) {
-  const { on, name, title, room, run, with: others } = member;
+  const { on, name, title, room, run } = member;
   const { to } = addressed();
   const named = to.includes(name.toLowerCase());
   pick(tile, title, [
     on && !named ? null : { title: named ? `Do not write to ${title}` : `Write to ${title}`, icon: 'say', act: () => toggle(name) },
     room ? { title: 'See the work', icon: 'read', act: () => hooks.panels.member?.(room, member.seat) } : null,
-    run ? { title: `Stop ${list(others)}`, icon: 'stop', act: () => stop(room, run) } : null,
+    run ? { title: name === 'crew' ? 'Stop all work here' : `Stop ${title}`, icon: 'stop', act: () => stop(room, run, name === 'crew' ? undefined : member.seat) } : null,
   ]);
 }
 

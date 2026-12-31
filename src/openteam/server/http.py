@@ -20,7 +20,7 @@ from .. import __version__  # noqa: F401
 from ..agents import accounts, bring, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
 from ..crew import desk, memory, orders, recall, routines, saved_teams, skills, tasks  # noqa: F401
-from ..engine import approvals, steps  # noqa: F401
+from ..engine import approvals, awake, steps  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S
@@ -310,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, core.say(p, unquote(found.group(1)), text=body.get("text"), to=body.get("to") or None,
                                             request_id=request_id, now=body.get("now") is True, **more))
         if found:
-            return self._send(200, core.cancel(p, unquote(found.group(1)), request_id, body.get("run")))
+            return self._send(200, core.cancel(p, unquote(found.group(1)), request_id, body.get("run"), body.get("seat")))
         found = re.fullmatch(r"/api/deliveries/(\d+)", path)
         if found:
             return self._send(200, core.settle(p, int(found.group(1)), body.get("state"), body.get("remote_id"), body.get("error")))

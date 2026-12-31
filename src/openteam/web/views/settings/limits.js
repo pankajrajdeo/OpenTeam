@@ -1,0 +1,71 @@
+// What is left of each account: said at the upper right when one comes near its limit, and read by the pages of the settings.
+import { $, h } from '../../parts/element.js';
+import { clock, compact, date, label, list } from '../../parts/words.js';
+import { meter } from '../../parts/meter.js';
+import { app } from '../../app/state.js';
+import { address, source } from './page.js';
+
+export const usage = source('/api/usage');
+export const logins = source('/api/logins');       // only the computer itself may read it
+
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
+const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' });
+const isToday = (t) => new Date(t * 1000).toDateString() === new Date().toDateString();
+
+export function moment(t) {
+  const at = new Date(t * 1000);
+  if (isToday(t)) return clock.format(at);
+  return Math.abs(at - Date.now()) < 6 * 86400000 ? `${weekday.format(at)} ${clock.format(at)}` : date.format(at);
+}
+export const onOrAt = (t) => `${isToday(t) ? 'at ' : ''}${moment(t)}`;
+export const amount = (s) => (s.turns ? `${compact.format(s.input + s.output)} tokens${s.cost_usd ? `, about ${money.format(s.cost_usd)}` : ''}` : 'Nothing');
+const span = (name) => name.replace(/^5 hours/, 'These 5 hours').replace(/^Week/, 'This week');
+
+// The meters of one account, with when each starts again.
+export const meters = (login) => (login.limits?.windows.length ? h('div', { class: 'meters' }, login.limits.windows.map((w) => h('div', {}, meter(span(w.name), w.used, w.used == null ? 'Started again since it was read' : `${w.used}% used`),
+  w.used != null && w.resets_at ? h('small', { class: 'quiet' }, `Starts again ${onOrAt(w.resets_at)}`) : ''))) : '');
+export const reached = (login, name) => (login.limits?.hit ? `The limit is reached. ${login.members.length ? list(login.members.map(label)) : name} cannot work ${login.limits.hit.until ? `until ${moment(login.limits.hit.until)}` : 'for now'}.` : '');
+
+/* ---------- at the upper right ---------- */
+
+const shown = () => (usage.data?.harnesses ?? []).filter((a) => a.ok);
+const used = (a) => (a.paid ? 0 : a.hit ? 100 : a.tight?.used ?? 0);
+
+// Only when a limit comes near, and then in words. The rest stands in the settings.
+function head() {
+  const near = shown().reduce((a, b) => (!a || used(b) > used(a) ? b : a), null);
+  const host = $('usage');
+  host.hidden = !near || used(near) < 80;
+  if (host.hidden) return;
+  if (!$('usage-open')) host.replaceChildren(h('button', { type: 'button', id: 'usage-open', class: 'b plain low', popovertarget: 'usage-pop' }));
+  $('usage-open').textContent = near.hit ? `${near.label}: limit reached` : `${near.label}: ${near.tight.used}% used`;
+  if ($('usage-pop').matches(':popover-open')) popover();
+}
+
+function popover() {
+  $('usage-pop').replaceChildren(h('h2', {}, 'What is left'),
+    ...shown().map((agent) => h('section', {}, h('h3', {}, agent.label),
+      agent.logins.filter((l) => l.default || l.members.length || l.limits?.hit).map((l) => h('div', {}, agent.logins.length > 1 ? h('p', { class: 'quiet small' }, l.name) : '',
+        l.kind === 'subscription' ? '' : h('p', { class: 'small' }, 'Paid by use, without a limit'), reached(l, agent.label) ? h('p', {}, reached(l, agent.label)) : '', meters(l))))),
+    h('a', { class: 'b', href: address('usage'), onclick: () => $('usage-pop').hidePopover() }, 'Accounts and usage'));
+}
+window.addEventListener('hashchange', () => $('usage-pop').matches(':popover-open') && $('usage-pop').hidePopover());
+$('usage-pop').addEventListener('toggle', (e) => { if (e.newState === 'open') { popover(); readUsage(); } });
+
+/* ---------- reading ---------- */
+
+let timer = 0;
+export async function readUsage() {
+  clearTimeout(timer);
+  const data = await usage.load();
+  head();
+  if (data?.refreshing) timer = setTimeout(readUsage, 2500);
+}
+
+// The page gets its state again after each run: then the numbers are read again, and at least once a minute.
+let state = null;
+let read = 0;
+setInterval(() => {
+  if (!app.me || document.hidden) return;
+  if (app.me !== state && Date.now() - read > 3000 || Date.now() - read > 60000) { state = app.me; read = Date.now(); readUsage(); }
+}, 500);

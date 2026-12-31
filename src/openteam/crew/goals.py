@@ -24,10 +24,10 @@ def check(value, old: dict | None) -> dict:
     value = value if isinstance(value, dict) else {}
     done_when = redact(str(value.get("done_when") or "")).strip()
     if not 10 <= len(done_when) <= 600:
-        raise Refused("invalid", "Say when it is done, in 10 to 600 characters.")
+        raise Refused("invalid", "Say when it is done, in 10 to 600 characters.", field="done_when")
     most = value.get("most", MOST)
     if isinstance(most, bool) or not isinstance(most, int) or not 1 <= most <= 100:
-        raise Refused("invalid", "The number of runs must be from 1 to 100.")
+        raise Refused("invalid", "The number of runs must be from 1 to 100.", field="most")
     return {"runs": 0, "still": 0, "last": "going", "said": "", "next": "", "word": "", **(old or {}), "done_when": done_when, "most": most}
 
 

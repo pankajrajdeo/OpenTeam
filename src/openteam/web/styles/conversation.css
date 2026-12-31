@@ -16,7 +16,7 @@
 .msg.mine { padding: var(--s12) var(--s16) var(--s16); margin: 0 calc(-1 * var(--s16)); border-radius: var(--r-out); background: var(--side); }
 .mine:is(.waits, .gone) { outline: 1px dashed var(--edge); outline-offset: -1px; background: none; } .mine:is(.gone, .sending) .prose { color: var(--quiet); }
 .held { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s16); color: var(--quiet); font-size: var(--t13); }
-.fold { margin-top: var(--s4); font-size: var(--t14); }
+.more-of-it { margin-top: var(--s4); font-size: var(--t14); }
 
 /* a line of the history */
 .line { padding-left: 40px; color: var(--quiet); font-size: var(--t14); line-height: 1.5; overflow-wrap: anywhere; }

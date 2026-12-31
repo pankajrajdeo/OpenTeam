@@ -47,7 +47,9 @@ class TurnSpec:
     token: str = ""
     mcp_url: str = ""
     timeout_s: float = 900
+    still_s: float | None = None                # a turn that may last ends when nothing new came from it for this long
     usage_before: dict | None = None
+    copy_of: dict | None = None # work on in a copy of an earlier session, as it was at one place: {"session", "mark", "started", "ended"}
 
 
 @dataclass
@@ -61,12 +63,17 @@ class TurnResult:
     denied: list[str] = field(default_factory=list)
     mcp_connected: bool | None = None
     began: bool = False         # with "session_lost": work was done before that, so the turn must not simply be run again
+    mark: str | None = None     # the place in the CLI's own session where this turn ended, see Adapter.forks
 
 
 class Invalid(Exception):
     def __init__(self, code: str, message: str, allowed=None):
         super().__init__(message)
         self.code, self.message, self.allowed = code, message, list(allowed or [])
+
+
+class NoCopy(Exception):
+    """The CLI could not copy a session at that place. Says why."""
 
 
 def account_entry(harness: str, account: str | None) -> dict:
@@ -134,7 +141,7 @@ def _delta(total: dict, spec: TurnSpec) -> dict:
     for key, value in total.items():
         if value is None:
             out[key] = None
-        elif not spec.session_id:
+        elif not (spec.session_id or spec.copy_of):
             out[key] = value
         elif before.get(key) is None:
             out[key] = None
@@ -160,6 +167,7 @@ class Parser:
         self.words = 0
         self.session_id: str | None = None
         self.model: str | None = None
+        self.mark: str | None = None
         self.text = ""
         self.error: str | None = None
         self.status: str | None = None
@@ -168,7 +176,7 @@ class Parser:
         self.usage: dict = {}
         self.finished = False
         self.abort = False
-        self.began = not spec.session_id   # did it do anything yet, in a session that was there before?
+        self.began = not (spec.session_id or spec.copy_of)   # did it do anything yet, in a session that was there before?
 
     def feed(self, line: str) -> None:
         try:
@@ -187,6 +195,10 @@ class Parser:
         if self.spec.session_id and value != self.spec.session_id:
             self.status, self.abort = "session_lost", True
             self.error = "the CLI did not resume the requested session"
+            return
+        if self.spec.copy_of and value == self.spec.copy_of["session"]:      # what was set aside would be remembered
+            self.status, self.abort = "session_lost", True
+            self.error = "it went on in the old session, not in a copy"
             return
         self.session_id = value
 
@@ -288,7 +300,7 @@ class Parser:
             status, error = "session_lost", f"it holds something that the model does not take any more: {error}"
         return TurnResult(status=status, text=self.text[:MAX_TEXT], session_id=self.session_id,
                           model_used=self.model, usage=self.usage, error=error, denied=self.denied,
-                          mcp_connected=self.mcp, began=self.began)
+                          mcp_connected=self.mcp, began=self.began, mark=self.mark if self.finished else None)
 
 
 class Registration(NamedTuple):
@@ -316,6 +328,8 @@ class Adapter:
     # ---- what it can do ----
     efforts: tuple = ()
     resume = True             # can it go on in an earlier session?
+    forks = "none"            # can it copy a session as it was after one answer ("answer") or one step ("step")? See `fork`
+    marks = True              # does it need TurnResult.mark for that, or can it find a turn by its time?
     session_ids = UUID        # what a whole session id looks like; anything else is never given to the CLI
     read_only_by = "none"     # "tools removed", "sandbox" or "rules"; with "none" every seat must be a writer
     read_only = ""            # what that means, in full sentences for people
@@ -415,6 +429,11 @@ class Adapter:
     def build(self, spec: TurnSpec, rundir: Path) -> tuple[list[str], bytes, dict]:
         """Return argv, stdin and environment. rundir is private to this turn and removed after it."""
         raise NotImplementedError
+
+    def fork(self, spec: TurnSpec) -> str | None:
+        """Copy the session of `spec.copy_of` up to its mark, without a model call, and return the id of the copy. None: `build` does it with
+        arguments. Raises NoCopy. The old session must stay as it is, so that going back can be undone."""
+        return None
 
     # ---- models ----
 

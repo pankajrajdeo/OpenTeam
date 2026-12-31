@@ -34,7 +34,7 @@ The front end is `src/openteam/web/`:
 | Folder | What it holds |
 |---|---|
 | `app/` | The start, the state, the address, and what is asked of the server |
-| `views/` | What fills a place on the page: `conversation/`, `panel/`, `project/`, `settings/` |
+| `views/` | What fills a place on the page: `conversation/`, `panel/`, `project/`, `settings/`, `find/` (Cmd-K and the list of keys) |
 | `parts/` | What several views use. A part gets its data and calls back; it knows neither the server nor a view |
 | `styles/` | One file for each view or part, and the tokens |
 | `voice/`, `assets/` | Dictation; icons, fonts and vendored libraries |
@@ -65,9 +65,9 @@ In a second terminal with the same variables, `.venv/bin/openteam open` shows th
 
 - Front doors (MCP, web, Slack, Teams, command line) call `engine/core.py` and decide nothing themselves.
 - Everything one operation changes is one transaction. Slow work, such as git and model lists, happens before it.
-- A turn that may write is never run again automatically. One thing goes on by itself: a task of shared work that a used-up limit ended, as a new turn that is told to look first at what is there. A read-only turn has two attempts at most.
+- A turn that may write is never run again automatically, with these exceptions, and each has a bound. In a separate copy (`projects.is_copy`) a turn that was cut off because OpenTeam stopped goes on, at most twice; a turn of lasting work that failed for a reason that passes (`lasting.PASSES`) goes on after a while, at most three times; a task of shared work that a used-up limit ended goes on when there is room again, at most three times. It is always told to look first at what is there and to repeat nothing that has an effect outside the folder. If a command that sends something out was unfinished, or in the person's own folder, the person is asked. A read-only turn has two attempts at most.
 - A seat's `last_seq_seen` moves only when its answer is saved.
-- The transcript is append-only. Answers are returned word for word, with names. The server never summarises.
+- The transcript is append-only: what the person sets aside by going back stays, with the mark `aside`, which Undo takes away. Answers are returned word for word, with names. The server never summarises.
 - Limits and lost sessions are said in the room, never passed over in silence. No error leads to a different model.
 - Prompts go to a CLI on stdin, and tokens never appear in argv.
 - Write access from the web page, Slack or Teams needs a grant made on the machine.
