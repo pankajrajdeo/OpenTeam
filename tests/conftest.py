@@ -15,6 +15,8 @@ from stage import Client, Hub, Stage, configure, connect, git
 for name in list(os.environ):
     if name.startswith(("OPENTEAM_", "FAKE_")):
         del os.environ[name]
+for name in ("INVOCATION_ID", "XPC_SERVICE_NAME", "NVM_DIR"):       # GitHub runs the tests as a service, and nobody's shell is to be asked here
+    os.environ.pop(name, None)
 os.environ["OPENTEAM_HOME"] = tempfile.mkdtemp(prefix="openteam-tests-")
 os.environ["OPENTEAM_KEYS"] = "file"          # and no test puts a key into the keychain of the person who runs it
 # git knows no name here, as on a fresh computer and in CI: what needs one must bring its own

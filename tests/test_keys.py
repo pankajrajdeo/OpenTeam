@@ -56,7 +56,7 @@ def test_a_saved_key_stands_in_no_file_and_a_reference_is_read_where_a_program_s
 
 def test_a_service_gets_the_environment_of_the_persons_shell_and_no_variable_of_its_own_build(tmp_path, monkeypatch):
     shell = tmp_path / "shell"
-    shell.write_text("#!/bin/sh\nprintf '__OPENTEAM_ENV__'; printf 'PATH=/nvm/bin:/usr/bin\\0NVM_DIR=/nvm\\0OPENTEAM_TOKEN=x\\0HTTPS_PROXY=http://proxy:3128\\0'; printf '__OPENTEAM_ENV__'\n")
+    shell.write_text("#!/bin/sh\nprintf '__OPENTEAM_ENV__'; printf 'PATH=/nvm/bin:/usr/bin\\0NVM_DIR=/nvm\\0OPENTEAM_TOKEN=x\\0HOME=/elsewhere\\0HTTPS_PROXY=http://proxy:3128\\0'; printf '__OPENTEAM_ENV__'\n")
     shell.chmod(0o755)
     for key, value in {"SHELL": str(shell), "PATH": "/usr/bin:/bin", "npm_config_prefix": "/build", "NODE_OPTIONS": "--inspect", "OAUTH_REFRESH_TOKEN": "r", "NPM_TOKEN": "mine"}.items():
         monkeypatch.setenv(key, value)
@@ -68,4 +68,4 @@ def test_a_service_gets_the_environment_of_the_persons_shell_and_no_variable_of_
     monkeypatch.setattr(shellenv, "service", lambda: True)
     started = adapters.clean_env()
     assert started["PATH"] == "/nvm/bin:/usr/bin:/bin" and started["NVM_DIR"] == "/nvm" and started["HTTPS_PROXY"] == "http://proxy:3128"
-    assert "OPENTEAM_TOKEN" not in started
+    assert "OPENTEAM_TOKEN" not in started and started["HOME"] == os.environ["HOME"]

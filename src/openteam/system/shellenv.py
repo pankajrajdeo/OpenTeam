@@ -19,6 +19,7 @@ WAIT_S, KEPT_S = 8, 60
 MARK = "__OPENTEAM_ENV__"
 # What the bootstrap shell gets from the service, so that its own files find a home, a language and a place for temporary files.
 START = ("HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "SSH_AUTH_SOCK", "DISPLAY", "XDG_RUNTIME_DIR")
+OWN = ("HOME", "USER", "LOGNAME", "SHELL", "TMPDIR")      # who and where the daemon itself is: no shell file changes that
 LEAVE = ("_", "SHLVL", "PWD", "OLDPWD", "TERM", "TERM_PROGRAM", "TERM_SESSION_ID")      # of that shell itself, not of the person's computer
 
 _lock = threading.Lock()
@@ -83,6 +84,6 @@ def merged(base: Mapping) -> dict:
     if not shell:
         return own
     folders = [*shell.get("PATH", "").split(os.pathsep), *own.get("PATH", "").split(os.pathsep)]
-    out = {**own, **{key: value for key, value in shell.items() if not key.startswith("OPENTEAM_")}}
+    out = {**own, **{key: value for key, value in shell.items() if not key.startswith("OPENTEAM_") and not (key in OWN and key in own)}}
     out["PATH"] = os.pathsep.join(dict.fromkeys(f for f in folders if f))
     return out
