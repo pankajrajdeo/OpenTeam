@@ -20,8 +20,8 @@ ADDRESS = re.compile(r"""[a-z][a-z0-9+.\-]*://[^\s<>|"'`)\]]+ | [^\s<>|"'`()\[\]
 
 
 
-def refuse(message, code="invalid", status=400):
-    return Refused(code, message, status)
+def refuse(message, code="invalid", status=400, field=None):
+    return Refused(code, message, status, field=field)
 
 
 def line(text, most=200):

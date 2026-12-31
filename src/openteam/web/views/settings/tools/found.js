@@ -7,7 +7,7 @@ import { state } from '../../../parts/state.js';
 import { app } from '../../../app/state.js';
 import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
-import { address, backTo, titled } from '../inside.js';
+import { address, backTo, titled } from '../page.js';
 import { load } from './data.js';
 import { edit } from './form.js';
 import { signIn } from './signin.js';
@@ -71,10 +71,17 @@ function found(all, source, said) {
   return [h('ul', { class: 'finds' }, items.map((i) => i.el)), open.length ? h('div', { class: 'acts under' }, take, every) : ''];
 }
 
-let wanted = false;      // reading the files of other programs takes a click, not only an address
-export function lookElsewhere() { wanted = true; location.hash = address('tools', { do: 'bring' }); }
+// Both pages are built once and then stay: what was found and how it went must not go when something else is drawn.
+const pages = new Map();
+export function foundPage(what) {
+  if (!pages.has(what)) { const box = h('div', {}); pages.set(what, box); (what === 'bring' ? paintBring : paintPaste)(box); }
+  return pages.get(what);
+}
 
-export function paintBring(box) {
+let wanted = false;      // reading the files of other programs takes a click, not only an address
+export function lookElsewhere() { wanted = true; pages.delete('bring'); location.hash = address('tools', { do: 'bring' }); }
+
+function paintBring(box) {
   const out = h('div', { class: 'stacked' });
   const said = h('p', { class: 'small quiet', role: 'status' });
   const project = h('select', { id: 'bring-project' }, h('option', { value: '' }, 'None'), app.me.projects.map((p) => h('option', { value: p.name }, p.name)));
@@ -101,7 +108,7 @@ export function paintBring(box) {
   wanted = false;
 }
 
-export function paintPaste(box) {
+function paintPaste(box) {
   const out = h('div', { class: 'stacked' });
   const said = h('p', { class: 'small quiet', role: 'status' });
   const text = h('textarea', { id: 'pasted', class: 'memo', rows: 8, spellcheck: 'false', autocomplete: 'off', placeholder: '{ "mcpServers": { "tracker": { "url": "https://tracker.example.com/mcp" } } }' });

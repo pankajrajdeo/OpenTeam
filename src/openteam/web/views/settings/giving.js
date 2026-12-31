@@ -11,12 +11,12 @@ export const having = (what, name) => named().filter((m) => m[what]?.includes(na
 export function giving(what, name, done = () => {}) {
   const crew = named();
   const problem = h('p', { class: 'error', role: 'alert', hidden: true });
-  if (!crew.length) return h('p', {}, 'There are no named members yet. ', h('a', { href: '#settings=crew' }, 'Add one under Crew'), ', then give it to them here.');
+  if (!crew.length) return h('p', { class: 'quiet' }, 'There is no member with a name yet. ', h('a', { href: '#settings=crew' }, 'Add one'), ', then give it to them here.');
   const ticks = crew.map((m) => {
     const able = what === 'skills' || app.me.harnesses[m.harness]?.tools;
     const tick = h('input', { type: 'checkbox', value: m.name, disabled: !able });
     tick.checked = Boolean(m[what]?.includes(name));
-    return [tick, h('label', { class: 'tickrow' }, tick, h('span', {}, label(m.name)), h('small', {}, able ? [label(m.harness), m.role].filter(Boolean).join(' · ') : `${label(m.harness)} cannot use tool servers here`))];
+    return [tick, h('label', { class: 'tickrow' }, tick, h('span', {}, label(m.name)), h('small', {}, able ? [label(m.harness), m.role].filter(Boolean).join('. ') : `${label(m.harness)} cannot use tool servers here`))];
   });
   const box = h('fieldset', { class: 'giving' }, h('legend', { class: 'sr' }, 'Members who have it'), ticks.map(([, row]) => row));
   // One after the other: two quick ticks must not overwrite each other.

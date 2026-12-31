@@ -14,7 +14,7 @@ You write to a bot in a one-to-one chat in Teams, on any device. A [channel agen
 
 Microsoft's SDK brings about 30 other packages. They go into OpenTeam's own folder.
 
-You can also do step 3 on the page: Settings, **Chat apps**, Teams. It offers to install the SDK, takes the three values, checks them and shows the code.
+You can also do step 3 on the page: Settings, **Phone and chat apps**, Microsoft Teams. It offers to install the SDK, takes the three values, checks them and shows the code.
 
 1. Install Microsoft's Teams command line. It needs Node.js 22.12 or later. Sign in with your work or school account:
 
@@ -71,11 +71,11 @@ my-app = "/path/to/my-app"
 
 ## In a channel or a group chat
 
-A channel agent answers the questions of other people there and asks your core team when it is not sure. What it does and how the core team decides is in [Channel agents](CHANNEL-AGENT.md). Here is what Teams needs.
+A channel agent answers the questions of other people there and asks your team when it is not sure. What it does and how your team decides is in [Channel agents](CHANNEL-AGENT.md). Here is what Teams needs.
 
-1. Add the app. `teams app get APP_ID --install-link` prints the link (`teams app list` shows the id). Open it, press **Add**, then search for the team or group chat with the questions, choose it and press **Go**. Do the same for the core team. An owner of the team may have to do it.
-2. Open Settings, **Channel agents**, and choose **Teams (preview)**. The channels of a team appear in the form shortly after the app was added to it.
-3. For the core team choose a group chat, or a standard channel of a small team. Everybody who can read it sees the drafts. Private channels are marked: Microsoft says that a bot cannot post in them.
+1. Add the app. `teams app get APP_ID --install-link` prints the link (`teams app list` shows the id). Open it, press **Add**, then search for the team or group chat with the questions, choose it and press **Go**. Do the same where your team is asked. An owner of the team may have to do it.
+2. Open Settings, **Phone and chat apps**, **Channel agents**, press **New channel agent** and choose **Microsoft Teams (preview)**. The channels of a team appear in the form shortly after the app was added to it.
+3. Under **Where they are asked** choose a group chat, or a standard channel of a small team. Everybody who can read it sees the drafts. Private channels are marked: Microsoft says that a bot cannot post in them.
 4. People can be chosen as deciders after they wrote there once and mentioned `@OpenTeam`. They are kept by their Microsoft Entra object id, so nobody can decide by taking another person's name.
 
 The command that creates the bot allows teams and group chats. If yours does not offer them: `teams app update APP_ID --scopes personal,team,groupChat`, then add it again.
@@ -118,7 +118,7 @@ When a member asks you something and offers choices, they are buttons. You can a
 
 ## Saying yes from here
 
-On the computer, open the page, Settings, **Chat apps**, and turn on **Decide from here** for Teams. It is off until you do. With it on, the crew may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.
+On the computer, open the page, Settings, **Phone and chat apps**, Microsoft Teams, and turn on **Say yes from Microsoft Teams**. It is off until you do. With it on, the crew may ask to change files or run commands, and each such action comes to you as a card: what will be done, the whole command, who asks, the project, and **Allow once** and **Deny**. Only you can press them. After you decide, on either side, or when it expires, the card shows the result and loses its buttons.
 
 A command that is too long to show whole (more than 2,500 characters or 40 lines), or that holds something that looks like a password, has no **Allow once** button: open the page to read all of it. Characters that hide or reorder text are written out, for example ⟨U+202E⟩.
 
@@ -126,7 +126,7 @@ With it off, you are only told that something waits, with the page's address.
 
 ## What it may do
 
-- Agents only read, unless you turned on **Decide from here** (above). To let them change files in one project for a while, run this on the computer: `openteam grant --project my-app --write --door teams --expires 8h`. Nothing sent in Teams can do that, and a grant for Slack does not count here. Only `@codex` can then make changes, because it works in a sandbox.
+- Agents only read, unless you turned on **Say yes from Microsoft Teams** (above). To let them change files in one project for a while, run this on the computer: `openteam grant --project my-app --write --door teams --expires 8h`. Nothing sent in Teams can do that, and a grant for Slack does not count here. Only `@codex` can then make changes, because it works in a sandbox.
 - No member reads the web for work from Teams.
 - `[teams] runs_per_day` in the config limits the runs per day.
 - Passwords and keys are removed from replies, and a post that still seems to contain one is held back. This finds common kinds of secret, not all of them.

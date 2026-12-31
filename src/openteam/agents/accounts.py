@@ -58,10 +58,10 @@ def _short(folder) -> str:
     return "~" + text[len(home):] if text == home or text.startswith(home + os.sep) else text
 
 
-def _words(value, name: str, pattern: str = r"[^\x00\r\n]{0,2000}") -> str:
+def _words(value, name: str, pattern: str = r"[^\x00\r\n]{0,2000}", field: str = "") -> str:
     value = str(value or "").strip()
     if not re.fullmatch(pattern, value):
-        raise refuse("invalid", f"Check the field “{name}”: it has a character that cannot be there, or it is too long.")
+        raise refuse("invalid", f"Check the field “{name}”: it has a character that cannot be there, or it is too long.", field=field or name)
     return value
 
 
@@ -440,9 +440,9 @@ class Accounts:
     def _new_name(self, harness: str, name) -> str:
         name = str(name or "").strip().lower()
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,23}", name) or name == "main":
-            raise refuse("bad_name", "A name has up to 24 small letters, digits and hyphens, and begins with a letter.")
+            raise refuse("bad_name", "A name has up to 24 small letters, digits and hyphens, and begins with a letter.", field="name")
         if name in (config.load()["accounts"].get(harness) or {}):
-            raise refuse("bad_name", f"There is a login {name!r} already. Choose another name.")
+            raise refuse("bad_name", f"There is a login {name!r} already. Choose another name.", field="name")
         return name
 
     def add(self, args: dict) -> dict:
@@ -460,21 +460,21 @@ class Accounts:
                 entry, keys = self.takeover(str(args["takeover"]))
                 kind, entry = entry["kind"], {k: v for k, v in entry.items() if v}
             given = args.get("keys") or {}
-            keys.update({k: _words(given.get(k), k, r"[\x21-\x7e]{0,4000}") for k in KEYS.get(kind, ()) if given.get(k)})
+            keys.update({k: _words(given.get(k), k, r"[\x21-\x7e]{0,4000}", f"key:{k}") for k in KEYS.get(kind, ()) if given.get(k)})
             if kind in ("bedrock", "vertex"):
                 for field, pattern in (("region", r"[a-z0-9-]{0,40}"), ("profile", r"[\w.+@=,-]{0,100}"), ("project", r"[a-z0-9:.-]{0,80}"),
                                        ("base_url", r"(https://[^\s]{1,300})?"), ("refresh", r"[^\x00\r\n]{0,500}"), ("export", r"[^\x00\r\n]{0,500}")):
                     if value := _words(args.get(field), field, pattern):
                         entry[field] = value
-                models = {f: _words((args.get("models") or {}).get(f), f"{f} model", r"[\w.:/@\[\]-]{0,300}") for f in ("opus", "sonnet", "haiku")}
+                models = {f: _words((args.get("models") or {}).get(f), f"{f} model", r"[\w.:/@\[\]-]{0,300}", f"model:{f}") for f in ("opus", "sonnet", "haiku")}
                 if any(models.values()):
                     entry["models"] = {f: m for f, m in models.items() if m}
                 if args.get("mantle"):
                     entry["mantle"] = True
                 if kind == "bedrock" and not entry.get("region") and not entry.get("profile"):
-                    raise refuse("invalid", "Choose a region, such as us-east-1, or an AWS profile that names one.")
+                    raise refuse("invalid", "Choose a region, such as us-east-1, or an AWS profile that names one.", field="region")
                 if kind == "vertex" and not (entry.get("project") and entry.get("region")):
-                    raise refuse("invalid", "Google Vertex needs a project and a region, such as global.")
+                    raise refuse("invalid", "Google Vertex needs a project and a region, such as global.", field="region" if entry.get("project") else "project")
             folder = self.own_folder(harness, name)
             if folder.exists():
                 shutil.rmtree(folder)     # a login that never finished

@@ -7,11 +7,10 @@ import { row, rows } from '../../../parts/row.js';
 import { bones, empty, failed } from '../../../parts/notice.js';
 import { pick } from '../../../parts/menu.js';
 import { app } from '../../../app/state.js';
-import { address, inside, titled } from '../inside.js';
+import { address, backTo, only, titled } from '../page.js';
 import { having } from '../giving.js';
-import { addSection } from '../settings.js';
 import { fromFolder, fromGitHub, fromZip, write } from './add.js';
-import { load, origin, page, skills } from './data.js';
+import { load, origin, skills } from './data.js';
 import { paintReading } from './reading.js';
 import { paintSkill } from './skill.js';
 
@@ -49,22 +48,16 @@ function list() {
   return [skills.all.length > 8 ? h('div', { class: 'findbar' }, finder) : '', found, box];
 }
 
-function paint(box, at) {
-  if (at.do === 'read') { paintReading(box); return; }
-  if (at.of && skills.all) { paintSkill(box, at.of); return; }
-  box.append(titled(at.of ?? 'Skills', at.of || (!skills.all && skills.error) ? '' : mainButton('Add', add, { 'aria-label': 'Add a skill', 'aria-haspopup': 'menu' })));
-  if (skills.error) { box.append(failed(skills.error, load)); return; }
-  if (!skills.all) { box.append(bones('Looking for skills', 5)); return; }
-  box.append(h('p', {}, 'A skill is a folder of instructions for one kind of work, such as how you review a change. A member with a skill reads it when the work calls for it.'));
-  if (skills.all.length) box.append(...list().filter(Boolean));
-  else box.append(empty('No skill yet', 'Skills of Claude Code and Codex show up here by themselves. You can also write one, or fetch one from GitHub.', button('Write a skill', write)));
+export const title = (at) => (at.do === 'read' ? 'Read a skill' : at.of ?? 'Skills');
+export const enter = () => { if (!app.me.device) load(); };
+
+export function draw(at) {
+  if (app.me.device) return [titled('Skills'), only('Skills are added and given to members')];
+  if (at.do === 'read' || (at.of && skills.all)) { const box = h('div', {}); if (at.do === 'read') paintReading(box); else paintSkill(box, at.of); return [...box.childNodes]; }
+  return [
+    at.of ? backTo('skills', 'Skills') : backTo('crew', 'Crew'), titled(at.of ?? 'Skills', skills.all && !at.of ? mainButton('Add', add, { 'aria-label': 'Add a skill', 'aria-haspopup': 'menu' }) : ''),
+    skills.error ? failed(skills.error, load) : !skills.all ? bones('Looking for skills', 5) : [
+      h('p', { class: 'quiet' }, 'A skill is a folder of instructions for one kind of work, such as how you review a change. A member with a skill reads it when the work calls for it.'),
+      skills.all.length ? list() : empty('No skill yet', 'Skills of Claude Code and Codex show up here by themselves. You can also write one, or fetch one from GitHub.', button('Write a skill', write))],
+  ];
 }
-
-const pages = inside('skills', paint);
-page.again = pages.again;
-
-addSection({ id: 'skills', title: 'Skills', order: 14, live: false, draw(box) {
-  if (app.me.device) return box.append(h('h2', {}, 'Skills'), h('p', {}, 'Skills are added and given to members on the computer that OpenTeam runs on.'));
-  pages.open(box);
-  load();
-} });

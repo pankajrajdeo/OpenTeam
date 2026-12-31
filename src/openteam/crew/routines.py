@@ -104,16 +104,16 @@ def check_schedule(value, now: float, looks_first: bool = False) -> dict:
         if not looks_first:
             raise _refuse("invalid", "Every few minutes is only for a routine that looks first.")
         if isinstance(minutes, bool) or not isinstance(minutes, int) or not 5 <= minutes <= 59:
-            raise _refuse("invalid", "The number of minutes must be from 5 to 59.")
+            raise _refuse("invalid", "The number of minutes must be from 5 to 59.", field="minutes")
         return {"every": every, "minutes": minutes}
     if every == "hours":
         hours = value.get("hours")
         if isinstance(hours, bool) or not isinstance(hours, int) or not 1 <= hours <= 168:
-            raise _refuse("invalid", "The number of hours must be from 1 to 168.")
+            raise _refuse("invalid", "The number of hours must be from 1 to 168.", field="hours")
         return {"every": every, "hours": hours}
     out = {"every": every, "at": str(value.get("at") or "")}
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", out["at"]):
-        raise _refuse("invalid", "Give the time of day, such as 09:00.")
+        raise _refuse("invalid", "Give the time of day, such as 09:00.", field="at")
     if every == "week":
         day = value.get("day")
         if isinstance(day, bool) or day not in range(7):
@@ -123,9 +123,9 @@ def check_schedule(value, now: float, looks_first: bool = False) -> dict:
         try:
             out["date"] = date.fromisoformat(str(value.get("date"))).isoformat()
         except ValueError:
-            raise _refuse("invalid", "Give the date.") from None
+            raise _refuse("invalid", "Give the date.", field="date") from None
         if not following(out, now):
-            raise _refuse("invalid", "That time has passed. Choose a later one.")
+            raise _refuse("invalid", "That time has passed. Choose a later one.", field="date")
     return out
 
 
@@ -219,11 +219,11 @@ class Routines:
         text = redact(_text(text, "text"))
         to = None if to in (None, "", "crew") else str(to)
         if to and to.lower() not in {t.lower() for t in self.targets()}:
-            raise _refuse("invalid", f"There is no member {to!r}.", allowed=self.targets())
+            raise _refuse("invalid", f"There is no member {to!r}.", allowed=self.targets(), field="to")
         project = project or None
         folders = config.load()["projects"]
         if project and project not in folders:
-            raise _refuse("unknown_project", f"No project {project!r}.", 404, allowed=list(folders))
+            raise _refuse("unknown_project", f"No project {project!r}.", 404, allowed=list(folders), field="project")
         access = access or "read"
         if access not in ("read", "ask"):
             raise _refuse("invalid", "A routine may only read, or ask before each change.", allowed=("read", "ask"))
@@ -238,7 +238,7 @@ class Routines:
             if p.scope != "web" or p.device:
                 raise _refuse("only_here", "Set what is looked at on the computer.", 403)
             if not project:
-                raise _refuse("invalid", "Only a routine with a project can look first.")
+                raise _refuse("invalid", "Only a routine with a project can look first.", field="project")
             look = looks.check(look, self._folder(project))
         if until:
             old = self._get(id)["until"] if id is not None else None
@@ -246,16 +246,16 @@ class Routines:
         now = self.clock()
         schedule = check_schedule(when, now, bool(look))
         if until and schedule["every"] == "once":
-            raise _refuse("invalid", "A goal needs more than one run. Choose how often.")
+            raise _refuse("invalid", "A goal needs more than one run. Choose how often.", field="every")
         if look and schedule["every"] == "once":
-            raise _refuse("invalid", "Something that runs once does not look first. Choose how often.")
+            raise _refuse("invalid", "Something that runs once does not look first. Choose how often.", field="every")
         values = {"name": name, "text": text, "target": to, "project": project, "access": access, "place": place, "same": int(bool(same)),
                   "schedule": json.dumps(schedule), "look": json.dumps(look) if look else None,
                   "until": json.dumps(until) if until else None}
         with self.db.tx():
             taken = self.db.one("SELECT id FROM routines WHERE name=? COLLATE NOCASE", name)
             if taken and taken["id"] != id:
-                raise _refuse("bad_name", f"There is a routine named {name!r} already. Choose another name.")
+                raise _refuse("bad_name", f"There is a routine named {name!r} already. Choose another name.", field="name")
             if id is None:
                 id = self.db.insert("routines", **values, next=following(schedule, now), created=now)
             else:

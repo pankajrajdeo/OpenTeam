@@ -191,13 +191,13 @@ class Pairing:
             typed = re.sub(r"[\s-]", "", str(typed or "")).upper()
             if not self.code or time.time() > self.until:
                 raise Refused("code_over", "This code is no longer valid.", 401,
-                              next="On the computer, open Settings > Phone and show a new code.")
+                              next="On the computer, open Settings > Phone and chat apps > Your phone and show a new code.")
             if not secrets.compare_digest(typed.encode(), self.code.encode()):
                 self.tries += 1
                 if self.tries >= CODE_TRIES:
                     self.code = None
                     raise Refused("code_over", "Too many wrong tries, so this code has ended.", 401,
-                                  next="On the computer, open Settings > Phone and show a new code.")
+                                  next="On the computer, open Settings > Phone and chat apps > Your phone and show a new code.")
                 raise Refused("bad_code", "That code is not right. Check it and type it again.", 401)
             self.code = None
 
@@ -297,7 +297,7 @@ class PhoneHandler(Handler):
         row = self._device()
         if not row:
             raise Refused("unauthorized", "This phone is not paired.", 401,
-                          next="On the computer, open Settings > Phone and show a code.")
+                          next="On the computer, open Settings > Phone and chat apps > Your phone and show a code.")
         return Principal("web", device=row["id"])
 
     def _send(self, status, body, kind="application/json", cookie=None, **more):

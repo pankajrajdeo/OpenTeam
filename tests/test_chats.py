@@ -443,7 +443,7 @@ def test_connecting_slack_and_telegram_from_the_page(stage, page, monkeypatch, c
         status, got = call(stage, "/api/channels/slack/channels", None, page)
         assert got["channels"] == [{"id": "G1", "name": "crew-shop", "gone": False, "project": None, "access": "read"}]
         status, got = call(stage, "/api/channels/slack/channels/G1", {"project": "my-app", "access": "ask"}, page)
-        assert status == 400 and "Decide from here" in got["error"]["message"]
+        assert status == 400 and "Say yes from Slack" in got["error"]["message"]
         status, got = call(stage, "/api/channels/slack/decide", {"on": True}, page)
         assert got["slack"]["decide"] and stage.core._setting("decide_from") == ["slack"]
         call(stage, "/api/channels/slack/channels/G1", {"project": "my-app", "access": "ask"}, page)

@@ -1116,6 +1116,10 @@ def test_a_named_member_works_everywhere(stage, repo, home):
     refused("harness_unavailable", core.say_in_thread, WEB, origin_ref="web:2", text="x", to=["bea"])
 
 
+def test_a_refusal_names_the_field_of_the_form_it_is_about(stage):
+    assert refused("bad_name", stage.core.save_member, WEB, name="two words", harness="claude").body()["field"] == "name"
+
+
 def test_member_names_and_rights(stage):
     core = stage.core
     core.save_member(WEB, name="Ada", harness="claude")

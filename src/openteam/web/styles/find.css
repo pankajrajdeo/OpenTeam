@@ -1,0 +1,20 @@
+/* Cmd-K, and the list of keys. */
+.palette { display: none; grid-template-rows: auto minmax(0, 1fr) auto; width: min(600px, calc(100vw - 32px)); max-height: min(560px, calc(100dvh - 32px)); margin-top: min(12dvh, 96px); padding: 0; overflow: hidden; transition: none; transform: none; opacity: 1; }
+.palette[open] { display: grid; }
+.palette::backdrop { transition: none; opacity: 1; }
+.palette > .with-i { border-bottom: 1px solid var(--line); } .palette > .with-i > svg { left: var(--s16); }
+.palette input { min-height: 52px; padding-left: 44px; border: 0; border-radius: 0; background: none; font-size: var(--t16); outline-offset: -3px; }
+.palette input:focus-visible { outline: none; } .palette > .with-i:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
+.palette [role="listbox"] { padding: var(--s4) var(--s8) var(--s8); overflow-y: auto; overscroll-behavior: contain; }
+.palette h3 { padding: var(--s12) var(--s8) var(--s4); color: var(--quiet); font-size: var(--t13); font-weight: 500; }
+.palette > p { padding: var(--s16); }
+.go { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s12); min-height: 40px; padding: 6px var(--s8); border-radius: var(--r-in); line-height: 1.4; cursor: pointer; }
+.go > svg { color: var(--quiet); } .go .what { display: grid; min-width: 0; } .go .what > span { color: inherit; font-size: var(--t14); } .go small { color: var(--quiet); font-size: var(--t13); }
+.go[aria-selected="true"] { background: var(--chosen); }
+
+dialog:has(> .keylist) { width: min(640px, calc(100vw - 32px)); }
+.keylist { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s24); margin: var(--s16) 0; }
+.keylist h3 { margin-bottom: var(--s4); } .keylist dl > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: baseline; gap: var(--s8); padding: var(--s4) 0; }
+.keylist dt { display: flex; gap: var(--s4); } .keylist kbd { display: inline-block; min-width: 24px; padding: 5px 6px; border-radius: 4px; background: var(--hover); color: var(--text); text-align: center; white-space: nowrap; }
+@media (pointer: coarse) { .go { min-height: 44px; } .keylist kbd { display: inline-block; } }
+@media (forced-colors: active) { .go[aria-selected="true"] { outline: 2px solid Highlight; } .palette { border: 1px solid; } }

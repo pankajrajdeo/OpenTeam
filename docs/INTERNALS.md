@@ -35,7 +35,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `server/mcp.py` | Tool definitions and JSON-RPC, over `core` |
 | `server/bridge.py` | `openteam stdio` |
 | `channels/door.py` | What the chat apps share: the client of `/api/*`, saved state and link codes, commands and names, progress, cards, files and deliveries |
-| `channels/settings.py` | The routes behind Settings > Chat apps (page only, on this computer) |
+| `channels/settings.py` | The routes behind Settings > Phone and chat apps (page only, on this computer) |
 | `channels/slack.py`, `channels/teams.py`, `channels/telegram.py` | The process of each chat app. HTTP clients of `/api/*` only |
 | `channels/teams_places.py` | Teams in channels and group chats: where the bot is, what is said there, reading again what was missed |
 | `channels/project_channel.py` | The crew in a channel that belongs to a project. Slack and Teams |
@@ -157,7 +157,7 @@ All routes that change something are for the page on this computer only.
 
 **Who has it.** `POST /api/give {what: skills|tools, name, members}` changes the lists of the members.
 
-**The page.** `web/views/settings/inside.js` gives a section pages of its own (`#settings=tools&of=linear`). `kit.js` and `styles/kit.css` stand in for the parts of the new look until it is here.
+**The page.** `web/views/settings/map.js` names the pages and their groups, `finds.js` what the search finds. A page is a module with `draw(at)` and, when it needs them, `enter(at)`, `tick(at)`, `title(at)` and `live`; it has an address of its own (`#settings=tools&of=linear`). `page.js` holds what they share: the head, a line with a control, reading from the server, what went wrong, undo. `views/find/` is Cmd-K and the list of keys.
 
 ## Saved teams
 

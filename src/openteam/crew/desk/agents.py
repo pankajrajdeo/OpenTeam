@@ -50,7 +50,7 @@ class Agents:
             return {**out, "ok": True}
         plan, org = str(who.get("plan") or "").lower(), who.get("org") or ""
         if not who.get("signed_in"):
-            return {**out, "why": "OpenTeam could not see what kind of login this is. Sign in again under Logins, or choose an API key login."}
+            return {**out, "why": "OpenTeam could not see what kind of login this is. Sign in again under Accounts, or choose an API key login."}
         if not any(word in plan for word in ("team", "enterprise", "business")):
             return {**out, "why": "This is a personal subscription. Its terms do not allow answering for other people. Choose an API key, "
                                   "Bedrock or Vertex login, or a Team or Enterprise login."}
@@ -78,35 +78,35 @@ class Agents:
         new["confirmed"] = old["confirmed"] if old else None
         name = str(new.get("name") or "").strip()
         if not re.fullmatch(r"[\w][\w .\-]{0,39}", name):
-            raise refuse("A name has up to 40 letters, digits, spaces, dots and dashes.")
+            raise refuse("A name has up to 40 letters, digits, spaces, dots and dashes.", field="name")
         others = [a for a in self.agents() if not old or a["id"] != old["id"]]
         if any(a["name"].lower() == name.lower() for a in others):
-            raise refuse(f"There is a channel agent called {name} already.")
+            raise refuse(f"There is a channel agent called {name} already.", field="name")
         if new["app"] not in APPS:
             raise refuse("A channel agent works in Slack, in Teams or in a Telegram group.")
         channel, core = str(new["channel"] or "").strip(), str(new["core"] or "").strip()
         if channel:
             if any(a["app"] == new["app"] and channel in (a["channel"], a["core"]) for a in others):
-                raise refuse("Another channel agent uses this channel already.")
+                raise refuse("Another channel agent uses this channel already.", field="channel")
             if channel == core:
-                raise refuse("The channel it answers in and the channel of the core team must be two channels.")
+                raise refuse("The channel it answers in and the channel where your team is asked must be two channels.", field="core")
             if channel in self.chat(new["app"]).get("channels", {}):
-                raise refuse("This channel is connected to your crew under Chat apps. Disconnect it there first: "
-                             "what people write here must not reach your crew.")
+                raise refuse("This channel is connected to your crew under Phone and chat apps. Disconnect it there first: "
+                             "what people write here must not reach your crew.", field="channel")
         if core and any(a["app"] == new["app"] and a["channel"] == core for a in others):
-            raise refuse("The core channel is one that another channel agent answers in. Choose a private channel.")
+            raise refuse("Your team would be asked in a channel that another channel agent answers in. Choose a private channel.", field="core")
         if new["trigger"] not in ("every", "mention") or new["task"] not in ("answer", "sort") or new["review"] not in ("always", "sure"):
             raise refuse("That choice is not known.")
         for key, (low, high) in NUMBERS.items():
             if isinstance(new[key], bool) or not isinstance(new[key], int) or not low <= new[key] <= high:
-                raise refuse(f"{key.replace('_', ' ').capitalize()} must be a whole number from {low} to {high}.")
+                raise refuse(f"{key.replace('_', ' ').capitalize()} must be a whole number from {low} to {high}.", field=key)
         if not isinstance(new["deciders"], list):
             raise refuse("The people who decide must be a list.")
         new["deciders"] = list(dict.fromkeys(str(u).strip() for u in new["deciders"] if str(u).strip()))[:50]
         if core and not new["deciders"] and self.linked_user(new["app"]):
             new["deciders"] = [self.linked_user(new["app"])]
         if core and not new["deciders"]:
-            raise refuse("Choose who of the core channel may decide, or link yourself under Chat apps first.")
+            raise refuse("Choose who may decide, or link yourself to this chat app first.", field="deciders")
         for key in ("member", "model", "effort", "account"):
             new[key] = str(new[key]) if new[key] else ("" if key == "member" else None)
         if not new["member"] and not new["harness"]:
@@ -114,7 +114,7 @@ class Agents:
         engine = self.engine(new)
         why = self.answerable(engine["harness"])
         if why:
-            raise refuse(f"This coding agent cannot be used for a channel. {why}")
+            raise refuse(f"This coding agent cannot be used for a channel. {why}", field="harness")
         if not new["member"]:
             try:
                 self.core.adapters.validate(engine["harness"], engine["model"], engine["effort"])
@@ -125,7 +125,7 @@ class Agents:
             new["confirmed"] = {"login": found["login"], "org": found["org"], "at": self.now()}
             found = self.login(engine["harness"], engine["account"], new["confirmed"])
         if not found["ok"]:
-            raise refuse(found["why"], "login_not_allowed")
+            raise refuse(found["why"], "login_not_allowed", field="account")
         new["sources"] = self.check_sources(new["sources"])
         data = json.dumps({k: new[k] for k in DEFAULTS})
         with self.db.tx():
@@ -167,17 +167,17 @@ class Agents:
             out.append(getattr(error, "message", str(error)))
         saved = self.chat(agent["app"])
         if not saved.get(CONNECTED[agent["app"]]):
-            out.append(f"Connect {APPS[agent['app']]} under Chat apps first.")
+            out.append(f"Connect {APPS[agent['app']]} under Phone and chat apps first.")
         elif not saved.get("on"):
-            out.append(f"{APPS[agent['app']]} is switched off under Chat apps.")
+            out.append(f"{APPS[agent['app']]} is switched off under Phone and chat apps.")
         elif agent["app"] == "teams":      # it can only post where it was added
             out += [f"The bot is not in {where} any more, or was never added. Add the app to that team or chat again."
-                    for where, ident in (("the channel it answers in", agent["channel"]), ("the core team's channel", agent["core"]))
+                    for where, ident in (("the channel it answers in", agent["channel"]), ("the channel where your team is asked", agent["core"]))
                     if ident and ident not in (saved.get("places") or {})]
         missing = self.missing_scopes(agent)
         if missing:
             out.append(f"The Slack app lacks {', '.join(missing)}. Add them at api.slack.com/apps, under OAuth and Permissions and "
-                       "Event Subscriptions, install the app again and reconnect it under Chat apps.")
+                       "Event Subscriptions, install the app again and reconnect it under Phone and chat apps.")
         return out
 
     def missing_scopes(self, agent) -> list[str]:

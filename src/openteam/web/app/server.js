@@ -32,5 +32,5 @@ export async function api(path, body, { patience = body ? 0 : PATIENCE } = {}) {
   if (reply.ok && data !== undefined) return data;
   const e = data?.error ?? {};
   if (reply.status === 401) hooks.signedOut();
-  throw Object.assign(new Error(said(path, reply.ok ? 500 : reply.status, e)), { status: reply.status, code: e.code });
+  throw Object.assign(new Error(said(path, reply.ok ? 500 : reply.status, e)), { status: reply.status, code: e.code, field: e.field });
 }

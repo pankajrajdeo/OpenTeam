@@ -157,7 +157,7 @@ def cli(args) -> int:
             waiting = f", {a['waiting']} waiting for you" if a["waiting"] else ""
             print(printable(f"{a['name']}: {'on' if a['on'] else 'off'}, {a['app']} {a['channel'] or '(no channel)'}{waiting}"))
         if not found:
-            print("No channel agent yet. Make one on the page, under Settings, Channel agents.")
+            print("No channel agent yet. Make one on the page, under Settings, Phone and chat apps, Channel agents.")
         return 0
     if not args.name:
         raise Failed(f"say which one: openteam desk {args.action} NAME")

@@ -1,4 +1,4 @@
-"""Settings > Chat apps: connect Slack, Teams and Telegram from the page, on the computer itself only.
+"""Settings > Phone and chat apps: connect Slack, Teams and Telegram from the page, on the computer itself only.
 
 It saves what each chat app's own `setup` saves and starts or stops its process. A token comes in once, is checked with
 the app's service and written for this user only (mode 0600); it is never sent back and never logged.
@@ -237,7 +237,7 @@ def _set_channel(call, ident):
     if access not in ("read", "ask"):
         raise refuse("A channel is read only or asks first.")
     if access == "ask" and "slack" not in call.core._setting("decide_from", []):
-        raise refuse("Turn on Decide from here first. Without it nobody could say yes in Slack.")
+        raise refuse("Switch on Say yes from Slack first. Without it nobody could allow a step there.")
     channels = {k: v for k, v in saved.get("channels", {}).items() if k != ident}
     choices = {k: v for k, v in saved.get("access", {}).items() if k != ident}
     if project:
