@@ -18,6 +18,7 @@ const details = new Map();          // `id/state` of a step: its details
 
 /* ---------- steps ---------- */
 
+const WANTED = { read: 'Wanted to read', edit: 'Wanted to change', search: 'Wanted to search', tool: 'Wanted to use', image: 'Wanted to look at' };      // not allowed, so not done
 const VERBS = { command: '', read: 'Read', edit: 'Changed', search: 'Searched', web: '', tool: 'Used', plan: '', think: '', agent: '', image: 'Looked at', say: '' };
 const NOW = { read: 'Reads', edit: 'Changes', search: 'Searches', tool: 'Uses', image: 'Looks at' };
 const DOES = { ...NOW, command: 'Runs', agent: 'Waits for' };
@@ -48,7 +49,7 @@ const wasAsked = (step, room) => step.key != null && (room.approvals ?? []).some
 
 function stepRow(step, room) {
   const running = step.state === 'running';
-  const verb = (running && NOW[step.kind]) || VERBS[step.kind];
+  const verb = (running && NOW[step.kind]) || (step.state === 'denied' && WANTED[step.kind]) || VERBS[step.kind];
   const code = ['command', 'read', 'edit', 'search'].includes(step.kind);
   const line = [running ? ring() : icon(step.kind), h('span', { class: 'does' }, verb ? `${verb} ` : '', h('span', { class: code ? 'mono' : null, dir: 'auto' }, visible(step.title))),
     plusMinus(step), h('span', { class: 'end' }, ENDED[step.state] ?? (wasAsked(step, room) ? 'allowed by you' : ''))];

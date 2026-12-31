@@ -381,8 +381,9 @@ class Turns:
             self.core._speak(room, run, turn["seat"], whole, to[0] if to else None)
         if answer.get("findings"):
             notes.record(self.core, turn, answer)
-        if denied:
-            self._notice(turn, f"{turn['seat']} was denied: {_names(sorted(set(denied)))}.")
+        # What the person refused, the person knows; the step says it too.
+        if denied and not self.db.one("SELECT 1 FROM approvals WHERE turn=? AND state='denied'", turn["id"]):
+            self._notice(turn, f"{turn['seat'][:1].upper()}{turn['seat'][1:]} was not allowed to use: {_names(sorted(set(denied)))}.")
         self.core._turn_state(turn["id"], "done", error=None)
 
     def _notice(self, turn: dict, text: str, to=(), reply_to=None) -> None:

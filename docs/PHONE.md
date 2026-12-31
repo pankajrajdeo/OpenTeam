@@ -6,7 +6,7 @@ The same page, on your phone, over your own [Tailscale](https://tailscale.com) n
 
 On the computer, open Settings > Phone and chat apps > Your phone. It shows four steps with a tick each, opens the first one that does not hold yet, says what to do there, and checks again by itself while the page is open.
 
-1. **Tailscale is installed** on the computer.
+1. **Install Tailscale** on the computer.
 2. **Signed in to Tailscale.** Install it on the phone too, and sign in on both with the same account.
 3. **Name and certificate ready.** In the Tailscale admin console, under DNS, switch on **MagicDNS** and **HTTPS certificates**.
 4. **Scan this code.** Switch **Open for your phone** on (or run `openteam remote on`), choose **Show a code** and scan it with the phone, or open the address there and type the code. A code works once, for ten minutes, and ends after five wrong tries.
