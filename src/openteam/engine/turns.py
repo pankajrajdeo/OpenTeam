@@ -18,6 +18,7 @@ from ..projects.links import strange
 from ..projects.states import BRIEF
 from ..system import config
 from ..system.config import CHATS
+from ..system.processes import free_memory
 from ..system.redact import redact
 from . import interrupt, pause, prompts
 from .db import ACTIVE, TEAM_RUNS
@@ -29,6 +30,7 @@ log = logging.getLogger("openteam")
 # Where a turn belongs: the project it takes a place of, and the conversation.
 PLACE = "coalesce(r.project, r.cwd) project, coalesce(r.parent_room, r.id) talk"
 ATTEMPTS = 2              # for read-only turns
+LOW_MEMORY = 1 << 30      # bytes: with less free, no further turn begins while another one is at work
 FULL = "The limit of this account is used up. Wait until it has room again, or choose another account or model for this member. "
 INTERRUPTED = ("An earlier attempt at this turn was interrupted and its outcome is unknown. Some of the work may "
                "already be done: check before you repeat anything.")
@@ -85,6 +87,8 @@ class Turns:
     def full(self, turn: dict, there: list[dict] | None = None) -> str | None:
         """Why there is no place for a turn, in words for the person. One project never has all places: another one can always begin soon."""
         places, there = int(config.load()["limits"]["parallel_turns"]), self._at_work() if there is None else there
+        if there and (free := free_memory()) and free[0] < LOW_MEMORY:         # one always begins: a computer that is short of memory still works
+            return "Starts when there is more free memory."
         most, project = places - places // 4, turn.get("project") or self.db.value(f"SELECT {PLACE} FROM main.rooms r WHERE id=?", turn["room"])
         others = places if len(there) >= places else most if sum(t["project"] == project for t in there) >= most else 0
         where = " in this project" if others == most < places else ""

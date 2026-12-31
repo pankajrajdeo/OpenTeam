@@ -44,6 +44,7 @@ runs_per_hour = 40      # tasks begun in an hour
 auto_per_day = 60       # tasks that begin by themselves, such as routines, in 24 hours
 parallel_turns = 8      # CLI processes at the same time, at most three quarters of them for one project; more work waits in line
 tasks_at_once = 3       # tasks of shared work at the same time, for each login and over all conversations
+tool_calls = 500        # calls of the members of one piece of work after your last word in it; then you are asked whether it goes on
 
 [slack]
 runs_per_day = 40       # tasks begun from Slack in a day

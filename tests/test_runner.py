@@ -42,6 +42,20 @@ def test_neither_a_leftover_child_nor_a_large_prompt_holds_the_turn(tmp_path):
     assert result.text == "ok"
 
 
+def test_a_child_that_left_the_group_of_its_parent_is_stopped_with_the_turn(tmp_path):
+    code = "import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', 'import os, time; os.setsid(); print(os.getpid(), flush=True); time.sleep(60)'], stdout=sys.stdout); time.sleep(60)"
+    leader = subprocess.Popen([sys.executable, "-c", code], start_new_session=True, stdout=subprocess.PIPE, text=True)
+    child = int(leader.stdout.readline())
+    try:
+        assert os.getpgid(child) != leader.pid               # the group of the turn does not reach it
+        processes.kill_group(leader.pid, leader)
+        assert gone(child)
+    finally:
+        leader.stdout.close()
+        if not gone(child):
+            os.kill(child, 9)
+
+
 def test_a_silent_turn_ends_and_names_what_hangs(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "SILENT_S", 1)
     result, _ = turn(tmp_path, "claude", "[[fake do=sleep 60]]", write=True)

@@ -27,6 +27,12 @@ os.environ["OPENTEAM_GH_BIN"] = str(Path(__file__).parent / "fakes" / "gh")
 os.environ["FAKE_GH"] = tempfile.mkdtemp(prefix="openteam-gh-")
 
 
+@pytest.fixture(autouse=True)
+def enough_memory(monkeypatch):
+    """No turn waits for memory because the computer of the test is short of it: the one test that wants that sets its own reading."""
+    monkeypatch.setattr("openteam.engine.turns.free_memory", lambda: (1 << 40, 1 << 41))
+
+
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))

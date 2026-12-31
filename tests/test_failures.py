@@ -31,6 +31,17 @@ def test_a_failed_turn_is_retried_only_where_that_is_safe(stage, repo):
     assert result["state"] == "failed" and len(stage.turns) == 7 and "made.py" in result["notices"][-1]
 
 
+def test_a_failure_gets_a_name_and_says_what_to_do_and_an_unknown_one_stays_as_it_is(stage, repo):
+    stage.act = lambda seat, spec, tools: TurnResult("auth", error="Not logged in. Please run /login")
+    room = stage.start().team(repo, "a")["room"]
+    assert stage.finish(room)["state"] == "failed"
+    shown = stage.core.room(OWNER, room)
+    assert shown["runs"][-1]["why"]["reason"] == shown["turns"][-1]["why"]["reason"] == "auth" and "Settings > Accounts" in shown["runs"][-1]["why"]["next"]
+    stage.act = lambda seat, spec, tools: TurnResult("failed", error="boom")
+    other = stage.start().team(repo, "a")["room"]
+    assert stage.finish(other)["state"] == "failed" and "why" not in stage.core.room(OWNER, other)["runs"][-1]
+
+
 def test_cancel_wakes_who_waits_and_the_conversation_goes_on(stage, repo):
     release = threading.Event()
     stage.act = lambda seat, spec, tools: release.wait(20) and "late"

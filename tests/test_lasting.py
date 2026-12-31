@@ -53,6 +53,49 @@ def test_a_writer_in_a_copy_goes_on_by_itself_twice_and_then_asks(stage, repo, h
         after.stop()
 
 
+def test_a_turn_that_goes_round_in_circles_or_makes_very_many_calls_is_stopped_and_asked_about(stage, repo, home):
+    configure(home, repo, limits={"tool_calls": 10})
+
+    def act(seat, spec, tools):
+        turn = len(stage.turns)
+        for n in range({1: 3, 2: 5, 3: 12}.get(turn, 0)):
+            command = {1: "npm test", 2: f"make {n}", 3: f"cat {n}"}[turn]
+            tools.step({"key": f"{turn}-{n}", "kind": "command", "title": command, "state": "failed" if turn == 2 else "done",
+                        "detail": {"command": command, "output": f"{n} failing in 0.{n}s" if turn == 1 else "", "exit": int(turn == 2)}})     # the time a test took is no news
+        time.sleep(10) if turn < 4 else None
+        return "finally"
+    stage.act = act
+    stage.start()
+    room = stage.team(repo, "a")["room"]
+    for words in ("the same thing 3 times", "last 5 steps all failed", "10 calls since you last wrote"):      # a call counts once
+        question = until(lambda: stage.core.result(OWNER, room)["questions"])[0]["text"]
+        assert words in question and question.endswith("Shall A go on?"), question
+        stage.core.say(WEB, room, text="Stop" if words.startswith("10") else "Go on")
+        until(lambda: not stage.core.result(OWNER, room)["questions"])
+    assert stage.finish(room)["state"] == "cancelled" and len(stage.turns) == 3       # "Stop" is a stop, not a loss
+    assert "You were interrupted: you seemed to be going in circles" in stage.prompts("a")[1] and "lets you go on" in stage.prompts("a")[1]
+
+
+def test_no_further_turn_begins_while_memory_is_short_and_one_that_takes_very_much_is_asked_about(stage, repo, monkeypatch):
+    monkeypatch.setattr("openteam.engine.turns.free_memory", lambda: (200 << 20, 16 << 30))
+    release = threading.Event()
+    stage.act = lambda seat, spec, tools: release.wait(10) and "done"
+    stage.start()
+    room = stage.team(repo, "a", "b")["room"]
+    until(lambda: len(stage.turns) == 1)                          # one always begins
+    time.sleep(1.5)
+    [waiting] = [t for t in stage.core.room(OWNER, room)["turns"] if t["state"] == "queued"]
+    assert len(stage.turns) == 1 and waiting["waits"] == "Starts when there is more free memory."
+    monkeypatch.setattr("openteam.engine.turns.free_memory", lambda: (8 << 30, 16 << 30))
+    until(lambda: len(stage.turns) == 2)
+    monkeypatch.setattr("openteam.crew.stall.tree_memory", lambda pids: {pid: 20 << 30 for pid in pids})
+    turn = stage.core.db.value("SELECT id FROM turns WHERE seat='a'")
+    stage.core.steps.watch.memory({turn: 4242})
+    question = until(lambda: stage.core.result(OWNER, room)["questions"])[0]["text"]
+    assert question.startswith("A takes 20.0 GB of memory, with what it started.") and "Shall A go on" in question
+    release.set()
+
+
 def test_what_may_have_gone_out_is_never_sent_again_without_the_person(stage, repo, home):
     room = apart(stage, repo, home)
     after = killed(home, act=lambda stage, turn, spec: stage.core.steps.record(turn, {"key": "1", "kind": "command", "detail": {"command": "git push origin x"}}))

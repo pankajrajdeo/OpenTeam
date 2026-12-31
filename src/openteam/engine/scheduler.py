@@ -21,6 +21,7 @@ log = logging.getLogger("openteam")
 MARKER = "openteam"  # OPENTEAM_CHILD=openteam is in the environment of every CLI that a turn starts
 TICK_S = 1.0
 PULLS_S = 5.0
+MEMORY_LOOK_S = 10.0    # how often the memory of the turns at work is read
 
 
 class Scheduler:
@@ -31,6 +32,7 @@ class Scheduler:
         self.core, self.mcp_url, self.run_turn = core, mcp_url, run_turn
         self.kill_orphan = kill_orphan or (lambda *_: False)
         self.beat = time.monotonic()
+        self.memory_at = 0.0
         self.stopping = threading.Event()
         self.recovered = threading.Event()
         self.threads: list[threading.Thread] = []
@@ -125,6 +127,7 @@ class Scheduler:
                     if slept > 5:
                         self.core.slept(slept)
                     self.core.expire()
+                    self._memory()
                 if self.awake:
                     self.awake.end() if paused else self.awake.look()
                 self.beat = time.monotonic()
@@ -134,6 +137,16 @@ class Scheduler:
             with db.changed:
                 if db.commits == seen and not self.stopping.is_set():
                     db.changed.wait(TICK_S)
+
+    def _memory(self) -> None:
+        """A turn that takes very much memory with all it started is stopped, and the person asked whether it goes on."""
+        if time.monotonic() - self.memory_at < MEMORY_LOOK_S or not self.core.signals:
+            return
+        self.memory_at = time.monotonic()
+        ids = list(self.core.signals)
+        at_work = {r["id"]: r["pid"] for r in self.core.db.all(f"SELECT id, pid FROM main.turns WHERE state='running' AND pid IS NOT NULL AND id IN ({','.join('?' * len(ids))})", *ids)}
+        if at_work:
+            self.core.steps.watch.memory(at_work)
 
     def _take(self) -> tuple[int, threading.Event] | None:
         with self.core.db.changed:  # the signal exists before anyone can cancel the claimed turn
@@ -160,10 +173,13 @@ class Scheduler:
                 result = TurnResult("failed", error=f"internal error: {type(error).__name__}: {error}")
             now_tree = core.turn_tree(turn_id)
             core.states.turn_over(turn_id, now_tree)
+            why = core.steps.watch.take(turn_id)          # OpenTeam stopped it itself: it went round in circles, or took very much
             if self.stopping.is_set() and result.status == "cancelled":
                 core.interrupted(turn_id, now_tree, clean=True)
             elif result.status == "cancelled" and pause.since(core):
                 pause.stopped(core, turn_id, now_tree)
+            elif result.status == "cancelled" and why:
+                stall.stopped(core, turn_id, why, now_tree)
             else:
                 core.finish_turn(turn_id, result, now_tree)
         except Exception:
