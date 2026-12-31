@@ -474,6 +474,8 @@ ALLOW = ("click Allow in the question that names OpenTeam, or switch the folder 
 def _allow(reason: str) -> str:
     """What a person does about a folder that cannot be read."""
     from ..projects.folders import macos_decides
+    if macos_decides(reason) and "click Allow" in reason:
+        return "if you see no question, switch the folder on for OpenTeam in System Settings > Privacy & Security > Files and Folders."
     return ALLOW if macos_decides(reason) else "choose its folder again on the page, under Settings > Projects."
 
 

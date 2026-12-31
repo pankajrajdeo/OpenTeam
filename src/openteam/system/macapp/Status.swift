@@ -45,19 +45,35 @@ final class Status: NSObject, UNUserNotificationCenterDelegate {
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in self.look() }
     }
 
-    /// The mark in one colour, which macOS turns light or dark: three members and one person.
+    /// The mark in one colour, which macOS turns light or dark: an O of two halves, one of them paler.
     static func mark() -> NSImage {
         let mark = NSImage(size: NSSize(width: 17, height: 17), flipped: true) { _ in
-            NSColor.black.setFill()
-            for (x, y) in [(1.5, 1.5), (9.5, 1.5), (1.5, 9.5)] {
-                NSBezierPath(roundedRect: NSRect(x: x, y: y, width: 6.5, height: 6.5), xRadius: 2, yRadius: 2).fill()
-            }
-            NSBezierPath(ovalIn: NSRect(x: 9.5, y: 9.5, width: 6.5, height: 6.5)).fill()
+            let left = half([(9.8, 3.4), (3.4, 3.4), (3.4, 13.6), (8, 13.6)])
+            let right = half([(7.2, 13.6), (13.6, 13.6), (13.6, 3.4), (9.8, 3.4)])
+            let pale = NSColor.black.withAlphaComponent(0.5)
+            pale.setStroke()
+            right.stroke()
+            NSColor.black.setStroke()
+            left.stroke()
+            pale.setStroke()        // the pale half ends over the other one
+            NSGraphicsContext.current?.compositingOperation = .copy
+            half([(7.2, 13.6), (9.4, 13.6)]).stroke()
             return true
         }
         mark.isTemplate = true
         mark.accessibilityDescription = Program.name
         return mark
+    }
+
+    private static func half(_ points: [(Double, Double)]) -> NSBezierPath {
+        let path = NSBezierPath()
+        let all = points.map { NSPoint(x: $0.0, y: $0.1) }
+        path.move(to: all[0])
+        for (corner, next) in zip(all.dropFirst(), all.dropFirst(2)) { path.appendArc(from: corner, to: next, radius: 4.3) }
+        path.line(to: all[all.count - 1])
+        path.lineWidth = 3.8
+        path.lineCapStyle = .round
+        return path
     }
 
     @objc private func open() { page.show() }

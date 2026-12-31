@@ -1,6 +1,6 @@
 // Installed only where the page is served over HTTPS, that is, on a paired phone. It keeps no conversation: only the
 // few files of the page that says the computer cannot be reached.
-const SHELL = 'openteam-shell-4';
+const SHELL = 'openteam-shell-5';
 const FILES = ['/offline.html', '/app/theme.js', '/styles/tokens.css', '/styles/base.css', '/styles/parts.css', '/styles/pair.css', '/assets/icon.svg', '/assets/icon-192.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

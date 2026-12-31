@@ -11,7 +11,7 @@
 .tile:focus-visible::before { display: block; } .tile[aria-expanded="true"]::before { display: none; }
 .tile .one { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r); background: var(--mine, var(--chosen)); color: var(--on-m); font-size: var(--t12); font-weight: 600; }
 .tile.marked .one { background: none; }
-.tile.crew .one { --seat: var(--you); background: var(--text); color: var(--ground); }
+.tile.crew .one { background: var(--text); color: var(--ground); }
 .tile.m1 { --mine: var(--m1); } .tile.m2 { --mine: var(--m2); } .tile.m3 { --mine: var(--m3); } .tile.m4 { --mine: var(--m4); } .tile.m5 { --mine: var(--m5); } .tile.m6 { --mine: var(--m6); } .tile.m7 { --mine: var(--m7); } .tile.m8 { --mine: var(--m8); }
 .tile .full { display: none; max-width: 140px; } .tile[aria-pressed="true"] { padding-right: 12px; background: var(--field); } .tile[aria-pressed="true"] .full { display: block; }
 .tile .one img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; } .tile.away img { opacity: .45; }
