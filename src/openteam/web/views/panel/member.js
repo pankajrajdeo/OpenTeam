@@ -2,6 +2,7 @@
 import { h } from '../../parts/element.js';
 import { copyButton } from '../../parts/button.js';
 import { face } from '../../parts/face.js';
+import { blank } from './blank.js';
 import { keyed } from '../../parts/keyed.js';
 import { update as refill } from '../../parts/text.js';
 import { label, ticking, tokens, visible, when } from '../../parts/words.js';
@@ -49,10 +50,10 @@ export function memberPanel(roomId, name) {
   const turns = new Map();
   const update = () => {
     const one = crew().find((x) => x.name === name);
-    if (!one) { keyed(head, []); keyed(list, [{ key: 'gone', sign: '', make: () => h('p', { class: 'quiet' }, 'This member is not here any more.') }]); return; }
+    if (!one) { keyed(head, []); keyed(list, [{ key: 'gone', sign: '', make: () => blank('people', 'This member is not here any more', 'Open the overview to see who is at work.') }]); return; }
     keyed(head, [{ key: 'who', sign: `${program(one)}${!!one.now}${face(name).className}`, make: () => h('div', { class: 'card-head' }, face(name, 'big'), h('div', {}, h('p', {}, program(one), ' ', rights(one)), one.seat.role ? h('p', { class: 'quiet small', dir: 'auto' }, one.seat.role) : ''), actOf(one)) }]);
     const shown = one.turns.slice(-MOST).reverse();
-    keyed(list, shown.length ? shown.map((x) => ({ key: x.t.id, sign: '', make: () => { const made = turn(x); turns.set(x.t.id, made); return made.el; } })) : [{ key: 'none', sign: '', make: () => h('p', { class: 'quiet' }, 'Has not begun yet.') }]);
+    keyed(list, shown.length ? shown.map((x) => ({ key: x.t.id, sign: '', make: () => { const made = turn(x); turns.set(x.t.id, made); return made.el; } })) : [{ key: 'none', sign: '', make: () => blank('clock', 'Has not begun yet', 'Its work shows up here as soon as it starts.') }]);
     shown.forEach((x) => turns.get(x.t.id).update(x));
     const sum = {};
     for (const { t } of one.turns) for (const [key, n] of Object.entries(t.usage ?? {})) if (typeof n === 'number') sum[key] = (sum[key] ?? 0) + n;

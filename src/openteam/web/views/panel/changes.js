@@ -7,7 +7,7 @@ import { plusMinus } from '../../parts/diff.js';
 import { form } from '../../parts/field.js';
 import { keyed } from '../../parts/keyed.js';
 import { pick } from '../../parts/menu.js';
-import { bones, empty, failed, note } from '../../parts/notice.js';
+import { bones, failed, note } from '../../parts/notice.js';
 import { named, path } from '../../parts/path.js';
 import { state } from '../../parts/state.js';
 import { count, label, when } from '../../parts/words.js';
@@ -16,6 +16,7 @@ import { hooks } from '../../app/hooks.js';
 import { panelId } from '../../app/address.js';
 import { api } from '../../app/server.js';
 import { active, homeOf, rooms } from '../conversation/talk.js';
+import { blank } from './blank.js';
 import { bringButton, outcome, outcomeOf } from './bring.js';
 import { changed, lookAgain, readChanged, workRoom } from './changed.js';
 import { checksPart } from './checks.js';
@@ -154,8 +155,8 @@ function build(box, roomId, run) {
     const all = found.files;
     const { room } = homeOf(roomId) ?? { room: {} };
     keyed(end, [
-      ...(!found.git ? [{ key: 'none', sign: 'git', make: () => empty('Changes cannot be shown', 'This folder is not a git repository, so there is nothing to compare its files with. What was made in this conversation is under Files.') }]
-        : !all.length ? [{ key: 'none', sign: `${run}${found.copy}`, make: () => empty('No changed files', run ? 'What this work changed has been taken back or changed again since.' : found.copy ? `What your team changes in its separate copy of ${room.project ?? 'the project'} shows up here.` : 'What your team changes, and has not committed, shows up here.') }] : []),
+      ...(!found.git ? [{ key: 'none', sign: 'git', make: () => blank('diff', 'Changes need a git repository', 'This folder is not one. What was made here is under Files.') }]
+        : !all.length ? [{ key: 'none', sign: `${run}${found.copy}`, make: () => blank('diff', 'No changed files', run ? 'What this work changed has been taken back or changed again since.' : found.copy ? `What your team changes in its separate copy of ${room.project ?? 'the project'} shows up here.` : 'What your team changes, and has not committed, shows up here.') }] : []),
       ...(found.cut ? [{ key: 'cut', sign: '', make: () => h('p', { class: 'quiet small' }, 'More was changed than can be shown here.') }] : []),
       ...(all.length ? [{ key: 'help', sign: String(!!stepped), make: () => h('p', { class: 'quiet small keys' }, `Press a line number to write a remark on it. Keys: j and k for the next ${stepped ? 'step' : 'file'} and the one before, v for seen.`) }] : [])]);
   }

@@ -6,18 +6,18 @@ import { diagram, onLarge } from '../../parts/diagram.js';
 import { search } from '../../parts/field.js';
 import { keyed } from '../../parts/keyed.js';
 import { pick } from '../../parts/menu.js';
-import { empty, failed, note } from '../../parts/notice.js';
+import { failed, note } from '../../parts/notice.js';
 import { label, when, size } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { panelId } from '../../app/address.js';
 import { api } from '../../app/server.js';
 import { homeOf, rooms } from '../conversation/talk.js';
+import { blank } from './blank.js';
 import { changed, workRoom } from './changed.js';
 import { GROUP_ICONS, addresses, groupOf, kindName, opensHere, shownName } from './file-names.js';
 import { SHOW } from './kinds.js';
 
-const MANY = 12;             // from here on the list can be searched
 let whole = false;           // the full window stays while one goes from file to file
 
 export const idOf = (t) => (t.id ? panelId('stored', t.id) : panelId('file', t.room, t.path, t.line));
@@ -43,7 +43,8 @@ export function allFiles() {
   return [...out.values()].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || b.at - a.at || a.name.localeCompare(b.name));
 }
 
-const about = (f) => (f.who === 'human' ? 'You added it' : f.who ? [`${label(f.who)}, `, when(f.at)] : 'Changed in the project');
+// Who brought or made it, where that is known. A file that only git knows of has no second line.
+const about = (f) => (f.who === 'human' ? 'You added it' : f.who ? [`${label(f.who)}, `, when(f.at)] : null);
 
 /* ---------- one file ---------- */
 
@@ -128,11 +129,11 @@ const narrow = () => $('panel').clientWidth < 620;
 function build(box) {
   const all = h('div', { class: 'file-groups' });
   const words = h('p', { class: 'quiet small', role: 'status' });
-  const finder = search('Find a file', 'Find a file', { oninput: (e) => { find = e.target.value.trim().toLowerCase(); draw(); } });
+  const finder = search('Search files', 'Search files', { oninput: (e) => { find = e.target.value.trim().toLowerCase(); draw(); } });
   const list = h('nav', { class: 'file-index', 'aria-label': 'Files of this conversation' }, finder, words, all);
   const place = h('div', { class: 'file-open' });
   box.classList.add('files-view', 'flush');
-  box.append(list, place);
+  box.append(place, list);
   let open;
   let led = from;
 
@@ -140,18 +141,19 @@ function build(box) {
     const files = allFiles();
     const shown = find ? files.filter((f) => f.name.toLowerCase().includes(find)) : files;
     if (!files.length) find = '';
-    finder.hidden = files.length < MANY;
-    words.textContent = find ? `${shown.length} of ${files.length} files` : '';
+    finder.hidden = files.length < 2;
+    words.textContent = !find ? '' : shown.length ? `${shown.length} of ${files.length} files` : 'No file has that name.';
     words.hidden = !find;
     // Beside a list the first file is open, so that the place is not empty.
     const now = target ?? (narrow() ? null : files[0]?.target ?? null);
-    list.hidden = !files.length || (narrow() && !!target);
+    list.hidden = !files.length;
+    box.classList.toggle('stacked', narrow());
     const items = [];
     for (const f of shown) {
-      if (items.at(-1)?.group !== f.group) items.push({ key: f.group, group: f.group, sign: '', make: () => h('h3', {}, f.group) });
+      if (items.at(-1)?.group !== f.group) items.push({ key: f.group, group: f.group, sign: '', make: () => h('h2', {}, f.group) });
       const on = same(f.target, now);
       items.push({ key: idOf(f.target), group: f.group, sign: `${on}${f.at}`, make: () => h('button', { type: 'button', class: 'file-entry', 'data-open': idOf(f.target), 'aria-current': on ? 'true' : null, onclick: () => openFile(f.target) },
-        icon(GROUP_ICONS[f.group]), h('span', { class: 'what' }, h('b', { class: 'cut', dir: 'auto', title: f.target.path ?? f.name }, f.name), h('small', { class: 'cut' }, about(f)))) });
+        icon(GROUP_ICONS[f.group]), h('span', { class: 'what' }, h('b', { class: 'cut', dir: 'auto', title: f.target.path ?? f.name }, f.name), about(f) ? h('small', { class: 'cut' }, about(f)) : '')) });
     }
     keyed(all, items);
     if (!same(open, now) || open?.line !== now?.line || led !== from) {
@@ -160,8 +162,9 @@ function build(box) {
       const back = from || (narrow() && files.length) ? iconButton('back', from ? 'Back' : 'All files', () => hooks.panelBack(), { class: 'low panel-back' }) : null;
       place.replaceChildren(now ? showFile(now, now.files ? now.files.map((f) => ({ target: { ...f, files: now.files } })) : files, back) : '');
     } else place.firstElementChild?.look?.();
-    if (!files.length && !now) place.replaceChildren(empty('No files yet', 'Documents, tables, pictures and pages show up here when you add them or your team makes them.'));
-    place.hidden = !now && files.length > 0;
+    if (!files.length && !now) place.replaceChildren(blank('folder', 'No files yet', 'Add one to a message, or ask your team to make one.'));
+    place.hidden = !now && files.length > 0 && narrow();
+    if (!now && files.length && !narrow() && !place.childElementCount) place.replaceChildren(blank('folder', 'Open files show up here', 'Pick one in the list, or press a file name in the conversation.'));
     box.classList.toggle('alone', list.hidden || place.hidden);
   }
   return draw;
