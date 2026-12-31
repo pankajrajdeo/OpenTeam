@@ -52,6 +52,7 @@ details.more > * + * { margin-top: var(--s8); } details.more[open] { padding-bot
 :is(.long-form, dialog, #settings-body) .pick { margin-inline: calc(-1 * var(--s8)); }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s8); width: 100%; }
 .f.narrow { max-width: 280px; } #settings-body .stacked > .f { max-width: none; }
+.paste { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); } .paste code { min-width: 0; overflow-wrap: anywhere; }
 .memo { width: 100%; font: var(--t13)/1.6 var(--mono); } textarea.tall { min-height: 200px; }
 .picklist { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s8); } .picklist .pick > small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .foot { position: sticky; bottom: 0; z-index: var(--z-bar); justify-content: flex-end; padding: var(--s12) 0 calc(var(--s12) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--ground); }

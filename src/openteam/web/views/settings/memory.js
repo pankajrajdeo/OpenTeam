@@ -1,8 +1,8 @@
 // What the team remembers: Settings > Memory, and "remember: …" in the message box.
 import { $, h } from '../../parts/element.js';
-import { count, date, label, when } from '../../parts/words.js';
-import { button, iconButton, plainButton, submit, submitForGood } from '../../parts/button.js';
-import { toggle } from '../../parts/choice.js';
+import { capital, count, date, label, when, who } from '../../parts/words.js';
+import { button, copyButton, iconButton, plainButton, submit, submitForGood } from '../../parts/button.js';
+import { choices, toggle } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form } from '../../parts/field.js';
 import { pick } from '../../parts/menu.js';
@@ -10,11 +10,11 @@ import { note } from '../../parts/notice.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
-import { act, address, dropUndo, line, notYet, part, redraw, source, titled, undo, wrongAt } from './page.js';
+import { act, address, dropUndo, line, notYet, only, part, redraw, source, titled, undo, wrongAt } from './page.js';
 
 const DAY = /\s*\((\d{4}-\d\d-\d\d)(?:, ([^()]{1,60}))?\)$/;
 const OLD = 180 * 86400000;
-const DID = { added: 'Added', accepted: 'Proposed, and you said yes', replaced: 'Corrected', removed: 'Taken out', edited: 'Edited', tidied: 'Tidied', 'put back': 'Put back', 'taken from the project': 'Taken over from the folder of the project' };
+const DID = { added: 'Added', learned: 'Remembered by a member', accepted: 'Proposed, and you said yes', replaced: 'Corrected', removed: 'Taken out', edited: 'Edited', tidied: 'Tidied', 'put back': 'Put back', 'taken from the project': 'Taken over from the folder of the project' };
 
 let about = '';                  // the project it is about, '' for all
 let written = null;              // what is written while the whole is edited as text: { seen, text }
@@ -35,15 +35,33 @@ function turnTo(project) {
 const ASKED = /^remember(?:\s*:\s*|\s+that\s+)(\S[\s\S]*)$/i;
 export const toRemember = (text) => text.match(ASKED)?.[1].trim();
 
-export async function remember(text, project) {
-  const kept = await api('/api/memory/add', { project: project ?? null, text });
+// Over the message box: what was kept just now, with the way back.
+let gone = 0;
+function kept(words, project, takeBack) {
   const box = $('kept');
-  const undo = h('button', { type: 'button', class: 'b plain low', onclick: async () => { await api('/api/memory/take-out', { project: project ?? null, line: kept.line }); box.hidden = true; $('announce').textContent = 'Not remembered.'; } }, 'Undo');
-  box.replaceChildren(h('span', {}, `Remembered for ${project ?? 'every project'}.`), undo, h('a', { href: '#settings=memory', onclick: () => turnTo(project ?? '') }, 'See the memory'));
+  const undo = h('button', { type: 'button', class: 'b plain low', onclick: async () => {
+    try { await takeBack(); box.hidden = true; $('announce').textContent = 'Not remembered.'; } catch (error) { box.replaceChildren(h('span', { class: 'error', role: 'alert' }, error.message)); }
+  } }, 'Undo');
+  box.replaceChildren(h('span', {}, words), undo, h('a', { href: '#settings=memory', onclick: () => turnTo(project ?? '') }, 'See the memory'));
   box.hidden = false;
-  clearTimeout(remember.timer);
-  remember.timer = setTimeout(() => { if (!box.contains(document.activeElement)) box.hidden = true; }, 12000);
+  clearTimeout(gone);
+  gone = setTimeout(() => { if (!box.contains(document.activeElement)) box.hidden = true; }, 12000);
 }
+
+export async function remember(text, project) {
+  const done = await api('/api/memory/add', { project: project ?? null, text });
+  kept(`Remembered for ${project ?? 'every project'}.`, project, () => api('/api/memory/take-out', { project: project ?? null, line: done.line }));
+}
+
+// A member saved something by itself in the conversation that is open: `data` is the event of the server.
+export const memberRemembered = (data) => kept(`${capital(who(data.who))} remembered something for ${data.project ?? 'every project'}.`, data.project,
+  () => api(`/api/memory/history/${data.change}`, {}));
+
+// Why something waits for a yes, to stand behind "From Ada".
+const WHY = { others: 'in a conversation with other people’s words', web: 'after it had read the web', tools: 'after it had used other services',
+  'own agent': 'where your own coding agent had a part', many: 'after it had saved five things already', asked: 'as you chose to be asked each time' };
+export const whyWaits = (p) => [WHY[p.reason] ?? [p.read_web && 'after it had read the web', p.used_tools && 'after it had used other services'].filter(Boolean).join(', '),
+  p.cleaned && 'something that looked like a secret was taken out'].filter(Boolean).map((words) => `, ${words}`).join('');
 
 /* ---------- the settings page ---------- */
 
@@ -65,10 +83,10 @@ const changes = (lines) => h('ul', { class: 'gone-new' }, lines.filter(([, row])
 
 function proposal(p) {
   const key = `proposal ${p.id}`;
-  const text = h('textarea', { rows: 2, maxlength: 400, dir: 'auto', 'aria-label': 'What to remember', 'data-key': key }, p.text);
-  const from = [`Proposed by ${label(p.by)}`, p.project ? `for ${p.project}` : 'for every project', p.read_web && 'after it had read the web', p.used_tools && 'after it had used other services', p.cleaned && 'something that looked like a secret was taken out'].filter(Boolean).join(', ');
+  const text = h('textarea', { rows: p.note ? 8 : 2, maxlength: p.note ? null : 400, dir: 'auto', 'aria-label': p.note ? `The note ${p.title || p.note}` : 'What to remember', 'data-key': key }, p.text);
+  const from = `From ${p.by === 'your own agent' ? p.by : label(p.by)}, ${p.project ? `for ${p.project}` : 'for every project'}${whyWaits(p)}`;
   return h('li', { class: 'awaits' },
-    p.rewrite ? [h('b', {}, `A shorter memory for ${p.project}`), p.why ? h('p', {}, p.why) : '', changes(p.difference)] : text,
+    p.rewrite ? [h('b', {}, `A shorter memory for ${p.project}`), p.why ? h('p', {}, p.why) : '', changes(p.difference)] : [p.note ? h('b', { dir: 'auto' }, `Note: ${p.title || p.note}`) : '', text],
     !p.rewrite && p.replaces ? h('p', { class: 'quiet small' }, 'Instead of: ', h('s', {}, p.replaces.replace(/^- /, ''))) : '',
     !p.rewrite && p.why ? h('p', { class: 'quiet small' }, `Why: ${p.why}`) : '',
     h('p', { class: 'quiet small' }, `${from}. `, p.room ? h('a', { href: `#room=${encodeURIComponent(p.room)}` }, 'See the conversation') : ''),
@@ -82,16 +100,17 @@ async function takeOut(row) {
   const [last] = memory.data?.history ?? [];
   if (last?.action === 'removed') undo('Taken out. It stays under “Earlier changes”.', async () => { await api(`/api/memory/history/${last.id}`, {}); await read(); });
 }
-const forGood = (row) => dialog('Delete this for good?', form(async () => { await api('/api/memory/erase', { project: about || null, line: row }); close(); dropUndo(); await read(); },
-  h('p', { dir: 'auto' }, plain(row)), h('p', { class: 'quiet' }, 'It goes from the earlier changes too, and cannot be put back.'), h('div', { class: 'acts' }, cancel(), submitForGood('Delete for good'))));
+const forGood = (words, what) => dialog('Delete this for good?', form(async () => { await api('/api/memory/erase', { project: about || null, ...what }); close(); dropUndo(); await read(); },
+  h('p', { dir: 'auto' }, words), h('p', { class: 'quiet' }, 'It goes from the earlier changes too, and cannot be put back. What a conversation said about it stays there.'),
+  h('div', { class: 'acts' }, cancel(), submitForGood('Delete for good'))));
 
 function entry(row) {
-  const [, day, who] = row.match(DAY) ?? [];
+  const [, day, by] = row.match(DAY) ?? [];
   const at = day && new Date(`${day}T12:00`);
   const text = plain(row);
-  const more = iconButton('more', `More for: ${text.slice(0, 60)}`, () => pick(more, 'More for this', [{ title: 'Take out', act: () => takeOut(row) }, { title: 'Delete for good…', bad: true, act: () => forGood(row) }]), { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+  const more = iconButton('more', `More for: ${text.slice(0, 60)}`, () => pick(more, 'More for this', [{ title: 'Take out', act: () => takeOut(row) }, { title: 'Delete for good…', bad: true, act: () => forGood(text, { line: row }) }]), { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   return h('li', {}, h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('span', { dir: 'auto' }, text),
-    at ? h('small', {}, [date.format(at), who && `proposed by ${label(who)}`, Date.now() - at > OLD && 'is it still true?'].filter(Boolean).join(', ')) : ''), more), wrongAt(row));
+    at ? h('small', {}, [date.format(at), by && `from ${label(by)}`, Date.now() - at > OLD && 'is it still true?'].filter(Boolean).join(', ')) : ''), more), wrongAt(row));
 }
 
 function asText({ text: seen, most }) {
@@ -125,7 +144,7 @@ const tidy = () => act('memory', async () => { location.hash = `room=${encodeURI
 // Why a line is there, and where it came from.
 const why = (c) => [c.why ? h('p', { class: 'quiet small', dir: 'auto' }, `Why: ${c.why}`) : '', c.room ? h('p', { class: 'small' }, 'From ', h('a', { href: `#room=${encodeURIComponent(c.room)}${c.seq ? `&at=${c.seq}` : ''}` }, h('bdi', {}, c.name))) : ''];
 
-function kept(found) {
+function lineList(found) {
   const rows = found.text.split('\n').filter((row) => row.trim());
   const near = long(found.text) > found.most * 0.8;
   const fresh = h('input', { name: 'fresh', maxlength: 400, autocomplete: 'off', dir: 'auto', placeholder: 'Prices are kept in cents…', 'aria-label': 'Something to remember' });
@@ -137,13 +156,30 @@ function kept(found) {
   ];
 }
 
-function upkeep(found) {
-  const here = !app.me.device;
-  const turn = (key, title, words, on, path, body) => [line(title, words, toggle(title, on, () => send(key, path, { project: about, ...body(!on) }))), wrongAt(key)];
-  return part('Upkeep', null,
-    turn('weekly', 'Shorten it once a week', 'A member proposes a shorter text, and you decide', found.weekly, '/api/memory/tidy', (on) => ({ weekly: on })),
-    here ? turn('inside', 'Keep a copy in the folder of the project', 'In .openteam/memory.md, for others who use the same repository. Put nothing private in it.', found.inside, '/api/memory/inside', (on) => ({ on })) : '');
+// How members remember, for every project.
+function howTheyDo(found) {
+  if (app.me.device) return part('How members remember', null, only('This is set'));
+  const set = (key, body) => send(key, '/api/memory/settings', body);
+  return part('How members remember', null,
+    h('p', { 'aria-hidden': 'true' }, 'When a member wants to remember something:'),
+    choices('When a member wants to remember something', [
+      ['auto', 'It remembers by itself', 'It asks you where text of others was involved, such as a web page or a colleague’s words.'],
+      ['ask', 'Ask me each time'],
+      ['off', 'Members remember nothing'],
+    ], found.saves, (saves) => set('saves', { saves })), wrongAt('saves'),
+    line('Shorten it when it is nearly full', 'At most once a week. You see the change before anything happens.', toggle('Shorten it when it is nearly full', found.tidy, () => set('tidy', { tidy: !found.tidy }))), wrongAt('tidy'));
 }
+
+function copyInFolder(found) {
+  const on = found.inside;
+  return part('The folder of the project', null,
+    line('Keep a copy there', 'In .openteam/memory, for others who use the same repository. Put nothing private in it.',
+      toggle('Keep a copy in the folder of the project', on, () => send('inside', '/api/memory/inside', { project: about, on: !on }))), wrongAt('inside'),
+    found.paste ? [h('p', { class: 'small quiet' }, `So that your own coding agent reads it too, add this line to ${found.paste.file}:`),
+      h('p', { class: 'paste' }, h('code', {}, found.paste.text), copyButton(found.paste.text))] : '');
+}
+
+const earlier = (c) => [DID[c.action] ?? c.action, c.note && `note ${c.note}`].filter(Boolean).join(', ');
 
 export function draw() {
   const found = memory.data;
@@ -153,21 +189,22 @@ export function draw() {
   const more = found && !written ? iconButton('more', 'More for the memory', () => pick(more, 'More for the memory', [
     { title: 'Edit as text', act: () => { written = { seen: found.text, text: found.text }; redraw(); $('settings-body').querySelector('.memo')?.focus(); } },
     here && { title: 'Bring in from Claude Code…', about: 'What it remembers about this project', act: bring },
-    about && found.text && { title: 'Let a member shorten it now', about: 'You see the proposal before anything changes', act: tidy },
+    about && found.text && { title: 'Tidy now', about: 'A member proposes a shorter text, and you decide', act: tidy },
   ]), { title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }) : '';
   return [
     titled('Memory', more),
-    h('p', { class: 'quiet' }, 'What every member knows when it begins. Members can propose something; you decide. In a conversation you can also write “remember: …”.'),
+    h('p', { class: 'quiet' }, 'What every member knows when it begins. In a conversation you can also write “remember: …”.'),
     h('div', { class: 'f narrow' }, h('label', { for: 'memory-about' }, 'About'), from), wrongAt('memory'),
     notYet(memory, 'Reading the memory') ?? [
       found.proposals.length ? part('Waits for you', null, h('ul', { class: 'rows' }, found.proposals.map(proposal))) : '',
       found.changed_inside ? h('div', { class: 'awaits' }, h('b', {}, 'Somebody else changed the copy in the folder of the project'), changes(found.changed_inside),
         here ? h('div', { class: 'acts' }, button('Take it over', () => send('changed', '/api/memory/inside', { project: about, take: true })), plainButton('Keep mine', () => send('changed', '/api/memory/inside', { project: about, take: false }))) : h('p', { class: 'quiet small' }, 'This is decided on the computer that OpenTeam runs on.'), wrongAt('changed')) : '',
-      written ? asText(found) : kept(found),
-      about && !written ? upkeep(found) : '',
+      written ? asText(found) : lineList(found),
+      written ? '' : howTheyDo(found),
+      about && !written && !app.me.device ? copyInFolder(found) : '',
       found.history.length ? h('details', { class: 'more', 'data-key': 'history' }, h('summary', {}, `Earlier changes (${count(found.history.length, 'change')})`), h('ul', { class: 'rows' }, found.history.map((c) => h('li', { class: 'awaits' },
-        h('p', {}, h('b', {}, DID[c.action] ?? c.action), h('span', { class: 'quiet' }, ', ', when(c.at), c.by === 'you' ? '' : `, by ${label(c.by)}`)), changes(c.lines), why(c),
-        h('div', { class: 'acts' }, plainButton('Undo this', () => send(`history ${c.id}`, `/api/memory/history/${c.id}`, {}), { class: 'low', 'aria-label': `Undo: ${DID[c.action] ?? c.action}, ${plain(c.lines[0]?.[1] ?? '').slice(0, 50)}` })), wrongAt(`history ${c.id}`))))) : '',
+        h('p', {}, h('b', {}, earlier(c)), h('span', { class: 'quiet' }, ', ', when(c.at), c.by === 'you' ? '' : `, by ${label(c.by)}`)), changes(c.lines), why(c),
+        h('div', { class: 'acts' }, plainButton('Undo this', () => send(`history ${c.id}`, `/api/memory/history/${c.id}`, {}), { class: 'low', 'aria-label': `Undo: ${earlier(c)}, ${plain(c.lines[0]?.[1] ?? '').slice(0, 50)}` }), c.note ? plainButton('Delete for good…', () => forGood(`The note ${c.note}`, { note: c.note }), { class: 'low' }) : ''), wrongAt(`history ${c.id}`))))) : '',
     ],
   ];
 }
