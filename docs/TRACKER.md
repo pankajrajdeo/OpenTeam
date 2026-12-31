@@ -1,6 +1,6 @@
 # Where OpenTeam stands
 
-State on 2026-12-30. No version is released yet. What changes for somebody who updates is in the [changelog](../CHANGELOG.md); what OpenTeam does and why is in [DESIGN.md](DESIGN.md).
+State on 2026-12-31. The first version, 0.1.0, is about to be released. What changes for somebody who updates is in the [changelog](../CHANGELOG.md); what OpenTeam does and why is in [DESIGN.md](DESIGN.md).
 
 ## What works
 
@@ -43,8 +43,8 @@ Tried on 31 December 2026 on one Mac with the real Claude Code, Codex and Antigr
 
 ## What comes next
 
-1. Check the page and the work of a team with real agents.
-2. Publish the package on PyPI, so that `uv tool install openteam` and then `openteam install` work.
+1. The install line in a fresh account of macOS, and a few people who do not program using it for ten minutes.
+2. Slack, a phone and Safari with real accounts and devices.
 3. A trial of two weeks of the channel agent. No new features before it is over.
 
 ## Decisions and why
