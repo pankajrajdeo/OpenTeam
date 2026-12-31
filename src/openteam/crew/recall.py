@@ -77,9 +77,33 @@ class Recall:
             return room["id"] in own or (project is not None and self.core._project(room) == project)
         return project is None or self.core._project(room) == project
 
-    def recall(self, p, *, query=None, room=None, seq=None, project=None, folder=None) -> dict:
+    def _memory(self, p, project: str | None, wanted: list[str]) -> list[dict]:
+        """Lines and notes with one of the words. A member gets those of its project, and what holds everywhere only where nobody else
+        reads the answers."""
+        if p.scope in ("seat", "lead"):
+            private = not self.core.read_by_others(self.db.one("SELECT * FROM rooms WHERE id=?", self.core._turn(p)["room"]))
+            names = [*([None] if private else []), *([project] if project else [])]
+        else:
+            names = [project] if project else [None, *config.load()["projects"]]
+        fits = lambda text: any(search.fold(w) in search.fold(text) for w in wanted)      # noqa: E731
+        hits = []
+        for name in names:
+            hits += [{"project": name, "line": line} for line in self.core.memory.read(name).splitlines() if fits(line)]
+            for one in self.core.memory.notes(name):
+                note = self.core.memory.note(name, one["name"])
+                if fits(f"{note['title']} {note['about']} {note['text']}"):
+                    hits.append({"project": name, "note": one["name"], "title": note["title"], "text": cut(note["text"], wanted),
+                                 **({"replaced_by": note["replaced_by"]} if note["status"] == "deprecated" else {})})
+        return hits[:20]
+
+    def recall(self, p, *, query=None, room=None, seq=None, note=None, project=None, folder=None) -> dict:
         self.core._allow(p, "owner", "web", "lead", "seat")
-        door, project, own = self._asker(p, project, folder if query and not room else None)
+        door, project, own = self._asker(p, project, folder if (query or note) and not room else None)
+        if note:
+            if not project:
+                raise Refused("project_required", "Name the project of the note.", allowed=config.load()["projects"])
+            found = self.core.memory.note(project, note)
+            return {**found, "text": found["text"][:FULL], "warning": prompts.UNTRUSTED}
         if room or seq:
             found = self.db.one("SELECT * FROM rooms WHERE id=?", room)
             entry = found and self._sees(p, door, project, own, found) and next(
@@ -105,13 +129,10 @@ class Recall:
                          "by": "the person" if row["sender"] == "human" else row["sender"], "text": cut(row["text"], wanted)})
             if len(hits) == MOST:
                 break
-        lines = []
-        if p.scope in ("owner", "web"):         # a member has these in its prompt
-            for name in [project] if project else [None, *config.load()["projects"]]:
-                lines += [{"project": name, "line": line} for line in self.core.memory.read(name).splitlines()
-                          if any(search.fold(w) in search.fold(line) for w in wanted)]
-        return {"found": hits, **({"remembered": lines[:20]} if lines else {}), "warning": prompts.UNTRUSTED,
-                "next": "Read one in full with its `room` and `seq`." if hits else "Nothing fits. Try other words, or go on without it."}
+        kept = self._memory(p, project, wanted)
+        return {**({"remembered": kept} if kept else {}), "found": hits, "warning": prompts.UNTRUSTED,
+                "next": "Read one in full with its `room` and `seq`, or a note with its `note`." if hits or kept else
+                        "Nothing fits. Try other words, or go on without it."}
 
     def _ended(self, message: dict, p) -> bool:
         """Answers of a run that goes on are not shown: members of a team answer independently."""
