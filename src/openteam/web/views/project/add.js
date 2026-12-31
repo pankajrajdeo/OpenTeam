@@ -69,6 +69,9 @@ export function addProject(done = () => {}) {
   const other = h('details', { class: 'more' }, h('summary', {}, 'Other ways'),
     h('div', { class: 'stacked' }, segments('What kind of project', [['have', 'My folder'], ['empty', 'New folder'], ['github', 'GitHub']], kind, (value) => { kind = value; own = own && !!name.value; draw(); }), spot));
   const chosen = h('p', { class: 'small', role: 'status' });
+  const add = submit('Add project');
+  add.hidden = true;                  // until a folder is chosen, or the other ways are open
+  other.addEventListener('toggle', () => { add.hidden = !other.open; });
   const first = button('Choose a folder…', async () => {
     first.disabled = true;
     try {
@@ -80,6 +83,7 @@ export function addProject(done = () => {}) {
         guess(found.folder);
         list.show(found.folder);
         other.open = true;
+        add.hidden = false;
         chosen.textContent = 'Press “Add project” to let your team work there.';
       }
     } catch (error) { chosen.textContent = error.message; other.open = true; }
@@ -96,6 +100,6 @@ export function addProject(done = () => {}) {
         await hooks.reload();
         done(made.name);
       } finally { said.textContent = ''; }
-    }, h('p', {}, first), h('p', { class: 'quiet small' }, 'Members can read this folder, and nothing next to it.'), chosen, other, said, h('div', { class: 'acts' }, linkButton('No files? Talk without a project', () => { close(); hooks.choose(''); location.hash = 'new'; }, { class: 'first' }), cancel(), submit('Add project'))));
+    }, h('p', {}, first), h('p', { class: 'quiet small' }, 'Members can read this folder, and nothing next to it.'), chosen, other, said, h('div', { class: 'acts' }, linkButton('No files? Talk without a project', () => { close(); hooks.choose(''); location.hash = 'new'; }, { class: 'first' }), cancel(), add)));
   list.home().then(() => list.show(path.value));
 }
