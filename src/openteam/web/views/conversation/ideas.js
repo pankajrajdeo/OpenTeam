@@ -6,6 +6,7 @@ import { hooks } from '../../app/hooks.js';
 import { addProject } from '../project/projects.js';
 import { talks } from '../talks.js';
 import { setting, write } from './compose.js';
+import { firstSign, firstTeam, isFirst } from './first.js';
 
 const FEW = 3;               // with this many conversations a person knows what to write
 const IN_PROJECT = ['Explain how this project is built and where to start reading', 'Find the part most likely to break, and say why', 'Look for a small bug and repair it in a separate copy'];
@@ -15,15 +16,16 @@ let sign = '';
 export function drawIdeas() {
   const box = $('ideas');
   const project = setting().project?.name ?? '';
-  const now = JSON.stringify([!!app.id, app.view, !!app.me && !!app.rooms && ready().length > 0 && talks().length < FEW, project, !!app.me?.device]);
+  const now = JSON.stringify([!!app.id, app.view, !!app.me && !!app.rooms && ready().length > 0 && talks().length < FEW, project, !!app.me?.device, isFirst() && firstSign()]);
   box.classList.toggle('spent', !!$('text').value.trim());      // it keeps its room, so that the box does not jump
   if (now === sign) return;
   sign = now;
-  box.hidden = !!app.id || !app.me || !app.rooms || !ready().length || talks().length >= FEW;
+  box.hidden = !!app.id || !app.me || !app.rooms || (!ready().length && !isFirst()) || talks().length >= FEW;
   if (box.hidden) { box.replaceChildren(); return; }
   box.replaceChildren(
-    ...(project || app.me.device ? [] : [button([icon('folder', 's'), 'Add a project'], () => addProject((name) => { hooks.choose(name); hooks.redraw(); }))]),
-    h('ul', {}, (project ? IN_PROJECT : WITHOUT).map((words) => h('li', {}, h('button', { type: 'button', onclick: () => { write(words); drawIdeas(); } }, words)))));
+    ...(isFirst() ? [firstTeam()] : []),
+    ...(!ready().length || project || app.me.device ? [] : [button([icon('folder', 's'), 'Add a project'], () => addProject((name) => { hooks.choose(name); hooks.redraw(); }))]),
+    !ready().length ? '' : h('ul', {}, (project ? IN_PROJECT : WITHOUT).map((words) => h('li', {}, h('button', { type: 'button', onclick: () => { write(words); drawIdeas(); } }, words)))));
 }
 
 $('text').addEventListener('input', drawIdeas);
