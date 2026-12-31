@@ -108,7 +108,7 @@ function card(name) {
   } };
 }
 
-export function crewPanel() {
+export function teamPanel() {
   const cards = new Map();
   const update = (box) => {
     lookAtTodo();
@@ -120,6 +120,6 @@ export function crewPanel() {
       ...(today?.runs ? [{ key: 'today', sign: JSON.stringify(today), make: () => h('section', { class: 'about-all' }, h('h3', {}, 'All conversations today'), h('p', { class: 'quiet small' }, `${count(today.runs, 'task')}${tokens(today) ? `. Tokens: ${tokens(today)}` : ''}.`)) }] : [])]);
     all.forEach((one) => cards.get(one.name).update(one));
   };
-  hooks.showPanel({ id: 'crew', title: 'Team', tab: 'crew', draw: (box) => { box.classList.add('team-view', 'flush'); update(box); }, update });
+  hooks.showPanel({ id: 'team', title: 'Team', tab: 'team', draw: (box) => { box.classList.add('team-view', 'flush'); update(box); }, update });
 }
-hooks.panels.crew = crewPanel;
+hooks.panels.team = teamPanel;

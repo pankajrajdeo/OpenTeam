@@ -11,7 +11,7 @@ import { active, projectRoom, rooms } from '../conversation/talk.js';
 import { running, stop } from '../head.js';
 import { changed, lookAgain, workRoom } from './changed.js';
 import { changesPanel } from './changes.js';
-import { crewPanel } from './team.js';
+import { teamPanel } from './team.js';
 import { GROUP_ICONS } from './file-names.js';
 import { allFiles, filesPanel, idOf, openFile } from './files.js';
 import { lookAtTodo } from './todo.js';
@@ -22,7 +22,7 @@ const ENDED = ['done', 'failed', 'timeout', 'cancelled', 'lost'];
 const FAILED = ['failed', 'timeout', 'lost'];
 
 // What the other tabs show, said while there is nothing to show here yet.
-const SHOWS = { changes: 'What your team edits', files: 'What was added or made', crew: 'Who takes part' };
+const SHOWS = { changes: 'What your team edits', files: 'What was added or made', team: 'Who takes part' };
 const offers = () => hooks.panelTabs.filter((t) => SHOWS[t.id] && (t.offered?.() ?? true));
 
 // One row: a picture, words, what stands at the right, and where a press leads.
@@ -71,7 +71,7 @@ export function overviewPanel() {
         files.slice(0, FIRST).map((f) => row(GROUP_ICONS[f.group], f.name, null, () => openFile(f.target), { 'data-open': idOf(f.target), title: f.target.path ?? f.name })),
         files.length > FIRST ? h('button', { type: 'button', class: 'ov-row ov-more', onclick: filesPanel }, `Show ${files.length - FIRST} more`) : '') }] : []),
       ...(where ? [where] : []),
-      ...(turns.length ? [{ key: 'finished', sign: `${turns.length} ${failed}`, make: () => section('', row('done', `${turns.length} finished`, failed ? h('span', { class: 'ov-bad' }, `${failed} failed`) : null, crewPanel)) }] : []),
+      ...(turns.length ? [{ key: 'finished', sign: `${turns.length} ${failed}`, make: () => section('', row('done', `${turns.length} finished`, failed ? h('span', { class: 'ov-bad' }, `${failed} failed`) : null, teamPanel)) }] : []),
       ...(!work.length && !changes.length && !files.length ? [{ key: 'open', sign: offers().map((t) => t.id).join(), make: () => section('Also here',
         offers().map((t) => row(t.icon, [t.words, h('small', {}, SHOWS[t.id])], null, t.open))) }] : [])]);
     if (work.length) {

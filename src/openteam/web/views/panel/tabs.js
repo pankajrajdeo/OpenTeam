@@ -3,7 +3,7 @@ import { hooks } from '../../app/hooks.js';
 import { app } from '../../app/state.js';
 import { changed, workRoom } from './changed.js';
 import { changesPanel } from './changes.js';
-import { crew, crewPanel } from './team.js';
+import { crew, teamPanel } from './team.js';
 import { allFiles, filesPanel } from './files.js';
 import { overviewPanel } from './overview.js';
 import './thread.js';
@@ -13,5 +13,5 @@ hooks.panelTabs = [
   { id: 'overview', words: 'Overview', fixed: true, open: overviewPanel },
   { id: 'changes', words: 'Changes', icon: 'diff', offered: () => !!work() || app.panel?.tab === 'changes', value: () => changed(work()).found?.files.length, open: () => changesPanel(work()) },
   { id: 'files', words: 'Files', icon: 'folder', value: () => allFiles().length, open: filesPanel },
-  { id: 'crew', words: 'Team', icon: 'people', value: () => crew().length, open: crewPanel },
+  { id: 'team', words: 'Team', icon: 'people', value: () => crew().length, open: teamPanel },
 ];

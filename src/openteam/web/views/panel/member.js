@@ -11,7 +11,7 @@ import { panelId } from '../../app/address.js';
 import { stepsOf } from '../conversation/talk.js';
 import { own, stepList, summary } from '../conversation/steps.js';
 import { Writing } from '../conversation/writing.js';
-import { actOf, crew, crewPanel, program, rights, room } from './team.js';
+import { actOf, crew, teamPanel, program, rights, room } from './team.js';
 import { todo } from './todo.js';
 import { fileContext } from './viewer.js';
 
@@ -63,6 +63,6 @@ export function memberPanel(roomId, name) {
       ...(tokens(sum) ? [{ key: 'used', sign: tokens(sum), make: () => h('p', { class: 'quiet small' }, `Tokens: ${tokens(sum)}.`) }] : []),
       ...(resume ? [{ key: 'terminal', sign: resume, make: () => h('details', { class: 'more' }, h('summary', {}, 'Advanced'), h('h3', {}, 'Go on in a terminal'), h('p', { class: 'quiet small' }, `This is an ordinary ${label(one.seat.harness)} session of yours. This command opens it:`), h('div', { class: 'command' }, h('code', {}, visible(resume)), copyButton(resume))) }] : [])]);
   };
-  hooks.showPanel({ id: panelId('member', roomId, name), title: label(name), tab: 'crew', under: true, up: crewPanel, draw: (box) => { box.append(head, list, foot); update(); }, update });
+  hooks.showPanel({ id: panelId('member', roomId, name), title: label(name), tab: 'team', under: true, up: teamPanel, draw: (box) => { box.append(head, list, foot); update(); }, update });
 }
 hooks.panels.member = memberPanel;

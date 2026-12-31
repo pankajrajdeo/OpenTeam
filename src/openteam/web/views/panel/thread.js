@@ -40,7 +40,7 @@ function threadPanel(roomId, turnId, key) {
     }
   };
   const { step } = find();
-  hooks.showPanel({ id: panelId('thread', roomId, turnId, key), title: step?.title ?? 'Sub-agent', tab: 'crew', under: true, up: () => memberPanel(roomId, step?.seat ?? homeOf(roomId)?.seats[0]?.name), draw, update: draw });
+  hooks.showPanel({ id: panelId('thread', roomId, turnId, key), title: step?.title ?? 'Sub-agent', tab: 'team', under: true, up: () => memberPanel(roomId, step?.seat ?? homeOf(roomId)?.seats[0]?.name), draw, update: draw });
 }
 
 hooks.panels.thread = (room, turn, key) => threadPanel(room, Number(turn), key);
