@@ -1,6 +1,5 @@
 /* Going back: the button at a message, the form, and the row that stays. */
-.msg > header > .more { align-self: center; margin: -6px 0 -6px -4px; color: var(--quiet); } .msg .after > .more { margin: 0; }
-.log > .msg { overflow-clip-margin: 12px; }          /* the button is higher than its line, above all under a finger */
+.log > .msg { overflow-clip-margin: 12px; }          /* a ring of focus and the places to hit reach a little outside */
 
 dialog:has(> .back-form) { width: min(560px, calc(100vw - 32px)); }
 .back-form h3 { font-size: var(--t14); font-weight: 600; }
@@ -27,6 +26,6 @@ dialog .back-form fieldset:not(.seg) { gap: 0; margin: var(--s4) calc(-1 * var(-
 dialog > .back-form ~ .note { margin-top: var(--s16); }
 /* What will happen may be longer than the screen: the buttons stay in sight. */
 .back-form:last-child .acts { position: sticky; bottom: calc(-1 * var(--s24)); margin: 0 calc(-1 * var(--s24)) calc(-1 * var(--s24)); padding: var(--s8) var(--s24) var(--s24); background: var(--raised); }
-@media (pointer: coarse) { .few summary { min-height: 44px; } .msg > header > .more { margin-block: -12px; } }
+@media (pointer: coarse) { .few summary { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .back-form .about { transition: none; } }
 @media (max-width: 360px) { .msg > header > .who { flex-shrink: 1; min-width: 0; } }
