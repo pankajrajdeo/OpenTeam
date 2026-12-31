@@ -11,6 +11,7 @@ import { api } from '../../app/server.js';
 import { WORDS, seatOf } from './talk.js';
 import { bring, fail, write } from './compose.js';
 import { doneSteps } from './steps.js';
+import { didList } from './did.js';
 import { changesPanel } from '../panel/changes.js';
 import { memberPanel } from '../panel/member.js';
 import { fileCards, fileContext } from '../panel/viewer.js';
@@ -20,6 +21,15 @@ const contextOf = (m) => fileContext(m.home.room.id, m.files ?? [], { root: m.ho
 const remember = (box, key) => { box.addEventListener('toggle', () => (box.open ? app.open.add(key) : app.open.delete(key))); return box; };
 
 export const fold = (key, words, ...inside) => remember(h('details', { open: app.open.has(key) }, h('summary', {}, icon('right', 's chev'), h('span', {}, words)), inside), key);
+
+// The same, with an inside that is only made once somebody looks.
+function opened(key, words, make) {
+  const box = fold(key, words);
+  const fill = () => { if (box.open && box.children.length === 1) box.append(make()); };
+  box.addEventListener('toggle', fill);
+  fill();
+  return box;
+}
 
 // Long text shows its beginning until it is opened.
 function prose(key, text, lines, context) {
@@ -110,14 +120,15 @@ export function endWords(run) {
   return WORDS[run.state] ?? run.state;
 }
 
-export function endRow(run) {
+export function endRow(run, all) {
   const bad = !full(run) && !['done', 'cancelled'].includes(run.state);
   const again = bad && run.asked && !run.parent_run ? () => { write(run.asked); } : null;
   return h('li', { class: `line${bad ? ' failed' : ''}` }, h('p', {}, bad ? state('failed', endWords(run)) : h('span', {}, endWords(run)),
     run.edits ? linkButton(`See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '',
     run.findings ? linkButton(`See ${count(run.findings, 'finding')}`, () => changesPanel(run.home.room.id)) : '',
     bad ? h('span', { class: 'why' }, reasonOf(run) || 'The program gave no reason.') : '',
-    again ? plainButton('Write it again', again, { class: 'low' }) : ''));
+    again ? plainButton('Write it again', again, { class: 'low' }) : ''),
+    all ? opened(`d${run.id}`, all.words, () => didList(all.groups)) : '');
 }
 
 const at = (t) => (new Date(t * 1000).toDateString() === new Date().toDateString() ? clock.format(t * 1000) : `${date.format(t * 1000)}, ${clock.format(t * 1000)}`);
