@@ -65,7 +65,7 @@ class Backs:
         said = found[0] if found else None
         if not said or (seq is not None and said["kind"] != "answer") or (before is not None and (said["sender"], said["kind"]) != ("human", "ask")):
             raise refuse("not_found", "There is no such place to go back to.", 404)
-        words = f"before your message of {clock(said['at'])}" if before is not None else f"after {name_of(said['sender'])}'s answer of {clock(said['at'])}"
+        words = f"before the person's message of {clock(said['at'])}" if before is not None else f"after {name_of(said['sender'])}'s answer of {clock(said['at'])}"
         return {"room": room, "seq": said["seq"] - (before is not None), "at": said["at"], "words": words, "said": said}
 
     def _later(self, point: dict, whole: bool = False) -> dict:
