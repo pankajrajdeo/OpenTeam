@@ -9,6 +9,7 @@ import { app } from '../../app/state.js';
 import { address, act, notYet, only, part, redraw, titled, wrongAt } from './page.js';
 import { amount, logins, meters, onOrAt, reached, readUsage, usage } from './limits.js';
 import { addLogin, changed, post, removeLogin, signAgain } from './login.js';
+import { byHand } from '../said.js';
 
 export const enter = () => { readUsage(); if (!app.me.device) logins.load(); };
 
@@ -57,7 +58,7 @@ function row(agent, login) {
     paid ? h('p', { class: 'quiet small' }, `Paid by use. Today: ${amount(login.spent.today)}. Last 30 days: ${amount(login.spent.month)}.${login.spent.month.cost_usd ? ' The bill of the service decides.' : ''}`)
       : meters(login) || h('p', { class: 'quiet small' }, agent.ok ? 'What is left was not read yet.' : ''),
     login.limits?.note ? h('p', { class: 'quiet small' }, login.limits.note) : '',
-    own?.from_config ? h('p', { class: 'quiet small' }, 'It stands in config.toml and is changed there.') : '',
+    own?.from_config ? byHand() : '',
     tried(agent, login), wrongAt(key));
 }
 

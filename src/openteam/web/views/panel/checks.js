@@ -25,7 +25,7 @@ function proposal(p, project, take) {
 export async function editChecks(project, done = () => {}) {
   const address = `/api/projects/${encodeURIComponent(project)}/checks`;
   let found;
-  try { found = await api(address); } catch (error) { dialog('Setup and checks', failed(error, () => editChecks(project, done))); return; }
+  try { found = await api(address); } catch (error) { dialog('Automatic tests', failed(error, () => editChecks(project, done))); return; }
   const setup = h('input', { name: 'setup', class: 'mono', maxlength: 1000, value: found.setup, autocomplete: 'off', spellcheck: 'false', placeholder: 'npm install' });
   const list = h('ul', { class: 'check-rows' });
   const more = plainButton([icon('plus'), 'Add a check'], () => row().querySelector('input').focus());
@@ -46,7 +46,7 @@ export async function editChecks(project, done = () => {}) {
     if (list.children.length < found.most) row(p.name, p.command);
   };
   const alone = h('input', { type: 'checkbox', checked: found.after_join, 'aria-describedby': 'checks-alone' });
-  dialog(`Setup and checks of ${project}`, form(async () => {
+  dialog(`Automatic tests of ${project}`, form(async () => {
     const checks = [...list.children].map((el) => { const [name, command] = [...el.querySelectorAll('input')].map((i) => i.value.trim()); return { name, command }; }).filter((c) => c.name || c.command);
     await api(address, { setup: setup.value, checks, after_join: alone.checked });
     close();

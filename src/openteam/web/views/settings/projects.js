@@ -22,19 +22,19 @@ function project(p) {
   const waits = (app.me.check_proposals ?? []).filter((name) => name === p.name).length;
   const open = p.write && p.until;
   const more = iconButton('more', `More for ${p.name}`, () => pick(more, `More for ${p.name}`, [
-    open ? { title: 'Ask before changes again', act: () => act(`project ${p.name}`, () => endChanges(p.name)) } : { title: 'Allow changes without asking…', about: 'For some hours', act: () => allowChanges(p.name) },
+    open ? { title: 'Ask before changes', act: () => act(`project ${p.name}`, () => endChanges(p.name)) } : { title: 'Work without asking…', about: 'For some hours', act: () => allowChanges(p.name) },
     p.own && { title: 'Remove from the list…', bad: true, act: () => removeProject(p) },
   ]), { class: 'low', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   const el = row({ title: p.name, about: [h('span', {}, p.folder ?? ''), p.blocked ? h('span', { class: 'error' }, 'macOS does not let OpenTeam read this folder. Run openteam doctor in a terminal: it says what to allow.') : '',
-    h('span', {}, p.checks?.length ? `Checked with ${list(p.checks)}` : 'No checks yet'), open ? h('span', {}, `Changes without asking are allowed until ${clock.format(p.until * 1000)}`) : '', waits ? state('yours', `${count(waits, 'check')} proposed`) : ''],
-  end: app.me.device ? '' : h('span', { class: 'acts' }, plainButton('Checks', () => editChecks(p.name), { class: 'low', 'aria-label': `Setup and checks of ${p.name}` }), more) });
+    h('span', {}, p.checks?.length ? `Tested with ${list(p.checks)}` : 'No automatic tests yet'), open ? h('span', {}, `Work without asking until ${clock.format(p.until * 1000)}`) : '', waits ? state('yours', `${count(waits, 'check')} proposed`) : ''],
+  end: app.me.device ? '' : h('span', { class: 'acts' }, p.checks?.length ? plainButton('Automatic tests', () => editChecks(p.name), { class: 'low', 'aria-label': `Automatic tests of ${p.name}` }) : '', more) });
   el.append(wrongAt(`project ${p.name}`));
   return el;
 }
 
 export function draw() {
   const { projects, device } = app.me;
-  const add = () => mainButton('Add project', () => addProject());
+  const add = () => mainButton('Choose a folder…', () => addProject());
   return [
     titled('Projects', device || !projects.length ? '' : add()), device ? only('Projects are added') : '',
     projects.length ? [h('p', { class: 'quiet' }, 'The folders your team may work in. In each conversation you choose one, and every member works only there.'), rows(projects.map(project))]

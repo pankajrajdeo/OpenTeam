@@ -38,9 +38,12 @@ export function gallery(custom) {
   const list = h('div', { class: 'gallery' });
   const draw = () => {
     const found = matching(typed);
-    list.replaceChildren(...(found.length ? KINDS.map(([kind, title]) => [title, found.filter((s) => s.kind === kind)]).filter(([, some]) => some.length)
-      .map(([title, some]) => h('section', {}, h('h3', {}, title), h('div', { class: 'tiles-of' }, some.map(tile))))
-      : [h('div', { class: 'empty', role: 'status' }, h('p', {}, `“${typed.trim()}” is not in this list. Most services have an address for tool servers (MCP) in their help pages.`), button('Add a custom connector', custom))]));
+    const easy = found.filter((s) => s.how !== 'app');
+    const hard = found.filter((s) => s.how === 'app');      // somebody has to make an app for it at the service first
+    list.replaceChildren(...(found.length ? [...KINDS.map(([kind, title]) => [title, easy.filter((s) => s.kind === kind)]).filter(([, some]) => some.length)
+      .map(([title, some]) => h('section', {}, h('h3', {}, title), h('div', { class: 'tiles-of' }, some.map(tile)))),
+    hard.length ? h('details', { class: 'more', open: !!typed.trim() || hard.some(has) }, h('summary', {}, 'Needs an administrator'), h('div', { class: 'tiles-of' }, hard.map(tile))) : '']
+      : [h('div', { class: 'empty', role: 'status' }, h('p', {}, `“${typed.trim()}” is not in this list. Most services have an address for tool servers (MCP) in their help pages.`), button('Add another service', custom))]));
   };
   box.querySelector('input').addEventListener('input', (e) => { typed = e.target.value; draw(); });
   draw();

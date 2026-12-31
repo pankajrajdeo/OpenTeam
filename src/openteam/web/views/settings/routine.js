@@ -6,6 +6,7 @@ import { choices, segments } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form } from '../../parts/field.js';
 import { app, named, ready } from '../../app/state.js';
+import { branches } from '../project/projects.js';
 import { api } from '../../app/server.js';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -61,6 +62,8 @@ export function editRoutine(routine, done) {
   const goal = h('div', { class: 'stacked' }, field('It is reached when', h('textarea', { name: 'done_when', rows: 2, required: true, minlength: 10, maxlength: 600, dir: 'auto', placeholder: 'All tests pass and the report lists every figure…' }, r.until?.done_when ?? '')),
     field('Runs at most', number('most', r.until?.most ?? 10, 1, 100), 'Then you are asked whether it goes on.'));
   const change = (key) => (value) => { now[key] = value; draw(); };
+  const git = new Map();      // project: whether its folder uses git, once it was looked up
+  const lasting = h('fieldset', { class: 'stacked' }, h('legend', {}, 'How long it goes on'), choices('How long it goes on', ENDS, now.ends, change('ends')), goal);
   const looks = h('fieldset', { class: 'stacked' }, h('legend', {}, 'At each time'), choices('At each time', LOOKS, now.look, change('look')), Object.values(own));
   const inProject = h('div', { class: 'stacked' }, group('What it may do', segments('What it may do', [['read', 'Read only'], ['ask', 'Ask before changes']], now.access, change('access'))));
   const where = group('Where it works', segments('Where it works', [['folder', 'Project folder'], ['copy', 'Separate copy']], now.place, change('place')));
@@ -69,8 +72,13 @@ export function editRoutine(routine, done) {
   function draw() {
     const kind = every.value;
     const inside = !!project.value;
-    looks.hidden = inProject.hidden = where.hidden = !inside;
-    const look = inside ? now.look : '';
+    inProject.hidden = !inside;
+    // Looking at files or a command first, a goal and a copy are for folders with code. What a routine has already stays in sight.
+    const code = inside && git.get(project.value) !== false;
+    looks.hidden = !code && !(inside && now.look);
+    where.hidden = !code && !(inside && now.place === 'copy');
+    lasting.hidden = !code && !now.ends;
+    const look = inside && !looks.hidden ? now.look : '';
     for (const [key, el] of Object.entries(own)) show(el, key === look);
     show(goal, now.ends === 'goal');
     // Every few minutes only when it looks first; once is no way to reach a goal.
@@ -85,11 +93,12 @@ export function editRoutine(routine, done) {
     talk.hidden = now.ends === 'goal';
   }
   every.addEventListener('change', draw);
-  project.addEventListener('change', () => { draw(); offer(); });
+  project.addEventListener('change', () => { draw(); offer(); lookUp(); });
 
-  const more = h('details', { open: !!(now.look || now.ends || now.same || now.place === 'copy') }, h('summary', {}, 'More'), h('div', { class: 'stacked' }, looks,
-    h('fieldset', { class: 'stacked' }, h('legend', {}, 'How long it goes on'), choices('How long it goes on', ENDS, now.ends, change('ends')), goal), where, talk));
+  const more = h('details', { open: !!(now.look || now.ends || now.same || now.place === 'copy') }, h('summary', {}, 'Advanced'), h('div', { class: 'stacked' }, looks, lasting, where, talk));
+  const lookUp = () => { const name = project.value; if (name && !git.has(name)) branches(name).then((found) => { git.set(name, found.git); draw(); }, () => {}); };
   draw();
+  lookUp();
   dialog(routine ? `Change ${routine.name}` : 'New routine', form(async (values) => {
     const get = (name) => values.get(name);
     const kind = get('every');
@@ -104,7 +113,7 @@ export function editRoutine(routine, done) {
     await done();
   },
   field('Name', h('input', { name: 'name', value: r.name ?? '', required: true, maxlength: 60, autocomplete: 'off', dir: 'auto', placeholder: 'Morning check…' })),
-  field('What to do', h('textarea', { name: 'text', required: true, rows: 3, maxlength: 20000, dir: 'auto', placeholder: 'Run the tests and tell me what fails and why…' }, r.text ?? '')),
+  field('What to do', h('textarea', { name: 'text', required: true, rows: 3, maxlength: 20000, dir: 'auto', placeholder: 'Summarise what is new in this folder…' }, r.text ?? '')),
   h('div', { class: 'two-up' }, field('Who does it', select('to', r.to, [['', 'The team'], ...people.map((n) => [n, label(n)])])), field('Project', project)),
   h('div', { class: 'two-up' }, field('How often', every), Object.values(times)),
   inProject, postBox, more,

@@ -279,6 +279,16 @@ def _choose(call):
     return {"folder": done.stdout.strip().rstrip("/") or None}
 
 
+@route("POST", "/api/settings-file/show", "owner", "web", here=True)
+def _show_settings(call):
+    """Shows config.toml in Finder, or the folder it belongs in while there is none."""
+    if sys.platform != "darwin":
+        raise refuse("not_available", f"The settings file is {config.path()}.")
+    file = config.path()
+    subprocess.run(["/usr/bin/open", *(["-R", str(file)] if file.is_file() else [str(file.parent)])], timeout=30, stdin=subprocess.DEVNULL)
+    return {}
+
+
 @route("POST", "/api/projects/([^/]+)/allow", "web", here=True)
 def _allow(call, name):
     """The person at this computer lets the team change files of a project from the page for some hours, or ends that."""

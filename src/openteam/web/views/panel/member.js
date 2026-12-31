@@ -61,7 +61,7 @@ export function memberPanel(roomId, name) {
     const { resume } = (one.last?.r ?? one.home).seats.find((s) => s.name === name) ?? {};
     keyed(foot, [...(full ? [{ key: 'room', sign: full.textContent, make: () => full }] : []),
       ...(tokens(sum) ? [{ key: 'used', sign: tokens(sum), make: () => h('p', { class: 'quiet small' }, `Tokens: ${tokens(sum)}.`) }] : []),
-      ...(resume ? [{ key: 'terminal', sign: resume, make: () => h('section', {}, h('h3', {}, 'Go on in a terminal'), h('p', { class: 'quiet small' }, `This is an ordinary ${label(one.seat.harness)} session of yours. This command opens it:`), h('div', { class: 'command' }, h('code', {}, visible(resume)), copyButton(resume))) }] : [])]);
+      ...(resume ? [{ key: 'terminal', sign: resume, make: () => h('details', { class: 'more' }, h('summary', {}, 'Advanced'), h('h3', {}, 'Go on in a terminal'), h('p', { class: 'quiet small' }, `This is an ordinary ${label(one.seat.harness)} session of yours. This command opens it:`), h('div', { class: 'command' }, h('code', {}, visible(resume)), copyButton(resume))) }] : [])]);
   };
   hooks.showPanel({ id: panelId('member', roomId, name), title: label(name), tab: 'crew', under: true, up: crewPanel, draw: (box) => { box.append(head, list, foot); update(); }, update });
 }

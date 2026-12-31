@@ -17,7 +17,7 @@ import { paintServer } from './server.js';
 import { signIn } from './signin.js';
 
 // What is not in the list of services: an address or a command of one's own, a pasted configuration, or what another program has.
-const custom = (e) => pick(e.currentTarget, 'Custom connector', [
+const custom = (e) => pick(e.currentTarget, 'Add another service', [
   { title: 'Enter an address or a command', about: 'Any tool server (MCP), also one of your own', act: () => edit(null) },
   { title: 'Paste a configuration', about: 'From the instructions of the tool server', act: () => { location.hash = address('tools', { do: 'paste' }); } },
   { title: 'Bring in from other programs', about: 'Claude Code, Codex and others on this computer', act: lookElsewhere },
@@ -39,11 +39,11 @@ export function draw(at) {
   if (app.me.device) return [titled('Tools'), only('Tool servers are added and changed')];
   if (['bring', 'paste'].includes(at.do)) return [foundPage(at.do)];
   if (at.of && tools.all) { const box = h('div', {}); paintServer(box, at.of); return [...box.childNodes]; }
-  const other = button('Custom connector', custom, { 'aria-haspopup': 'menu' });
+  const other = h('details', { class: 'more', 'data-key': 'advanced' }, h('summary', {}, 'Advanced'), button('Add another service', custom, { 'aria-haspopup': 'menu' }));
   return [
-    h('div', { class: 'sechead' }, h('p', { class: 'quiet' }, 'The services your team can work with. A member uses only what you give it, and asks before it changes something there.'), other),
+    h('div', { class: 'sechead' }, h('p', { class: 'quiet' }, 'The services your team can work with. A member uses only what you give it, and asks before it changes something there.')),
     tools.error ? failed(tools.error, load) : !tools.all ? bones('Loading the tools') : [
       tools.all.length ? part('Connected', '', rows(tools.all.map(line))) : '',
-      gallery(() => edit(null))],
+      gallery(() => edit(null)), other],
   ];
 }

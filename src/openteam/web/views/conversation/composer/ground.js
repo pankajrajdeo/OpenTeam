@@ -39,7 +39,8 @@ export function drawGround() {
   const { room, project, access, web } = setting();
   const name = app.id ? room?.project : project?.name;
   $('ground').hidden = !app.me || !!app.dictating || (app.id && !app.talk);
-  put('place', 'Where your team works', [['folder', name || 'No project']], name || 'No project');
+  const none = app.id ? 'No project' : 'Choose a folder…';
+  put('place', 'Where your team works', [['folder', name || none]], name || none);
   const at = branch(room, name);
   const hides = !at && document.activeElement === $('branch');
   $('branch').hidden = !at;

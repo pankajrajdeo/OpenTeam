@@ -115,7 +115,8 @@ export function addLogin(agent, organization = false) {
           agent.organizations ? field('Email (optional)', input('email', { type: 'email', autocomplete: 'email' }), 'Filled in on the sign-in page for you.') : '',
           organization ? h('p', {}, 'The sign-in page asks which organization to use. Choose the other one there. Both accounts then stay, side by side.') : ''].filter(Boolean)));
   };
-  const how = several ? h('fieldset', {}, h('legend', {}, 'How do you pay for Claude?'), choices('How do you pay for Claude?', agent.kinds.map((k) => [k, [brand(MARK[k], 'in'), HOW[k][0]], HOW[k][1]]), kind, (k) => { kind = k; draw(); })) : '';
+  const how = several ? h('details', { class: 'more' }, h('summary', {}, 'My company pays another way'),
+    h('fieldset', {}, h('legend', {}, 'How do you pay for Claude?'), choices('How do you pay for Claude?', agent.kinds.map((k) => [k, [brand(MARK[k], 'in'), HOW[k][0]], HOW[k][1]]), kind, (k) => { kind = k; draw(); }))) : '';
   draw();
   dialog([brand(agent.name), organization ? 'Use another organization' : `Add a ${agent.label} account`], form(async (values) => {
     const body = { harness: agent.name, kind, models: {}, keys: {} };
