@@ -222,6 +222,8 @@ class CodexAsks(CodexParser):
                              "features.multi_agent_v2.expose_spawn_agent_model_overrides": self.spec.sub["model"] == "any",
                              **({"agents.default_subagent_model": self.spec.sub["model"]} if own else {}),
                              **({"agents.default_subagent_reasoning_effort": self.spec.sub["effort"]} if self.spec.sub.get("effort") else {})})
+        else:            # newer models bring sub-agents of their own, whatever the features say
+            settings["agents.enabled"] = False
         self.call("thread", "thread/resume" if self.spec.session_id else "thread/start", threadId=self.spec.session_id, cwd=self.spec.cwd,
                   model=self.spec.model, approvalPolicy="on-request" if self.asks else "never", approvalsReviewer="user",
                   sandbox=self.box, config=settings)

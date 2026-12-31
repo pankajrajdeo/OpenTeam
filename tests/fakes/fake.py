@@ -264,7 +264,7 @@ def codex_app(argv):
     tools = [k.split(".")[1] for k in params["config"] if k.startswith("mcp_servers.") and k.count(".") == 1]
     subs = params["config"].get("features.multi_agent") is True
     assert subs == ("--enable" in argv and "multi_agent" not in switched_off)
-    assert params["approvalsReviewer"] == "user"
+    assert params["approvalsReviewer"] == "user" and params["config"].get("agents.enabled") is (None if subs else False)
     assert (params["approvalPolicy"], params["sandbox"]) in ([("on-request", "read-only")] + (subs or len(tools) > 1) * [("never", "read-only"), ("never", "workspace-write")])
     box = re.search(r"\[\[fake box=(\w+)\]\]", prompt_later)
     reply(start, thread={"id": thread}, model=params.get("model") or "fake-codex",
