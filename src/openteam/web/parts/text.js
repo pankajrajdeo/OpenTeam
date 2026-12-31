@@ -7,7 +7,7 @@
 import { h } from './element.js';
 import { copied, copyButton } from './button.js';
 import { straight } from './words.js';
-import { highlight } from './highlight.js';
+import { highlight, highlightLines } from './highlight.js';
 import { diagram } from './diagram.js';
 
 /* ---------- formulas ---------- */
@@ -156,9 +156,14 @@ const rows = (lines, env) => lines.flatMap((l, i) => [i ? h('br') : '', ...inlin
 
 /* ---------- code and tables ---------- */
 
+// Above this many lines a block numbers them. The numbers are drawn by the style sheet, so a selection does not take them along.
+const NUMBERED = 5;
+
 function codeBlock(name, code, pending = false) {
-  return h('figure', { class: `code${pending ? ' pending' : ''}` }, h('figcaption', {}, h('span', {}, name || 'text'), copyButton(code)),
-    h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, highlight(code, name))));
+  const numbered = name !== 'diff' && code.split('\n').length > NUMBERED;
+  const inside = numbered ? highlightLines(code, name).flatMap((line, i) => [i ? '\n' : '', h('span', { class: 'codeline' }, line)]) : highlight(code, name);
+  return h('figure', { class: `code${pending ? ' pending' : ''}${numbered ? ' numbered' : ''}` }, h('figcaption', {}, h('span', {}, name || 'text'), copyButton(code)),
+    h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, inside)));
 }
 
 // A cell that begins like a formula would be run by a spreadsheet; an apostrophe makes it text there.

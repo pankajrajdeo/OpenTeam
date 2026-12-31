@@ -1,6 +1,6 @@
 // One entry of the conversation: a message with what was done for it, or a line of its history.
 import { $, h, icon } from '../../parts/element.js';
-import { copyButton, linkButton, plainButton } from '../../parts/button.js';
+import { copied, iconButton, linkButton, plainButton } from '../../parts/button.js';
 import { clock, count, date, label, lasted, list, when, who, everyone, capital } from '../../parts/words.js';
 import { brand } from '../../parts/brand.js';
 import { face } from '../../parts/face.js';
@@ -14,6 +14,7 @@ import { bring, fail, write } from './compose.js';
 import { doneSteps } from './steps.js';
 import { didList } from './did.js';
 import { changesPanel } from '../panel/changes.js';
+import { announce } from '../notices.js';
 import { memberPanel } from '../panel/member.js';
 import { fileCards, fileContext } from '../panel/viewer.js';
 
@@ -43,11 +44,41 @@ function prose(key, text, lines, context) {
     let short = rows.slice(0, lines).join('\n').slice(0, lines * 110).trimEnd();
     if ((short.match(/^\s*```/gm) ?? []).length % 2) short += '\n```';
     box.replaceChildren(...markdown(open ? text : /[\w,]$/.test(short) ? `${short} …` : short, context));
-    more.textContent = open ? 'Show less' : 'Show all';
+    more.textContent = open ? 'Show less' : 'Show more';
     more.setAttribute('aria-expanded', String(open));
   };
   draw();
   return h('div', {}, box, h('div', { class: 'more-of-it' }, more));
+}
+
+// A long message of a person shows about ten lines. Whether there is more is measured, so it holds at every width.
+function clamped(key, text, context) {
+  const box = h('div', { class: 'prose folds', dir: 'auto' }, markdown(text, context));
+  const more = linkButton('', () => { app.open.has(key) ? app.open.delete(key) : app.open.add(key); draw(); }, { class: 'more-of-it', hidden: true });
+  const fits = () => { const open = box.classList.contains('open'); if (!open) box.classList.toggle('long', box.scrollHeight > box.clientHeight + 1); more.hidden = !open && !box.classList.contains('long'); };
+  const draw = () => {
+    const open = app.open.has(key);
+    box.classList.toggle('open', open);
+    more.textContent = open ? 'Show less' : 'Show more';
+    more.setAttribute('aria-expanded', String(open));
+    fits();
+  };
+  draw();
+  new ResizeObserver(fits).observe(box);
+  box.addEventListener('focusin', () => { if (!app.open.has(key) && box.scrollTop) { app.open.add(key); box.scrollTop = 0; draw(); } });
+  return [box, more];
+}
+
+// The answer as it was written, onto the clipboard. The sign says that it is there.
+function copyIcon(text) {
+  const button = iconButton('copy', 'Copy the answer', async () => {
+    if (!await copied(text)) return fail('This browser does not let the page copy. Select the text instead.');
+    button.replaceChildren(icon('done', 's'));
+    announce('Copied.');
+    setTimeout(() => button.replaceChildren(icon('copy', 's')), 1600);
+  }, { class: 'low', title: 'Copy' });
+  button.replaceChildren(icon('copy', 's'));
+  return button;
 }
 
 const folded = (key, words, m) => h('li', { class: 'line' }, fold(key, words, prose(`${key}t`, m.text, 0, contextOf(m))));
@@ -77,35 +108,48 @@ const below = (m) => (m.files ?? []).filter((f) => !(f.ref && m.text?.includes(`
 // A notice may repeat what a member wrote, so only the address of a pull request that OpenTeam knows becomes a link.
 const linked = (text) => text.split(/(https:\/\/\S+)/).map((part) => (app.talk?.pulls?.some((p) => p.url === part) ? h('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part) : part));
 
-const head = (who, about, time, more) => h('header', {}, who, h('span', { class: 'about cut' }, about), time, more ?? '');
+const head = (who, about, time) => h('header', {}, who, about ? h('span', { class: 'about cut' }, about) : '', time);
 
+// What the person wrote stands at the right in a soft bubble, without face and name. To whom, when and what can be done
+// with it show under it when it is pointed at or has the focus, and always under a finger.
 function mine(m, held, more) {
   const to = m.recipients.filter((r) => r !== 'human');
-  const about = held?.gone ? 'taken back before anyone read it' : m.kind === 'answer' && m.reply_to ? 'your answer' : m.home.room.lead ? '' : `to ${list((to.length ? to : m.home.seats.map((s) => s.name)).map(label))}`;
-  return h('li', { class: `msg mine${held ? (held.gone ? ' gone' : ' waits') : ''}` }, face('human'), head(h('b', {}, 'You'), about, when(m.at), more),
-    h('div', { class: 'body' }, m.files?.length ? fileCards(m.files, { room: m.home.room.id }) : '', prose(`m${m.seq}`, said(m), 16), held && !held.gone ? waiting(m, held) : ''));
+  const about = m.kind === 'answer' && m.reply_to ? 'Your answer' : m.home.room.lead ? '' : `To ${list((to.length ? to : m.home.seats.map((s) => s.name)).map(label))}`;
+  return h('li', { class: `msg mine${held ? (held.gone ? ' gone' : ' waits') : ''}` }, h('span', { class: 'sr' }, 'You'),
+    m.files?.length ? fileCards(m.files, { room: m.home.room.id }) : '',
+    h('div', { class: 'bubble' }, clamped(`m${m.seq}`, said(m), contextOf(m))),
+    held ? held.gone ? h('p', { class: 'held' }, 'Taken back before anyone read it') : waiting(m, held) : '',
+    h('div', { class: 'after' }, about ? h('span', { class: 'about cut' }, about) : '', when(m.at), more));
 }
 
-export const sendingRow = (it) => h('li', { class: 'msg mine sending' }, face('human'), head(h('b', {}, 'You'), 'sending…', ''),
-  h('div', { class: 'body' }, it.files?.length ? fileCards(it.files, {}) : '', h('div', { class: 'prose', dir: 'auto' }, plain(it.text))));
+export const sendingRow = (it) => h('li', { class: 'msg mine sending' }, h('span', { class: 'sr' }, 'You'), it.files?.length ? fileCards(it.files, {}) : '',
+  h('div', { class: 'bubble' }, h('div', { class: 'prose', dir: 'auto' }, plain(it.text))), h('p', { class: 'held' }, 'Sending…'));
+
+// Somebody else of the team, who is not the person at this page: face and name at the left, like everyone else.
+function theirs(m, more) {
+  const to = m.recipients.filter((r) => r !== 'human');
+  return h('li', { class: 'msg' }, face(m.who, '', true), head(h('b', { class: 'cut' }, m.who), to.length && !m.home.room.lead ? `to ${list(to.map(label))}` : '', when(m.at)),
+    h('div', { class: 'body' }, m.files?.length ? fileCards(m.files, { room: m.home.room.id }) : '', clamped(`m${m.seq}`, said(m), contextOf(m)), h('div', { class: 'after' }, more)));
+}
 
 // `same`: it goes on from the message before; `last`: no later answer of the same member; `open`: it waits for an answer; `turn`: the work to show with it; `more`: the button for what else can be done with it.
 export function entry(m, { same, last, open, turn, held, more }) {
   const key = `m${m.seq}`;
   const to = m.recipients.filter((r) => r !== 'human');
   if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, h('span', {}, linked(m.text.replace(/^(The work is split into \d+ tasks?):\n[\s\S]*/, '$1.')))));
-  if (m.sender === 'human') return mine(m, held, more);
+  if (m.sender === 'human') return m.who ? theirs(m, more) : mine(m, held, more);
   if (m.kind === 'note') return folded(key, `${capital(who(m.sender))} to ${everyone(to)}: ${m.text.split('\n')[0].slice(0, 90)}${m.text.length > 90 ? '…' : ''}`, m);
   if (m.kind === 'ask') return folded(key, `${m.sender === 'coordinator' ? 'The terminal' : capital(who(m.sender))} asked ${everyone(to)}`, m);
   const seat = seatOf(m.home, m.sender);
   const program = seat && label(m.sender) !== label(seat.harness) ? [brand(seat.harness, 'in'), label(seat.harness)] : '';
   const cards = below(m);
   const name = seat ? h('button', { type: 'button', class: 'who cut', title: `See the work of ${label(m.sender)}`, onclick: () => memberPanel(m.home.room.id, m.sender) }, label(m.sender)) : h('b', {}, label(m.sender));
-  return h('li', { class: `msg${same ? ' same' : ''}` }, face(m.sender), head(name, m.kind === 'question' ? 'asks you' : program, when(m.at), same ? '' : more),
+  return h('li', { class: `msg${same ? ' same' : ''}` }, face(m.sender), head(name, m.kind === 'question' ? 'asks you' : program, when(m.at)),
     h('div', { class: 'body' }, turn ? doneSteps(m.home, turn) : '',
       open ? h('p', {}, state('yours', 'Waits for your answer below')) : prose(key, m.text ?? '', m.kind === 'question' || m.home.room.lead ? 0 : last ? 14 : 5, contextOf(m)),
       cards.length ? fileCards(cards, { room: m.home.room.id }) : '',
-      more ? (same ? h('div', { class: 'after' }, more) : '') : m.kind === 'answer' && last && m.text ? h('div', { class: 'after' }, copyButton(m.text)) : ''));
+      // Under the newest answer of a member they stay in sight; under older ones they show when pointed at.
+      m.kind === 'answer' && m.text && !open ? h('div', { class: `after${last ? ' stays' : ''}` }, copyIcon(m.text), more) : more ? h('div', { class: 'after' }, more) : ''));
 }
 
 /* ---------- the end of a task ---------- */

@@ -1,10 +1,13 @@
-// A turn at work, at the end of the conversation: its plan, its last steps, and the answer while it is written.
-import { h } from '../../parts/element.js';
+// A turn at work, at the end of the conversation: one quiet line with who, what and how long, which opens to the plan and the
+// steps, and below it the answer while it is written.
+import { h, icon } from '../../parts/element.js';
 import { linkButton } from '../../parts/button.js';
 import { count, label, ticking } from '../../parts/words.js';
 import { face } from '../../parts/face.js';
+import { ring } from '../../parts/state.js';
+import { app } from '../../app/state.js';
 import { homeOf, stepsOf } from './talk.js';
-import { own, planView, stepList } from './steps.js';
+import { doing, own, planView, stepList } from './steps.js';
 import { Writing } from './writing.js';
 import { memberPanel } from '../panel/member.js';
 import { fileContext } from '../panel/viewer.js';
@@ -15,22 +18,34 @@ export function liveTurn(room, turn) {
   const see = () => memberPanel(room.room.id, turn.seat);
   const earlier = linkButton('', see, { class: 'earlier' });
   const list = h('ol', { class: 'steps' });
+  const box = h('div', { class: 'at-it', id: `at${turn.id}` }, earlier, list);
   const text = h('div', { class: 'prose', hidden: true });
   const writing = new Writing(text, fileContext(room.room.id, [], { root: room.room.cwd }));
-  const word = h('span', { class: 'about' });
+  const sign = h('span', { class: 'sign', 'aria-hidden': 'true' });
+  const word = h('span', { class: 'cut', dir: 'auto' });
+  const more = icon('right', 's');
+  let agents = false;
+  // Closed to begin with; with sub-agents it begins open, because their threads are reached there.
+  const isOpen = () => app.open.has(`at${turn.id}`) || (agents && !app.open.has(`shut${turn.id}`));
+  const now = h('button', { type: 'button', class: 'now-line', 'aria-controls': box.id, onclick: () => {
+    const open = !isOpen();
+    app.open.delete(`${open ? 'shut' : 'at'}${turn.id}`);
+    app.open.add(`${open ? 'at' : 'shut'}${turn.id}`);
+    update();
+  } }, sign, word, ticking(turn.started ?? Date.now() / 1000), more);
   const el = h('li', { class: 'msg live' }, face(turn.seat),
-    h('header', {}, h('button', { type: 'button', class: 'who cut', title: `See the work of ${label(turn.seat)}`, onclick: see }, label(turn.seat)), word, ticking(turn.started ?? Date.now() / 1000)),
-    h('div', { class: 'body' }, earlier, list, text));
+    h('header', {}, h('button', { type: 'button', class: 'who cut', title: `See the work of ${label(turn.seat)}`, onclick: see }, label(turn.seat))),
+    h('div', { class: 'body' }, now, box, text));
   let plan = null;
   const update = () => {
     const home = homeOf(room.room.id) ?? room;
     const steps = own(stepsOf(home, turn.id));
-    const now = steps.findLast((s) => s.kind === 'plan' && s.items);
-    const rest = steps.filter((s) => s !== now && !(s.kind === 'think' && s.state === 'done' && s !== steps.at(-1)));
-    const sign = now ? JSON.stringify(now.items) : '';
-    if (sign !== (plan?.sign ?? '')) {
+    const planned = steps.findLast((s) => s.kind === 'plan' && s.items);
+    const rest = steps.filter((s) => s !== planned && !(s.kind === 'think' && s.state === 'done' && s !== steps.at(-1)));
+    const made = planned ? JSON.stringify(planned.items) : '';
+    if (made !== (plan?.made ?? '')) {
       const old = plan;
-      plan = now ? Object.assign(planView(now.items), { sign }) : null;
+      plan = planned ? Object.assign(planView(planned.items), { made }) : null;
       if (!old) earlier.before(plan); else if (plan) old.replaceWith(plan); else old.remove();
     }
     stepList(list, rest.slice(-LAST), home);
@@ -38,8 +53,17 @@ export function liveTurn(room, turn) {
     earlier.hidden = rest.length <= LAST;
     earlier.textContent = `${count(rest.length - LAST, 'earlier step')}`;
     writing.set(home.live?.[turn.id]?.text ?? '');
-    const says = (home.approvals ?? []).some((a) => a.turn === turn.id && a.state === 'pending') ? 'waits for you' : writing.text ? 'writes' : steps.length ? 'works' : 'thinks';
+    agents = steps.some((s) => s.kind === 'agent');
+    const some = !!(plan || rest.length);
+    box.hidden = !some || !isOpen();
+    now.disabled = !some;
+    more.classList.toggle('none', !some);
+    if (some) now.setAttribute('aria-expanded', String(!box.hidden)); else now.removeAttribute('aria-expanded');
+    const waits = (home.approvals ?? []).some((a) => a.turn === turn.id && a.state === 'pending');
+    const running = steps.findLast((s) => s.state === 'running' && s.kind !== 'think' && s.kind !== 'plan');
+    const says = waits ? 'Waits for you' : writing.text ? 'Writes the answer' : running ? doing(running) : steps.length ? 'Works' : 'Thinks';
     if (word.textContent !== says) word.textContent = says;
+    if (sign.dataset.waits !== String(waits)) { sign.dataset.waits = String(waits); sign.replaceChildren(waits ? '' : ring()); }
   };
   update();
   return { el, update };

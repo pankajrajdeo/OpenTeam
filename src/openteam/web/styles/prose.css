@@ -23,9 +23,12 @@
 .prose .file-link code { color: inherit; }
 
 /* code */
-.code { overflow: hidden; max-width: none; border-radius: var(--r); background: var(--side); }
+.code { overflow: hidden; max-width: none; border: 1px solid var(--line); border-radius: var(--r); }
 .code figcaption { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 2px var(--s4) 0 var(--s12); color: var(--quiet); font-size: var(--t13); }
 .code pre { padding: var(--s4) var(--s12) var(--s12); overflow-x: auto; overscroll-behavior-x: contain; line-height: 1.6; overflow-wrap: normal; tab-size: 4; outline-offset: -2px; }
+.numbered pre code { counter-reset: ln; }
+.numbered .codeline::before { counter-increment: ln; content: counter(ln); content: counter(ln) / ""; display: inline-block; width: 2ch; margin-right: var(--s16); color: var(--quiet); text-align: right; -webkit-user-select: none; user-select: none; }
+.code figcaption .b { color: var(--quiet); }
 .code.pending figcaption span::after { content: " · still writing"; }
 .tk-c { color: var(--quiet); } .tk-s { color: var(--code-text); } .tk-n { color: var(--code-number); } .tk-k { color: var(--accent); } .tk-v { color: var(--code-name); } .tk-h { color: var(--quiet); font-weight: 600; }
 .tk-a { color: var(--good); background: var(--good-tint); } .tk-d { color: var(--bad); background: var(--bad-tint); }

@@ -82,6 +82,8 @@ People and agents work together on a project. The page shows who works on what, 
 
 ## 8. Layout, phone and address
 
+- In a conversation the person’s own message stands at the right on a soft surface, without face and name. Everyone else, people and members, stands at the left with both, as plain text. What can be done with a message is signs under it; under older ones and the person’s own they show on hover and focus, and always on touch.
+- A section of the list folds, and the whole list can be hidden (⌘B or Ctrl+B) with a button at the head to bring it back. Both are remembered in the browser. A row has at most one sign: a ring for work going on, or a dot for something not read.
 - List, work, and one panel on the right. The panel shows differences, files, documents and details; it never covers the message box, and on a phone it is a full view with a way back.
 - Works from 320 px to 2560 px, upright and across, at 200 % zoom and with wider text spacing, without sideways scrolling of the page. Wide tables and code scroll in themselves.
 - Long names wrap or are cut with the full text in reach; paths are cut in the middle; numbers and dates never. Flex children with text have `min-width: 0`; icons and avatars do not shrink.

@@ -20,6 +20,10 @@ const details = new Map();          // `id/state` of a step: its details
 
 const VERBS = { command: '', read: 'Read', edit: 'Changed', search: 'Searched', web: '', tool: 'Used', plan: '', think: '', agent: '', image: 'Looked at', say: '' };
 const NOW = { read: 'Reads', edit: 'Changes', search: 'Searches', tool: 'Uses', image: 'Looks at' };
+const DOES = { ...NOW, command: 'Runs', agent: 'Waits for' };
+
+// What a running step is about, for the one line of a member at work.
+export const doing = (step) => `${DOES[step.kind] ?? ''} ${visible(step.title)}`.trim();
 export const ENDED = { failed: 'failed', denied: 'not allowed', stopped: 'stopped' };
 
 export function planView(items) {
@@ -129,7 +133,9 @@ export function doneSteps(room, turn, who = '') {
   const steps = stepsOf(room, turn.id);
   if (!steps.length) return '';
   const list = h('ol', { class: 'steps' });
-  const box = h('details', { class: 'did' }, h('summary', {}, icon('right', 's'), h('span', {}, who ? `${who}: ` : '', summary(steps, turn))), list);
+  const spent = turn.started && turn.ended - turn.started >= 1 ? lasted(turn.started, turn.ended) : '';
+  const words = [spent && `${who ? 'worked' : 'Worked'} for ${spent}`, summary(steps, null)].filter(Boolean).join(', ');
+  const box = h('details', { class: 'did' }, h('summary', {}, h('span', {}, who ? `${who}${spent ? '' : ':'} ` : '', words), icon('right', 's')), list);
   box.addEventListener('toggle', () => { if (box.open) stepList(list, own(steps), room); });
   const wrong = steps.filter((s) => s.state === 'failed' || s.state === 'denied');
   const below = wrong.length ? stepList(h('ol', { class: 'steps wrong' }), wrong.slice(0, MOST_WRONG), room) : '';

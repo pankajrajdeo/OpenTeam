@@ -17,11 +17,20 @@
 .list { flex: 1; min-height: 0; padding: var(--s4) var(--s8) var(--s16); overflow-y: auto; overscroll-behavior: contain; }
 .list h2 { display: flex; color: var(--quiet); font-weight: 500; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--s8); font-size: var(--t13); }
 .list h2 a { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; color: inherit; text-decoration: none; } .list h2 a svg { flex: none; color: var(--quiet); }
-.list section + section, #yours:not([hidden]) + #projects:not(:empty), #projects:not(:empty) ~ .found { margin-top: var(--s12); }
+.list section + section, .list section:not([hidden]) ~ #projects:not(:empty), #projects:not(:empty) ~ .found { margin-top: var(--s12); }
+/* A heading folds what is under it. Its sign shows when it is pointed at, has the focus, or is closed. */
+.head-fold { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 28px; padding: 0; border: 0; border-radius: var(--r-in); background: none; color: inherit; font-weight: inherit; cursor: pointer; }
+.head-fold.alone { flex: 1; justify-content: flex-start; }
+.head-fold > svg { flex: none; transition: transform var(--quick) var(--ease), opacity var(--quick) ease; } .head-fold[aria-expanded="true"] > svg { transform: rotate(90deg); }
 #list-note > :is(p, .bones) { padding: var(--s8); }
 .list .more { color: var(--quiet); font-weight: 400; }
 .talk { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s8); min-height: 36px; padding: 7px 10px; border-radius: var(--r); color: inherit; line-height: 1.4; text-decoration: none; outline-offset: -2px; }
-.talk .new { font-weight: 600; }
+/* A long name fades out at its end. */
+.fade { min-width: 0; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to right, var(--text) calc(100% - 24px), transparent); }
+.fade:dir(rtl) { mask-image: linear-gradient(to left, var(--text) calc(100% - 24px), transparent); }
+.newsign { flex: none; }
+.newsign.unread { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--accent); }
+.newsign.ring { width: 12px; height: 12px; color: var(--accent); border: 2px solid color-mix(in oklab, currentColor 35%, transparent); border-top-color: currentColor; border-radius: var(--r-full); animation: turn 1.1s linear infinite; }
 .talk > .end { display: flex; align-items: center; gap: var(--s4); color: var(--quiet); font-size: var(--t12); }
 .item { position: relative; } .item > .b { position: absolute; top: 2px; right: 2px; opacity: 0; } .item > .b[aria-expanded="true"], .item > .b:focus-visible { opacity: 1; background: var(--chosen); }
 label.talk { grid-template-columns: 18px minmax(0, 1fr); gap: var(--s12); cursor: pointer; }
@@ -34,6 +43,9 @@ label.talk { grid-template-columns: 18px minmax(0, 1fr); gap: var(--s12); cursor
 .talk .st { font-weight: 400; } .talk .st.yours > svg { width: 8px; height: 8px; margin: 0 3px; padding: 0; border-radius: var(--r-full); color: transparent; }
 .talk[aria-current] { background: var(--chosen); }
 #foot { padding: var(--s8); }
+#foot .gauge { width: 16px; height: 16px; margin-left: auto; fill: none; stroke-width: 2.5; rotate: -90deg; }
+.gauge circle { stroke: var(--line); } .gauge circle + circle { stroke: var(--edge); } .gauge.near circle + circle { stroke: var(--text); }
+#list-show { display: none; }
 #foot a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: var(--r); color: inherit; font-weight: 500; text-decoration: none; outline-offset: -2px; }
 #foot a[aria-current] { background: var(--chosen); }
 /* what the search found, and the message that a hit leads to */
@@ -56,12 +68,21 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
 .col { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24); }
 .notices:not(:empty) { display: grid; gap: var(--s8); width: 100%; max-width: 808px; margin: 0 auto; padding: 0 var(--s24) var(--s8); }
 
-@media (hover: hover) and (pointer: fine) { .item:hover > .b { opacity: 1; } .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > .b + *, .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > a:has(+ .b) > .end { visibility: hidden; } .talk:hover, .item:hover > a.talk, #foot a:hover, .always:hover, .find input:hover:not(:focus) { background: var(--hover); } :is(.talk, #foot a, .always)[aria-current]:hover { background: var(--chosen); } .list h2 a:hover, .brand > a:first-child:hover { text-decoration: underline; text-underline-offset: 3px; } }
+@media (hover: hover) and (pointer: fine) { .list h2:not(:hover, :focus-within) .head-fold[aria-expanded="true"] > svg { opacity: 0; } .item:hover > .b { opacity: 1; } .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > .b + *, .item:is(:hover, :has(> .b:focus-visible, > .b[aria-expanded="true"])) > a:has(+ .b) > .end { visibility: hidden; } .talk:hover, .item:hover > a.talk, #foot a:hover, .always:hover, .find input:hover:not(:focus) { background: var(--hover); } :is(.talk, #foot a, .always)[aria-current]:hover { background: var(--chosen); } .list h2 a:hover, .brand > a:first-child:hover { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* The list hidden: the work takes its room, and a button at the head brings it back. On a phone nothing changes. */
+@media (min-width: 701px) {
+  .app.nolist > .side { display: none; }
+  .app.nolist:not(.open) { grid-template-columns: minmax(0, 1fr); }
+  .app.nolist:not(.wider) #list-show { display: inline-flex; margin-left: calc(-1 * var(--s12)); }
+}
+@media (min-width: 1241px) { .app.nolist.open:not(.wider) { grid-template-columns: minmax(0, 1fr) minmax(0, min(46vw, 760px)); } }
 
 /* Not enough room for three: the list steps aside, and then the work does. */
-@media (max-width: 1240px) { .app.open { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); } .app.open .side, #panel-wider { display: none; } .app.open .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); } }
+@media (max-width: 1240px) { .app.open #list-show { display: none; } .app.open { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); } .app.open .side, #panel-wider { display: none; } .app.open .top .back { display: inline-flex; margin-left: calc(-1 * var(--s12)); } }
 @media (max-width: 860px) { .app.open { grid-template-columns: minmax(0, 1fr); } .app.open > .work { display: none; } }
 @media (max-width: 700px) {
+  #list-hide { display: none; }
   .app { grid-template-columns: minmax(0, 1fr); }
   body[data-view="list"] .work, body:not([data-view="list"]) .side { display: none; }
   .work > .top { padding: calc(var(--s4) + env(safe-area-inset-top)) calc(var(--s8) + env(safe-area-inset-right)) var(--s4) calc(var(--s16) + env(safe-area-inset-left)); }
@@ -70,8 +91,11 @@ mark { border-radius: 2px; background: none; color: var(--text); font-weight: 60
   #stop { width: var(--small); padding: 0; } #stop-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }     /* the name of the conversation needs the room */
   .col, .notices:not(:empty) { padding-left: calc(var(--s16) + env(safe-area-inset-left)); padding-right: calc(var(--s16) + env(safe-area-inset-right)); }
 }
-@media (pointer: coarse) { .talk, #foot a, .always { min-height: 44px; } .item > .b { top: 0; right: 0; opacity: 1; color: var(--quiet); } .item > a:has(+ .b) { padding-right: 44px; } }
+@media (pointer: coarse) { .head-fold { min-height: 44px; } .head-fold.alone, .head-fold:not([data-fold]) { min-width: 44px; } .talk, #foot a, .always { min-height: 44px; } .item > .b { top: 0; right: 0; opacity: 1; color: var(--quiet); } .item > a:has(+ .b) { padding-right: 44px; } }
 /* The page as tall as what can be seen, while a phone shows its keyboard. */
 body.keyboard .app { height: var(--seen); }
 @media (max-height: 480px) { .work > .top { min-height: 44px; padding-top: calc(2px + env(safe-area-inset-top)); padding-bottom: 2px; } }
 @media (forced-colors: active) { .talk[aria-current], #foot a[aria-current] { outline: 2px solid Highlight; } }
+
+@media (prefers-reduced-motion: reduce) { .newsign.ring { animation: none; } .head-fold > svg { transition: none; } }
+@media (forced-colors: active) { .newsign.unread { background: CanvasText; } .gauge circle + circle { stroke: CanvasText; } .fade { mask-image: none; text-overflow: ellipsis; } }

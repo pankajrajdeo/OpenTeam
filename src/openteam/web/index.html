@@ -48,6 +48,7 @@
   <div id="side" role="navigation" class="side" aria-label="Conversations">
     <div class="brand">
       <a href="#new"><img class="logo" src="/assets/icon.svg" alt="" width="24" height="24">OpenTeam</a>
+      <button type="button" id="list-hide" class="b plain only low" aria-label="Hide the list" aria-controls="side"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#side"/></svg></button>
       <button type="button" id="list-more" class="b plain only low" aria-haspopup="menu" aria-expanded="false" aria-label="More for the list" title="More"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#more"/></svg></button>
     </div>
     <a id="new-talk" class="always" href="#new"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#compose"/></svg>New conversation</a>
@@ -62,7 +63,8 @@
       </nav>
       <div id="shelf-head" class="shelf-head" hidden><a id="shelf-back" class="b plain only low" href="#" aria-label="All conversations" title="All conversations"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></a><h2>Archived</h2></div>
       <div id="list-note"><div class="bones" role="status"><span class="sr">Loading conversations</span><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-      <section id="yours" aria-labelledby="yours-title" hidden><h2 id="yours-title">Waits for you <span id="yours-count" class="count"></span></h2><ul></ul></section>
+      <section id="yours" aria-labelledby="yours-title" hidden><h2 id="yours-title"><button type="button" class="head-fold" data-fold="yours" aria-expanded="true">Waits for you <span id="yours-count" class="count"></span><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#right"/></svg></button></h2><ul></ul></section>
+      <section id="pinned" aria-labelledby="pinned-title" hidden><h2 id="pinned-title"><button type="button" class="head-fold" data-fold="pinned" aria-expanded="true">Pinned<svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#right"/></svg></button></h2><ul></ul></section>
       <div id="projects"></div>
       <section id="found" class="found" aria-label="Found" hidden><p class="quiet small" role="status"></p><div id="found-note"></div><ul></ul></section>
       <button type="button" id="older" class="b plain low more" hidden>Show older conversations</button>
@@ -70,12 +72,13 @@
     </div>
     <div id="list-said" class="list-said" role="status"></div>
     <div id="choosing" class="choosing" role="group" aria-label="The chosen conversations" hidden></div>
-    <div id="foot"><a id="settings-link" href="#settings=usage"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#settings"/></svg><span id="crew-word">Settings</span></a></div>
+    <div id="foot"><a id="settings-link" href="#settings=usage"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#settings"/></svg><span id="crew-word">Settings</span><span id="gauge-word" class="sr"></span><svg id="gauge" class="gauge" viewBox="0 0 16 16" aria-hidden="true" hidden><circle cx="8" cy="8" r="6"/><circle id="gauge-part" cx="8" cy="8" r="6" pathLength="100" stroke-dasharray="0 100"/></svg></a></div>
   </div>
 
   <main id="main" class="work">
     <header class="top">
       <a id="back" class="b plain only back" href="#" aria-label="All conversations"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></a>
+      <button type="button" id="list-show" class="b plain only low" aria-label="Show the list" aria-controls="side"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#side"/></svg></button>
       <div class="name"><h1 id="title" class="cut" tabindex="-1" dir="auto">New conversation</h1><p id="about" class="cut"></p></div>
       <div id="usage" hidden></div>
       <div id="usage-pop" class="usage-pop" popover role="dialog" aria-label="Usage limits"></div>
