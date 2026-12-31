@@ -2,9 +2,9 @@
 .acc { padding: var(--s12) 0; } .acc > .r { min-height: var(--small); padding: 0; } .acc > * + * { margin-top: var(--s8); } .rows > .acc > :is(p, .more) { margin-bottom: 0; }
 .meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--s12) var(--s24); } .meters small { display: block; margin-top: var(--s4); font-size: var(--t13); }
 .chart ol { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: var(--s4); height: 120px; border-bottom: 1px solid var(--line); }
-.chart li { display: flex; align-items: flex-end; justify-content: center; } .chart li i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--work); }
+.chart li { display: flex; align-items: flex-end; justify-content: center; } .chart li i { width: 100%; max-width: 24px; border-radius: var(--r-xs) var(--r-xs) 0 0; background: var(--work); }
 .chart .axis { display: flex; justify-content: space-between; gap: var(--s8); margin-top: var(--s4); } .axis p { color: var(--text); text-align: center; }
-.code-shown code { padding: var(--s4) var(--s8); border-radius: 4px; background: var(--side); font-size: var(--t16); font-weight: 600; user-select: all; -webkit-user-select: all; }
+.code-shown code { padding: var(--s4) var(--s8); border-radius: var(--r-xs); background: var(--side); font-size: var(--t16); font-weight: 600; user-select: all; -webkit-user-select: all; }
 
 .mate { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--s8) var(--s12); padding: var(--s12) 0; } .mate > :is(.more, .quiet, small) { grid-column: 1 / -1; }
 

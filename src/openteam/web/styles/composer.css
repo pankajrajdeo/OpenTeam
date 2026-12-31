@@ -16,7 +16,7 @@
 .tile.rest { padding: 0 10px; color: var(--quiet); }
 .tile.away .one { background: var(--field); color: var(--quiet); } .tile.away { color: var(--quiet); }
 .tile .job { display: grid; place-items: center; } .tile .ring { width: 12px; height: 12px; color: var(--accent); }
-.tile[data-job="asks"] .job { width: 18px; height: 18px; border-radius: 5px; background: var(--you); color: var(--on-you); } .tile[data-job="asks"] svg { width: 14px; height: 14px; }
+.tile[data-job="asks"] .job { width: 18px; height: 18px; border-radius: var(--r-xs); background: var(--you); color: var(--on-you); } .tile[data-job="asks"] svg { width: 14px; height: 14px; }
 .tile:focus-visible { outline-offset: -2px; } .tile:active { transform: scale(.97); }
 
 /* What happens when it is sent, if that is not the usual: over the box. */
@@ -35,7 +35,7 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .compose-text textarea { position: relative; min-height: var(--slot); max-height: min(264px, 34dvh); overflow-y: auto; overscroll-behavior: contain; outline: 0; resize: none; field-sizing: content; scrollbar-width: thin; }
 .compose-text textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mirror { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; }
-.mirror mark { margin: 0 -1px; padding: 1px; border-radius: 4px; background: var(--chosen); color: transparent; font-weight: inherit; } .mirror .m1 { background: color-mix(in oklab, var(--m1) 22%, transparent); } .mirror .m2 { background: color-mix(in oklab, var(--m2) 22%, transparent); } .mirror .m3 { background: color-mix(in oklab, var(--m3) 22%, transparent); } .mirror .m4 { background: color-mix(in oklab, var(--m4) 22%, transparent); } .mirror .m5 { background: color-mix(in oklab, var(--m5) 22%, transparent); } .mirror .m6 { background: color-mix(in oklab, var(--m6) 22%, transparent); } .mirror .m7 { background: color-mix(in oklab, var(--m7) 22%, transparent); } .mirror .m8 { background: color-mix(in oklab, var(--m8) 22%, transparent); }
+.mirror mark { margin: 0 -1px; padding: 1px; border-radius: var(--r-xs); background: var(--chosen); color: transparent; font-weight: inherit; } .mirror .m1 { background: color-mix(in oklab, var(--m1) 22%, transparent); } .mirror .m2 { background: color-mix(in oklab, var(--m2) 22%, transparent); } .mirror .m3 { background: color-mix(in oklab, var(--m3) 22%, transparent); } .mirror .m4 { background: color-mix(in oklab, var(--m4) 22%, transparent); } .mirror .m5 { background: color-mix(in oklab, var(--m5) 22%, transparent); } .mirror .m6 { background: color-mix(in oklab, var(--m6) 22%, transparent); } .mirror .m7 { background: color-mix(in oklab, var(--m7) 22%, transparent); } .mirror .m8 { background: color-mix(in oklab, var(--m8) 22%, transparent); }
 .slot { display: grid; place-items: center; width: var(--slot); height: var(--slot); padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--quiet); cursor: pointer; touch-action: manipulation; transition: transform var(--press) var(--ease); }
 .slot:active { transform: scale(.96); } .slot[aria-expanded="true"] { background: var(--chosen); } .slot:disabled { opacity: .5; cursor: default; }
 .send { border-radius: var(--r-full); background: var(--field); } .send.on { background: var(--main); color: var(--on-main); }

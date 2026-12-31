@@ -35,7 +35,7 @@ button { touch-action: manipulation; }
 ::placeholder { color: var(--quiet); opacity: 1; }
 [aria-invalid="true"] { border-color: var(--bad) !important; outline: 1px solid var(--bad); }
 :is(input, select, textarea):disabled { border-color: var(--line); background-color: var(--side); color: var(--quiet); cursor: default; }
-input:is([type="checkbox"], [type="radio"]) { appearance: none; position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--edge); border-radius: 5px; background: var(--raised); cursor: pointer; }
+input:is([type="checkbox"], [type="radio"]) { appearance: none; position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--edge); border-radius: var(--r-xs); background: var(--raised); cursor: pointer; }
 input[type="radio"] { border-radius: var(--r-full); }
 input[type="checkbox"]:checked { border-color: var(--accent); background: var(--accent); }
 input[type="checkbox"]:checked::before { content: ""; width: 9px; height: 5px; margin-top: -2px; border: solid var(--on-accent); border-width: 0 0 2px 2px; rotate: -45deg; }

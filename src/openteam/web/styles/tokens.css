@@ -59,7 +59,7 @@
   /* space */
   --s4: 4px; --s8: 8px; --s12: 12px; --s16: 16px; --s24: 24px; --s32: 32px; --s48: 48px;
   /* shape */
-  --r-in: 6px; --r: 9px; --r-out: 14px; --r-box: 20px; --r-full: 999px;
+  --r-xs: 4px; --r-in: 6px; --r: 9px; --r-out: 14px; --r-box: 20px; --r-full: 999px;
   --control: 36px; --small: 32px;
   --veil: rgb(12 13 16 / .40);
   --rest:  0 1px 2px rgb(12 13 16 / .05), 0 4px 16px -4px rgb(12 13 16 / .10);                                    /* the message box */

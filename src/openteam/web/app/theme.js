@@ -5,7 +5,7 @@ window.theme = (chosen) => {
   let meta = document.querySelector('meta[name="theme-color"]');
   if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.append(meta); }
   const dark = chosen === 'dark' || (chosen !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-  meta.content = dark ? '#141a21' : '#ffffff';
+  meta.content = dark ? '#17181b' : '#ffffff';
 };
 {
   const kept = () => { try { return localStorage.getItem('theme'); } catch { return null; } };   // null: the system's theme
