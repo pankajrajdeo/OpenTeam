@@ -7,7 +7,7 @@ What changes for somebody who updates. Versions before 1.0 may change anything, 
 The first public version.
 
 - On macOS Claude Code runs commands in its own sandbox: a member that works without asking runs the tests without a question, and one that only reads can run them to check the work of others.
-- "Do this again" on a finished conversation opens a new routine filled in from it, never with more access than it had. An empty Routines page offers ready ones. A routine now says whether it may read the web (Advanced in its form).
+- "Repeat on a schedule…", in the menu of a finished answer, opens a new routine filled in from it, never with more access than it had. An empty Routines page offers ready ones. A routine now says whether it may read the web (Advanced in its form).
 - "Your phone" is four steps with a tick each, which check themselves again; the one that does not hold says what to do.
 - On a Mac without Apple's command line tools, the page and the install line offer to install them, and the page notices when they are there.
 - Second opinion: with one press two members of different programs answer the same question on their own and check each other. Both answers stand side by side, with what they agree on and where they differ below them, also on the phone and in the exported file. When a check cannot be read as a list, it is shown as text.

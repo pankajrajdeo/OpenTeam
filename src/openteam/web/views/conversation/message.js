@@ -17,7 +17,6 @@ import { changesPanel } from '../panel/changes.js';
 import { announce } from '../notices.js';
 import { memberPanel } from '../panel/member.js';
 import { fileCards, fileContext } from '../panel/viewer.js';
-import { doAgain } from '../talk-actions.js';
 import { beside, toolsActs } from '../project/blocked.js';
 
 export const said = (m) => (m.sender === 'human' ? m.text.split(/\n\n## (?:Earlier in this conversation|What GitHub says)\n/)[0] : m.text);
@@ -176,17 +175,15 @@ export const alone = (run) => run.home.turns.filter((t) => t.run === run.id).len
 export function endRow(run) {
   const bad = !full(run) && !['done', 'cancelled'].includes(run.state);
   const again = bad && run.asked && !run.parent_run ? () => { write(run.asked); } : null;
-  const change = (run.did ? run.did.own : run.edits || run.changed) ? linkButton(run.did || run.changed ? 'See what changed' : `See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '';       // `changed`: by a command too, so the steps do not say how many
-  const repeat = repeatable(run) ? linkButton('Do this again…', () => doAgain(run.home.room.id)) : '';
-  const lines = didLines(run, change, repeat);
+  const change = (run.did ? run.did.own : run.edits || run.changed) ? linkButton([icon('diff', 's'), run.did || run.changed ? 'See what changed' : `See ${count(run.edits, 'changed file')}`], () => changesPanel(run.home.room.id, run.id)) : '';       // `changed`: by a command too, so the steps do not say how many
+  const lines = didLines(run, change);
   const used = run.parent_run ? '' : took(run);
   const said = run.state === 'done' && !used && !run.findings && alone(run);
   return h('li', { class: `line${bad ? ' failed' : ''}` }, said && lines.length ? '' : h('p', {}, bad ? state('failed', endWords(run)) : said ? '' : h('span', {}, `${endWords(run)}.`, used ? ` ${used}` : ''),
     lines.length ? '' : change,
     run.findings ? linkButton(`See ${count(run.findings, 'finding')}`, () => changesPanel(run.home.room.id)) : '',
     bad ? h('span', { class: 'why' }, reasonOf(run) || 'The program gave no reason.') : '',
-    again ? button('Write it again', again, { class: 'low' }) : '',
-    lines.length ? '' : repeat), lines);
+    again ? button('Write it again', again, { class: 'low' }) : ''), lines);
 }
 
 const at = (t) => (new Date(t * 1000).toDateString() === new Date().toDateString() ? clock.format(t * 1000) : `${date.format(t * 1000)}, ${clock.format(t * 1000)}`);

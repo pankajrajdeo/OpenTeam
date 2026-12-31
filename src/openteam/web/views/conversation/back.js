@@ -18,7 +18,8 @@ import { fileContext } from '../panel/viewer.js';
 import { beside, toolsActs } from '../project/blocked.js';
 import { announce } from '../notices.js';
 import { fail, write } from './compose.js';
-import { fold, said } from './message.js';
+import { fold, repeatable, said } from './message.js';
+import { doAgain } from '../talk-actions.js';
 import { branchFrom } from './branches.js';
 
 const whole = (words) => words.replaceAll(' ', '\u00a0');           // a time is never broken over two lines
@@ -30,19 +31,20 @@ const place = ({ sender, at: t }) => (sender === 'human' ? `your message of ${at
 
 const copy = async (m) => (await copied(said(m)) ? announce('Copied.') : fail('This browser does not let the page copy. Select the text instead.'));
 
-// A phone shows what happened. It is done on the computer, where the files are.
+// What can be done with a message: trying the newest answer again is an icon of its own, the rest is behind "More". A phone shows what happened. It is done on the computer, where the files are.
 export function moreOf(m, held, last) {
   const mine = m.sender === 'human';
   if (app.me?.device || held || !m.text || m.kind !== (mine ? 'ask' : 'answer')) return '';
   const asked = !mine && last && m.home.messages.findLast((x) => x.kind === 'ask' && x.sender === 'human' && x.run === m.run && x.seq < m.seq);
+  const ended = () => !mine && last && m.home.runs.some((x) => x.id === m.run && repeatable({ ...x, home: m.home }));        // asked when the menu opens: the work may still go on when this is drawn
   const button = iconButton('more', `More for ${place(m)}`, () => pick(button, 'This message', [
     { title: 'Copy', icon: 'copy', act: () => copy(m) },
     { title: 'Branch from here', about: mine ? 'Say it another way in a new conversation' : 'A new conversation with its own copy of the files', icon: 'branch', act: () => branchFrom(m, button) },
-    ...(m.copied ? [] : [    mine ? { title: 'Edit…', icon: 'edit', act: () => goBack(m, 'edit') } : null,
-    asked ? { title: 'Try again…', icon: 'again', act: () => goBack({ ...asked, home: m.home }, 'again') } : null,
+    ...(m.copied ? [] : [mine ? { title: 'Edit…', icon: 'edit', act: () => goBack(m, 'edit') } : null,
     mine ? null : { title: 'Go back to here…', icon: 'back-up', act: () => goBack(m, 'back') }]),
+    ended() ? { title: 'Repeat on a schedule…', about: 'The same work by itself, for example every Monday', icon: 'repeat', act: () => doAgain(m.home.room.id) } : null,
   ]), { class: 'low more', title: 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
-  return button;
+  return [asked && !m.copied ? iconButton('again', 'Try again', () => goBack({ ...asked, home: m.home }, 'again'), { class: 'low' }) : '', button];
 }
 
 /* ---------- the form ---------- */

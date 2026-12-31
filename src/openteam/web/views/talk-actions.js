@@ -159,7 +159,7 @@ export function talkMenu(anchor, t, place, at) {
     { title: unread ? 'Mark as read' : 'Mark as unread', icon: 'unread', off: ['running', 'queued', 'needs_input'].includes(t.state), act: async () => { await each([t], () => markUnread(t, !unread)); again(); } },
     { title: 'Copy link', icon: 'copy', act: () => copyLink(t) },
     { title: 'Export conversation', icon: 'save', act: () => exportAll([t]) },
-    here && ['done', 'partial'].includes(t.state) ? { title: 'Do this again…', icon: 'repeat', act: () => doAgain(t.id) } : null,
+    here && ['done', 'partial'].includes(t.state) ? { title: 'Repeat on a schedule…', icon: 'repeat', act: () => doAgain(t.id) } : null,
     ...(here && isOpen(t) ? compareItems() : []),
     chat && here && !(t.main.in_chat && !t.main.shared) ? { title: t.main.in_chat ? `Stop showing it in ${CHAT[chat]}` : `Continue in ${CHAT[chat]}`, icon: 'say', act: () => share(t, CHAT[chat]) } : null,
     place === 'list' ? { title: 'Select', icon: 'select', act: () => choosing.begin(t.id) } : null,

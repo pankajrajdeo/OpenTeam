@@ -7,7 +7,7 @@ import { ACTIVE, questions, rooms, stepsOf, timeline, waits, working } from './t
 import { took } from './did.js';
 import { doneSteps } from './steps.js';
 import { liveTurn } from './live.js';
-import { alone, endRow, endWords, entry, quietRow, repeatable, sendingRow } from './message.js';
+import { alone, endRow, endWords, entry, quietRow, sendingRow } from './message.js';
 import { announce } from '../notices.js';
 import { backRow, moreOf } from './back.js';
 import { beganRow, branchedRow } from './branches.js';
@@ -111,9 +111,9 @@ export function drawLog() {
     }
     for (const run of ends.get(m.seq) ?? []) {
       for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) { silent.splice(silent.indexOf(s), 1); tell(s); }
-      const long = !run.parent_run && run.started && run.ended - run.started >= 10 && (alone(run) ? repeatable(run) : true);       // one member that only answered has said it all
+      const long = !run.parent_run && run.started && run.ended - run.started >= 10 && !alone(run);       // one member that only answered has said it all
       const used = run.parent_run ? '' : took(run);
-      if (run.state !== 'done' || run.edits || run.changed || run.findings || run.did || used || long) { put(`r${run.id}`, `${run.state}${run.edits}${run.changed}/${run.findings}${used}${JSON.stringify(run.did)}${repeatable(run)}`, () => endRow(run), run.id); before = null; }
+      if (run.state !== 'done' || run.edits || run.changed || run.findings || run.did || used || long) { put(`r${run.id}`, `${run.state}${run.edits}${run.changed}/${run.findings}${used}${JSON.stringify(run.did)}`, () => endRow(run), run.id); before = null; }
     }
   }
   quiet(Infinity);

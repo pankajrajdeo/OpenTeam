@@ -1,6 +1,6 @@
 // At the end of a piece of work: what it took, what changed, where the result is and what was checked. The server tells it from its
 // record (engine/outcome.py), never from what a member says. Three short lines at most.
-import { h } from '../../parts/element.js';
+import { h, icon } from '../../parts/element.js';
 import { linkButton } from '../../parts/button.js';
 import { count, label, list } from '../../parts/words.js';
 import { state } from '../../parts/state.js';
@@ -45,15 +45,15 @@ function checked(checks) {
   return `Checked: ${list(words)}.`;
 }
 
-// The lines below "Done after …". `change` is the button that shows the changes, `repeat` the one that makes a routine of it.
-export function didLines(run, change, repeat) {
+// The lines below "Done after …". `change` is the button that shows the changes.
+export function didLines(run, change) {
   const { did } = run;
   if (!did) return [];
   const words = files(did);
   const open = result(run, did.made);
   const line = did.checks?.length ? checked(did.checks) : did.checks && words && run.state === 'done' ? 'Nothing was checked.' : '';
   return [
-    words ? h('p', {}, h('span', { dir: 'auto' }, words), open ? linkButton(did.made.length > 1 ? `Open ${open.name}` : 'Open', () => openFile({ room: run.home.room.id, path: open.path }), { 'aria-label': `Open ${open.name}` }) : '', change, repeat) : '',
-    line ? h('p', {}, did.checks.some((c) => c.state === 'failed' && !c.early) ? state('failed', line) : h('span', {}, line), words ? '' : repeat) : '',
+    words ? h('p', {}, h('span', { dir: 'auto' }, words), open ? linkButton([icon('eye', 's'), did.made.length > 1 ? `Open ${open.name}` : 'Open'], () => openFile({ room: run.home.room.id, path: open.path }), { 'aria-label': `Open ${open.name}` }) : '', change) : '',
+    line ? h('p', {}, did.checks.some((c) => c.state === 'failed' && !c.early) ? state('failed', line) : h('span', {}, line)) : '',
   ].filter(Boolean);
 }

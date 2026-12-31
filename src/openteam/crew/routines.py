@@ -207,7 +207,7 @@ class Routines:
         return [{"name": c["name"], "state": c["last"] and c["last"]["state"]} for c in found]
 
     def again(self, p, room_id: str) -> dict:
-        """What the form of a new routine is filled with for "Do this again": what the person asked first, who did it, where, and
+        """What the form of a new routine is filled with for "Repeat on a schedule": what the person asked first, who did it, where, and
         how far it could go, never further. Nothing is saved or run here."""
         self.core._allow(p, "web")
         room = self.core._room(p, room_id)
