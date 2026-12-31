@@ -11,7 +11,8 @@ The automated tests cover these, with stand-ins for the coding agents and for th
 - Approvals before an action, the steps of each answer, images and files in both directions.
 - Projects, separate copies so that your own files stay as they are, setup commands and checks, pull requests.
 - Shared work on one list of tasks, and work that goes on for hours, also after the program was stopped.
-- Going back to an earlier point (conversation, files or both, with undo), editing a message, trying again.
+- Going back to an earlier point (conversation, files or both, with undo), editing a message, trying again, and a branch from any answer that is compared with the original and kept or not.
+- The model and effort of each member, also changed in the middle of a conversation.
 - Memory, routines and goals, channel agents, tool servers and skills.
 - A web page, an MCP server, a small Mac app, a phone over Tailscale, and Slack, Telegram and Microsoft Teams (a preview).
 
@@ -38,11 +39,9 @@ Tried with the real programs: going back (Claude Code, Codex and Antigravity), l
 
 ## What comes next
 
-1. Branch from an earlier answer into a new conversation, compare the two and keep one.
-2. An easier first start, and clearer words on the page for teams.
-3. Check the page and the work of a team with real agents.
-4. Publish the package on PyPI, so that `uv tool install openteam` and then `openteam install` work.
-5. A trial of two weeks of the channel agent. No new features before it is over.
+1. Check the page and the work of a team with real agents.
+2. Publish the package on PyPI, so that `uv tool install openteam` and then `openteam install` work.
+3. A trial of two weeks of the channel agent. No new features before it is over.
 
 ## Decisions and why
 

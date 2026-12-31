@@ -193,8 +193,7 @@ def commit(folder: str, message: str) -> str | None:
         return added.stderr.strip()[-300:]
     if not projects.git(folder, "diff", "--cached", "--quiet").returncode and projects.git(folder, "rev-parse", "--verify", "-q", "MERGE_HEAD").returncode:
         return None
-    who = [] if projects.git(folder, "config", "user.email").stdout.strip() else ["-c", "user.name=OpenTeam", "-c", "user.email=openteam@localhost"]
-    done = projects.git(folder, *who, "commit", "-q", "-m", message[:500], timeout=120)
+    done = projects.git(folder, "commit", "-q", "-m", message[:500], timeout=120)
     return (done.stderr or done.stdout).strip()[-300:] if done.returncode else None
 
 
@@ -248,8 +247,7 @@ def bring(core, p, room_id: str) -> dict:
         if saved:
             raise refuse("not_saved", saved, 409)
         before = head(folder)
-        who = [] if projects.git(folder, "config", "user.email").stdout.strip() else ["-c", "user.name=OpenTeam", "-c", "user.email=openteam@localhost"]
-        done = projects.git(folder, *who, "merge", "--no-ff", "-m", room["name"], room["branch"], timeout=120)
+        done = projects.git(folder, "merge", "--no-ff", "-m", room["name"], room["branch"], timeout=120)
         if done.returncode:
             both = [n for n in projects.git(folder, "diff", "--name-only", "--diff-filter=U", "-z").stdout.split("\0") if n]
             if both or not projects.git(folder, "rev-parse", "--verify", "-q", "MERGE_HEAD").returncode:

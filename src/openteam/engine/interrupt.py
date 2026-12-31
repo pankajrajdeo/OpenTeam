@@ -8,7 +8,6 @@ a message that was taken back stays in it, with a notice; no member is shown eit
 from __future__ import annotations
 
 import json
-import time
 
 from ..projects.folders import tree
 from ..system import config

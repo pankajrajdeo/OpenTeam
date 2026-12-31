@@ -12,6 +12,10 @@ for name in list(os.environ):
     if name.startswith(("OPENTEAM_", "FAKE_")):
         del os.environ[name]
 os.environ["OPENTEAM_HOME"] = tempfile.mkdtemp(prefix="openteam-tests-")
+# git knows no name here, as on a fresh computer and in CI: what needs one must bring its own
+os.environ["GIT_CONFIG_GLOBAL"] = os.path.join(os.environ["OPENTEAM_HOME"], "gitconfig")
+with open(os.environ["GIT_CONFIG_GLOBAL"], "w", encoding="utf-8") as _config:
+    _config.write("[user]\n\tuseConfigOnly = true\n[init]\n\tdefaultBranch = main\n")
 for adapter in ADAPTERS.values():
     os.environ[adapter.env_var] = str(Path(__file__).parent / "fakes" / adapter.program)
 os.environ["OPENTEAM_GH_BIN"] = str(Path(__file__).parent / "fakes" / "gh")
