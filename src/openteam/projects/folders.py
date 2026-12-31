@@ -507,6 +507,7 @@ def shown(core, room: dict, run_id: int = 0) -> dict:
     else:
         base = room.get("start") or (git(room["cwd"], "merge-base", room["base"], "HEAD").stdout.strip() if out["copy"] and room["base"] else "HEAD")
         found = diff(room["cwd"], base or "HEAD")
+        out["mine"] = core.states.mine(room)
     return {**out, "files": [{**f, "parts": orders.parts(top, f)} for f in found["files"]], "cut": found["cut"]}
 
 
@@ -520,6 +521,8 @@ def _shown_plain(core, room: dict, run_id: int, out: dict) -> dict:
     top = os.path.realpath(room["cwd"])
     run = core.reading.pick(room["id"], run_id) if run_id else None
     found = core.states.of_run(room["cwd"], run) if run else core.states.of_talk(room)
+    if not run:
+        out["mine"] = core.states.mine(room)
     lists = {k: [[name, why] for name, why in sorted(found[k].items())[:LISTED]] for k in ("apart", "left")}
     return {**out, "top": top, "kept": bool(found["saved"]) or not found["why"], "why": found["why"], **lists, "more": max(0, len(found["left"]) - LISTED), "cut": found["cut"],
             "runs": found["runs"], "undo": bool(run and found["files"] and run["state"] not in ("queued", "running", "needs_input")),

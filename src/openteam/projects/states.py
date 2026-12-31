@@ -25,6 +25,8 @@ DAYS = 60
 STEP_S = 1               # and one that takes longer than this is not saved after each step
 SAVE_S = 20              # a folder that takes longer to read is not saved each time
 FILES = 5000             # a change with more of them is kept without their names
+HAND = "human"           # in place of a member: the person changed a file on the page
+BRIEF = -2**40           # from here down are the numbers of what OpenTeam does in a folder within moments
 BEGUN = "this folder became a git repository since, or was one before"
 CRASHED = "OpenTeam stopped in the middle, so this work and your own edits cannot be told apart"
 WHO = {f"GIT_{role}_{what}": value for role in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "OpenTeam"), ("EMAIL", "openteam@localhost"))}
@@ -213,7 +215,7 @@ def overlap(top, folder) -> bool:
 class States:
     def __init__(self, core):
         self.core, self.db = core, core.db
-        self.next, self.keys = 0.0, count(-2**40, -1)      # below the numbers of turns and tasks in core.holding
+        self.next, self.keys = 0.0, count(BRIEF, -1)      # below the numbers of turns and tasks in core.holding
         self.last: dict[int, tuple] = {}                   # turn at work: the last state saved after a step of it, or () when its folder is too large for that
 
     @contextmanager
@@ -382,6 +384,28 @@ class States:
                 self.db.update("edits", r["id"], before=None, after=None, why="the states of this folder took too much room, so the oldest were removed")
                 self.db.run("UPDATE steps SET saved=NULL WHERE turn=?", r["turn"])
 
+    # ---- what the person changed by hand
+
+    def by_hand(self, cwd: str, since: float) -> set[str]:
+        """The files that the person changed on the page in this folder since then, named from its top."""
+        if not self.db.one("SELECT 1 FROM edits WHERE seat=? AND at>?", HAND, since):
+            return set()
+        rows = self.db.all("SELECT files FROM edits WHERE seat=? AND at>? AND folder=? AND files IS NOT NULL", HAND, since, top_of(cwd))
+        return {name for row in rows for name in json.loads(row["files"])}
+
+    def mine(self, room: dict) -> list[dict]:
+        """The same for one conversation and the page, the latest first. Without `edit` it cannot be undone."""
+        family = self.core.family(room["id"])
+        rows = self.db.all(f"SELECT * FROM edits WHERE seat=? AND files IS NOT NULL AND room IN ({','.join('?' * len(family))}) ORDER BY id DESC LIMIT 50", HAND, *family)
+        return [{"edit": r["id"] if r["before"] and r["after"] else None, "name": name, "at": r["at"]} for r in rows for name in json.loads(r["files"])]
+
+    def not_its_own(self, cwd: str, run: dict) -> set[str]:
+        """The files that only the person changed while this run went on. Its trees were taken before and after, so they show them too."""
+        since = run["started"] - 60                      # the tree before it is a little older than the run
+        mine = self.by_hand(cwd, since)
+        rows = self.db.all("SELECT files FROM edits WHERE folder=? AND at>? AND (turn IS NOT NULL OR task IS NOT NULL)", top_of(cwd), since) if mine else []
+        return mine - {name for r in rows for name in json.loads(r["files"])} if all(r["files"] for r in rows) else set()
+
     # ---- what one run changed
 
     def of_run(self, cwd: str, run: dict, now: dict | None = None) -> dict:
@@ -390,6 +414,7 @@ class States:
             return self._recorded(top_of(cwd), self._rows(cwd, run))
         before = json.loads(run["tree_before"] or "{}")
         names = folders.changed(cwd, before, json.loads(run["tree_after"]) if run["tree_after"] and now is None else now or folders.tree(cwd))
+        names = [n for n in names if n not in self.not_its_own(cwd, run)] if names else []
         rows = self._rows(cwd, run) if names else []
         saved = rows[0]["before"] if rows else git(cwd, "rev-parse", "--verify", "-q", f"refs/openteam/{run['id']}").stdout.strip()     # as earlier versions kept it
         return {"names": names, "saved": saved, "files": [], "cut": False, **(folders.diff(cwd, saved or before.get("head") or "HEAD", names) if names else {})}
@@ -436,6 +461,7 @@ class States:
         never kept cannot come back: it `stays`, with the reason."""
         cwd, top = room["cwd"], top_of(room["cwd"])
         names = folders.changed(cwd, json.loads(run["tree_before"] or "{}"), json.loads(run["tree_after"] or "{}"))
+        names = [n for n in names if n not in self.not_its_own(cwd, run)] if names else []
         rows, old = self._rows(cwd, run), "" if records.of(top) else git(cwd, "rev-parse", "--verify", "-q", f"refs/openteam/{run['id']}").stdout.strip()
         broken = next((r for r in rows if not (r["before"] and r["after"] and reached(r))), None)
         if broken or not (rows or old):
