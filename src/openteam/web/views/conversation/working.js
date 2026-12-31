@@ -57,5 +57,7 @@ export function drawWorking() {
       behind ? h('a', { href: `#room=${encodeURIComponent(behind.room)}`, class: 'cut' }, behind.name) : '', works ? ticking(run.started ?? Date.now() / 1000) : '',
       several ? button('Stop', () => stop(room.room.id, run.id), { class: 'low', 'aria-label': `Stop ${names || label(room.seats[0]?.name)}` }) : '') });
   }
+  const held = $('working').contains(document.activeElement);
   keyed($('working'), rows);
+  if (held && !$('working').contains(document.activeElement)) $('title').focus({ preventScroll: true });       // the row with the button is gone
 }

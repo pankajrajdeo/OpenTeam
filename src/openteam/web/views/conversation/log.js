@@ -111,7 +111,7 @@ export function drawLog() {
     }
     for (const run of ends.get(m.seq) ?? []) {
       for (const s of silent.filter((x) => x.home === run.home && x.turn.run === run.id)) { silent.splice(silent.indexOf(s), 1); tell(s); }
-      const long = run.started && run.ended - run.started >= 10;
+      const long = run.started && run.ended - run.started >= 10 && run.home.turns.filter((t) => t.run === run.id).length > 1;       // one member that only answered has said it all
       const used = run.parent_run ? '' : took(run);
       if (run.state !== 'done' || run.edits || run.changed || run.findings || run.did || used || (long && !run.parent_run)) { put(`r${run.id}`, `${run.state}${run.edits}${run.changed}/${run.findings}${used}${JSON.stringify(run.did)}`, () => endRow(run), run.id); before = null; }
     }

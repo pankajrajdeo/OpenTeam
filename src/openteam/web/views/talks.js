@@ -31,8 +31,8 @@ export const talkOf = (id) => known().find((t) => t.ids.includes(id))
   ?? (app.talk && id === app.id ? talks(app.talk.rooms.map((r) => ({ ...r.room, seats: r.seats.map((s) => s.name ?? s), approvals: 0 })))[0] : undefined);
 
 // How its last work ended, when the person has not looked since. The server keeps that, so it is the same on the phone and in the Dock.
-const NEWS = { failed: ['failed', 'Failed, not looked at yet'], timeout: ['failed', 'Ran out of time, not looked at yet'], lost: ['failed', 'Broke off, not looked at yet'], partial: ['failed', 'Partly done, not looked at yet'],
-  done: ['done', 'Finished, not looked at yet'], unread: ['done', 'Marked as unread'] };
+const NEWS = { failed: ['failed', 'Failed'], timeout: ['failed', 'Ran out of time'], lost: ['failed', 'Broke off'], partial: ['failed', 'Partly done'],
+  done: ['done', 'Finished'], unread: ['done', 'Marked as unread'] };
 export const newsWords = (news) => NEWS[news] ?? null;
 const newest = (group) => Object.keys(NEWS).find((k) => group.some((r) => r.news === k)) ?? group.find((r) => r.news)?.news ?? null;
 

@@ -170,8 +170,10 @@ export function endRow(run) {
   const again = bad && run.asked && !run.parent_run ? () => { write(run.asked); } : null;
   const change = (run.did ? run.did.own : run.edits || run.changed) ? linkButton(run.did || run.changed ? 'See what changed' : `See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '';       // `changed`: by a command too, so the steps do not say how many
   const lines = didLines(run, change);
-  const words = `${endWords(run)}.`;
-  return h('li', { class: `line${bad ? ' failed' : ''}` }, h('p', {}, bad ? state('failed', words) : h('span', {}, words, run.parent_run ? '' : ` ${took(run)}`),
+  const used = run.parent_run ? '' : took(run);
+  // One member alone says over its answer how long it worked.
+  const said = run.state === 'done' && lines.length && !used && !run.findings && run.home.turns.filter((t) => t.run === run.id).length === 1;
+  return h('li', { class: `line${bad ? ' failed' : ''}` }, said ? '' : h('p', {}, bad ? state('failed', endWords(run)) : h('span', {}, `${endWords(run)}.`, used ? ` ${used}` : ''),
     lines.length ? '' : change,
     run.findings ? linkButton(`See ${count(run.findings, 'finding')}`, () => changesPanel(run.home.room.id)) : '',
     bad ? h('span', { class: 'why' }, reasonOf(run) || 'The program gave no reason.') : '',

@@ -33,7 +33,7 @@ function says(t) {
   if (t.asks) return state('yours', t.asks > 1 ? `${t.asks} things to allow` : 'Waits for your yes');
   if (t.state === 'needs_input') return state('yours', 'Waits for your answer');
   if (t.yours) return state('yours', t.yours > 1 ? `${t.yours} tasks wait for you` : 'A task waits for you');
-  if (unseen(t)) return state(...newsWords(t.news));
+  if (unseen(t)) { const [kind, how] = newsWords(t.news); return state(kind, t.news === 'unread' ? how : `${how}, not looked at yet`); }
   if (t.paused) return state('next', waitsFor(t.paused));
   return t.state !== 'running' && STATES[t.state] ? state(...STATES[t.state]) : null;
 }
@@ -115,7 +115,10 @@ export function drawList() {
   const all = talks(app.shelf ? app.archived ?? [] : app.rooms ?? []);
   if (!app.shelf) saw(all);
   const plain = !app.find;
-  const yours = plain && !app.shelf ? [...all.filter(waitsForYou).map((t) => talkRow(t)), ...[...decisions(), ...requests()].map(decisionRow)] : [];
+  const waits = plain && !app.shelf ? all.filter(waitsForYou) : [];
+  // What cannot go on without the person first, then what they have not seen: what failed before what is done.
+  const yours = plain && !app.shelf ? [...waits.filter((t) => !unseen(t)).map((t) => talkRow(t)), ...[...decisions(), ...requests()].map(decisionRow),
+    ...['failed', 'done'].flatMap((kind) => waits.filter((t) => unseen(t) && newsWords(t.news)[0] === kind)).map((t) => talkRow(t))] : [];
   const pinned = plain && !app.shelf ? all.filter((t) => t.pinned && !waitsForYou(t)) : [];
   $('yours-count').textContent = waitCount();
   for (const [key, rows] of [['yours', yours], ['pinned', pinned.map((t) => talkRow(t, { pin: false }))]]) {

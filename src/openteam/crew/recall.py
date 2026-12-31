@@ -220,7 +220,7 @@ class Recall:
                 continue                                        # it works for a conversation that is in the list itself
             tasks = self.core.tasks.of(room["id"])
             people = [{"who": t["who"], "title": t["title"]} for t in tasks if self.core.tasks.shown(t, tasks)["yours"]]
-            news = self.core.yours.news(room) if room["id"] in new and run["state"] not in ACTIVE else None
+            news = self.core.yours.news(room) if room["id"] in new and run["state"] not in ACTIVE and not people else None
             if run["state"] in ACTIVE or people or news:
                 out.append({**self._stands(room, run), "project": self.core._project(room), "active": run["state"] in ACTIVE, "people": people, **({"news": news} if news else {})})
         return {"at_work": out, **self.core.yours.counts()}
