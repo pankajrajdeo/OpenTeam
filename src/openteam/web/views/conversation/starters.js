@@ -1,6 +1,6 @@
 // The first task makes the first team by itself: one member for each program that is ready. The person sees who it is, and can take it back.
 import { h } from '../../parts/element.js';
-import { button, iconButton, linkButton } from '../../parts/button.js';
+import { button, iconButton } from '../../parts/button.js';
 import { brand } from '../../parts/brand.js';
 import { face } from '../../parts/face.js';
 import { label, list } from '../../parts/words.js';
@@ -46,6 +46,6 @@ export function newTeam(names, done) {
 // Over the conversation, when the first task was typed and sent.
 export function tellTeam(names) {
   const away = () => hooks.tell('team');
-  const undo = linkButton('Undo', async () => { undo.disabled = true; try { await takeBack(names); away(); } catch { undo.disabled = false; } });
+  const undo = button('Undo', async () => { undo.disabled = true; try { await takeBack(names); away(); } catch { undo.disabled = false; } }, { class: 'plain low' });
   hooks.tell('team', names.length > 1 ? `${list(names)} are your team now.` : `${names[0]} is your first member.`, change(away), undo, iconButton('close', 'Close', away, { class: 'low' }));
 }

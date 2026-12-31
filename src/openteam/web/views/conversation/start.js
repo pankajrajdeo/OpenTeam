@@ -8,7 +8,7 @@ import { connects } from './first.js';
 
 function fresh() {
   return h('div', { class: 'lead-in new' },
-    h('h2', {}, connects() ? 'Connect an AI to begin' : 'What should your team do?'),
+    h('h2', {}, connects() ? (app.me.device ? 'Connect an AI on your computer' : 'Which of these do you pay for?') : 'What should your team do?'),
     app.stateError && !app.me ? failed(app.stateError, () => hooks.reload()) : '');
 }
 

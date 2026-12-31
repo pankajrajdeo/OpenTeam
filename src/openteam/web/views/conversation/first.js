@@ -52,13 +52,13 @@ export const looking = () => h('section', { class: 'first-run', 'aria-label': 'P
 
 // One list: what is on this computer, then what can be installed. With `back` the person has one and wants a second.
 export function connect(back) {
-  if (app.me.device) return h('p', { class: 'first-run' }, 'Do this on the computer where OpenTeam runs. Then this page goes on by itself.');
+  if (app.me.device) return h('p', { class: 'first-run' }, 'Open OpenTeam on the computer where it runs, and sign in there. Then this page goes on by itself.');
   const gone = missing();
   const here = Object.keys(STARTERS).filter((n) => app.me.harnesses[n] && !gone.some((p) => p.name === n));
   return h('section', { class: 'first-run', 'aria-label': back ? 'A second AI' : 'Programs' },
-    h('h3', {}, back ? 'With a second AI, the two can check each other' : 'Which of these do you pay for?'),
+    back ? h('h3', {}, 'With a second AI, the two can check each other') : '',
     h('p', { class: 'quiet' }, back ? 'Connect another subscription that you already have.' : 'Your team works with a subscription you already have. One is enough. Two can check each other.'),
     h('ul', {}, here.map(program), gone.map(offer)),
     trouble ? h('p', { class: 'error', role: 'alert' }, trouble) : '',
-    h('div', { class: 'acts' }, back ? button('Back to the tasks', back) : '', h('a', { class: 'b plain', href: '#settings=programs' }, 'Use another agent')));
+    h('div', { class: 'acts' }, back ? button('Back to the tasks', back, { class: 'plain' }) : '', h('a', { class: 'b plain', href: '#settings=programs' }, 'Use another agent')));
 }

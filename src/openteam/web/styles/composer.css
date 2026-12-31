@@ -57,16 +57,16 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 
 /* Under the first conversations: a first task to choose, or the programs where none is ready. All in one place, so that the box does not jump. */
 .ideas { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: var(--s16); padding: 0 var(--s8); } .ideas > * { grid-area: 1 / 1; align-self: start; }
-.ideas.spent > .tasks { visibility: hidden; }
+.ideas.spent > .tasks { visibility: hidden; } .ideas:not(.spent) > .new-team { grid-area: 2 / 1; }
 .tasks > li + li { border-top: 1px solid var(--line); }
 .tasks button { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0 var(--s16); align-items: baseline; width: 100%; min-height: 44px; padding: 11px var(--s8); border: 0; border-radius: var(--r-in); background: none; line-height: 1.4; text-align: start; cursor: pointer; touch-action: manipulation; }
 .tasks b { font-weight: 500; } .tasks span { color: var(--quiet); font-size: var(--t13); text-wrap: pretty; }
 @container dock (max-width: 620px) { .tasks button { grid-template-columns: minmax(0, 1fr); padding: 9px var(--s8); } }
 .new-team { padding: var(--s12) var(--s8); } .new-team h3 { font-size: var(--t14); font-weight: 500; } .new-team ul { display: grid; gap: var(--s12); margin: var(--s12) 0; }
 .new-team li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 0 var(--s12); } .new-team li > .face { grid-row: span 2; } .new-team b { font-weight: 500; } .new-team .quiet { font-size: var(--t13); } .new-team .does { grid-column: 2 / -1; } .new-team .acts { justify-content: flex-start; margin-left: -10px; }
-.first-run { width: 100%; } .first-run h3 { font-weight: 500; text-wrap: pretty; } .first-run ul { margin-top: var(--s8); } .first-run li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s12); min-height: 48px; } .first-run li > b { font-weight: 500; } .first-run .acts { justify-content: flex-start; margin-top: var(--s8); }
+.first-run { width: 100%; } .first-run h3 { font-weight: 500; text-wrap: pretty; } .first-run ul { margin-top: var(--s8); } .first-run li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s12); min-height: 48px; } .first-run li > b { font-weight: 500; } .first-run li > .st:last-child { grid-column: 3 / -1; justify-self: end; } .first-run .acts { justify-content: flex-start; margin: var(--s8) 0 0 calc(-1 * var(--s12)); }
 .first-run .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s16); margin-top: var(--s12); }
-.work.connects .dock :is(.crew-row, .compose-box, .ground) { display: none; } .work.connects .ideas { margin-top: 0; } .work.connects.begins .lead-in { padding-bottom: var(--s16); }
+.work.connects .dock :is(.crew-row, .compose-box, .ground) { display: none; } .work.connects .ideas { margin-top: 0; padding: 0; } @media (max-width: 700px) { .work.connects .ideas { padding: 0 var(--s8); } } .work.connects.begins .lead-in { padding-bottom: var(--s16); }
 
 /* The lists after @ and /, over the box. */
 .mentions { position: absolute; inset: auto auto calc(100% + 6px) 0; z-index: var(--z-float); width: min(420px, 100%); max-height: min(340px, 40dvh); padding: var(--s4); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-out); background: var(--raised); box-shadow: var(--float), 0 0 0 1px light-dark(transparent, var(--line)); }

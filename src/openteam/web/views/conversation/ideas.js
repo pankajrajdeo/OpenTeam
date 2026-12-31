@@ -6,7 +6,7 @@ import { hooks } from '../../app/hooks.js';
 import { addProject } from '../project/projects.js';
 import { talks } from '../talks.js';
 import { blanks, fail, giveBack, lend, mark, setting, write } from './compose.js';
-import { couple, lacks } from './composer/second.js';
+import { couple } from './composer/second.js';
 import { connect, connectSign, connects, isFirst, known, look, looking } from './first.js';
 import { makeStarters, newTeam, startersDue } from './starters.js';
 
@@ -43,7 +43,7 @@ async function begin(card) {
   drawIdeas();
 }
 
-const row = (card) => h('li', {}, h('button', { type: 'button', onclick: () => begin(card) }, h('b', {}, card.title), h('span', {}, card.pair && !couple() ? lacks() : card.about)));
+const row = (card) => h('li', {}, h('button', { type: 'button', onclick: () => begin(card) }, h('b', {}, card.title), h('span', {}, card.pair && !couple() ? 'Needs a second AI program. See which ones fit' : card.about)));
 // On a phone no folder can be added, so what needs one is offered only where there is one.
 const offered = () => CARDS.filter((c) => !(c.folder && app.me.device && !setting().project));
 

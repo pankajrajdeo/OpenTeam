@@ -38,7 +38,7 @@ function compared({ run, two }) {
   if (!read.length) return h('p', { class: 'quiet small' }, 'The two did not hand in a list of where they agree. What each wrote after checking stands below.');
   const alone = read.length < 2 && names.find((n) => !read.includes(n));
   return h('section', { class: 'compared', 'aria-label': 'Where they agree and where they differ' },
-    agree.length ? [h('h2', { id: `${id}-same` }, 'They agree on'), h('ul', { class: 'same', 'aria-labelledby': `${id}-same` }, agree.map((row) => h('li', {}, words(row.text), row.changed ? h('p', { class: 'quiet small' }, `${label(row.changed)} thought otherwise before the check.`) : '')))] : '',
+    agree.length ? [h('h2', { id: `${id}-same` }, 'They agree on'), h('ul', { class: 'same', 'aria-labelledby': `${id}-same` }, agree.map((row) => h('li', { dir: 'auto' }, words(row.text), row.changed ? h('p', { class: 'quiet small' }, `${label(row.changed)} thought otherwise before the check.`) : '')))] : '',
     differ.length ? [h('h2', { id: `${id}-differ` }, 'They differ on'), h('ul', { class: 'differ', 'aria-labelledby': `${id}-differ` }, differ.map((row) => h('li', {}, names.map((n) => side(n, row.sides[n])))))]
       : h('p', {}, 'They found no difference. Two can still be wrong in the same way.'),
     left || alone ? h('p', { class: 'quiet small' }, [left && `${count(left, 'statement')} ${left > 1 ? 'were' : 'was'} not compared.`, alone && `The list comes from ${label(read[0])} alone. What ${label(alone)} wrote stands below.`].filter(Boolean).join(' ')) : '');
