@@ -133,6 +133,8 @@ def test_a_missing_program_is_installed_and_the_usual_login_signed_in_from_the_p
     flow = ask("GET", "/api/logins/flow")
     assert flow["state"] == "done" and flow["url"] == "https://accounts.example/sign-in"
     assert usual()["identity"]["signed_in"] is True and not config.saved_accounts(), "the program keeps its own login"
+    ask("POST", "/api/page-ready", ms=640)
+    assert core.reading.state(Principal("web"))["page_ready_ms"] == 640, "`openteam doctor` says how long the page took"
 
 
 def test_what_is_no_installer_is_never_run(page):

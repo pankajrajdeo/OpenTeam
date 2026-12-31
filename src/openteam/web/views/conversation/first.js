@@ -22,7 +22,7 @@ export const isFirst = () => !!app.me && !app.me.device && !named().length;
 // One that is on this computer: being asked, ready, or what it needs. An answer of an earlier time says how old it is.
 function program(name) {
   const now = app.me.harnesses[name];
-  const old = now.age == null ? '' : `, as of ${since(Date.now() / 1000 - now.age)}`;
+  const old = now.age >= 60 ? `, as of ${since(Date.now() / 1000 - now.age)}` : ''; // a minute is still fresh
   const [says, help] = now.off
     ? [state('stopped', 'Switched off'), h('a', { class: 'b low', href: '#settings=programs' }, 'Switch on')]
     : now.looking
@@ -72,7 +72,7 @@ export const look = () => {
 // Every program has answered, and it is known who is signed in.
 export const answered = () => known() && !asking().length;
 export async function settled() {
-  while (!answered()) {
+  while (!answered() && app.online !== false) {
     if (!known()) await logins.load();
     await new Promise((r) => setTimeout(r, 300));
     if (!answered()) await hooks.reload();
@@ -86,7 +86,7 @@ export const connectSign = () => [
     s.off,
     s.looking,
     s.reason,
-    s.age == null ? null : since(Date.now() / 1000 - s.age),
+    s.age >= 60 ? since(Date.now() / 1000 - s.age) : null,
   ]),
   !!logins.data || !!logins.error,
   missing().map((p) => p.name),

@@ -523,9 +523,19 @@ async function hold(other) {
     drawBox();
     return;
   }
+  if (!answered()) {
+    fail('OpenTeam does not answer. Your message stays here.');
+    drawBox();
+    return;
+  }
   if (connects()) {
     fail('No AI program is ready here. Sign in to one or install one below. Your message stays here.');
     hooks.redraw();
+    return;
+  }
+  if (mine().pair && !couple()) {
+    fail(`${lacks()} Your message stays here.`); // asked for a second opinion: it does not go to one alone
+    drawBox();
     return;
   }
   fail('');

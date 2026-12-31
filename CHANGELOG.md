@@ -13,6 +13,7 @@ The first version.
 - Second opinion: two members answer on their own and check each other, side by side.
 - Have it checked: an agent of another maker checks a change, read-only and with what was really run, before it counts as done; you decide.
 - Shared work with a plan and a board; groups; routines; memory of each project; skills and tool servers (MCP).
+- The first minute: the page opens at once and you can write while the agents are still being asked; a message waits and goes when it is known who can take it. `openteam doctor` says how long the page took.
 - "Waits for you": everything that wants an answer as cards in one list, on the computer and on the phone.
 
 **Files and pages**

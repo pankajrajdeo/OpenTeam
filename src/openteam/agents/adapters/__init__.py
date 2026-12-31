@@ -129,15 +129,14 @@ def _look(name: str, adapter: Adapter, anew: bool) -> threading.Event:
         done = _looks[name] = threading.Event()
 
     def ask():
+        found = None
         try:
-            path, version, reason = adapter.present()
-            with _lock:
-                _known[name] = {"path": path, "version": version, "reason": reason, "at": time.time(), "asked": True}
-                if _looks.get(name) is done:
-                    del _looks[name]
-                _keep()
+            found = adapter.present()
         finally:
             with _lock:
+                if found:
+                    _known[name] = {"path": found[0], "version": found[1], "reason": found[2], "at": time.time(), "asked": True}
+                    _keep()
                 if _looks.get(name) is done:
                     del _looks[name]
             done.set()
