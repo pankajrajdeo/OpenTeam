@@ -1,7 +1,8 @@
 """What waits for the person, counted in one place, so that the list, the Dock, the menu bar and the phone say the same number.
 
-It is the number of rows under "Waits for you": each conversation that waits for a yes, an answer or a task, or whose work failed or
-finished and was not looked at yet; and one row for each kind of thing to decide. What runs is counted apart from it.
+It is the number of rows under "Waits for you": each conversation that waits for a yes, an answer or a task, or whose work failed and was
+not looked at yet; and one row for each kind of thing to decide. What only finished waits for nobody: it has a dot in the list, is named
+under "At work", and is not counted. What runs is counted apart from it.
 """
 from __future__ import annotations
 
@@ -11,7 +12,8 @@ from ..system.callers import Refused
 from ..system.routes import route
 from .db import ACTIVE
 
-NEWS = ("done", "failed", "timeout", "lost", "partial", "unread")      # `unread`: the person marked it
+FAILED = ("failed", "timeout", "lost", "partial")
+NEWS = (*FAILED, "done", "unread")      # `unread`: the person marked it
 
 
 class Yours:
@@ -41,6 +43,11 @@ class Yours:
                 out.setdefault(self.core.conversations.ref(top), []).append(room)
         return out
 
+    def unseen(self, kinds=NEWS) -> dict[str, list[dict]]:
+        """The conversations whose last work ended in one of these ways, and nobody looked since."""
+        return self._groups([r for r in self.db.all("SELECT * FROM rooms r WHERE archived IS NULL AND (looked=0 OR EXISTS (SELECT 1 FROM runs x WHERE x.room=r.id AND x.ended>coalesce(r.looked,0)))")
+                             if self.news(r) in kinds])
+
     def conversations(self) -> tuple[dict, dict]:
         """(those that wait for the person, those that go on without), each as its key and its rooms."""
         live = self._groups(self.db.all(f"SELECT * FROM rooms WHERE id IN (SELECT room FROM runs WHERE state IN ({','.join('?' * len(ACTIVE))}))", *ACTIVE))
@@ -48,8 +55,7 @@ class Yours:
                                                     "UNION SELECT room FROM tasks WHERE kind='person' AND state='open')")
                              if (self.core._active(r["id"]) or {}).get("state") == "needs_input" or self.db.one("SELECT 1 FROM approvals WHERE room=? AND state='pending'", r["id"])
                              or (self.core.tasks.count(r["id"]) or {}).get("yours")])
-        news = self._groups([r for r in self.db.all("SELECT * FROM rooms r WHERE archived IS NULL AND (looked=0 OR EXISTS (SELECT 1 FROM runs x WHERE x.room=r.id AND x.ended>coalesce(r.looked,0)))")
-                             if self.news(r) in NEWS])
+        news = self.unseen(FAILED)
         waits = {**{key: rooms for key, rooms in news.items() if key not in live}, **asks}
         return waits, {key: rooms for key, rooms in live.items() if key not in waits}
 

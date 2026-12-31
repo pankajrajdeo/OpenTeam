@@ -33,7 +33,7 @@ function says(t) {
   if (t.asks) return state('yours', t.asks > 1 ? `${t.asks} things to allow` : 'Waits for your yes');
   if (t.state === 'needs_input') return state('yours', 'Waits for your answer');
   if (t.yours) return state('yours', t.yours > 1 ? `${t.yours} tasks wait for you` : 'A task waits for you');
-  if (unseen(t)) { const [kind, how] = newsWords(t.news); return state(kind, t.news === 'unread' ? how : `${how}, not looked at yet`); }
+  if (unseen(t)) { const [kind, how] = newsWords(t.news); return state(kind, `${how}, not looked at yet`); }
   if (t.paused) return state('next', waitsFor(t.paused));
   return t.state !== 'running' && STATES[t.state] ? state(...STATES[t.state]) : null;
 }
@@ -41,7 +41,7 @@ function says(t) {
 // Work going on is a ring, something not yet read is a dot: one of them at most, and no second sign for it.
 function sign(t, words) {
   const who = `${capital(everyone(t.busy))} ${t.busy.length === 1 ? 'works' : 'work'}`;
-  const [kind, said] = words ? [] : t.state === 'running' ? ['ring', who] : fresh(t) ? ['unread', 'New answer'] : [];
+  const [kind, said] = words ? [] : t.state === 'running' ? ['ring', who] : fresh(t) ? ['unread', newsWords(t.news)?.[1] ?? 'New answer'] : [];
   return kind ? h('span', { class: `newsign ${kind}`, title: said }, h('span', { class: 'sr' }, said)) : '';
 }
 
@@ -116,9 +116,9 @@ export function drawList() {
   if (!app.shelf) saw(all);
   const plain = !app.find;
   const waits = plain && !app.shelf ? all.filter(waitsForYou) : [];
-  // What cannot go on without the person first, then what they have not seen: what failed before what is done.
+  // What cannot go on without the person first, then what failed and they have not seen.
   const yours = plain && !app.shelf ? [...waits.filter((t) => !unseen(t)).map((t) => talkRow(t)), ...[...decisions(), ...requests()].map(decisionRow),
-    ...['failed', 'done'].flatMap((kind) => waits.filter((t) => unseen(t) && newsWords(t.news)[0] === kind)).map((t) => talkRow(t))] : [];
+    ...waits.filter(unseen).map((t) => talkRow(t))] : [];
   const pinned = plain && !app.shelf ? all.filter((t) => t.pinned && !waitsForYou(t)) : [];
   $('yours-count').textContent = waitCount();
   for (const [key, rows] of [['yours', yours], ['pinned', pinned.map((t) => talkRow(t, { pin: false }))]]) {

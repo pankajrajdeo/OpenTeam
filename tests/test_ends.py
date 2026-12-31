@@ -40,7 +40,7 @@ def test_what_was_done_comes_from_the_record_and_not_from_the_member(stage, repo
 
 
 def test_one_number_for_what_waits_and_one_stop_for_what_runs(stage, repo, home):
-    """Failed and finished work waits until the person looks, on whichever device; the list never leaves out what waits."""
+    """Failed work waits until the person looks, on whichever device, and finished work is only marked; the list never leaves out what waits."""
     configure(home, repo)
     core = stage.core
     held = []
@@ -67,11 +67,11 @@ def test_one_number_for_what_waits_and_one_stop_for_what_runs(stage, repo, home)
     def stands():
         found = core.recall.at_work(WEB)
         return found["waits"], found["works"], {r["room"]: r["news"] for r in found["at_work"] if r.get("news")}
-    assert stands() == (2, 2, {good: "done", bad: "failed"})
-    assert {good, bad} <= {r["id"] for r in core.rooms(WEB, 1)}
+    assert stands() == (1, 2, {good: "done", bad: "failed"})
+    assert {bad} <= {r["id"] for r in core.rooms(WEB, 1)}
     core.yours.looked(WEB, bad)
-    assert stands() == (1, 2, {good: "done"})
+    assert stands() == (0, 2, {good: "done"})
     core.shelf.put(WEB, good, archived=True)
     core.yours.looked(WEB, bad, on=False)
-    assert stands() == (1, 2, {bad: "unread"})
-    assert core.yours.stop_everything(WEB) == {"stopped": 2} and stands() == (1, 0, {bad: "unread"})        # who stopped it knows
+    assert stands() == (0, 2, {bad: "unread"})
+    assert core.yours.stop_everything(WEB) == {"stopped": 2} and stands() == (0, 0, {bad: "unread"})        # who stopped it knows

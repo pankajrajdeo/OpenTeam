@@ -210,7 +210,7 @@ class Recall:
         """Everything that goes on, in all projects at once, and what waits for a person though nobody works on it."""
         self.core._allow(p, "owner", "web")
         marks, out = ",".join("?" * len(ACTIVE)), []
-        new = [max(rooms, key=lambda r: r["updated"])["id"] for rooms in self.core.yours.conversations()[0].values()]
+        new = [max(rooms, key=lambda r: r["updated"])["id"] for rooms in self.core.yours.unseen().values()]
         rooms = self.db.all(f"SELECT * FROM rooms WHERE id IN (SELECT room FROM runs WHERE state IN ({marks})) OR id IN (SELECT value FROM json_each(?)) OR archived IS NULL AND id IN "
                             "(SELECT room FROM tasks WHERE kind='person' AND state='open') ORDER BY updated DESC", *ACTIVE, json.dumps(new))
         listed = {r["id"] for r in rooms}

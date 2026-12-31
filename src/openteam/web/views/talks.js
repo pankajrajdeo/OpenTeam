@@ -41,8 +41,8 @@ let held = null;         // marked as unread while it is open: it stays so until
 const looking = (t) => app.view === 'talk' && isOpen(t) && !document.hidden && held !== t.id;
 const ended = (t) => !!t.news && !looking(t) && !ORDER.includes(t.state);
 
-export const unseen = (t) => ended(t) && !!NEWS[t.news];
-export const fresh = (t) => ended(t) && !NEWS[t.news];          // new, but nobody waits with it: from a terminal or a chat app
+export const unseen = (t) => ended(t) && NEWS[t.news]?.[0] === 'failed';
+export const fresh = (t) => ended(t) && !unseen(t);          // new, but it waits for nobody: a dot is enough
 export const waitsForYou = (t) => t.state === 'needs_input' || t.asks > 0 || t.yours > 0 || unseen(t);
 
 const mark = async (t, on) => { await api(`/api/conversations/${encodeURIComponent(t.id)}/looked`, { on }); };
