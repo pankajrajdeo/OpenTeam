@@ -161,7 +161,7 @@ def test_mcp_basics(site):
     assert rpc("ping")["result"] == {} and rpc("nope")["error"]["code"] == -32601
     names = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
     assert names == ["list_models", "start_team", "continue_team", "team_status", "team_result", "read_transcript", "team_cancel", "list_teams",
-                     "project_overview", "recall", "remember"]
+                     "project_overview", "recall", "remember", "take_task", "finish_task"]
     assert site.owner.call("POST", "/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"})[0] == 202
     wrong = site.owner.tool("start_team", tsak="x")["error"]
     assert wrong["code"] == "invalid" and "tsak" in wrong["message"] and "task" in wrong["allowed"]
@@ -449,7 +449,7 @@ def test_bridge_outlives_the_daemon(daemon):
     try:  # nothing runs yet
         assert bridge.ask("initialize", protocolVersion="2025-06-18")["result"]["serverInfo"]["name"] == "openteam"
         assert bridge.ask("ping")["result"] == {}
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 11
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 13
         call = bridge.send("tools/call", name="start_team", arguments={"task": "x", "seats": [{"harness": "claude"}]})
         time.sleep(1)
         daemon.start(FAKE_CLI="[[fake hang]]")
@@ -474,7 +474,7 @@ def test_bridge_always_answers(daemon):
     bridge = Bridge(daemon)
     try:
         assert bridge.ask("initialize", protocolVersion="2025-06-18")["result"]["serverInfo"]["name"] == "openteam"
-        assert len(bridge.ask("tools/list")["result"]["tools"]) == 11
+        assert len(bridge.ask("tools/list")["result"]["tools"]) == 13
         reply = bridge.ask("tools/call", name="list_teams", arguments={})
         assert reply["result"]["isError"] and tool_body(reply)["error"]["code"] == "bad_config"
         assert "config.toml" in tool_body(reply)["error"]["next"]

@@ -13,7 +13,7 @@ from openteam.agents.adapters import TurnResult
 from openteam.crew import tasks
 from openteam.projects import folders as projects
 from openteam.system import config
-from openteam.system.callers import Principal, Refused
+from openteam.system.callers import OWNER, Principal, Refused
 
 
 def mine(spec):
@@ -247,6 +247,35 @@ def test_a_used_up_limit_is_a_pause_and_no_failure(stage, repo, home):
     assert len([m for m in stage.messages(room, "notice") if m["text"].startswith("Paused: the limit of Codex is used up until")]) == 1
 
 
+def test_a_task_that_the_terminal_took_is_no_ones_else_until_it_is_given_back(stage, repo, home):
+    ran, core = [], stage.core
+
+    def work(number, spec, tools):
+        ran.append(number)
+        if number == 1:
+            core.db.run("UPDATE tasks SET not_before=? WHERE number>1", time.time() + 60)
+    room = crew(stage, repo, home, [{"title": "One", "for": "Ada"}, {"title": "Two", "for": "Grace", "after": [1], "write": False},
+                                    {"title": "Three", "for": "Lin", "after": [1], "write": False}, {"title": "Four", "for": "Ada", "after": [2, 3], "write": False}], work)
+    until(lambda: listed(stage, room).get(1, {}).get("state") == "done")
+    ids = {n: t["id"] for n, t in listed(stage, room).items()}
+    assert [t["title"] for t in core.terminal.take(OWNER, folder=str(repo))["open"]] == ["Two", "Three"]          # not the one that waits for others
+    refused("not_allowed", core.terminal.take, WEB, task=ids[2], project="site")
+    for number in (2, 3):
+        given = core.terminal.take(OWNER, task=ids[number], project="site")
+        assert given["folder"] == core.room(WEB, room)["room"]["cwd"] and "done by Ada" in given["done_before"][0]
+        refused("not_open", core.terminal.take, OWNER, task=ids[number], project="site")
+    core.db.run("UPDATE tasks SET not_before=NULL")                 # they could begin now, and nobody does
+    core.tasks.tick()
+    assert ran == [1] and core.room(WEB, room)["room"]["tasks"]["terminal"] == 2 and not listed(stage, room)[2]["yours"]
+    core.tasks.act(WEB, ids[2], "give_back")
+    until(lambda: listed(stage, room)[2]["state"] == "done")
+    refused("not_yours", core.terminal.finish, OWNER, task=ids[2], result="Too late.")
+    core.terminal.finish(OWNER, task=ids[3], result="I did it by hand.")
+    stage.finish(room, 20)
+    assert ran == [1, 2, 4] and {t["state"] for t in listed(stage, room).values()} == {"done"}
+    assert {r["door"] for r in core.db.all("SELECT json_extract(policy,'$.door') door FROM runs")} == {"web"}      # no more rights than the conversation had
+
+
 def test_the_fourth_limit_is_a_failure_and_the_lead_goes_on_after_its_own(stage, repo, home):
     def work(number, spec, tools):
         stage.core.db.run("UPDATE tasks SET waits=? WHERE number=1", tasks.WAITS)
@@ -318,7 +347,7 @@ def test_the_person_sees_the_plan_first_if_they_want(stage, repo, home):
     until(lambda: len(stage.messages(room, "question")) == 2 and stage.core.room(WEB, room)["room"]["state"] == "needs_input")
     assert not seen and [t["title"] for t in listed(stage, room).values()] == ["Enough", "Read it"]
     stage.core.say(WEB, room, text="Begin")
-    until(lambda: listed(stage, room)[1]["state"] == "done")
+    until(lambda: listed(stage, room).get(1, {}).get("state") == "done")
     assert seen == [1] and listed(stage, room)[2]["who"] == "Ana Lima"
 
 

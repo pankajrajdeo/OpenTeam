@@ -166,6 +166,11 @@ RECALL = _tool("recall", "Search what was asked and answered in earlier conversa
 OVERVIEW = _tool("project_overview", "Where a project of the user's crew stands: who is at work on what, what waits for the user, what was finished lately "
                  "and what the crew remembers. Its conversations can be continued with continue_team, also those that began in a chat app or on the page.",
                  project=PROJECT)
+TAKE = _tool("take_task", "Take an open task from the list of the user's crew, to do it in this session. Only when the user asks for it. Without `task` it lists what is open in the "
+             "project of the current folder. With it the crew leaves the task to the user, whose page says that it is done here; you get what it is about and the folder "
+             "to work in. It gives you no other rights.", [], IN_ROOM, task=_n("The number from the list."), project=PROJECT)
+FINISH = _tool("finish_task", "Hand in what came of a task that this session took. The crew reads it and goes on.", ["task", "result"], IN_ROOM, task=_n("Its number."),
+               result=_s("What you did and what came of it, with the names of the files you changed. For somebody who saw nothing of this session."))
 REWRITE = _tool("remember_rewrite", "Propose a tidied text for the whole memory of this project. The person sees the difference and decides.", ["text"], IN_ROOM,
                 text=_s("All lines of the new text."), why=_s("What you changed, in a few words."))
 PROPOSE_CHECK = _tool("propose_check", "Propose a command that checks this project, such as its tests, or `setup` for what brings its dependencies. The "
@@ -228,7 +233,7 @@ def _without(tool: dict, *names: str) -> dict:
 
 COORDINATOR = [LIST_MODELS, START_TEAM, CONTINUE_TEAM, TEAM_STATUS, TEAM_RESULT, READ_TRANSCRIPT, TEAM_CANCEL, LIST_TEAMS, OVERVIEW, RECALL]
 TOOLS = {
-    "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR] + [REMEMBER],
+    "owner": [_without(START_TEAM, "project") if t is START_TEAM else t for t in COORDINATOR] + [REMEMBER, TAKE, FINISH],
     # A lead never waits, and names projects instead of folders.
     "lead": [_without(t, "wait_seconds", "cwd", "share", *(["project"] if t in (OVERVIEW, RECALL) else [])) for t in COORDINATOR] + [
         PLAN_TASKS, CHANGE_TASK, PROGRESS, ASK_USER, SHARE, _without(REMEMBER, "project"), REWRITE, PROPOSE_CHECK, PROPOSE_ROUTINE, PROPOSE_SKILL,
@@ -342,6 +347,10 @@ def _call(core: Core, p: Principal, name: str, args: dict, meta: dict):
         return progress.note(core, p, **args)
     elif name == "propose_check":
         return core.checks.propose(p, **args)
+    elif name == "take_task":
+        return core.terminal.take(p, **args, folder=meta.get("openteam/cwd"))
+    elif name == "finish_task":
+        return core.terminal.finish(p, **args)
     elif name == "propose_routine":
         return core.proposals.routine(p, **args)
     elif name == "propose_skill":

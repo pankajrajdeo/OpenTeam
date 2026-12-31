@@ -150,6 +150,8 @@ class Tasks:
     def _word(self, task: dict, tasks: list[dict]) -> str:
         """How far a task is, in words for the lead and the person."""
         before = self._open_before(task, tasks) if task["state"] == "open" else []
+        if task["taken"] and task["state"] == "open":
+            return "the person does it, in the terminal"
         if before:
             return f"waits for {', '.join(map(str, before))}"
         if self._waits(task):
@@ -164,7 +166,7 @@ class Tasks:
         return {**{k: task[k] for k in ("id", "project", "room", "number", "title", "text", "done_when", "kind", "who", "state", "result", "error", "child_room", "child_run",
                                         "created", "started", "ended", "progress", "progress_at")},
                 "word": self._word(task, tasks), "by": seat, "from": task["by_who"], "after": json.loads(task["after"]), "waits_for": before, "files": json.loads(task["files"] or "[]"),
-                "yours": task["kind"] == "person" and task["state"] == "open" and not before, "write": bool(task["write"]), "checked": bool(task["checked"])}
+                "yours": task["kind"] == "person" and task["state"] == "open" and not before and not task["taken"], "terminal": bool(task["taken"]) and task["state"] == "open", "write": bool(task["write"]), "checked": bool(task["checked"])}
 
     def list(self, p, project=None, room=None) -> dict:
         """The tasks of a conversation, or everything open in a project and what was settled there in the last two weeks."""
@@ -196,9 +198,10 @@ class Tasks:
         counted = [t for t in tasks if t["state"] != "dropped"]
         waits = [t["not_before"] for t in counted if self._waits(t)]
         said = max((t["progress_at"] or 0 for t in counted if t["state"] == "doing"), default=0)
-        return {**({"until": min(waits)} if waits else {}), **({"said": said} if said else {}), **({"joins": True} if any(t["state"] == "joining" for t in counted) else {}),
+        taken = sum(bool(t["taken"]) and t["state"] == "open" for t in tasks)
+        return {**({"until": min(waits)} if waits else {}), **({"terminal": taken} if taken else {}), **({"said": said} if said else {}), **({"joins": True} if any(t["state"] == "joining" for t in counted) else {}),
                 "all": len(counted), "done": sum(t["state"] == "done" for t in counted),
-                "yours": sum(t["kind"] == "person" and t["state"] == "open" and not self._open_before(t, tasks) for t in tasks)}
+                "yours": sum(t["kind"] == "person" and t["state"] == "open" and not t["taken"] and not self._open_before(t, tasks) for t in tasks)}
 
     def words(self, room: str) -> str:
         """The list as text, for a prompt."""
@@ -367,7 +370,7 @@ class Tasks:
         return core._once(p, request_id, action)
 
     def act(self, p, ident: int, do: str, **more) -> dict:
-        """The person's buttons: start, done, open, again, drop, stop, change."""
+        """The person's buttons: start, done, open, again, drop, stop, change, give_back."""
         core = self.core
         core._allow(p, "owner", "web")
         task = self.db.one("SELECT * FROM tasks WHERE id=?", ident)
@@ -394,6 +397,10 @@ class Tasks:
         now, room = time.time(), self.db.one("SELECT * FROM rooms WHERE id=?", task["room"]) if task["room"] else None
         if task["state"] in ("doing", "joining") and do != "change":
             raise refuse("busy", f"Task {task['number']} is at work.", 409, next="Stop it first.")
+        if task["taken"] and do != "give_back" and (p.scope == "lead" or do not in ("done", "drop")):
+            raise refuse("busy", f"The person does task {task['number']} in the terminal.", 409, next="Wait until it is finished or given back.")
+        if do == "give_back" and p.scope != "lead":
+            return self.core.terminal.give_back(p, task)
         active = self.core._active(room["id"]) if room and p.scope != "lead" and do != "drop" else None
         if active:                                   # what this person writes reaches the crew
             self.core._restrict(active, p.scope, bool(p.device))
@@ -428,9 +435,9 @@ class Tasks:
                 if text:
                     values["text"] = "\n\n".join(filter(None, [task["text"], redact(str(text))]))[:20_000]
         else:
-            raise refuse("invalid", f"{do!r} is not possible.", allowed=("start", "done", "open", "again", "drop", "stop", "change"))
+            raise refuse("invalid", f"{do!r} is not possible.", allowed=("start", "done", "open", "again", "drop", "stop", "change", "give_back"))
         if values:
-            self.db.update("tasks", task["id"], **values)
+            self.db.update("tasks", task["id"], **values, taken=None, taken_from=None)
         self.later.pop(task["id"], None)
         self.asks.pop(task["id"], None)
         if room and p.scope != "lead" and do in ("done", "again", "open", "drop") and not self.core._active(room["id"]) and self._worth(room["id"], do):
@@ -621,7 +628,7 @@ class Tasks:
         """What waits for a person says so once more, a day after it could begin."""
         core, tasks = self.core, self.of(room["id"])
         for t in tasks:
-            if t["kind"] != "person" or t["state"] != "open" or t["reminded"] or self._open_before(t, tasks):
+            if t["kind"] != "person" or t["state"] != "open" or t["taken"] or t["reminded"] or self._open_before(t, tasks):
                 continue
             since = max(t["started"] or t["created"], *(u["ended"] or 0 for u in tasks if u["number"] in json.loads(t["after"])), 0)
             if time.time() - since < REMIND_S:
@@ -697,7 +704,7 @@ class Tasks:
             rules = {"door": policy["door"], "write": write, **({"ask": True} if write and policy.get("ask") else {})}
             before = tree(where["cwd"]) if room["project"] else {}
             with self.db.tx():
-                if self.db.value("SELECT state FROM tasks WHERE id=?", task["id"]) != "open" or core._run(run["id"])["state"] not in ("queued", "running", "needs_input"):
+                if self.db.value("SELECT state FROM tasks WHERE id=? AND taken IS NULL", task["id"]) != "open" or core._run(run["id"])["state"] not in ("queued", "running", "needs_input"):
                     return
                 if own:
                     child = own["id"]
