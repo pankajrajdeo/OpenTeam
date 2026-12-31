@@ -1,8 +1,8 @@
-"""What the page asks this computer to do: “Show in Finder” and “Open” for a file of a conversation, System Settings, and Apple's
-installer of its command line tools. Only from the page on this computer, only for what the page may show anyway.
+"""What the page asks this computer to do: “Show in Finder”, “Open” and “Open in your text editor” for a file of a conversation, System
+Settings, and Apple's installer of its command line tools. Only from the page on this computer, only for what the page may show anyway.
 
 A file that an agent wrote is opened only when its ending and its first bytes say that it is a document, a table or a picture. Whatever
-could run when it is opened (programs, scripts, web pages, workbooks with macros) is only shown in the Finder."""
+could run when it is opened (programs, scripts, web pages, workbooks with macros) is only shown in the Finder. A text of any kind may go to the text editor, which reads it and starts nothing."""
 from __future__ import annotations
 
 import subprocess
@@ -12,12 +12,13 @@ from pathlib import Path
 from ..system.callers import Refused
 from ..system.routes import route
 from .files import PICTURES, picture
-from .preview import inside
+from .preview import _encoding, inside
 
 OPEN = "/usr/bin/open" if sys.platform == "darwin" else None
 TEXTS = {".txt", ".md", ".csv", ".tsv"}
 MARKS = {".pdf": b"%PDF-", ".docx": b"PK\x03\x04", ".xlsx": b"PK\x03\x04", ".pptx": b"PK\x03\x04"}
 PRIVACY = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"      # Privacy & Security > Files and Folders
+LAID_OUT = {".html", ".htm", ".xhtml", ".xht", ".shtml", ".mht", ".mhtml", ".webarchive", ".rtf", ".rtfd", ".doc", ".docx", ".odt"}      # TextEdit draws these, pictures from the web included
 FINDER = "Show it in the Finder instead."
 
 
@@ -31,6 +32,20 @@ def opens(path: Path) -> bool:
     if kind in MARKS:
         return head.startswith(MARKS[kind])
     return PICTURES.get(picture(head)) == (".jpg" if kind == ".jpeg" else kind)
+
+
+def edits(path: Path) -> bool:
+    """Is it a text, by its bytes, that every editor shows as it stands?"""
+    with open(path, "rb") as file:
+        head = file.read(65536)
+    return path.suffix.lower() not in LAID_OUT and not head.startswith((b"%PDF-", b"PK\x03\x04", b"{\\rtf")) and not picture(head) and _encoding(head) is not None
+
+
+def ways(p, path: Path) -> list[str]:
+    """What can be done with this file on this computer, for whoever sits at it."""
+    if not OPEN or p.scope != "web" or p.device:
+        return []
+    return [*(["open"] if opens(path) else []), *(["editor"] if edits(path) else []), "finder"]
 
 
 def _run(*args: str) -> int:
@@ -70,6 +85,10 @@ def _open(call):
         path = inside(core._room(call.p, str(args.get("room")))["cwd"], str(args.get("path") or ""))
     if args.get("what") == "finder":
         failed = _run(OPEN, "-R", str(path))
+    elif args.get("what") == "editor":
+        if not edits(path):
+            raise Refused("not_opened", f"This file is no plain text, so it does not go to the text editor. {FINDER}", 403)
+        failed = _run(OPEN, "-t", str(path))         # always the editor, whatever the file says or could start
     elif not opens(path):
         raise Refused("not_opened", f"A file of this kind could start something, so it is not opened from here. {FINDER}", 403)
     elif not _run("/usr/bin/xattr", "-p", "com.apple.LaunchServices.OpenWith", str(path)):      # the file itself names the program that opens it
