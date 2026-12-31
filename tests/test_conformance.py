@@ -8,23 +8,29 @@ from pathlib import Path
 
 import pytest
 
-from openteam.agents import adapters
-from openteam.agents.adapters import Invalid, TurnSpec
+from openteam.agents import adapters, fence
+from openteam.agents.adapters import Invalid, TurnSpec, acp
 from openteam.engine import runner
-from openteam.system import install, processes
+from openteam.system import config, install, processes
 
 FAKES = Path(__file__).parent / "fakes"
 SID = "11111111-2222-3333-4444-555555555555"
 URL = "http://127.0.0.1:1/mcp"
 KINDS = {"tools removed", "sandbox", "rules", "none"}
 
-every = pytest.mark.parametrize("harness", list(adapters.ADAPTERS))
+every = pytest.mark.parametrize("harness", [*adapters.ADAPTERS.built_in, pytest.param("copilot", marks=pytest.mark.skipif(bool(fence.missing()), reason="no sandbox here"))])      # the last one stands for all that speak ACP
 
 
 @pytest.fixture(autouse=True)
-def env(tmp_path, monkeypatch):
+def env(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("FAKE_STATE", str(tmp_path))
+    person = tmp_path_factory.mktemp("person")
+    state = person / ".copilot"      # the one place where an agent in the fence can write in each turn
+    state.mkdir()
+    monkeypatch.setenv("HOME", str(person))
+    monkeypatch.setenv("FAKE_STATE", str(state))
+    monkeypatch.setattr(acp, "PASSED", (*acp.PASSED, "FAKE_STATE", "FAKE_CLI"))
+    config.write_private(tmp_path / "home" / "agents.json", '{"copilot": {"kind": "known"}}')
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "starts.log"))
     monkeypatch.setattr(processes, "GRACE_S", 1.0)
 
@@ -49,7 +55,7 @@ def command(tmp_path, harness, **kw):
 @every
 def test_it_declares_what_others_must_know(harness):
     a = adapters.get(harness)
-    assert re.fullmatch(r"[a-z][a-z0-9]*", a.name) and a.label and a.program and re.fullmatch(r":[\w-]+:", a.icon)
+    assert re.fullmatch(r"[a-z][a-z0-9-]*", a.name) and a.label and a.program and re.fullmatch(r":[\w-]+:", a.icon)
     assert a.read_only_by in KINDS and a.web in ("always", "writing", "never")
     assert a.read_only_by == "none" or (a.read_only and a.reads)
     assert bool(a.tested) != bool(a.experimental), "either a version that was really tried, or why it is experimental"
@@ -65,8 +71,8 @@ def test_it_declares_what_others_must_know(harness):
 def test_token_and_prompt_stay_out_of_argv(tmp_path, harness, write, session):
     argv, stdin, env = command(tmp_path, harness, write=write, session_id=session)
     assert "tok-123" not in " ".join(argv) and "secret prompt" not in " ".join(argv)
-    assert b"secret prompt" in stdin
-    assert env["OPENTEAM_CHILD"] == "openteam" and env["OPENTEAM_TOKEN"] == "tok-123"
+    assert adapters.get(harness).parser(TurnSpec(harness, "", ".")).duplex or b"secret prompt" in stdin
+    assert env["OPENTEAM_CHILD"] == "openteam" and env.get("OPENTEAM_TOKEN") in ("tok-123", None)
 
 
 @every
@@ -116,9 +122,10 @@ def test_a_failure_is_never_an_answer(tmp_path, harness, directive, status):
 
 
 @every
-def test_a_lost_session_is_reported(tmp_path, harness):
-    assert turn(tmp_path, harness, "[[fake lost]]", session_id=SID)[0].status == "session_lost"
-    result, seen = turn(tmp_path, harness, session_id="my-session")
+def test_a_lost_session_is_reported(tmp_path, harness, monkeypatch):
+    monkeypatch.setenv("FAKE_CLI", "[[fake lost]]")
+    assert turn(tmp_path, harness, session_id=SID)[0].status == "session_lost"
+    result, seen = turn(tmp_path, harness, session_id="--my session")
     assert result.status == "session_lost" and "start" not in seen
 
 
@@ -150,9 +157,9 @@ def test_cancel_and_timeout_end_every_process(tmp_path, harness):
     cancel = threading.Event()
     threading.Timer(1.5, cancel.set).start()
     result, seen = turn(tmp_path, harness, "[[fake child]][[fake hang]]", cancel=cancel)
-    assert result.status == "cancelled" and gone(seen["start"][0]) and gone(int((tmp_path / "child.pid").read_text()))
+    assert result.status == "cancelled" and gone(seen["start"][0]) and gone(int(Path(os.environ["FAKE_STATE"], "child.pid").read_text()))
     result, seen = turn(tmp_path, harness, "[[fake child]][[fake hang]]", timeout_s=1.5)
-    assert result.status == "timeout" and gone(seen["start"][0]) and gone(int((tmp_path / "child.pid").read_text()))
+    assert result.status == "timeout" and gone(seen["start"][0]) and gone(int(Path(os.environ["FAKE_STATE"], "child.pid").read_text()))
 
 
 @every
@@ -188,7 +195,6 @@ def test_a_copy_of_a_session_goes_on_from_one_place_under_a_new_id(tmp_path, har
 
 @every
 def test_accounts(tmp_path, harness):
-    (tmp_path / "home").mkdir()
     (tmp_path / "home" / "config.toml").write_text(f'[accounts.{harness}]\nwork = "{tmp_path}/login"\n')
     a = adapters.get(harness)
     if a.account_var:

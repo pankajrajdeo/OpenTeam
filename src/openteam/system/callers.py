@@ -25,6 +25,10 @@ class Refused(Exception):
         return out
 
 
+NOT_A_SEAT = {"human", "coordinator", "lead", "openteam", "all"}
+NAMES = NOT_A_SEAT | {"team", "group", "crew", "project", "channel", "here", "everyone", "gemini", "agy", "openai", "anthropic"}      # no member, group or agent is called so
+
+
 def refuse(code: str, message: str, status: int = 400, **more) -> Refused:
     return Refused(code, message, status, **more)
 

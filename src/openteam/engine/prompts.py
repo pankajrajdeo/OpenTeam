@@ -99,7 +99,7 @@ def _reach(run: dict, web: bool, tools: dict, withheld) -> str:
 
 
 def _helpers(seat: dict, sub: dict) -> str:
-    kind = adapters.get(seat["harness"]).sub_type
+    kind = adapters.about(seat["harness"]).sub_type
     own = f" Their type is `{kind}`." if kind else ""
     model = {"same": "They work with your model.", "any": "Choose the model of each by the difficulty of its part: a small one for looking things "
              "up, a strong one for judgement."}.get(sub["model"], f"They work with {sub['model']}; name no other.")
@@ -225,10 +225,39 @@ def _round(run: dict, alone: bool) -> str:
             "the evidence you found.")
 
 
+def _outside(seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict], inbox: list[dict], attached: dict, fresh: bool, brief: str | None, stage: dict | None) -> str:
+    """For an agent on another computer. It has no tools and no files of ours, so nothing here speaks of them, and what it knows already is not
+    sent again: when it waits for an answer, that answer has to be all there is."""
+    parts = []
+    if fresh:
+        others = [f"{s['name']}{': ' + s['role'] if s['role'] else ''}" for s in seats if s["name"] != seat["name"]]
+        parts.append(f"You are {seat['name']}, a member of a team that works for a person." + (f" Your role: {seat['role']}" if seat["role"] else "") +
+                     (f" The others are {'; '.join(others)}." if others else "") + " You see only what is written here: no files, no folder and no tools of the team. "
+                     "If something is missing for the task, say what. Your answer goes to the person as you write it.")
+        if brief:
+            parts.append("It began with this request:\n" + brief[:ENTRY_CHARS])
+    if entries:
+        parts.append(frame("What was said since", history(entries, in_full={m["seq"] for m in entries if turn["round"] > 1})))
+    if stage and stage["changes"]:
+        parts.append(frame("What changed in the files", stage["changes"]))
+    if inbox and not (stage and stage["phase"]):
+        parts += [m["text"] for m in inbox] if all(m["sender"] == "human" for m in inbox) else [_inbox(inbox, attached)]
+        return "\n\n".join(parts)
+    parts.append(run["ask"])
+    if turn["round"] > 1:
+        parts.append("Compare your answer with those of the others. Change it only for a reason that you can name, and write your complete answer again.")
+    elif stage and stage["phase"] in ("plan", "check", "repair"):
+        parts.append({"plan": "Write the plan for this, and nothing else.", "check": "Check what was done. For each finding say what is wrong, how you know, and the smallest repair.",
+                      "repair": "Go through what the others found, and write your complete answer again."}[stage["phase"]])
+    return "\n\n".join(parts)
+
+
 def build(*, room: dict, seat: dict, seats: list[dict], run: dict, turn: dict, entries: list[dict],
           inbox: list[dict], attached: dict, write: bool, fresh: bool, brief: str | None,
           files: list[str], lead_note: str | None, minutes: int, still: int | None, messaging: bool, asks: bool = False, edits: bool = False, skills=(), memory: str = "", rules: str | None = None, lately: str = "", checks: str = "", sub: dict | None = None,
           web: bool = False, tools=None, withheld=(), stage: dict | None = None, shared: bool = False, order: str = "") -> str:
+    if adapters.outside(seat["harness"]):
+        return _outside(seat, seats, run, turn, entries, inbox, attached, fresh, brief, stage)
     lead = bool(room["lead"])
     parts = [_identity(room, seat, seats, write, asks, edits), instructions("lead" if lead else "seat")]
     if skills:

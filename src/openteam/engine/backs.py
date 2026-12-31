@@ -121,7 +121,7 @@ class Backs:
         last, born = next((t for t in reversed(kept) if t["state"] == "done"), None), json.loads(seat["born"] or "null")
         if not last and not born:
             return {"move": "new"}
-        adapter = core.adapters.get(seat["harness"])
+        adapter = core.adapters.about(seat["harness"])
         if not last:               # it had said nothing yet in this branch: as it was when the branch began
             last = {"session_id": born["session"], "session_key": born["key"], **{k: born[k] for k in ("mark", "started", "ended")}, "usage": json.dumps({"cumulative": born["usage"]})}
         key = core.turns._session_key(room, seat, core.accounts.resolve(seat["harness"], seat["account"]))

@@ -140,8 +140,8 @@ def ensure_sdk(name: str, dry: bool = False) -> None:
 
 def search_path() -> str:
     """launchd gives a job almost no PATH. Some CLIs need another program, and seats need the usual tools."""
-    folders, known = [], adapters.ADAPTERS.values()
-    for name in (*(n for a in known for n in a.needs), *(a.program for a in known), "git"):
+    folders, known = [], adapters.ADAPTERS.built_in.values()
+    for name in (*(n for a in known for n in a.needs), *(a.program for a in known), "git", *adapters.programs()):
         found = shutil.which(name)
         if found:
             folders.append(str(Path(found).parent))
@@ -238,7 +238,7 @@ def targets(folders: dict | None = None) -> list[tuple[str, str | None]]:
     saved = _record()
     out = []
     for harness, adapter in adapters.ADAPTERS.items():
-        if not adapter.binary():
+        if not adapter.registers or not adapter.binary():
             continue
         extra = [*saved.get(_record_key(adapter), []), *(folders or {}).get(harness, [])] if adapter.account_option else []
         out += [(harness, folder) for folder in (None, *dict.fromkeys(str(Path(f).expanduser().resolve()) for f in extra))]
@@ -321,7 +321,7 @@ def install(folders: dict | None = None, dry: bool = False, now: bool = False) -
             print(f"\n{reason}\n  To let your team work there: {ALLOW}")
         print(f"\nInstalled. The command is {script()}\nCheck it with: {script()} doctor")
     if not found:
-        print(f"No coding CLI was found ({', '.join(a.program for a in adapters.ADAPTERS.values())}). Install one and run "
+        print(f"No coding CLI was found ({', '.join(a.program for a in adapters.ADAPTERS.built_in.values())}). Install one and run "
               "this again.")
     for problem in problems:
         print(f"could not register with {problem}", file=sys.stderr)
@@ -442,9 +442,9 @@ def checks():
     for name, found in available.items():
         adapter = adapters.ADAPTERS[name]
         if found["ok"]:
-            yield True, f"{name} {found['version']} at {found['path']}", ""
+            yield True, " ".join(filter(None, [name, found["version"], "at", found["path"]])), ""
             if adapter.experimental:
-                yield None, f"{name} is experimental", f"{adapter.experimental}."
+                yield None, f"{name} is experimental", f"{adapter.experimental}. {adapter.read_only}"
             elif adapters.newer(found["version"], adapter.tested):
                 yield (None, f"{name} {found['version']} is newer than {adapter.tested}, the last version tried with OpenTeam",
                        "it will probably work. If a turn fails at once or reads what it should not, please report it: the "

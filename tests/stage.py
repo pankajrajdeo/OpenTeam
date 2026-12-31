@@ -50,6 +50,9 @@ class FakeAdapters:
         return f"{harness} --resume {session}"
 
     get = staticmethod(adapters.get)
+    about = staticmethod(adapters.about)
+    kind = staticmethod(adapters.kind)
+    outside = staticmethod(adapters.outside)
     efforts = staticmethod(adapters.efforts)
     read_only = staticmethod(adapters.read_only)
     lists_files = staticmethod(adapters.lists_files)

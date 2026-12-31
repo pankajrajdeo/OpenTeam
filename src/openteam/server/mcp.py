@@ -50,9 +50,8 @@ SHARE = _b("Show this room in the user's Slack, Microsoft Teams or Telegram too:
            "Only if the user wants that. Default false.")
 WAIT = {"type": "number", "description": f"Seconds to wait for the end, at most {MAX_WAIT_S}. Many clients drop a call after 60."}
 SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False, "properties": {
-    "harness": _s(", ".join(adapters.ADAPTERS) + ", or the name of a saved member, whose model and role are then used. "
-                  "list_models shows them. Experimental: " +
-                  (", ".join(a.name for a in adapters.ADAPTERS.values() if a.experimental) or "none") + "."),
+    "harness": _s(", ".join(adapters.ADAPTERS.built_in) + ", an agent that the person added, or the name of a saved member, whose model and role "
+                  "are then used. list_models shows them all, and what each may do."),
     "model": _s("Model id from list_models. Leave out for the CLI's own."),
     "effort": _s("Reasoning effort, only a value that list_models shows for the model. Leave out for the default."),
     "name": _s("Name in the room. Default: the harness."),
@@ -60,14 +59,14 @@ SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False
                "answers to one question. Never assign a conclusion to defend."),
     "account": _s("A configured login. Leave out for the CLI's own."),
     "write": _b("May change files and run commands. One seat at most, only if the user wants changes. Default false. Read-only "
-                "seats differ: " + ", ".join(f"{a.name} {a.reads}" for a in adapters.ADAPTERS.values()) +
+                "seats differ: " + ", ".join(f"{a.name} {a.reads}" for a in adapters.ADAPTERS.built_in.values()) +
                 ". So whoever must run tests that write files needs write access."),
     "web": _b("May read the web. Not for work from the web page or a chat app" + "".join(
-        f", nor for a {'read-only ' if a.web == 'writing' else ''}{a.name} seat" for a in adapters.ADAPTERS.values()
+        f", nor for a {'read-only ' if a.web == 'writing' else ''}{a.name} seat" for a in adapters.ADAPTERS.built_in.values()
         if a.web != "always") + ". Default false."),
     "sub": {"type": "object", "additionalProperties": False, "description": "Lets the seat start sub-agents, which look into separate "
             "questions at the same time and report to it. For work with several independent parts; it costs more. Only for " +
-            ", ".join(a.name for a in adapters.ADAPTERS.values() if a.subs) + ". Leave out for none.", "properties": {
+            ", ".join(a.name for a in adapters.ADAPTERS.built_in.values() if a.subs) + ". Leave out for none.", "properties": {
         "depth": _n("1: they start none themselves. 2 (default) or 3: they may."), "at_once": _n("How many at the same time. Default 3."),
         "model": _s("\"same\" (default) as the seat, \"any\" that the seat picks for each, or one id from list_models."),
         "effort": _s("Leave out for the default.")}}}}

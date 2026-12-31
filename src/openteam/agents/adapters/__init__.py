@@ -12,6 +12,7 @@ import os
 import re
 import shlex
 import subprocess
+import threading
 import time
 import uuid
 
@@ -20,15 +21,51 @@ from .antigravity import Antigravity
 from .base import ADAPTERS, CERT_VARS, Adapter, Invalid, NoCopy, Registration, TurnResult, TurnSpec, _capture, account_dir, clean_env  # noqa: F401
 from .claude import Claude
 from .codex import Codex
-from .copilot import Copilot
+from .known import KNOWN, made
 
-ADAPTERS.update((a.name, a) for a in (Claude(), Codex(), Antigravity(), Copilot()))
+ADAPTERS.built_in.update((a.name, a) for a in (Claude(), Codex(), Antigravity()))
+_added: tuple[dict | None, dict] = (None, {})
+_making = threading.Lock()
+
+
+def _now() -> dict[str, Adapter]:
+    """Those that the person added. The file is read each time, and an adapter is made anew only when its entry changed."""
+    global _added
+    saved = {name: entry for name, entry in config.saved_agents().items() if name not in ADAPTERS.built_in}
+    with _making:
+        if saved != _added[0]:
+            before, had = _added[0] or {}, _added[1]
+            _added = saved, {n: had[n] if n in had and before.get(n) == e else a for n, e in saved.items() if (a := made(n, e))}
+        return _added[1]
+
+
+ADAPTERS.added = _now
 
 
 def get(harness: str) -> Adapter:
-    if harness not in ADAPTERS:
-        raise Invalid("unknown_harness", f"unknown harness {harness!r}", ADAPTERS)
-    return ADAPTERS[harness]
+    try:
+        return ADAPTERS[harness]
+    except KeyError:
+        raise Invalid("unknown_harness", f"unknown harness {harness!r}", ADAPTERS) from None
+
+
+class Gone(Adapter):
+    """In place of an agent that the person has taken away: earlier conversations still name it."""
+
+    def __init__(self, name):
+        self.name = self.program = name
+        self.label = KNOWN[name].label if name in KNOWN else name
+
+    def binary(self):
+        return None
+
+    def refuses(self, cwd):
+        return f"{self.label} is not one of your agents any more. Add it again, or go on with another one."
+
+
+def about(harness: str) -> Adapter:
+    """What is known of the harness of a seat, also when it is gone."""
+    return ADAPTERS.get(harness) or Gone(harness)
 
 
 _available: tuple[float, dict] = (0.0, {})
@@ -37,25 +74,14 @@ _available: tuple[float, dict] = (0.0, {})
 def available(refresh: bool = False) -> dict:
     """Which CLIs are installed and answer. Sign-in is checked by `openteam doctor`, not here."""
     global _available
-    if not refresh and time.monotonic() - _available[0] < 60:
-        return _available[1]
-    result = {}
-    for name, adapter in ADAPTERS.items():
-        path, version, reason = adapter.binary(), None, None
-        if not path:
-            reason = f"`{adapter.program}` was not found"
-        else:
-            try:
-                out = _capture([path, "--version"], clean_env(), timeout=15)
-                match = re.search(r"\d+\.\d+[\w.\-]*", out)
-                version = match.group(0) if match else out.strip()[:60] or None
-                if not out:
-                    reason = f"`{path} --version` failed"
-            except (OSError, subprocess.SubprocessError) as error:
-                reason = f"`{path}` did not run: {type(error).__name__}"
-        result[name] = {"path": path, "version": version, "ok": reason is None, "reason": reason}
-    _available = (time.monotonic(), result)
-    return result
+    if refresh or time.monotonic() - _available[0] >= 60:
+        _available = (time.monotonic(), {name: _present(a) for name, a in ADAPTERS.built_in.items()})
+    return {**_available[1], **{name: _present(a) for name, a in _now().items()}}       # for these no program is started
+
+
+def _present(adapter: Adapter) -> dict:
+    path, version, reason = adapter.present()
+    return {"path": path, "version": version, "ok": reason is None, "reason": reason}
 
 
 def list_models(harness: str, refresh: bool = False) -> list[dict]:
@@ -68,19 +94,26 @@ def list_models(harness: str, refresh: bool = False) -> list[dict]:
         age = time.time() - saved["at"]
     except (OSError, ValueError, KeyError, TypeError):
         age = None
-    if saved and not refresh and age < 86400:
+    if not refresh and (adapter.kind != "cli" or saved and age < 86400):      # the page asks an added agent when the person wants to know (added.py)
+        if not saved:
+            return []
         return [{**m, "source": "cache", "age_s": int(age)} for m in saved["models"]]
     try:
         models = adapter.models() if adapter.binary() else []
     except (OSError, subprocess.SubprocessError, ValueError, KeyError):
         models = []
     if models:
-        cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        temp = cache.with_name(f".{cache.name}.{uuid.uuid4().hex}")
-        temp.write_text(json.dumps({"at": time.time(), "models": models}))
-        os.replace(temp, cache)
+        keep_models(harness, models)
         return [{**m, "source": "live", "age_s": 0} for m in models]
     return [{**m, "source": "cache", "age_s": int(age)} for m in saved["models"]] if saved else []
+
+
+def keep_models(harness: str, models: list[dict]) -> None:
+    cache = config.home() / f"models-{harness}.json"
+    cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temp = cache.with_name(f".{cache.name}.{uuid.uuid4().hex}")
+    temp.write_text(json.dumps({"at": time.time(), "models": models}))
+    os.replace(temp, cache)
 
 
 def validate(harness: str, model: str | None, effort: str | None) -> None:
@@ -89,9 +122,9 @@ def validate(harness: str, model: str | None, effort: str | None) -> None:
         raise Invalid("invalid_effort", f"{harness} has no effort {effort!r}", adapter.efforts)
     if not model:
         return
-    if not re.fullmatch(r"arn:[A-Za-z0-9._:/\[\]\-]+|[A-Za-z0-9][A-Za-z0-9._:@\[\]\-]*", model):   # a Bedrock ARN has a /
-        raise Invalid("invalid_model", f"{model!r} is not a model id")
     listed = {m["id"]: m for m in list_models(harness)}
+    if model not in listed and not re.fullmatch(r"arn:[A-Za-z0-9._:/\[\]\-]+|[A-Za-z0-9][A-Za-z0-9._:@\[\]\-]*", model):   # a Bedrock ARN has a /
+        raise Invalid("invalid_model", f"{model!r} is not a model id")
     model, effort = adapter.split_model(model, effort, listed)
     entry = listed.get(model)
     if entry:
@@ -103,16 +136,16 @@ def validate(harness: str, model: str | None, effort: str | None) -> None:
 
 
 def tools(harness: str) -> bool:
-    return get(harness).tools
+    return about(harness).tools
 
 
 def subs(harness: str) -> dict:
     """For people: may this one have sub-agents, and what is there to know about it?"""
-    return {"ok": get(harness).subs, "note": get(harness).subs_note, "fixed": get(harness).subs_fixed}
+    return {"ok": about(harness).subs, "note": about(harness).subs_note, "fixed": about(harness).subs_fixed}
 
 
 def session_form(harness: str) -> str:
-    return get(harness).session_form
+    return about(harness).session_form
 
 
 SUB = {"depth": 2, "at_once": 3, "model": "same", "effort": None}
@@ -140,11 +173,26 @@ def check_sub(harness: str, sub) -> dict | None:
     return out
 
 
+def kind(harness: str) -> dict:
+    """What to call it, and which sort it is: "cli" is built in, "acp" and "url" were added by the person."""
+    return {"label": about(harness).label, "kind": about(harness).kind}
+
+
+def outside(harness: str) -> bool:
+    """Is it on another computer? What is written to it leaves this one."""
+    return about(harness).outside
+
+
 def newer(version: str | None, tested: str | None) -> bool:
     """Is an installed version newer than the one that was tried?"""
     def parts(text):
         return [int(n) for n in re.findall(r"\d+", text)[:3]]
     return bool(version and tested and parts(version) > parts(tested))
+
+
+def programs() -> list[str]:
+    """The commands of the agents that can be added, for the PATH of the daemon."""
+    return list(dict.fromkeys(known.command[0] for known in KNOWN.values()))
 
 
 def labels() -> str:
@@ -156,17 +204,17 @@ def labels() -> str:
 
 def read_only(harness: str) -> str | None:
     """What read-only access means for this CLI, in full sentences for people. None when it has no such mode."""
-    adapter = get(harness)
+    adapter = about(harness)
     return adapter.read_only if adapter.read_only_by != "none" else None
 
 
 def lists_files(harness: str) -> bool:
     """Can a read-only seat find out by itself which files there are?"""
-    return get(harness).lists_files
+    return about(harness).lists_files
 
 
 def own_rules(harness: str) -> tuple:
-    return get(harness).own_rules
+    return about(harness).own_rules
 
 
 def remembered(folder: str) -> list[dict]:
@@ -176,17 +224,17 @@ def remembered(folder: str) -> list[dict]:
 
 def reads_web(harness: str, write: bool) -> bool:
     """Can a seat be given the web?"""
-    return get(harness).web == "always" or (write and get(harness).web == "writing")
+    return about(harness).web == "always" or (write and about(harness).web == "writing")
 
 
 def asks(harness: str) -> bool:
     """Can a seat ask the person before each change?"""
-    return get(harness).asks
+    return about(harness).asks
 
 
 def resume_command(harness: str, session: str, cwd: str, account: str | None = None) -> str | None:
     """What a person types to go on with a seat's session in a terminal."""
-    adapter = get(harness)
+    adapter = about(harness)
     more = adapter.continues(session)
     if not more:
         return None
@@ -205,4 +253,4 @@ def efforts(harness: str) -> list[str]:
 
 def writes_confined(harness: str) -> bool:
     """True when a seat with write access is kept in its folder by the operating system."""
-    return get(harness).writes_confined
+    return about(harness).writes_confined
