@@ -71,6 +71,7 @@ class TurnSpec:
     tools: dict = field(default_factory=dict)   # tool servers of the person, each with `ask`, `allow`, `off` and `only`, see tools.of_seat
     sub: dict | None = None     # the sub-agents it may start, see check_sub; None: none
     reads: list = field(default_factory=list)   # folders that may be read beside the working folder
+    others: bool = False        # other people read what is answered
     account: str | None = None
     session_id: str | None = None
     token: str = ""

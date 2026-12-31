@@ -13,6 +13,10 @@ a.r { margin: 0 calc(-1 * var(--s8)); padding-inline: var(--s8); border-radius: 
 .r > .acts { justify-content: flex-end; }
 .yours-card .inner + .acts { padding-top: 0; }
 .add-line form { display: flex; flex-wrap: wrap; gap: var(--s8); } .add-line input { flex: 1; min-width: 0; } .add-line .error { order: 1; flex-basis: 100%; }
+/* a note: its title and what it is about, which unfold to the whole text */
+.rows summary { display: flex; align-items: start; gap: var(--s8); padding: var(--s8) 0; list-style: none; cursor: pointer; } .rows summary > .chev { flex: none; margin-top: 2px; }
+.rows summary > .what { display: grid; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; } .rows summary b { font-weight: 500; } .rows summary .what > :not(b) { font-size: var(--t13); } .rows summary .what > small { display: flex; flex-wrap: wrap; gap: 0 var(--s12); color: var(--quiet); }
+.note-inside { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); padding: 0 0 var(--s12) var(--s24); overflow-wrap: anywhere; } .note-inside textarea { width: 100%; }
 
 .going { display: flex; align-items: center; gap: 0 var(--s12); min-height: 52px; padding: var(--s8) 0; } .going > .what { flex: 1; min-width: 0; line-height: 1.4; } .going time { color: var(--quiet); font-size: var(--t13); }
 .going .far { display: grid; gap: 2px; margin-top: var(--s4); font-size: var(--t13); overflow-wrap: anywhere; } .going .far b { font-weight: 500; }

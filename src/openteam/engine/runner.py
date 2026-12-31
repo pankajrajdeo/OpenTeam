@@ -147,6 +147,9 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
     refused = adapter.refuses(spec.cwd)
     if not spec.write and adapter.read_only_by == "none":
         refused = f"{adapter.name} has no read-only mode that is enforced"
+    if spec.others and adapter.own_memory == "on":      # what it keeps of the person's own work would be read by others
+        refused = (f"{adapter.label} was not started, because it may keep a memory of its own, and other people read the answers here. "
+                   "Use another agent here.")
     if refused:
         return TurnResult("failed", error=refused)
     if spec.copy_of:

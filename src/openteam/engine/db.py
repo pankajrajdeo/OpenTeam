@@ -290,6 +290,15 @@ ALTER TABLE steps ADD COLUMN saved TEXT;
 """, """
 UPDATE seats SET session_key=json_set(session_key, '$[1]', NULL) WHERE json_array_length(session_key)>1;
 UPDATE turns SET session_key=json_set(session_key, '$[1]', NULL) WHERE json_array_length(session_key)>1;
+""", """
+ALTER TABLE seats ADD COLUMN memory_given TEXT;
+ALTER TABLE memory_history ADD COLUMN path TEXT;
+ALTER TABLE memory_history ADD COLUMN run INTEGER;
+ALTER TABLE memory_proposals ADD COLUMN path TEXT;
+ALTER TABLE memory_proposals ADD COLUMN title TEXT;
+ALTER TABLE memory_proposals ADD COLUMN about TEXT;
+ALTER TABLE memory_proposals ADD COLUMN kind TEXT;
+ALTER TABLE memory_proposals ADD COLUMN reason TEXT;
 """]
 
 # What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this

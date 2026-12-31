@@ -74,6 +74,7 @@ function detail(id) {
       a.env?.length ? [h('dt', {}, 'Keys'), h('dd', {}, a.env.join(', '))] : '',
       seen?.models?.length ? [h('dt', {}, 'Models'), h('dd', {}, seen.models.length > 6 ? `${seen.models.slice(0, 5).map((m) => m.name ?? m.id).join(', ')} and ${count(seen.models.length - 5, 'more', 'more')}` : seen.models.map((m) => m.name ?? m.id).join(', '))] : '',
       says.length ? [h('dt', {}, 'What it can'), h('dd', {}, says.map((s) => h('p', {}, s)))] : '',
+      h('dt', {}, 'Memory'), h('dd', {}, 'It may keep a memory of its own that OpenTeam does not see. So it is not started where other people read the answers.'),
       h('dt', {}, 'Members'), h('dd', {}, work(id))),
     a.note ? h('p', { class: 'small quiet' }, `Not tried enough by us: ${a.note}.`) : '',
     h('div', { class: 'acts under left' }, app.me.harnesses[id]?.ok ? h('a', { class: 'b main', href: address('crew', { do: 'new', with: id }) }, `New member with ${a.label}`) : '', again,

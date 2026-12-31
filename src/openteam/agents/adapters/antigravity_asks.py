@@ -212,6 +212,8 @@ class AntigravityAsks(Parser):
             self.abort = True
             return
         ours = name == "call_mcp_tool" and given.get("ServerName") == SERVER
+        # its plan, its own commands that go on and the list of our tools: none of them brings text from elsewhere
+        quiet = name == "update_steps" or name == "manage_task" or name in ("list_resources", "read_resource") and given.get("ServerName") == SERVER
         if ident not in self.seen and mine:
             self.think()
             self.say("" if ours else self.said)
@@ -222,7 +224,7 @@ class AntigravityAsks(Parser):
             (self.running.discard if ended else self.running.add)(ident)
         if ours:
             self.mcp = True if update.get("status") == "completed" else self.mcp
-        elif first or ended:
+        elif not quiet and (first or ended):
             kind, title, detail = acts.describe(self.spec.cwd, *plain(name, given))
             state = "running" if not ended else "denied" if ident in self.refused else "done" if update["status"] == "completed" else "failed"
             detail = {} if ended and kind != "image" else detail

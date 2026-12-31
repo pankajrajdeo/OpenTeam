@@ -22,6 +22,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `crew/tasks.py` | Shared work: the team of a project, its lead, and the list of tasks (see Shared work) |
 | `crew/handout.py` | The part of `Tasks` that starts tasks, reminds, and wakes the lead |
 | `crew/joining.py` | The part of `Tasks` that joins finished work, and `bring` and `settle` between the team's copy and the project |
+| `crew/memory.py` | What the team remembers, with `notes.py` (its longer notes) and `gate.py` (what waits for a yes) |
 | `crew/proposals.py` | Routines and skills that a member proposes, until the person says yes or no |
 | `crew/standing.py` | Commands that the person allowed every time for one routine |
 | `crew/terminal.py`, `crew/used.py`, `crew/progress.py` | A task that the person's own terminal session does; what the work used; the one line on how far it is |
@@ -478,9 +479,29 @@ On the page `views/conversation/branches.js` has the entry in the menu of a mess
 
 ## Memory (`crew/memory.py`)
 
-One file for each project and one for all, under `memory/` in the data folder. A project's may have 6,000 characters, the one for all 2,000. No writer cuts a file: `read` returns the whole of it (200,000 characters as a guard, and beyond that nothing may write), and a text over the limit is saved only when it is shorter than the one before, so that a file that grew by hand can be shortened line by line. Only `told`, the copy for the prompt, is cut, in whole lines and saying so; the heading of the project says how full it is. A memory over the limit is not tidied, because the member would not see all of it.
+Under `memory/` in the data folder: `everywhere.md`, and for each project a folder with `memory.md` (the lines every member is given), `notes/NAME.md` (longer notes) and `index.md`. A project's lines may have 6,000 characters, `everywhere.md` 2,000, a note 12,000, and a project 100 notes. The one file that a project had before is moved into its folder at start. No writer cuts a file: `read` returns the whole of it (200,000 characters as a guard, and beyond that nothing may write), and a text over the limit is saved only when it is shorter than the one before. Only the copy for the prompt is cut, in whole lines and saying so. `memory_history` keeps each change with its `path` (of a note), `run`, `why` and `seq`, the newest message of a person at the time.
 
-A proposal keeps its `why` and `seq`, the newest message of a person in that conversation at the time. On a yes both go into `memory_history`; the page shows the reason and links to `#room=ID&at=SEQ`. Nothing of it goes into a prompt, and `erase` drops the reason of a change that brought the erased line.
+**Notes** (`crew/notes.py`) are Open Knowledge Format 0.3 files: frontmatter, then text. Only the top-level keys in `KEYS` are read, and every other line stays as it stands. A name has small letters, digits and hyphens; a link on the way is refused. A prompt has the titles; `recall {note}` returns one.
+
+**Saving.** The tool `remember` (members, and the person's own agent) takes a line or a note, and `replaces`. It counts at once, can be undone, and leaves a notice for the person. The setting `memory_saves` is `auto`, `ask` or `off`; `off` hides the tool.
+
+**The gate** (`crew/gate.py`) says why a save has to wait. It is code only, and looks at the whole family of the conversation, its parent and what it was branched from, because a session keeps what it read. The first reason wins: `others` (others read it, a link from somebody else, an agent on another computer, or a frame with other people's words), `web` or `tools` (a step of that kind really ran; OpenTeam's own tools make none; a turn with as many steps as are kept counts as `tools`), `own agent` (the person's own agent saves, gives tasks or does them). Then `asked`, and `many` after five saves in one run. That the web is allowed does not count.
+
+What waits is in `memory_proposals` (at most 20 for a project, for 14 days) and in no prompt. The notice of a save or of a wait goes to `["human", "openteam"]`, which neither a prompt nor a member's `read_room` takes.
+
+**The prompt.** A member that begins gets everything. A session that goes on gets only what changed since `seats.memory_given`, and everything again after a turn that did not end well and at every 20th turn, since a CLI may have compacted it away. `everywhere.md` is left out where others read the answers. A member in such a conversation is not started with a CLI whose own memory cannot be switched off (`TurnSpec.others`).
+
+**Tidying.** `tick` starts a read-only run of the lead where a project's lines are over 80% of the limit, at most once in seven days, unless the setting `memory_tidy` is off. Its `remember_rewrite` always waits.
+
+| Route | |
+|---|---|
+| `GET /api/memory?project=` | Lines, notes, what waits, earlier versions, settings |
+| `GET`, `POST /api/memory/note`; `POST /api/memory/note/remove` | One note |
+| `POST /api/memory/settings` `{saves?, tidy?}` | Only the page on this computer |
+| `POST /api/memory/ID` `{keep, text?}` | The yes or no; only the page on this computer |
+| `POST /api/memory/seen` | Ends the marks of what is new |
+
+The other routes (write, add, take out, erase, history, tidy, the copy in the repository) are listed at the end of `memory.py`.
 
 ## Findings (`crew/findings.py`)
 

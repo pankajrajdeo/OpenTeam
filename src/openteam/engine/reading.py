@@ -8,6 +8,7 @@ from pathlib import Path
 from .. import __version__
 from ..agents import tools as toolbox
 from ..crew.members import SEAT_FIELDS
+from ..crew.memory import TO_PERSON
 from ..projects import folders as projects
 from ..projects.folders import blocked
 from ..projects.opening import OPEN
@@ -153,6 +154,8 @@ class Reading:
         if p.scope in ("seat", "lead"):
             gone = interrupt.withdrawn(self.core, room_id)
             rows = [m for m in rows if m["seq"] not in gone]
+        if p.scope != "web":
+            rows = [m for m in rows if m["recipients"] != TO_PERSON]      # what waits to be remembered reaches no agent
         if p.scope == "seat":
             turn = self.core._turn(p)
             rows = [m for m in rows if self._seat_sees(turn, m)]
