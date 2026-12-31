@@ -26,7 +26,7 @@ function entry(i, box) {
   };
   const el = h('button', { type: 'button', role: one ? 'menuitem' : 'menuitemradio', 'aria-checked': one ? null : String(!!i.checked), 'aria-haspopup': i.more ? 'menu' : null,
     'aria-expanded': i.more ? 'false' : null, class: i.bad ? 'bad' : i.far ? 'far' : null, title: i.tip ?? null, disabled: !!i.off, onclick: act },
-  i.icon ? icon(i.icon) : i.face ?? '', h('span', {}, i.title, i.about ? h('small', {}, i.about) : ''), i.value ? h('span', { class: 'value' }, i.value) : '', i.quiet ? h('span', { class: 'where' }, i.quiet) : '', i.pill ? h('span', { class: 'pill' }, i.pill) : '',
+  i.icon ? icon(i.icon) : i.face ?? '', h('span', {}, i.title, i.about ? h('small', {}, i.about) : ''), i.value ? h('span', { class: 'value' }, i.value) : '', i.quiet ? h('span', { class: 'quiet-word' }, i.quiet) : '', i.pill ? h('span', { class: 'pill' }, i.pill) : '',
   i.keys ? h('kbd', {}, i.keys) : '', i.checked ? h('span', { class: 'tick' }, icon('done', 's')) : '', i.more ? icon('right', 's') : '');
   el.item = i;
   return el;

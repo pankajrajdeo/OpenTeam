@@ -3,7 +3,7 @@
 .dock > .col { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); min-height: 0; }
 .jump { position: absolute; bottom: calc(100% + var(--s8)); left: 50%; z-index: var(--z-bar); translate: -50% 0; border-color: transparent; box-shadow: var(--float); }
 .working { display: grid; gap: var(--s4); } .working:empty { display: none; }
-.working li { display: flex; align-items: center; gap: var(--s8); min-height: var(--small); } .working .st { flex: 0 1 auto; font-weight: 400; white-space: normal; } .working .st.yours { font-weight: 500; } .working time, .working .sum { color: var(--quiet); font-size: var(--t13); } .working .sum { min-height: 0; padding: 0 var(--s8); } .working .b { margin-left: auto; }
+.working li { display: flex; align-items: center; gap: var(--s8); min-height: var(--small); } .working .st { flex: 0 1 auto; font-weight: 400; white-space: normal; } .working .st.yours { font-weight: 500; } .working time, .working .so-far { color: var(--quiet); font-size: var(--t13); } .working .so-far { min-height: 0; padding: 0 var(--s8); } .working .b { margin-left: auto; }
 
 /* what waits for the person: a card directly over the box, the only gold on the page */
 .yours-card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--you-edge); border-radius: var(--r-box); background: var(--raised); box-shadow: var(--rest); }

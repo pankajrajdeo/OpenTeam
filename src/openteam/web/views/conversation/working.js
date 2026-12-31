@@ -26,7 +26,7 @@ export function drawWorking() {
       const spent = turns.reduce((n, t) => n + (t.usage?.input ?? 0) + (t.usage?.output ?? 0), 0);
       if (turns.length < 2 || !spent) continue;            // without a figure it would only repeat the times of the steps
       const used = `${compact.format(spent)} tokens`;
-      rows.push({ key: run.id, sign: used, make: () => h('li', { class: 'sum' }, ticking(run.started ?? Date.now() / 1000), h('span', {}, `in all, ${used}`)) });
+      rows.push({ key: run.id, sign: used, make: () => h('li', { class: 'so-far' }, ticking(run.started ?? Date.now() / 1000), h('span', {}, `in all, ${used}`)) });
       continue;
     }
     const words = busy.size ? `${names} ${busy.size > 1 ? 'are' : 'is'} ${does}` : behind ? `Waits until ${label(behind.seat)} is done in this folder:` : shared?.joins ? 'Joins finished work' : shared?.until ? `Waits for the limit until ${clock.format(shared.until * 1000)}` : waits ? waits.replace(/\.$/, '') : 'Waits to start';
