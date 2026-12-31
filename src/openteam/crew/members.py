@@ -194,7 +194,7 @@ class Crew:
             seat["skills"] = Skills.check(seat["skills"]) if seat["skills"] and not saved else seat["skills"]
             if seat["web"] and p.scope == "lead" and raw.get("web") and not self.core._web(p.room):
                 raise Refused("web_not_allowed", "Only the person can open the web to this conversation.", 403,
-                              next="Leave out `web`. If the task needs it, tell the person: it is switched on with Web, below the message box.")
+                              next="Leave out `web`. If the task needs it, tell the person: it is switched on with \"Read the web\", in the menu below the message box.")
             if seat["web"] and door in CHATS and not raw.get("web"):   # the member has it, but not for a chat app
                 seat["web"] = False
             if seat["web"] and door in CHATS:

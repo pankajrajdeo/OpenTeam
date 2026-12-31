@@ -174,7 +174,7 @@ class Waiting:
         known = {m.lower() for m in members}
         to = [n for n in json.loads(row["names"]) if n.lower() in known] or None
         text = f"{head}\n\n{prompts.frame(title + ' of ' + row['who'], row['text'], COLLEAGUE)}{quoted(json.loads(row['earlier']))}"
-        done = self.core.say_in_thread(asked, origin_ref=row["ref"], text=text, to=to, project=project, access=access, place=place,
+        done = self.core.say_in_thread(asked, origin_ref=row["ref"], text=text, to=to, project=project, access=access, place=place, web=False,      # a stranger wrote it
                                        request_id=f"waiting:{row['id']}")
         return done["room"]
 

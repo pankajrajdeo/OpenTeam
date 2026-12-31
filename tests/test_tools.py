@@ -251,12 +251,12 @@ def test_the_web_is_opened_by_the_person_only(stage):
             seen.append(("team", spec.web))
         return "ok"
     stage.act = act
-    closed = core.say_in_thread(WEB, origin_ref="web:a", text="what is new", project="site")["room"]
+    closed = core.say_in_thread(WEB, origin_ref="web:a", text="what is new", project="site", web=False)["room"]
     stage.finish(closed)
     assert seen == [False, "web_not_allowed"]
     assert "below the message box" in stage.turns[-1][1].prompt
     seen.clear()
-    opened = core.say_in_thread(WEB, origin_ref="web:b", text="what is new", project="site", web=True)["room"]
+    opened = core.say_in_thread(WEB, origin_ref="web:b", text="what is new", project="site")["room"]
     stage.finish(opened)
     assert seen == [True, ("team", True)]
     assert core.set_web(WEB, opened, False) == {"web": False} and not any(core._web(r) for r in core.family(opened))

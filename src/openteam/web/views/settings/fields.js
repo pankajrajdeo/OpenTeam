@@ -197,7 +197,7 @@ export function skills(now = []) {
 
 // The web and the tool servers that a member may use.
 export function extras(now) {
-  const [web, first] = tick(now?.web, 'The web', 'It may search and read pages, in every conversation on this page.');
+  const [web, first] = tick(now?.web, 'The web', 'Also in a conversation where you switched it off for the others.');
   const ticks = (app.me.tools ?? []).map((t) => [t.name, ...tick(now?.tools?.includes(t.name), t.name, t.about)]);
   const servers = h('div', {}, ticks.map(([, , row]) => row));
   const note = h('p', { class: 'quiet small', hidden: true });

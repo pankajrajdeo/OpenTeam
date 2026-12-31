@@ -65,6 +65,10 @@ class Work:
             self._mode(mode, len(roster), limits)
         if share:
             self.core._allow(p, "owner")
+        if p.scope == "owner":            # the web is on unless a seat says no
+            for seat, said in zip(roster, seats):
+                if team or said.get("web") is None:
+                    seat["web"] = self.core.adapters.reads_web(seat["harness"], seat["write"])
         door = self.core._door(p)
         write = any(s["write"] for s in roster)
         asks = p.scope == "lead" and bool(self.core._run(self.core._turn(p)["run"])["policy"].get("ask"))
@@ -130,7 +134,7 @@ class Work:
         return self.core.teams.share(p, team, text=task, project=project, request_id=request_id)
 
     def start_task(self, p: Principal, *, text=None, project=None, origin_ref=None, request_id=None, files=None, access=None, place=None,
-                   lead=None, around=(), web=False, tidy=None, crew=None) -> dict:
+                   lead=None, around=(), web=None, tidy=None, crew=None) -> dict:
         """A task without a coding agent: a room with one lead. `tidy` names the project whose memory it may propose to rewrite;
         `crew` are the seats among which the lead may share the work, else those of the project."""
         self.core._allow(p, "owner", "web", *CHATS)
@@ -149,7 +153,7 @@ class Work:
 
         def action():
             room = self._new_room(text, where["cwd"], project, origin, thread, policy, [seat], lead=True, talk=talk, access=access,
-                                  branch=where["branch"], base=where["base"], web=web and door not in CHATS)
+                                  branch=where["branch"], base=where["base"], web=not tidy and self.core.conversations.opens(door, web))
             if crew:
                 self.db.update("rooms", room, crew=json.dumps(crew))
             return {"room": room, "run": self.core._begin(room, p.sender, text, ["lead"], "parallel", policy, before, files=files)}

@@ -579,7 +579,7 @@ def test_each_member_of_a_team_has_its_own_helpers_web_and_tools(stage, repo, ho
     team = save(core, members=[{**BUILD[0], "sub": {"depth": 3, "model": "any"}}, {"member": "Ada", "part": "checks"}, {"harness": "claude", "part": "checks"}])
     assert [bool(m["sub"]) for m in team["members"]] == [True, True, False] and [m["web"] for m in team["members"]] == [False, True, False]
     stage.act = worker(repo)
-    room, _ = start(core)
+    room, _ = start(core, web=False)
     ended(core, room)
     given = {seat: (spec.sub and (spec.sub["depth"], spec.sub["model"]), spec.web) for seat, spec in stage.turns if seat != "lead"}
     assert given == {"builder": ((3, "any"), False), "Ada": ((1, "same"), True), "reviewer": (None, False)}

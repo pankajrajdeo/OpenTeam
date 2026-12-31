@@ -63,7 +63,7 @@ SEAT = {"type": "object", "required": ["harness"], "additionalProperties": False
                 ". So whoever must run tests that write files needs write access."),
     "web": _b("May read the web. Not for work from the web page or a chat app" + "".join(
         f", nor for a {'read-only ' if a.web == 'writing' else ''}{a.name} seat" for a in adapters.ADAPTERS.built_in.values()
-        if a.web != "always") + ". Default false."),
+        if a.web != "always") + ". Default true where it can."),
     "sub": {"type": "object", "additionalProperties": False, "description": "Lets the seat start sub-agents, which look into separate "
             "questions at the same time and report to it. For work with several independent parts; it costs more. Only for " +
             ", ".join(a.name for a in adapters.ADAPTERS.built_in.values() if a.subs) + ". Leave out for none.", "properties": {

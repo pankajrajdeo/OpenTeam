@@ -24,12 +24,12 @@ const touch = matchMedia('(pointer: coarse)');
 /* ---------- what is chosen ---------- */
 
 const saved = store.read('choices', (c) => c && typeof c === 'object', {});
-export const choice = { project: saved.project ?? store.get('project') ?? null, access: saved.access ?? 'ask', lead: saved.lead ?? null, web: saved.web === true, copy: false, branch: null };
+export const choice = { project: saved.project ?? store.get('project') ?? null, access: saved.access ?? 'ask', lead: saved.lead ?? null, web: !saved.offline, copy: false, branch: null };
 
 export function choose(change) {
   if ('project' in change && change.project !== choice.project) Object.assign(choice, { copy: false, branch: null });
   Object.assign(choice, change);
-  store.write('choices', { project: choice.project, access: choice.access, lead: choice.lead, web: choice.web });
+  store.write('choices', { project: choice.project, access: choice.access, lead: choice.lead, offline: !choice.web });
   hooks.redraw();
 }
 hooks.choose = (project) => choose({ project });
@@ -290,7 +290,7 @@ export async function send(option, other) {
   if (!own && !question) return;
   const ids = sent.length ? sent.map((f) => f.row.id) : undefined;
   const { project, access, web } = setting();
-  const fresh = id ? {} : { web: web || undefined, project: project?.name, access: project ? access : undefined, place: project && choice.copy ? { branch: choice.branch ?? undefined } : undefined, lead: !to?.length || to[0] === 'crew' || way ? leadNow() ?? undefined : undefined };
+  const fresh = id ? {} : { web, project: project?.name, access: project ? access : undefined, place: project && choice.copy ? { branch: choice.branch ?? undefined } : undefined, lead: !to?.length || to[0] === 'crew' || way ? leadNow() ?? undefined : undefined };
   const link = id ? null : linked();
   if (link?.copy) fresh.place = undefined;
   if (link?.textOnly) fresh.project = fresh.access = fresh.place = undefined;

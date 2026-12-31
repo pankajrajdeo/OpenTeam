@@ -73,10 +73,10 @@ class Conversations:
                     "checks": self.core.routines.checks([r["id"] for r in found + teams]), "pulls": self.core.pull_watch.of([r["id"] for r in found + teams], unsent), **self.core.branches.of([r["id"] for r in found + teams])}
 
     def say_in_thread(self, p: Principal, *, origin_ref=None, text=None, to=None, project=None, request_id=None, files=None, access=None,
-                      place=None, lead=None, now=False, web=False, way=None, earlier=None) -> dict:
+                      place=None, lead=None, now=False, web=None, way=None, earlier=None) -> dict:
         """`team` (inside: `crew`) is the lead. Other names go straight to these members: to the thread's latest room that has them all,
         or else to a new room of just them. With a `way` they work together as a group would. Without names it goes to whoever asked something, else to the lead, else to
-        the room this thread is about, else to a new lead."""
+        the room this thread is about, else to a new lead. `web`: a new conversation may read the web unless the person says no."""
         self.core._allow(p, "owner", "web", *CHATS)
         text, origin_ref, chosen = _text(text, "text"), _text(origin_ref, "origin_ref"), lead
         to = [called(n) for n in to] if isinstance(to, list) else to
@@ -114,7 +114,7 @@ class Conversations:
         return self._start_direct(p, sorted(wanted), text, self.earlier(around), project, origin_ref, request_id, files, access, place, around, web)
 
     def _start_direct(self, p: Principal, names: list[str], text: str, earlier: str, project, origin_ref: str, request_id, files, access,
-                      place, around: list[dict], web=False) -> dict:
+                      place, around: list[dict], web=None) -> dict:
         files = self.core.files.check(files)
         if self.core._seen(p, request_id):
             return self.core._once(p, request_id, dict)
@@ -135,7 +135,7 @@ class Conversations:
 
         def action():
             room = self.core._new_room(text, folder, project, origin, thread, policy, roster, talk=talk, access=access, branch=where["branch"], base=where["base"],
-                                       web=web and p.scope not in CHATS)
+                                       web=self.opens(p.scope, web))
             if talk and talk.startswith("room:"):
                 self.db.run("UPDATE rooms SET talk=? WHERE id=? AND talk IS NULL", talk, talk.removeprefix("room:"))
             seats = [s["name"] for s in roster]
@@ -169,6 +169,12 @@ class Conversations:
             self.db.update("rooms", room_id, name=name)
             self.core._event("room", room_id, None, {"room": room_id, "name": name, "state": "renamed"})
         return {"room": room_id, "name": name}
+
+    @staticmethod
+    def opens(door: str, web=None) -> bool:
+        """Does a new conversation read the web? What the person begins here does, unless switched off; what comes from a chat app never does,
+        since strangers write there and an address can carry text of the files out."""
+        return web is not False and door not in CHATS
 
     def _web(self, room_id: str) -> bool:
         """Did the person open the web to the conversation of this room?"""

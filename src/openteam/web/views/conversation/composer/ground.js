@@ -46,7 +46,7 @@ export function drawGround() {
   if (hides) $('place').focus();
   if (at) put('branch', 'Branch', [at.slice(0, 2)], at[2]);
   const [words, sign] = name ? ACCESS[access] : ['Only talks', 'say'];
-  put('access', 'What your team may do', [[sign, words], ...(web ? [['web', 'Web']] : [])], `${words}${web ? ', reads the web' : ''}`);
+  put('access', 'What your team may do', [[sign, words], ...(web ? [] : [['web', 'No web']])], `${words}${web ? '' : ', does not read the web'}`);
   $('access').classList.toggle('far', !!name && access === 'write');
   drawModel();
 }

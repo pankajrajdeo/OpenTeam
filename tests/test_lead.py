@@ -189,7 +189,7 @@ def test_a_lead_goes_on_with_a_team_only_with_the_rights_of_its_own_run(stage, r
         return "ok"
     stage.act = act
     for access, rights in (("read", (False, False, False)), ("ask", (True, True, False))):
-        stage.finish(core.start_task(WEB, text="look at it", project="site", access=access)["room"])
+        stage.finish(core.start_task(WEB, text="look at it", project="site", access=access, web=False)["room"])
         assert [(s.write, s.ask, s.web) for seat, s in stage.turns if seat == "codex"][-1] == rights
     assert [(s.write, s.ask, s.web) for seat, s in stage.turns if seat == "codex"][0] == (True, False, True)
 

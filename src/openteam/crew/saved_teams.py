@@ -241,7 +241,7 @@ class SavedTeams:
         return next((s for s in seats if flow["parts"].get(s["name"]) == "works"), None)
 
     def run_in_thread(self, p, name, *, text: str, origin_ref: str, project=None, request_id=None, files=None, access=None, place=None,
-                      lead=None, now=False, web=False) -> dict:
+                      lead=None, now=False, web=None) -> dict:
         """The person named a group. It starts at once in its own way; a group of several gets a lead, which only sums up."""
         core = self.core
         lead_room, rooms = core._thread(p.scope, origin_ref)
@@ -250,7 +250,7 @@ class SavedTeams:
         team = name if isinstance(name, dict) else self.find(name)
         if team["way"] == "share":
             return self.share(p, name, text=text, project=project, lead_room=lead_room, lead=lead, origin_ref=origin_ref, request_id=request_id,
-                              files=files, access=access, place=place, around=around)
+                              files=files, access=access, place=place, around=around, web=web)
         mine = next((r for r in rooms if r["team"] and json.loads(r["team"])["version"] == team["version"] and r["project"] == project), None)
         if core._seen(p, request_id):
             return core._once(p, request_id, dict)
@@ -280,7 +280,7 @@ class SavedTeams:
             head = {**head, "write": True}          # for what the person asks afterwards
         write = any(s["write"] for s in seats)
         rules = {"door": p.scope, "write": write, **({"ask": True} if write and policy.get("ask") else {})}
-        shared = dict(access=access, branch=where["branch"], base=where["base"], web=web and p.scope not in CHATS)
+        shared = dict(access=access, branch=where["branch"], base=where["base"], web=core.conversations.opens(p.scope, web))
         said, title = text + core.conversations.earlier(around), re.sub(rf"@{re.escape(flow['team'])}(?![\w-])[:,]?\s*", "", text, count=1, flags=re.I) or text
 
         def action():
