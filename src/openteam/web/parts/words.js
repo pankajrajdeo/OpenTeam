@@ -18,7 +18,9 @@ export const size = (bytes) =>
       ? `${bytes} bytes`
       : bytes < 1e6
         ? `${Math.round(bytes / 1000)} KB`
-        : `${(bytes / 1e6).toFixed(1)} MB`;
+        : bytes < 1e9
+          ? `${(bytes / 1e6).toFixed(1)} MB`
+          : `${(bytes / 1e9).toFixed(1)} GB`;
 export const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 // The agents that the person added have a name of their own beside the one that is written after @.
 const titles = new Map();

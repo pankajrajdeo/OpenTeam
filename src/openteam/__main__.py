@@ -69,7 +69,7 @@ def install_(args):
     folders = {a.name: getattr(args, a.name) for a in adapters.ADAPTERS.values() if a.account_option}
     install.verbose = args.verbose
     if args.command == "uninstall":
-        return install.uninstall(folders, args.dry_run)
+        return goodbye(folders, args.dry_run) if args.delete_data else install.uninstall(folders, args.dry_run)
     failed = install.install(folders, args.dry_run, args.now)
     if args.dry_run:
         return failed
@@ -77,6 +77,75 @@ def install_(args):
         return first_open()
     print("Ready. `openteam` opens the page.")
     return failed
+
+
+def goodbye(folders, dry: bool) -> int:
+    """`uninstall --delete-data`: a backup of the conversations is made beside the folder first, and nothing is deleted when that fails."""
+    from .engine import backup
+    from .system import install
+    from .system.callers import Refused
+
+    where = config.home().parent
+    print(f"This takes OpenTeam off this computer and deletes {config.shown_home()}: conversations, settings, memory and the saved earlier states of your files.\n"
+          f"A backup of conversations, settings and memory is made first, in {backup.shown(where)}. Keys and sign-ins are not in it. Your projects are not touched.")
+    if dry:
+        return install.uninstall(folders, True, delete=True)
+    if not sys.stdin.isatty():
+        raise Failed("this asks you to confirm; run it in Terminal")
+    if install.busy():
+        raise Failed("agents are at work. Wait until they are done, then try again.")
+    if input("Make the backup and delete everything? [y/N] ").strip().lower() not in ("y", "yes"):
+        return print("Nothing was changed.") or 0
+    try:
+        made = backup.make("before-delete", where=where)
+        print(f"Backup saved: {where / made['name']}\nTo bring it back later: openteam restore {where / made['name']}")
+    except Refused as error:
+        if error.code != "nothing":          # nothing was ever saved: then there is nothing to keep
+            raise
+    return install.uninstall(folders, False, delete=True)
+
+
+def backup_(args):
+    from .engine import backup
+
+    done = backup.make("manual")
+    backup.prune()
+    print(f"Saved {backup.shown(backup.folder())}/{done['name']} ({done['size'] / 1_000_000:.1f} MB).")
+
+
+def restore_(args):
+    from .engine import backup
+    from .system import install
+
+    if not args.file:
+        found = backup.listed()
+        print("\n".join(f"{b['name']}  {clock(b['at'])}  {b['size'] / 1_000_000:.1f} MB" for b in found) if found else "There are no backups yet. `openteam backup` makes one.")
+        return print(f"They are in {backup.shown(backup.folder())}. `openteam restore NAME` puts one back.") if found else 0
+    path = backup.named(args.file)
+    print("This puts the conversations and settings of that backup back. What happened since is replaced, after a backup of now is made first.\n"
+          "Who may sign in and write stays as it is now.")
+    if sys.stdin.isatty() and input("Go on? [y/N] ").strip().lower() not in ("y", "yes"):
+        return print("Nothing was changed.") or 0
+    if install.health() is not None:                    # it is running: it puts the files back itself, and only when nobody works
+        name = path.name if path.parent == backup.folder() else json.load(request("/api/backups/import", timeout=120, body={"path": str(path)}))["name"]
+        with request("/api/backups/restore", timeout=900, body={"name": name}) as reply:
+            done = json.load(reply)
+    else:
+        done = backup.restore_offline(str(path))
+    print(f"Put back the backup of {clock(done['at'])}." + (f" What was there before is the backup {done['before']}." if done.get("before") else ""))
+
+
+def reclaim(args):
+    from .engine import core, upkeep
+
+    c = core.open_core()
+    seen = c.upkeep.reclaim(dry=True, compact=False)
+    print(f"The database is {seen['size'] / 1_000_000:.0f} MB. Taking out old output of {seen['steps']} steps in conversations quiet for {upkeep.OLD_DAYS} days, "
+          f"{seen['checks']} checks and {seen['news']} old news would free about {seen['freed'] / 1_000_000:.0f} MB. Conversations, answers, changes and failed steps stay.")
+    if args.dry_run or (sys.stdin.isatty() and input("Do it, and make the database smaller? [y/N] ").strip().lower() not in ("y", "yes")):
+        return print("Nothing was changed.") or 0
+    done = c.upkeep.reclaim(dry=False)
+    print(f"The database is {done.get('size_after', done['size']) / 1_000_000:.0f} MB now." + (f" {done['why']}" if done["why"] else ""))
 
 
 def first_open():
@@ -428,10 +497,15 @@ def parser() -> argparse.ArgumentParser:
                                  help=f"another {a.account_var} to register with (repeatable)")
         sub.add_argument("--dry-run", action="store_true", help="only say what would be done")
         sub.add_argument("--verbose", action="store_true", help="say every step, with its files and folders")
+        if name == "uninstall":
+            sub.add_argument("--delete-data", action="store_true", help="also delete conversations and settings, after a backup of them")
         if name == "install":
             sub.add_argument("--open", action="store_true", help="then build the Mac app where that is possible, and open it")
             sub.add_argument("--now", action="store_true", help="restart even while agents are working")
     add("start", start, "start OpenTeam again when it does not answer")
+    add("backup", backup_, "save a backup of conversations, settings and memory now")
+    add("restore", restore_, "put a backup back, or list them").add_argument("file", nargs="?", metavar="BACKUP")
+    add("reclaim", reclaim, "take old output out of the database and make it smaller").add_argument("--dry-run", action="store_true", help="only say what would be freed")
     add("pause", pause_, "pause everything: what is at work, routines and channel agents")
     add("go-on", pause_, "let everything that was paused go on")
     add("app", app_, "the OpenTeam app for this Mac: a window, a menu bar item and notices").add_argument("action", choices=["install", "remove"])

@@ -137,3 +137,30 @@ def test_doctor_says_who_signed_each_program_and_what_a_project_needs(home, tmp_
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
     said = [text for ok, text, fix in install._tools_of_projects()]
     assert said == ["project app: `nosuchtool` is started by its setup or checks and was not found"], "cd, ls and make are there or builtin"
+
+
+def test_deleting_the_data_with_the_uninstall_makes_a_backup_first_and_deletes_nothing_when_that_fails(home, monkeypatch, capsys):
+    import sys
+    import tarfile
+
+    from openteam import __main__ as cli
+    from openteam.engine import backup, db
+    from openteam.system.callers import Refused
+    folder = home / ".openteam"
+    store = db.DB(folder / "openteam.db")
+    store.insert("rooms", id="r", name="my work", cwd="/x", origin="web", policy="{}", created=1, updated=1)
+    store.close()
+    (folder / "agents.json").write_text("a key")
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda *_: "y")
+    real = backup.make
+    monkeypatch.setattr(backup, "make", lambda *a, **k: (_ for _ in ()).throw(Refused("disk_full", "no room", 507)))
+    with pytest.raises(Refused):
+        cli.goodbye({}, False)
+    assert (folder / "openteam.db").exists() and (folder / "agents.json").exists()          # nothing was deleted
+    monkeypatch.setattr(backup, "make", real)
+    assert cli.goodbye({}, False) == 0
+    kept = list(home.glob("openteam-*-before-delete.tar.gz"))
+    assert len(kept) == 1 and not folder.exists()
+    with tarfile.open(kept[0]) as tar:
+        assert "openteam.db" in tar.getnames() and not any("agents" in n for n in tar.getnames())

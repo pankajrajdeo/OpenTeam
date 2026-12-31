@@ -37,10 +37,12 @@ openteam app install          # the Mac app, if you want it
 **Uninstall.**
 
 ```sh
-openteam uninstall             # stops it and removes the app and the connections
-rm -r ~/.openteam              # also deletes conversations, settings and logs
-uv tool uninstall openteam     # or: pipx uninstall openteam
+openteam uninstall                       # stops it and removes the app and the connections
+openteam uninstall --delete-data         # also deletes conversations, settings and logs, after a backup
+uv tool uninstall openteam               # or: pipx uninstall openteam
 ```
+
+`--delete-data` asks first, saves a backup of your conversations, settings and memory beside the folder `~/.openteam` (keys and sign-ins are not in it), and deletes nothing if that fails. `openteam restore FILE` brings it back on any computer.
 
 The sessions that Claude Code, Codex and Antigravity saved in their own folders stay there.
 
@@ -155,6 +157,15 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 - **A member that goes round in circles** is stopped and you are asked. It happens when a step is done three times with the same result among its last ten, when five steps in a row fail, when the members of one piece of work have made 500 calls since you last wrote in it (`tool_calls` under `[limits]`), or when a member with everything it started takes more than 8 GB of memory. **Go on** continues the same session; **Stop** ends it. Nothing is lost.
 - **Little memory.** While the computer has less than 1 GB free, a second member waits for a place, and the line over the message box says "Starts when there is more free memory". One member always begins.
 
+## Backups and room
+
+- **A backup a day**, once there is something to keep and something changed. A day each for two weeks, then a week each for two months, in `~/.openteam/backups`, or in the folder that `[backup] folder` of `config.toml` names (a folder on another disk or in a cloud folder is safer than the same disk). Settings > General > This computer says when the last one was made, makes one now, and says when one failed and why.
+- **A backup holds** conversations, memory, projects, tools and settings. It does not hold keys, sign-ins, the files attached to messages, the saved earlier states of your files or logs.
+- **Put a backup back** (Settings > General, or `openteam restore`): conversations and settings go back to how they were. It waits while anybody is at work, makes a backup of now first, and keeps who may sign in and write as it is. The page offers Undo for a moment; the backup of now stays in the list.
+- **Room.** Old output of commands and reads in conversations that were quiet for 30 days is taken out by itself when the database is over 1 GB. "Free room" shows first how much it would free, then does it and makes the file smaller. Answers, changes and failed steps stay.
+- **The disk.** The page says when the disk of OpenTeam, its copies or a project is getting low (less than a tenth, or 20 GB) and when almost nothing is left (3 %, or 5 GB).
+- **Removing a separate copy** keeps what was not saved on its branch for 14 days, says first which files that are, and stops what runs in it. Undo for a minute, or "Bring the copy back" in the menu below the message box. A copy with changes inside a repository of its own is not removed.
+
 ## Safety
 
 [SECURITY.md](../SECURITY.md) says what each agent can read, write and run, and what OpenTeam does not protect against. In short:
@@ -193,6 +204,8 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 | `openteam remote on`, `off`, `status` | The page on your [phone](phone.md) |
 | `openteam desk list`, `on`, `off`, `check` | [Channel agents](channel-agents.md), by name |
 | `openteam prune --days 30`, `delete ID` | Remove old conversations |
+| `openteam backup`, `restore [BACKUP]` | Save a backup now; put one back, or list them |
+| `openteam reclaim [--dry-run]` | Take old output out of the database and make it smaller; says first what it would free |
 | `openteam serve`, `stdio` | What the system and the agents start |
 
 ## Configuration

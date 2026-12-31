@@ -1,5 +1,6 @@
 """Projects: adding one from the page, separate copies, what changed there, and taking it back."""
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -165,13 +166,32 @@ def test_no_program_that_a_repository_names_is_run(repo, tmp_path, monkeypatch):
     assert set(ran.read_text().split()) == {"mine"}
 
 
-def test_a_copy_with_changes_is_kept_until_they_are_saved(stage, repo):
+def test_removing_a_copy_keeps_what_was_not_saved_and_brings_it_back(stage, repo):
     room = run(stage, repo, writes(new_py="n\n"), place={})
     folder = Path(stage.core.room(OWNER, room)["room"]["cwd"])
+    (folder / "a.py").write_text("changed by hand\n")
+    (folder / "notes").mkdir()
+    (folder / "notes" / "mine.txt").write_text("not in git yet\n")
+    (folder / "inner").mkdir()
+    git(folder / "inner", "init", "-q")
+    (folder / "inner" / "x").write_text("x")
+    seen = route(stage, "GET", f"/api/rooms/{room}/copy", {})
+    assert seen["count"] >= 3 and "a.py" in seen["files"] and "inner" in seen["blocked"]          # a repository inside cannot be kept by this
     with pytest.raises(Refused) as caught:
         route(stage, "POST", f"/api/rooms/{room}/copy", {"do": "remove"})
     assert caught.value.code == "not_saved" and (folder / "new.py").exists()
+    shutil.rmtree(folder / "inner")
     info = stage.core.room(OWNER, room)["room"]
+    gone = route(stage, "POST", f"/api/rooms/{room}/copy", {"do": "remove"})
+    assert not folder.exists() and gone["kept"] >= 3 and says(repo, "rev-parse", "--verify", f"refs/openteam/removed/{gone['undo']}")
+    assert stage.core.room(OWNER, room)["room"]["removal"]["id"] == gone["undo"]
+    git(repo, "checkout", "-q", info["branch"])                 # the branch moves on while the copy is away
+    (repo / "b.py").write_text("committed meanwhile\n")
+    git(repo, "commit", "-qam", "meanwhile")
+    git(repo, "checkout", "-q", "main")
+    done = route(stage, "POST", f"/api/rooms/{room}/copy", {"do": "back", "id": gone["undo"]})
+    assert done["stays"] == [] and (folder / "b.py").read_text() == "committed meanwhile\n" and (folder / "a.py").read_text() == "changed by hand\n" and (folder / "notes" / "mine.txt").read_text() == "not in git yet\n"
+    assert says(folder, "status", "--porcelain").count("\n") >= 2 and stage.core.room(OWNER, room)["room"]["removal"] is None
     route(stage, "POST", f"/api/rooms/{room}/copy", {"do": "save", "message": "keep"})
     route(stage, "POST", f"/api/rooms/{room}/copy", {"do": "remove"})
     assert not folder.exists() and says(repo, "show", f"{info['branch']}:new.py") == "n"      # saved work stays on the branch
@@ -179,6 +199,19 @@ def test_a_copy_with_changes_is_kept_until_they_are_saved(stage, repo):
     folder = Path(stage.core.room(OWNER, other)["room"]["cwd"])
     stage.core.delete_room(other)
     assert (folder / "more.py").exists()                    # deleting the conversation does not throw work away
+
+
+def test_the_states_in_a_git_repository_stay_within_their_room_and_the_oldest_go_first(stage, repo):
+    one = run(stage, repo, writes(one_py="1\n"))
+    two = run(stage, repo, writes(two_py="2\n"))
+    db, gitdir = stage.core.db, str(repo / ".git")
+    assert stage.core.states.spent(gitdir) > 0
+    stage.core.states._keep_within(gitdir, budget=1 << 40)
+    assert not db.one("SELECT 1 FROM edits WHERE before IS NULL")
+    stage.core.states._keep_within(gitdir, budget=0)
+    gone = db.all("SELECT * FROM edits WHERE before IS NULL")
+    assert {g["room"] for g in gone} == {one, two} and all("too much room" in g["why"] for g in gone)
+    assert not says(repo, "for-each-ref", "refs/openteam/e/")
 
 
 # ---- what changed, and taking it back ---------------------------------------------------------------

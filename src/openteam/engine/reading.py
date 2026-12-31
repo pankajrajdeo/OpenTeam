@@ -13,7 +13,7 @@ from ..crew import comparing
 from ..crew.members import SEAT_FIELDS
 from ..crew.memory import TO_PERSON
 from ..projects import folders as projects
-from ..projects import records
+from ..projects import records, removal
 from ..projects.folders import blocked, macos_decides
 from ..projects.opening import can_open
 from ..system import config
@@ -58,7 +58,8 @@ class Reading:
             return {
                 "room": {**self.summary(room), "cwd": room["cwd"] if p.scope not in CHATS else None,
                          "origin_ref": room["origin_ref"], "created": room["created"], "branch": room["branch"], "base": room["base"],
-                         "hours": self.core.lasting.hours(room_id), "copy": projects.is_copy(room["cwd"]), "copy_gone": projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir()},
+                         "hours": self.core.lasting.hours(room_id), "copy": projects.is_copy(room["cwd"]), "copy_gone": projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir(),
+                         "removal": removal.pending(self.core, room_id) if projects.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir() else None},
                 "seats": [{**{k: s[k] for k in SEAT_FIELDS}, "write": bool(s["write"]), "web": bool(s["web"]),
                            **{k: json.loads(s[k] or "[]") for k in ("skills", "tools")}, "sub": json.loads(s["sub"] or "null"),
                            **({"resume": self.core.adapters.resume_command(s["harness"], s["session_id"], room["cwd"], json.loads(s["session_key"] or "[0,0,null]")[2])}
@@ -292,7 +293,7 @@ class Reading:
                 "lead": self.core._setting("lead"), "leads": self.core.crew.usual_leads(), "keep_awake": self.core._setting("keep_awake", True) if awake.PROGRAM else None, "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
                 "limits": loaded["limits"], "paused": self.core._setting("paused"), "opens": p.scope == "web" and not p.device and can_open(), "home": config.shown_home() if p.scope == "web" and not p.device else None,
                 "needs_tools": p.scope == "web" and not p.device and projects.needs_apple_tools(), "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "modes": {n: list(self.core.adapters.modes(n)) for n in self.core._agents()}, "device": p.device,
-                "approvals": len(self.core.approvals.pending()), **self.core.yours.decisions(), "page_ready_ms": self.core._setting("page_ready_ms"),
+                "approvals": len(self.core.approvals.pending()), **self.core.yours.decisions(), "page_ready_ms": self.core._setting("page_ready_ms"), "disk": self.core.upkeep.disk() if p.scope == "web" and not p.device else None,
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM main.runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM main.turns WHERE started>?", day))}}
 

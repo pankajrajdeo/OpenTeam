@@ -441,7 +441,23 @@ def _last_words() -> str:
     return f"The last thing it wrote is: {lines[-1][:300]}" if lines else ""
 
 
-def uninstall(folders: dict | None = None, dry: bool = False) -> int:
+def purge(dry: bool = False) -> None:
+    """Delete what OpenTeam keeps in its folder. The copies that the team made stay: they hold its work."""
+    home = config.home()
+    _say(dry, f"delete {home}")
+    if dry or not home.is_dir():
+        return
+    for item in home.iterdir():
+        if item.name == "copies":
+            continue
+        shutil.rmtree(item, ignore_errors=True) if item.is_dir() and not item.is_symlink() else item.unlink(missing_ok=True)
+    try:
+        home.rmdir()
+    except OSError:
+        pass
+
+
+def uninstall(folders: dict | None = None, dry: bool = False, delete: bool = False) -> int:
     for name in config.CHATS:
         unload_job(chat_job(name), dry)
     unload_job(DAEMON, dry)
@@ -456,7 +472,11 @@ def uninstall(folders: dict | None = None, dry: bool = False) -> int:
     if not dry:
         shutil.rmtree(venv(), ignore_errors=True)
         (config.home() / "install.json").unlink(missing_ok=True)
-    print(f"Conversations, settings and logs are kept in {config.home()}; delete that folder to remove them.")
+    if delete:
+        purge(dry)
+        print("Everything that OpenTeam kept is deleted.")
+    else:
+        print(f"Conversations, settings and logs are kept in {config.home()}. `openteam uninstall --delete-data` removes them too, after a backup.")
     return 0
 
 

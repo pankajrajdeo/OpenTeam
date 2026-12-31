@@ -7,6 +7,7 @@ import { count, SHOW_FOLDER } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { api } from '../../app/server.js';
 import { announce } from '../notices.js';
+import { backupRows } from './backups.js';
 import { act, line, redraw, wrongAt } from './page.js';
 
 let health = null; // { checks, home }, or { missing }
@@ -132,6 +133,7 @@ export const computerRows = () => [
   versionRow(),
   whereRow(),
   wrongAt('home'),
+  backupRows(),
   line(
     'What leaves this computer',
     'OpenTeam has no server of its own and sends no usage data. What your agents read goes to their makers, under your own accounts. A chat app, GitHub or another service that you connect gets what you send through it.',

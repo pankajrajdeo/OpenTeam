@@ -80,6 +80,8 @@ class Scheduler:
                 if not pause.since(self.core):
                     self.core.memory.tick()
                 self.core.states.tick()
+                self.core.backups.tick()
+                self.core.upkeep.tick()
             except Exception:
                 log.exception("the routines failed; they go on")
             self.stopping.wait(TICK_S)

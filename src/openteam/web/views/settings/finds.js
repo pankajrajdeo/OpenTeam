@@ -180,6 +180,22 @@ const SETTINGS = [
     true,
   ],
   [
+    'Backups',
+    'A backup a day, one now, or put one back',
+    'page',
+    'backup restore copy save recover recovery lost undo history database export import archive',
+    { of: 'computer' },
+    true,
+  ],
+  [
+    'Space that OpenTeam uses',
+    'Take old output out of OpenTeam’s data and make it smaller',
+    'page',
+    'disk space storage size clean cleanup free reclaim shrink vacuum compact full',
+    { of: 'computer' },
+    true,
+  ],
+  [
     'Stay awake',
     'The computer does not sleep while somebody works',
     'page',

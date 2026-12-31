@@ -50,6 +50,7 @@ from ..system.redact import redact
 from .allowances import Allowances
 from .approvals import Approvals
 from .backs import Backs
+from .backup import Backups
 from .branches import Branches
 from .conversations import Conversations
 from .db import ACTIVE, DB
@@ -64,6 +65,7 @@ from .shelf import Shelf
 from .steps import Steps
 from .toolasks import ToolAsks
 from .turns import Turns
+from .upkeep import Upkeep
 from .waiting import Waiting
 from .work import Work
 from .yours import Yours
@@ -116,6 +118,7 @@ class Core:
         self.reading, self.posts, self.backs = Reading(self), Posts(self), Backs(self)
         self.branches, self.yours = Branches(self), Yours(self)
         self.waiting, self.toolasks, self.github_in = Waiting(self), ToolAsks(self), GitHubIn(self)
+        self.backups, self.upkeep = Backups(self), Upkeep(self)
         self.live: dict[int, dict] = {}                 # running turn -> the answer as far as it is written: {"n", "text"}
         for part, names in DOORS.items():
             for name in names.split():

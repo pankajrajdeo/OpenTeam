@@ -7,6 +7,7 @@ import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { showKeys } from '../find/keys.js';
 import { noticeRows, readPhone } from './alerts.js';
+import { readBackups } from './backups.js';
 import { computerRows } from './computer.js';
 import { readVoice, voiceRows } from './dictation.js';
 import { colours, font, keySwitch, SEND_KEY, sendWith, textSize, textWidth } from './here.js';
@@ -16,7 +17,10 @@ import { act, address, line, part, wrongAt } from './page.js';
 export const live = true;
 export const enter = (at) => {
   readPhone();
-  if (!app.me?.device) readVoice();
+  if (!app.me?.device) {
+    readVoice();
+    readBackups();
+  }
   // An address may point at one part of the page.
   if (at.of) document.getElementById(`set-${at.of}`)?.scrollIntoView({ block: 'start' });
 };
