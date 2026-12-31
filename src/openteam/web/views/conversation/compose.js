@@ -13,9 +13,11 @@ import { thumb, upload } from '../panel/viewer.js';
 import { pickBlocked } from '../project/blocked.js';
 import { drawLink, linked, readAgain } from './links.js';
 import { leadWords, pickMember, pickWay, pickWhen, put, together, toggle } from './composer/choosers.js';
+import { couple, lacks } from './composer/second.js';
 import { goes, sentence } from './composer/goes.js';
 import { drawGround } from './composer/ground.js';
 import { shutList } from './composer/lists.js';
+import { makeStarters, startersDue, tellTeam } from './starters.js';
 import { drawTiles } from './composer/tiles.js';
 
 export const MOST = 10;   // files of one message
@@ -30,16 +32,34 @@ export const choice = { project: saved.project ?? store.get('project') ?? null, 
 export function choose(change) {
   if ('project' in change && change.project !== choice.project) Object.assign(choice, { copy: false, branch: null });
   Object.assign(choice, change);
-  store.write('choices', { project: choice.project, access: choice.access, lead: choice.lead, offline: !choice.web });
+  for (const key of Object.keys(lent ?? {})) if (key in change) lent[key] = change[key];
+  const { project, access, lead, web } = { ...choice, ...lent };
+  store.write('choices', { project, access, lead, offline: !web });
+  hooks.redraw();
+}
+
+// What a first task sets counts for that task. Afterwards the person's own choices are there again.
+let lent = null;
+export function lend(change, pair) {
+  lent ??= Object.fromEntries(Object.keys(change).map((key) => [key, choice[key]]));
+  Object.assign(choice, change);
+  Object.assign(mine(), { pair, way: null });
+}
+export function giveBack() {
+  if (!lent) return;
+  Object.assign(choice, lent);
+  Object.assign(mine(), { pair: false, way: null });
+  lent = null;
   hooks.redraw();
 }
 hooks.choose = (project) => choose({ project });
 
-// For the message that is being written, in each conversation: the way its members work together, and whether it interrupts them.
+// For the message that is being written, in each conversation: the way its members work together, whether two of them give a second opinion
+// (`lacks`: why they cannot), and whether it interrupts them.
 const ways = new Map();
 export function mine() {
   const key = app.id ?? '';
-  if (!ways.has(key)) ways.set(key, { way: null, now: false });
+  if (!ways.has(key)) ways.set(key, { way: null, pair: false, lacks: false, now: false });
   return ways.get(key);
 }
 
@@ -108,7 +128,10 @@ function drawFiles() {
 
 /* ---------- who gets the message ---------- */
 
-export const addressed = () => goes({ names: mentioned($('text').value), question: questions()[0], people: people(), way: mine().way });
+export function addressed() {
+  const names = mentioned($('text').value);
+  return goes({ names, question: questions()[0], people: people(), way: mine().way, pair: mine().pair ? couple(names) : null });
+}
 
 // The work that "Stop" ends. While a member waits for the person, there is nothing to stop in a hurry: Plus has it.
 export const stoppable = () => (app.view === 'talk' ? running() : []).map((r) => ({ room: r.room.id, run: r.runs.at(-1).id, waits: r.runs.at(-1).state === 'needs_input', names: [...new Set(r.turns.filter((t) => t.state === 'running').map((t) => who(t.seat)))] }));
@@ -158,8 +181,9 @@ function drawLine(says) {
   const key = says ? [says.words, says.kind].join('|') : '';
   if ((old.dataset.key ?? '') === key) { fit(old, says); return; }
   const menu = { way: pickWay, when: pickWhen, blocked: (el) => pickBlocked(el, setting().project?.name) }[says?.kind];
+  const add = says?.kind === 'lacks' && !app.me?.device && h('a', { class: 'linkish', href: '#settings=programs' }, 'Add another');
   const line = menu ? h('button', { type: 'button', id: 'line', class: 'says', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => menu(line) }, h('span', {}, says.words), icon('chevron', 's'))
-    : h('p', { id: 'line', class: `says ${says?.kind ?? ''}`, hidden: !says }, says?.kind === 'warn' ? icon('warn', 's') : '', h('span', {}, says?.words));
+    : h('p', { id: 'line', class: `says ${says?.kind ?? ''}`, hidden: !says }, says?.kind === 'warn' ? icon('warn', 's') : '', h('span', {}, says?.words), add || '');
   line.dataset.key = key;
   const had = document.activeElement === old;
   old.replaceWith(line);
@@ -236,7 +260,7 @@ export function drawBox() {
   drawText();
   drawTiles(members, press, () => put('@'));
   drawLine(sentence({ goes: to, full, offline: app.online === false, voice: app.dictating?.state, touch: touch.matches, blocked: project?.blocked && project.name, uploading, reading, failed: attached.filter((f) => f.failed).length,
-    busy: app.id ? [...new Set(working().map((w) => w.turn.seat))] : [], gets: seats(to), now: mine().now, reads: access === 'read', choice: together(), lead: app.id ? '' : leadWords(leadNow()) }));
+    busy: app.id ? [...new Set(working().map((w) => w.turn.seat))] : [], gets: seats(to), now: mine().now, reads: access === 'read', choice: together(), lacks: mine().lacks && lacks(), lead: app.id ? '' : leadWords(leadNow()) }));
   drawGround();
   shape();
   drawSend(full, whole);
@@ -270,16 +294,34 @@ export function write(text) {
   box.setSelectionRange(text.length, text.length);
 }
 
+/* ---------- the blank in the words of a first task ---------- */
+
+export const blanks = new Set();
+const blank = () => [...blanks].find((words) => $('text').value.includes(words));
+export function mark(words) {
+  const from = $('text').value.indexOf(words);
+  $('text').focus();
+  $('text').setSelectionRange(from, from + words.length);
+}
+
 /* ---------- sending ---------- */
+
+let making = false;          // the first team, for the first task
 
 // `option` is a choice of the open question that was pressed.
 export async function send(option, other) {
   const own = typeof option !== 'string';
   const sent = own ? files().filter((f) => f.row) : [];
-  const text = own ? $('text').value.trim() || (sent.length ? `Look at the attached ${sent.length > 1 ? 'files' : 'file'}.` : '') : option;
+  const gap = own && blank();
+  if (gap && !sent.length) { fail('Write your own words where the brackets are.'); mark(gap); return; }
+  const text = own ? $('text').value.replace(gap || '', '').trim() || (sent.length ? `Look at the attached ${sent.length > 1 ? 'files' : 'file'}.` : '') : option;
   const { id } = app;
   const key = id ?? '';
-  if (!text || app.sending.has(key) || (own && !can)) return;
+  if (!text || making || app.sending.has(key) || (own && !can)) return;
+  if (own && startersDue()) {
+    making = true;
+    try { const names = await makeStarters(); if (names.length) tellTeam(names); } catch { /* it goes without a team: the program answers itself */ } finally { making = false; }
+  }
   const fact = own && !sent.length && toRemember(text);
   if (fact) {
     $('text').value = '';
@@ -313,7 +355,7 @@ export async function send(option, other) {
       ? await api(`/api/rooms/${encodeURIComponent(question.room.room.id)}/say`, { text, files: ids, to: seatOf(question.room, question.sender) ? [question.sender] : undefined, request_id }, { patience: PATIENCE })
       : await api(link ? '/api/link/start' : '/api/thread', { link: link?.id, origin_ref: id ? app.talk.ref : ref, text, files: ids, to: to.length ? to : undefined, way: way ?? undefined, request_id, now, ...fresh }, { patience: PATIENCE });
     app.sent = null;
-    Object.assign(chosen, { way: null, now: false });
+    Object.assign(chosen, { way: null, pair: false, lacks: false, now: false });
   } catch (error) {
     app.sending.delete(key);
     const old = link && ['link_gone', 'changed'].includes(error.code);
@@ -333,7 +375,7 @@ export async function send(option, other) {
     hooks.redraw();
     return;
   }
-  if (!id) Object.assign(choice, { copy: false, branch: null });
+  if (!id) { Object.assign(choice, { copy: false, branch: null }); giveBack(); }
   hooks.sent(id, done);
 }
 

@@ -1,24 +1,22 @@
 // What stands where the messages will be: a new conversation, one that is being read, one that could not be read.
 import { $, h } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
-import { label } from '../../parts/words.js';
-import { badNote, bones, failed } from '../../parts/notice.js';
-import { app, ready } from '../../app/state.js';
+import { bones, failed } from '../../parts/notice.js';
+import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
-import { isFirst } from './first.js';
+import { connects } from './first.js';
 
 function fresh() {
-  const sick = Object.entries(app.me?.harnesses ?? {}).filter(([, s]) => !s.ok);
   return h('div', { class: 'lead-in new' },
-    h('h2', {}, 'What should your team do?'),
-    app.stateError && !app.me ? failed(app.stateError, () => hooks.reload()) : '',
-    app.me && !ready().length && !isFirst() ? badNote(`Your team cannot work now: ${sick.map(([n, s]) => `${label(n)}: ${s.reason ?? 'not found'}`).join('. ')}`, app.me.device ? '' : h('a', { class: 'b low', href: '#settings=programs' }, 'See the programs')) : '');
+    h('h2', {}, connects() ? (app.me.device ? 'Connect an AI on your computer' : 'Which of these do you pay for?') : 'What should your team do?'),
+    app.stateError && !app.me ? failed(app.stateError, () => hooks.reload()) : '');
 }
 
 // The question and the box stand in the middle of a new conversation. A class says so: Safari does not notice when a rule
 // with :has() no longer counts because a view was hidden.
 export function drawStart() {
   drawWords();
+  $('main').classList.toggle('connects', !app.id && connects());         // nobody could read a message yet
   $('main').classList.toggle('begins', !$('scroll').hidden && !!$('status').querySelector('.lead-in.new'));
 }
 
@@ -27,7 +25,7 @@ let sign = '';
 function drawWords() {
   const box = $('status');
   const lost = app.id && app.talkError && !app.talk;
-  const now = JSON.stringify([app.id ?? '', !!app.talk, app.talkError?.message, app.sending.has(''), !app.id && [!!app.me, ready(), isFirst(), app.stateError?.message]]);
+  const now = JSON.stringify([app.id ?? '', !!app.talk, app.talkError?.message, app.sending.has(''), !app.id && [!!app.me, connects(), app.stateError?.message]]);
   if (now === sign) return;
   sign = now;
   if (lost) {

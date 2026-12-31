@@ -7,7 +7,7 @@ import logging
 
 from .. import __version__
 from ..agents import adapters
-from ..crew import desk, findings as notes, orders, progress
+from ..crew import comparing, desk, findings as notes, orders, progress
 from ..engine import prompts
 from ..engine.core import Core
 from ..engine.reading import WAIT_S
@@ -226,12 +226,17 @@ POINT = {"type": "object", "required": ["title"], "additionalProperties": False,
     "weight": _s("must be repaired, or should.", enum=["must", "should"])}}
 SETTLED = {"type": "object", "required": ["id", "state"], "additionalProperties": False, "properties": {
     "id": _n("The number of your finding."), "state": _s("repaired, or still there.", enum=["repaired", "still"]), "note": _s("In a sentence, how you know.")}}
+COMPARED = {"type": "object", "required": ["claim", "verdict"], "additionalProperties": False, "properties": {
+    "claim": _n("The number of the other's statement."), "mine": _n("The number of your own statement about the same thing, if there is one."),
+    "verdict": _s("What you say to it after your check.", enum=["agree", "differ", "changed"]), "why": _s("In a sentence, your evidence. Always when you differ.")}}
 SUBMIT = _tool(
     "submit_result", "Hand in your complete answer. Call it once, at the end of your turn; an answer that is not handed in is lost.",
     ["answer"], IN_ROOM, answer=_s("The complete answer: result first, then its evidence, then what is uncertain."), summary=SUMMARY,
     findings=_s("What you found when you checked the work: some if anything must be repaired, else none.", enum=["none", "some"]), quiet=QUIET, goal=GOAL,
     points={"type": "array", "items": POINT, "description": "Each problem that you found, so that the person can act on it at its line. At most 20."},
-    settled={"type": "array", "items": SETTLED, "description": "After a repair: each finding that you reported, by its number."})
+    settled={"type": "array", "items": SETTLED, "description": "After a repair: each finding that you reported, by its number."},
+    claims={"type": "array", "items": {"type": "string"}, "description": "The two to five statements your answer stands on, each one plain sentence."},
+    compare={"type": "array", "items": COMPARED, "description": "What you say to each statement of the other answer that you could check."})
 LEAD_SUBMIT = _tool(
     "submit_result", "Hand in your reply to the person when the request is settled. Not in a turn in which you started or "
     "continued a room: end that turn with one short sentence.",
@@ -267,12 +272,15 @@ TOOLS = {
 def tools(core: Core, p: Principal) -> list[dict]:
     turn = core._turn(p) if p.scope in ("seat", "lead") else None
     checks = p.scope == "seat" and core.teams.checking(turn)
+    due = comparing.expects(core, turn) if p.scope == "seat" else None
+    beside = due and ("claims" if "claims" in due else "compare")
     hidden = [] if turn and core.unasked(turn["run"]) else ["quiet"]      # only where OpenTeam itself started the work
     if not (turn and core._run(turn["run"])["policy"].get("goal")):
         hidden.append("goal")
-    submit = _without(SUBMIT, *hidden, *([] if checks else ["findings", "points"]), *([] if checks and notes.to_settle(core, turn) else ["settled"]))
-    if checks:
-        submit = {**submit, "inputSchema": {**submit["inputSchema"], "required": ["answer", "findings"]}}
+    submit = _without(SUBMIT, *hidden, *([] if checks else ["findings", "points"]), *([] if checks and notes.to_settle(core, turn) else ["settled"]),
+                      *[k for k in ("claims", "compare") if k != beside])
+    if checks or beside:
+        submit = {**submit, "inputSchema": {**submit["inputSchema"], "required": ["answer", beside or "findings"]}}
     swap = {SUBMIT["name"]: submit} if p.scope == "seat" else {SUBMIT["name"]: _without(LEAD_SUBMIT, *hidden)} if p.scope == "lead" else {}
     ordering = bool(turn and orders.asked(core, turn))
     return [swap.get(t["name"], t) for t in TOOLS[p.scope] if (t is not MESSAGE or core.may_message_now(p)) and (t is not ORDER or ordering) and (t is not PROGRESS or progress.offered(core, turn))

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..agents import tools as toolbox
+from ..crew import comparing
 from ..crew.members import SEAT_FIELDS
 from ..crew.memory import TO_PERSON
 from ..projects import folders as projects
@@ -53,7 +54,8 @@ class Reading:
                            **({"resume": self.core.adapters.resume_command(s["harness"], s["session_id"], room["cwd"], json.loads(s["session_key"] or "[0,0,null]")[2])}
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self.core._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
-                                               "started", "ended", "error", "until")}, "team": self.core.teams.shown(json.loads(r["flow"] or "null")),
+                                               "started", "ended", "error", "until")}, "team": self.core.teams.shown(flow := json.loads(r["flow"] or "null")),
+                          "two": comparing.of_run(self.core, r, flow),
                           "quiet": self._quiet(r, turns), "changed": r["id"] in changed, "answers": bool(json.loads(r["policy"]).get("answers")),
                           "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",

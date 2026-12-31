@@ -7,7 +7,7 @@ export function tell(key, words, ...actions) {
   const box = $('notices');
   const old = box.querySelector(`[data-key="${CSS.escape(key)}"]`);
   if (old && words && old.dataset.words === words) return;
-  const el = words ? (key === 'connection' ? note : badNote)(words, ...actions) : null;
+  const el = words ? (['connection', 'team'].includes(key) ? note : badNote)(words, ...actions) : null;
   if (el) Object.assign(el.dataset, { key, words });
   if (old) el ? old.replaceWith(el) : old.remove(); else if (el) box.append(el);
 }

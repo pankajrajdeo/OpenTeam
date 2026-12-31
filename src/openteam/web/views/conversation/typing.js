@@ -6,6 +6,7 @@ import { attach, pressSend, send, typed } from './compose.js';
 import { pickModel } from './composer/model.js';
 import { pickAccess, pickBranch, pickMore, pickPlace } from './composer/choosers.js';
 import { listKey, shutList, suggest } from './composer/lists.js';
+import { pressSecond } from './composer/second.js';
 import { intoTiles } from './composer/tiles.js';
 import { bottom } from './log.js';
 import { mentioned } from './talk.js';
@@ -41,6 +42,7 @@ $('plus').addEventListener('click', pickMore);
 $('place').addEventListener('click', () => pickPlace($('place')));
 $('branch').addEventListener('click', () => pickBranch($('branch')));
 $('access').addEventListener('click', () => pickAccess($('access')));
+$('second').addEventListener('click', pressSecond);
 $('model').addEventListener('click', () => pickModel($('model')));
 $('file').addEventListener('change', (e) => { attach([...e.target.files]); e.target.value = ''; text.focus(); });
 text.addEventListener('paste', (e) => {

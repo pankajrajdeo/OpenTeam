@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from ..crew import findings as notes
+from ..crew import comparing, findings as notes
 from ..system.callers import Principal, Refused, _text
 from ..system.redact import redact
 from .runs import DEPTH
@@ -87,11 +87,11 @@ class SeatTools:
             seq = self.core._ask(self.core._run(turn["run"]), p.seat, question, turn=turn["id"], options=options or None)
         return {"asked": True, "seq": seq, "next": "End your turn now. The answer comes in a later turn of yours."}
 
-    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None, points=None, settled=None, goal=None) -> dict:
+    def submit_result(self, p: Principal, *, answer=None, summary=None, findings=None, quiet=None, points=None, settled=None, goal=None, claims=None, compare=None) -> dict:
         self.core._allow(p, "seat", "lead")
         answer, summary = _unwrap(_text(answer, "answer"), summary)
-        handed = {}
         turn = self.core._turn(p)
+        handed = comparing.handed_in(self.core, turn, claims, compare)
         if self.core.teams.checking(turn):               # reads files, so before the transaction
             if points:
                 if findings == "none":

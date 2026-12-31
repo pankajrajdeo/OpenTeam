@@ -9,7 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from ..agents import tools as toolbox
-from ..crew import findings as notes, gate, orders, progress
+from ..crew import comparing, findings as notes, gate, orders, progress
 from ..crew.memory import TIDY, TO_PERSON, rules, rules_told
 from ..crew.routines import _time
 from ..projects.folders import _files, _names, tree, tree_changes
@@ -179,6 +179,7 @@ class Turns:
                 if m.get("ref_run") and m["kind"] == "notice":
                     child = self.core._run(m["ref_run"])
                     attached[m["seq"]] = [a for _, a in self.core._final(child).values() if a]
+                    note += filter(None, [comparing.told_lead(self.core, child)])
             first = self.db.one("SELECT ask, id FROM runs WHERE room=? ORDER BY id LIMIT 1", room["id"])
             before_usage = self.db.value("SELECT usage FROM turns WHERE session_id=? AND usage IS NOT NULL AND id!=? "
                                          "ORDER BY ended DESC LIMIT 1", session, turn_id) if session and not copy else None
@@ -200,7 +201,7 @@ class Turns:
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
             attached=attached, write=write, asks=asks, edits=edits, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.core.memory.told(room, seat, not self._goes_on(turn, session)), checks=self.core.checks.told(self.core._project(room), write), rules=given and rules_told(*given), lately="" if session else self.core.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60), still=int(still_s / 60) if run["until"] else None,
-            messaging=not room["lead"] and self.core.seat_tools.may_message(turn), stage=stage, shared=bool(room["lead"] and self.core.tasks.of(room["id"])),
+            messaging=not room["lead"] and self.core.seat_tools.may_message(turn), stage=stage, beside=comparing.told(self.core, turn), shared=bool(room["lead"] and self.core.tasks.of(room["id"])),
             order=orders.told(self.core, {**turn, "seqs": json.dumps(seqs)}))
         return {"harness": seat["harness"], "prompt": prompt, "cwd": room["cwd"], "model": seat["model"],
                 "effort": seat["effort"], "write": write, "web": web, "tools": tools, "account": login,
