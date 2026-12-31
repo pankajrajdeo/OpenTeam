@@ -75,7 +75,7 @@ function projectBox(project) {
   const id = `in-${project}`;
   const rows = h('ul', { 'aria-labelledby': id });
   const more = plainButton('', () => { whole.has(id) ? whole.delete(id) : whole.add(id); drawList(); }, { class: 'low more' });
-  const box = h('section', {}, h('h2', { id }, project ? h('a', { href: `#project=${encodeURIComponent(project)}`, class: 'cut', title: `What goes on in ${project}` }, project) : 'No project'), rows, more);
+  const box = h('section', {}, h('h2', { id }, project ? h('a', { href: `#project=${encodeURIComponent(project)}`, title: `What goes on in ${project}` }, icon('folder', 's'), h('span', { class: 'cut' }, project)) : 'No project'), rows, more);
   box.update = (all) => {
     const every = whole.has(id);
     keyed(rows, (every ? all : all.filter((t, i) => i < SOME || isOpen(t) || t.pinned)).map(talkRow));

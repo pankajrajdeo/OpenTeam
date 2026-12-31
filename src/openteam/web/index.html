@@ -25,6 +25,7 @@
 <link rel="stylesheet" href="/styles/changes.css">
 <link rel="stylesheet" href="/styles/checks.css">
 <link rel="stylesheet" href="/styles/pulls.css">
+<link rel="stylesheet" href="/styles/crew.css">
 <link rel="stylesheet" href="/styles/project.css">
 <link rel="stylesheet" href="/styles/settings.css">
 <link rel="stylesheet" href="/styles/usage.css">
@@ -57,6 +58,7 @@
       <h1 id="list-title" class="sr" hidden>Conversations</h1>
       <div id="shelf-head" class="shelf-head" hidden><a id="shelf-back" class="b plain only low" href="#" aria-label="All conversations" title="All conversations"><svg class="i s" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg></a><h2>Archived</h2></div>
       <div id="list-note"><div class="bones" role="status"><span class="sr">Loading conversations</span><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <a id="going" class="going-link" href="#work" hidden></a>
       <section id="yours" aria-labelledby="yours-title" hidden><h2 id="yours-title">Waits for you <span id="yours-count" class="count"></span></h2><ul></ul></section>
       <div id="projects"></div>
       <section id="found" class="found" aria-label="Found" hidden><p class="quiet small" role="status"></p><div id="found-note"></div><ul></ul></section>
@@ -79,6 +81,8 @@
     </header>
     <div id="notices" class="notices" role="status"></div>
     <section id="strip" class="strip" aria-label="Pull request" hidden></section>
+
+    <section id="crewband" class="crewband" aria-label="Shared work" hidden></section>
 
     <div id="scroll" class="scroll" tabindex="0" role="region" aria-label="Conversation">
       <div class="col">
@@ -119,6 +123,8 @@
 
     <div id="project" class="scroll sheet" hidden><div id="project-body" class="project-frame"></div></div>
 
+    <div id="at-work" class="scroll sheet" hidden><div id="at-work-body" class="project-frame"></div></div>
+
     <div id="settings" class="scroll sheet" hidden>
       <div class="set">
         <nav aria-label="Settings"><ul id="settings-nav"></ul></nav>
@@ -131,8 +137,7 @@
     <header>
       <button type="button" id="panel-close" class="b plain only low" aria-label="Close" title="Close"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#close"/></svg></button>
       <div id="panel-tabs"></div>
-      <h2 id="panel-title" class="cut"></h2>
-      <button type="button" id="panel-wider" class="b plain only low" aria-label="Wider, without the list" title="Wider, without the list" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#wider"/></svg></button>
+      <button type="button" id="panel-wider" class="b plain only low" aria-label="Wider: hide the list of conversations" title="Wider" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="/assets/icons.svg#wider"/></svg></button>
     </header>
     <div id="panel-body" class="fill"></div>
   </aside>

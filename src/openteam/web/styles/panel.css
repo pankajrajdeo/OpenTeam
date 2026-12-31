@@ -1,23 +1,38 @@
-/* The panel at the right: its bar with the tabs, and what it shows. */
+/* The panel at the right: its bar with the tabs, and what every tab shares. */
 .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--ground); }
 .panel > header { display: flex; align-items: center; gap: var(--s4); min-height: 56px; padding: env(safe-area-inset-top) var(--s8) 0 6px; border-bottom: 1px solid var(--line); }
-#panel-tabs { min-width: 0; align-self: stretch; } #panel-tabs .tabs button { min-height: 55px; }
-#panel-title { flex: 1; min-width: 0; padding-left: var(--s8); font-size: var(--t14); }
-#panel-wider { margin-left: auto; } #panel-close { order: 1; }
+#panel-tabs { flex: 1; min-width: 0; align-self: stretch; } #panel-tabs .tabs button { min-height: 55px; }
+#panel-close { order: 1; }
 #panel-wider[aria-pressed="true"] { background: none; } #panel-wider[aria-pressed="true"] svg { transform: scaleX(-1); }
 .fill { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#panel-body { display: flex; flex-direction: column; container: panel / inline-size; }
+#panel-body:has(> :is(.parted, .files-view)) { overflow: hidden; }
 .panel-view { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s24); padding: var(--s16) var(--s16) calc(var(--s24) + env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
+.panel-view.flush { gap: 0; padding: 0; }
+.panel-view.parted { display: flex; flex: 1; flex-direction: column; gap: 0; min-height: 0; padding: 0; }
 .panel-view h3 { margin-bottom: var(--s4); }
-.seat { padding: var(--s8); margin: 0 calc(-1 * var(--s8)); width: calc(100% + 16px); border: 0; border-radius: var(--r-in); background: none; text-align: start; cursor: pointer; outline-offset: -2px; }
-.seat > .face { align-self: start; margin-top: 2px; } .seat > svg { color: var(--quiet); }
+.panel-head { position: sticky; top: 0; z-index: var(--z-bar); display: flex; align-items: center; gap: var(--s4); min-height: 48px; padding: 0 var(--s16) 0 var(--s8); border-bottom: 1px solid var(--line); background: var(--ground); }
+.loose { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s12); } .loose:empty { display: none; }
+.pad-in { padding: var(--s8) var(--s16); }
+.sheet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); padding: var(--s12) var(--s16) calc(var(--s12) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .command { display: flex; align-items: center; justify-content: space-between; gap: var(--s8); padding: var(--s4) var(--s4) var(--s4) var(--s12); border-radius: var(--r); background: var(--side); overflow-wrap: anywhere; }
 .command code { white-space: pre-wrap; }
+.tag { flex: none; line-height: 1.5; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-in); color: var(--quiet); font-size: var(--t12); }
+
+/* the crew */
+.person-now { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--s8) var(--s12); padding: var(--s16); border-bottom: 1px solid var(--line); } .person-now > * + * { grid-column: 2; }
+.card-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s4) var(--s12); } .card-head > :not(.face, .b, :last-child) { flex: 1 1 160px; min-width: 0; } .card-head h3 { margin: 0; line-height: 1.5; }
+.member-head .card-head > div { flex: 1 1 160px; }
+.line-now { display: flex; align-items: center; gap: var(--s8); } .line-now time { color: var(--quiet); }
+.room-used .meter { max-width: 320px; } .room-used .small { margin-top: var(--s4); }
+.several { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s8); padding: var(--s8) var(--s16); border-bottom: 1px solid var(--line); } .several .st { white-space: normal; }
+.about-all { padding: var(--s16) var(--s16) 0; } .about-all:last-child { padding-bottom: calc(var(--s24) + env(safe-area-inset-bottom)); }
 /* one member, one sub-agent */
-.member-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s12); }
-.turns { display: grid; gap: var(--s24); } .turns h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s8); } .turns h3 .small { font-weight: 400; } .turns .prose { margin-top: var(--s8); }
+.panel .steps time { white-space: nowrap; }
+.turns { display: grid; gap: var(--s24); } .turns h3 > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s8); } .turns h3 .small { font-weight: 400; } .turns .prose { margin-top: var(--s8); }
 .path-of { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); } .path-of svg { width: 16px; height: 16px; color: var(--quiet); }
 .task > summary { display: inline-flex; align-items: center; min-height: var(--small); color: var(--quiet); cursor: pointer; }
-.tag { padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-in); color: var(--quiet); font-size: var(--t12); }
-@media (hover: hover) and (pointer: fine) { .seat:hover { background: var(--hover); } }
-@media (max-width: 1240px) { #panel-close { margin-left: auto; } #panel-title + #panel-wider ~ * { margin-left: auto; } }
-@media (max-width: 860px) { .panel { border-left: 0; } #panel-close { order: -1; margin-left: 0; } }
+
+@media (max-width: 860px) { .panel { border-left: 0; } #panel-close { order: -1; } }
+@media (max-width: 380px) { #panel-tabs .tabs { gap: 0; } #panel-tabs .tabs button { padding-inline: var(--s8); } }
+@media (max-height: 480px) { .panel > header { min-height: 44px; } #panel-tabs .tabs button { min-height: 43px; } }

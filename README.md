@@ -1,6 +1,6 @@
 # OpenTeam
 
-OpenTeam puts the coding agents installed on your computer into one room: Claude Code, Codex and Antigravity. They work on the same task, message each other, and return their answers under their own names, with their disagreements kept. A room is saved, so you can continue it with the same team days later.
+In OpenTeam, people and coding agents work together as a team on a project. The agents are those installed on your computer: Claude Code, Codex and Antigravity. They work on the same task, message each other, and return their answers under their own names, with their disagreements kept. Their conversation is kept in a room, so you can continue it with the same agents days later.
 
 GitHub Copilot can join as an [experiment](docs/ADAPTERS.md#github-copilot-cli-what-its-documentation-says): that part was written from its documentation and never tried with the real program.
 
@@ -198,4 +198,4 @@ OpenTeam is for one person and one computer: the CLIs already installed there, w
 
 ## More
 
-[Design](docs/DESIGN.md) · [Internals](docs/INTERNALS.md) · [Slack setup](docs/SLACK.md) · [Channel agents](docs/CHANNEL-AGENT.md) · [Teams setup](docs/TEAMS.md) · [Telegram setup](docs/TELEGRAM.md) · [Add a coding agent](docs/ADAPTERS.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [For coding agents](AGENTS.md) · [MIT licence](LICENSE)
+[Project tracker](docs/TRACKER.md) · [Design](docs/DESIGN.md) · [Internals](docs/INTERNALS.md) · [Slack setup](docs/SLACK.md) · [Channel agents](docs/CHANNEL-AGENT.md) · [Teams setup](docs/TEAMS.md) · [Telegram setup](docs/TELEGRAM.md) · [Add a coding agent](docs/ADAPTERS.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [For coding agents](AGENTS.md) · [MIT licence](LICENSE)

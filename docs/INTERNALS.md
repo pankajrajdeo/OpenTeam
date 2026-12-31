@@ -90,7 +90,7 @@ Every process a turn starts has `OPENTEAM_CHILD=openteam` in its environment, so
 
 `TurnSpec`, `TurnResult` and `Invalid` are defined in `agents/adapters/base.py` and given by `agents.adapters` (also importable from `runner`).
 
-`input` includes the cached part. Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`.
+`input` includes the cached part. Some CLIs count over the whole session (Codex tokens, Claude cost, Antigravity tokens). `usage` is always this turn only, and `usage["cumulative"]` holds the session totals seen. The scheduler stores `usage` as it is and passes the last `cumulative` of the same session back as `usage_before`. Without it, a figure that cannot be derived on a resume is `None`. `usage["room"]` is `{used, of}`: the tokens of the last answer with all that went into it, and what the model can hold at once (Codex app server and Claude; left out by the others).
 
 The runner asks `refuses(cwd)` before `build`, starts no read-only turn on a harness without a read-only mode, and gives a CLI only a session id that matches its `session_ids`.
 
@@ -211,6 +211,9 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 | `POST /api/todo`, `POST /api/todo/ID {do}` | The person adds a task; `start`, `done`, `open`, `again`, `drop`, `stop`, `change` |
 | `POST /api/todo/done` | `done 3: …` in a chat thread |
 | `POST /api/projects/NAME/crew` | Lead, members and people of a project; on this computer only |
+| `GET /api/at-work` | What goes on in all projects at once: for each conversation `project`, `busy` (who works), `since`, `run`, `tasks`, `approvals`, `questions`, and `people` whose task is open. With `active: false` nobody works and it waits for one of them |
+| `GET /api/folders?at=` | The folders inside one, for the choice of a project: `branch` (null outside git), `project` when it is one already. The page on this computer only |
+| `POST /api/projects/new {name, within, from?}` | A project in a new folder: an empty git repository with a first commit, or a clone of `from` (`OWNER/REPO` or an address on GitHub). What fails leaves no folder. The page on this computer only, see `projects/begin.py` |
 | `POST /api/rooms/ID/bring {settle?}` | Bring the result into the project's own folder; the page only |
 
 ## Logins and limits
@@ -402,7 +405,7 @@ In a saved team's check, `submit_result` also takes `points` (at most 20: `title
 
 ## Reading in order (`crew/orders.py`)
 
-The parts of a diff are its hunks, `file#1`, `file#2`; `views/panel/changes.js` cuts patches the same way. `POST /api/rooms/ID/order {to, run?}` (scope `web`) sends that member an ordinary message of the person and notes the offered parts in the table `orders(room, run, tree, parts, seq, seat, steps, at)`. The turn that has this message gets the parts in its prompt and the tool `order_changes(steps: [{title, text, parts}])`, at most ten steps; a part that was not offered or stands twice is refused with the list. `/changes` returns `order` (`pending`, or `steps` naming parts by file and hash, and `current`). The page draws every step from the diff and adds all that no step names as "The rest". `tree` names the state of the files that was ordered; another state is shown as an order for an earlier state.
+The parts of a diff are its hunks, `file#1`, `file#2`; `views/panel/order.js` cuts patches the same way. `POST /api/rooms/ID/order {to, run?}` (scope `web`) sends that member an ordinary message of the person and notes the offered parts in the table `orders(room, run, tree, parts, seq, seat, steps, at)`. The turn that has this message gets the parts in its prompt and the tool `order_changes(steps: [{title, text, parts}])`, at most ten steps; a part that was not offered or stands twice is refused with the list. `/changes` returns `order` (`pending`, or `steps` naming parts by file and hash, and `current`). The page draws every step from the diff and adds all that no step names as "The rest". `tree` names the state of the files that was ordered; another state is shown as an order for an earlier state.
 
 "Seen" is now kept for each part: `/changes` gives each file `parts: [{id, hash, seen}]` and `POST /seen {path, hashes, on}` marks them, so the list of files and the reading order agree. A part's hash is of its lines, not their numbers.
 

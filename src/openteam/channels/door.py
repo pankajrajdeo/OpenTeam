@@ -298,7 +298,7 @@ def action(approval):
         rest = {k: v for k, v in detail.items() if k not in ("step", "edited", "hidden") and v}
         body = "\n".join(f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, indent=1)}" for k, v in rest.items())
     body = visible(str(body))
-    whole = not detail.get("hidden") and len(body) <= CODE and body.count("\n") < CODE_LINES and not re.search(r"\[[^\]\n]{0,40} removed\]|characters left out", body)
+    whole = not detail.get("hidden") and not detail.get("secret") and len(body) <= CODE and body.count("\n") < CODE_LINES and not re.search(r"\[[^\]\n]{0,40} removed\]|characters left out", body)
     return "\n".join(body[:CODE].split("\n")[:CODE_LINES]), whole
 
 

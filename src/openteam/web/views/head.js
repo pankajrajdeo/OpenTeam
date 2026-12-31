@@ -13,7 +13,7 @@ import { isOpen, talkOf, talks, waitsForYou } from './talks.js';
 
 /* ---------- where one is ---------- */
 
-const nameOf = () => ({ settings: 'Settings', project: app.project, talk: straight(leadRoom()?.room.name) || talks().find(isOpen)?.name || 'Conversation' }[app.view] ?? 'New conversation');
+const nameOf = () => ({ settings: 'Settings', project: app.project, work: 'At work', talk: straight(leadRoom()?.room.name) || talks().find(isOpen)?.name || 'Conversation' }[app.view] ?? 'New conversation');
 
 // The work that runs here by itself; what a team does for it ends with it.
 export const running = () => rooms().filter((r) => { const run = active(r); return run && !(run.parent_run && rooms().some((x) => active(x)?.id === run.parent_run)); });

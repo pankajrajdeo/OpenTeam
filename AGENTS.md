@@ -1,11 +1,12 @@
 # Working on OpenTeam
 
-OpenTeam is a team environment in which people and agents work together on a project. The agents are the coding CLIs that are installed on the computer, with the person's own logins. It is one local daemon (Python, standard library only) and one page (plain HTML, CSS and JavaScript, no build step).
+In OpenTeam, people and coding agents work together as a team on a project. The agents are the coding CLIs that are installed on the computer, with the person's own logins. It is one local daemon (Python, standard library only) and one page (plain HTML, CSS and JavaScript, no build step).
 
 Read before you change something:
 
 | For | Read |
 |---|---|
+| What is done, what is being built, what comes next | [docs/TRACKER.md](docs/TRACKER.md) |
 | What it does and why | [docs/DESIGN.md](docs/DESIGN.md) |
 | The interfaces between modules, all routes and tables | [docs/INTERNALS.md](docs/INTERNALS.md). Update it in the same commit when an interface changes |
 | The page | [docs/FRONTEND.md](docs/FRONTEND.md). It is binding: words, look, movement, access, and the checks before a change is finished |

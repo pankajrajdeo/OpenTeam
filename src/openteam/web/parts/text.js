@@ -441,6 +441,9 @@ function blocks(text, context, live) {
   return out;
 }
 
+// one sentence of a member: only `code` is marked up
+export const coded = (text) => String(text ?? '').split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? h('code', {}, part) : part));
+
 export function plain(text) {
   return [h('p', { class: 'plain', dir: 'auto' }, straight(text).trim())];
 }

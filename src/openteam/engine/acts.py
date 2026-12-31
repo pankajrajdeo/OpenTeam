@@ -154,6 +154,15 @@ def sends_out(command: str, depth: int = 0) -> bool:
     return any(_sends(part, depth) for part in parts if part)
 
 
+SECRETS = re.compile(r"""(?<![\w.-])(?:\.env(?:\.(?!example\b|sample\b|template\b)[\w-]+)*(?![\w.-])|\.(?:netrc|npmrc|pypirc|pgpass)\b|\.(?:ssh|aws|gnupg)(?=/|\s|["']|$)
+    |id_(?:rsa|dsa|ecdsa|ed25519)\b(?!\.pub)|credentials(?:\.json)?(?![\w.-]))|\.(?:pem|p12|pfx|key|keystore)(?![\w.-])""", re.X | re.I)
+
+
+def names_secret(command: str) -> bool:
+    """Does a command name a file that by its name holds keys or passwords? A hint too: a folder can hold such a file unnamed."""
+    return bool(SECRETS.search(command))
+
+
 def _sends(words: list[str], depth: int) -> bool:
     while words and (words[0] in PREFIXES or re.match(r"\w+=", words[0]) or words[0].startswith("-")):
         words = words[1:]

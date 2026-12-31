@@ -5,6 +5,7 @@ see what is decided in `Recall._sees` and nowhere else.
 """
 from __future__ import annotations
 
+import re
 import time
 
 from ..engine import prompts
@@ -19,6 +20,7 @@ AROUND = 400         # characters of each
 FULL = 12_000        # of one entry read in full
 LATELY = 5           # finished runs that a member with a fresh session is told
 LINE = 160
+LIST = re.compile(r"([-*+]|\d+[.)])\s+")
 
 
 def _day(at: float) -> str:
@@ -28,6 +30,23 @@ def _day(at: float) -> str:
 def _short(text: str, most: int = LINE) -> str:
     text = " ".join(str(text or "").split())
     return text if len(text) <= most else text[:most].rsplit(" ", 1)[0] + " …"
+
+
+def _said(text: str, most: int = 240) -> str:
+    """The first plain sentences of an answer: no headings, tables, code or marks of a list."""
+    lines, code = [], False
+    for line in str(text or "").splitlines():
+        line = line.strip()
+        if line.startswith("```"):
+            code = not code
+        elif not code and line and not line.startswith(("#", "|", "---")):
+            point = LIST.match(line)
+            if point and lines and not lines[-1].endswith((".", "!", "?")):
+                break                                  # what led to a list says enough without it
+            lines.append(line[point.end():] if point else line)
+        elif lines:
+            break
+    return _short(re.sub(r"\*\*|`|\[([^\]]*)\]\([^)]*\)", r"\1", " ".join(lines)), most)
 
 
 def cut(text: str, wanted: list[str], most: int = AROUND) -> str:
@@ -134,18 +153,55 @@ class Recall:
             run = self.core._latest(room["id"])
             if not run or (room["parent_room"] in by_id and run["state"] not in ACTIVE):
                 continue
-            line = {"room": room["id"], "name": room["name"], "members": [s["name"] for s in self.core._seats(room["id"])], "state": run["state"],
-                    "ask": _short(run["ask"], 300)}
             if run["state"] in ACTIVE:
-                asks = [{"by": q["sender"], "question": q["text"]} for q in self.core._open_questions(run["id"])]
-                waits = self.db.value("SELECT count(*) FROM approvals WHERE room=? AND state='pending'", room["id"])
-                shared = self.core.tasks.count(room["id"])
-                work.append({**line, "since": run["started"], **({"tasks": shared} if shared else {}), **({"questions": asks} if asks else {}), **({"approvals": waits} if waits else {})})
+                work.append(self._stands(room, run))
             elif len(lately) < 10:
-                lately.append({**line, "at": run["ended"] or run["started"], "result": _short(search.plain(self.core.reading.short(room, run)), 400)})
+                lately.append({**self._line(room, run), "at": run["ended"] or run["started"], "result": self._result(room, run)})
         private = p.scope in ("owner", "web")
         return {"project": project, "at_work": work, "finished_lately": lately, "remembered": self.core.memory.read(project),
                 **({"proposals": sum(w["project"] == project for w in self.core.memory.proposals())} if private else {})}
+
+    def _line(self, room: dict, run: dict) -> dict:
+        return {"room": room["id"], "name": room["name"], "members": [s["name"] for s in self.core._seats(room["id"])], "state": run["state"], "ask": _short(run["ask"], 300)}
+
+    def _result(self, room: dict, run: dict) -> str:
+        """What came of it, in a sentence or two. With several members each one is named."""
+        final = [(name, m) for name, (_, m) in self.core.reading._final(run).items() if m]
+        said = [(name, _said(m["text"], 240 if len(final) == 1 else 120)) for name, m in final]
+        return " ".join(f"{name[:1].upper() + name[1:]}: {text}" if len(final) > 1 else text for name, text in said if text)
+
+    def _stands(self, room: dict, run: dict) -> dict:
+        """One conversation that is at work: who, since when, how far, and what waits for the person."""
+        family = [r for r in self.core.family(room["id"]) if r == room["id"] or self.core._active(r)]
+        marks = ",".join("?" * len(family))
+        busy = [r["seat"] for r in self.db.all(f"SELECT DISTINCT seat FROM turns WHERE room IN ({marks}) AND state='running' ORDER BY id", *family)]
+        asks = [{"by": q["sender"], "question": q["text"]} for q in self.core._open_questions(run["id"])]
+        waits = self.db.value(f"SELECT count(*) FROM approvals WHERE room IN ({marks}) AND state='pending'", *family)
+        shared = self.core.tasks.count(room["id"])
+        return {**self._line(room, run), "run": run["id"], "busy": busy, "since": run["started"], **({"tasks": shared} if shared else {}), **({"questions": asks} if asks else {}),
+                **({"approvals": waits} if waits else {})}
+
+    def at_work(self, p) -> dict:
+        """Everything that goes on, in all projects at once, and what waits for a person though nobody works on it."""
+        self.core._allow(p, "owner", "web")
+        marks, out = ",".join("?" * len(ACTIVE)), []
+        rooms = self.db.all(f"SELECT * FROM rooms WHERE id IN (SELECT room FROM runs WHERE state IN ({marks})) OR archived IS NULL AND id IN "
+                            "(SELECT room FROM tasks WHERE kind='person' AND state='open') ORDER BY updated DESC", *ACTIVE)
+        listed = {r["id"] for r in rooms}
+        for room in rooms:
+            run = self.core._latest(room["id"])
+            if not run or room["parent_room"] in listed:
+                continue                                        # it works for a conversation that is in the list itself
+            tasks = self.core.tasks.of(room["id"])
+            people = [{"who": t["who"], "title": t["title"]} for t in tasks if self.core.tasks.shown(t, tasks)["yours"]]
+            if run["state"] in ACTIVE or people:
+                out.append({**self._stands(room, run), "project": self.core._project(room), "active": run["state"] in ACTIVE, "people": people})
+        return {"at_work": out}
+
+
+@route("GET", "/api/at-work", "owner", "web")
+def _at_work(call):
+    return call.core.recall.at_work(call.p)
 
 
 @route("GET", "/api/recall", "owner", "web")

@@ -216,6 +216,7 @@ class ClaudeParser(Parser):
         used = event.get("usage") or {}
         cached = used.get("cache_read_input_tokens")
         total = event.get("total_cost_usd")
+        last, models = (used.get("iterations") or [None])[-1], event.get("modelUsage") or {}
         self.usage = {
             "input": _add(used.get("input_tokens"), used.get("cache_creation_input_tokens", 0), cached or 0),
             "cached": cached,
@@ -224,6 +225,8 @@ class ClaudeParser(Parser):
             "cost_usd": _delta({"cost_usd": total}, self.spec)["cost_usd"],
             "cumulative": {"cost_usd": total},
             **self.helped(h.get("tokens") for h in self.helpers.values()),
+            **self.room(_add(*(last.get(k, 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))) if last else None,
+                        (models.get(self.model) or (next(iter(models.values())) if len(models) == 1 else {})).get("contextWindow")),
         }
 
     def finish(self, code, stderr):

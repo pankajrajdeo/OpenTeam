@@ -5,12 +5,14 @@ const written = (at) => `#${String(at).replaceAll('%3A', ':').replaceAll('%2F', 
 export function here() {
   const at = parts();
   const id = at.get('room');
-  const view = id ? 'talk' : at.has('settings') || at.has('crew') ? 'settings' : at.has('project') ? 'project' : at.has('new') ? 'new' : 'list';
-  return { view, id, project: at.get('project'), page: at.get('settings') || 'crew', jump: Number(at.get('at')) || null, panel: at.get('panel'), find: at.get('find') ?? '', shelf: at.has('archived') };
+  const view = id ? 'talk' : at.has('settings') || at.has('crew') ? 'settings' : at.has('project') ? 'project' : at.has('work') ? 'work' : at.has('new') ? 'new' : 'list';
+  return { view, id, project: at.get('project'), page: at.has('project') ? at.get('tab') || 'work' : at.get('settings') || 'crew', jump: Number(at.get('at')) || null, panel: at.get('panel'), find: at.get('find') ?? '', shelf: at.has('archived') };
 }
 
 // The address of a conversation, or of one message in it. What the list shows stays as it is.
 export const hrefOf = (id, at) => `#room=${encodeURIComponent(id)}${at ? `&at=${at}` : ''}${here().shelf ? '&archived' : ''}`;
+// A project, and one of its three pages: work, remembered, setup.
+export const projectHref = (name, tab = 'work') => `#project=${encodeURIComponent(name)}${tab === 'work' ? '' : `&tab=${tab}`}`;
 // The same place, with the archived conversations in the list or without them.
 export function withArchived(on) {
   const at = parts();

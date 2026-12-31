@@ -212,8 +212,7 @@ class Tasks:
         return task["who"] or ("the person" if task["kind"] == "person" else "the crew")
 
     def _changed(self, room: str | None) -> None:
-        if room:
-            self.core._event("task", room, None, {"room": room, **(self.count(room) or {})})
+        self.core._event("task", room or "", None, {"room": room, **(room and self.count(room) or {})})      # no room: a task that stays on the list of its project
 
     # ---- what the lead does ------------------------------------------------------------------------------------
 

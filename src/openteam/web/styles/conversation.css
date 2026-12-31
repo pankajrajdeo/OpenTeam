@@ -38,7 +38,7 @@ summary > .chev { color: var(--quiet); transition: transform var(--quick) var(--
 .line-of > svg { width: 18px; height: 18px; } .line-of > .ring { margin: 0 2px; color: var(--accent); }
 .line-of time { font-size: var(--t13); }
 .step .does { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.step details[open] > summary .does { white-space: normal; overflow-wrap: anywhere; }
+:is(.step details[open] > summary, .step.agent > .line-of) .does { white-space: normal; overflow-wrap: anywhere; }
 .step.running, .step.agent .does { color: var(--text); }
 .step .end { flex: none; } .step .end:empty { display: none; } .step:is(.failed, .denied) .end { color: var(--bad); }
 .step .now { margin-left: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
