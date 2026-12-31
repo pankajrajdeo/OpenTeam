@@ -156,6 +156,9 @@ def test_what_an_agent_can_change(core, tmp_path):
     (project / ".git" / "hooks").mkdir(parents=True)
     (project / ".git" / "config").write_text("[core]\n")
     outside = tmp_path / "outside.txt"
+    if sys.platform != "darwin":       # bubblewrap keeps only what is there; a new one is noticed after the turn
+        for name in ("AGENTS.md", "conftest.py"):
+            (project / name).write_text("old\n")
     tries = {"a.txt": True, ".git/hooks/pre-commit": False, ".git/config": False, "AGENTS.md": False, "conftest.py": False, str(outside): False, str(Path.home() / ".zshrc"): False}
     for write in (False, True):
         for path, may in tries.items():

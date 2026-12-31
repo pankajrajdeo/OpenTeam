@@ -51,6 +51,14 @@ def command(tmp_path, harness, **kw):
     return [a.replace(str(rundir), "RUNDIR") for a in argv], stdin, env
 
 
+def words(argv):
+    """The words of a command as a set. A mount of bubblewrap stays with its two paths: read-only and writing differ only in it."""
+    out, rest = set(), iter(argv)
+    for word in rest:
+        out.add(f"{word} {next(rest)} {next(rest)}" if word in ("--bind", "--ro-bind", "--bind-try", "--ro-bind-try") else word)
+    return out
+
+
 @every
 def test_read_only_on_every_turn_and_nothing_secret_on_the_command_line(tmp_path, harness, monkeypatch):
     """What makes a first turn read-only is there again when the session is resumed, and nothing that only a writer
@@ -65,7 +73,7 @@ def test_read_only_on_every_turn_and_nothing_secret_on_the_command_line(tmp_path
         assert adapters.get(harness).parser(TurnSpec(harness, "", ".")).duplex or b"secret prompt" in stdin
         assert env["OPENTEAM_CHILD"] == "openteam" and env.get("OPENTEAM_TOKEN") in ("tok-123", None)
         assert not set(inherited) & set(env)
-    first, resumed, writer = (set(c[0]) for c in commands)
+    first, resumed, writer = (words(c[0]) for c in commands)
     limits, rights = first - writer, writer - first
     assert limits and limits <= resumed
     assert not rights & resumed
@@ -114,17 +122,18 @@ def gone(pid):
 
 @every
 def test_cancel_and_timeout_end_every_process(tmp_path, harness):
-    child = Path(os.environ["FAKE_STATE"], "child.pid")
+    beat = Path(os.environ["FAKE_STATE"], "child.beat")     # the child of the CLI touches it as long as it lives
 
     def ended(status, **how):
-        child.unlink(missing_ok=True)
+        beat.unlink(missing_ok=True)
         result, seen = turn(tmp_path, harness, "[[fake child]][[fake hang]]", **how)
         assert result.status == status
-        until(lambda: gone(seen["start"][0]) and gone(int(child.read_text())))
+        until(lambda: gone(seen["start"][0]) and (not beat.exists() or time.time() - beat.stat().st_mtime > 1))
 
     cancel = threading.Event()
-    threading.Thread(target=lambda: until(lambda: child.exists() and child.read_text(), 30) and cancel.set(), daemon=True).start()
+    threading.Thread(target=lambda: until(beat.exists, 30) and cancel.set(), daemon=True).start()
     ended("cancelled", cancel=cancel)
+    assert beat.exists(), "the child ran"
     ended("timeout", timeout_s=1.5)
 
 

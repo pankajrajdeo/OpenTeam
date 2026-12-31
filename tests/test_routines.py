@@ -34,11 +34,13 @@ def run_due(stage, clock, when):
     """Let the clock reach `when`, and wait until what it started has ended."""
     clock.now = when
     stage.core.routines.tick()
+    begun = lambda: not stage.core.db.one("SELECT 1 FROM routine_runs WHERE state IN ('starting','looking')")
+    until(begun)                                                      # another tick, the scheduler's, may be the one that starts it
     found = one(stage)
     if found["history"] and found["history"][0]["state"] == "running":
         stage.finish(found["history"][0]["room"])
         until(lambda: stage.core.routines.tick() or one(stage)["history"][0]["state"] != "running")       # it is noted a moment after the run has ended
-    until(lambda: not stage.core.db.one("SELECT 1 FROM routine_runs WHERE state='looking'"))
+    until(begun)
     return one(stage)
 
 

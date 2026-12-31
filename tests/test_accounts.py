@@ -28,7 +28,7 @@ def core(tmp_path, monkeypatch):
     for name in list(os.environ):
         if name.startswith(("ANTHROPIC_", "AWS_", "CLAUDE_", "CODEX_HOME")):
             monkeypatch.delenv(name)
-    monkeypatch.setattr(adapters, "_available", (0.0, {}))
+    monkeypatch.setattr(adapters, "_available", (float("-inf"), {}))
     core = Core(DB(tmp_path / "home" / "openteam.db"))
     core.tmp = tmp_path
     scheduler = Scheduler(core, "http://127.0.0.1:1/mcp")
