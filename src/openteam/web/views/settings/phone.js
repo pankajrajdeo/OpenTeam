@@ -1,12 +1,11 @@
 // Settings > Your phone: this page on a phone, over the person's own Tailscale network. Only on the computer itself.
-import { h } from '../../parts/element.js';
+import { h, icon } from '../../parts/element.js';
 import { clock, since, when } from '../../parts/words.js';
 import { button, copyButton, iconButton, submit, submitForGood } from '../../parts/button.js';
 import { toggle } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { field, form } from '../../parts/field.js';
 import { pick } from '../../parts/menu.js';
-import { empty } from '../../parts/notice.js';
 import { row, rows } from '../../parts/row.js';
 import { app } from '../../app/state.js';
 import { api } from '../../app/server.js';
@@ -16,11 +15,17 @@ export const remote = source('/api/remote');
 let code = null;         // { code, link, qr, until }: what is shown to pair a phone
 
 export const enter = () => { if (!app.me.device) remote.load(); };
+let asking = false;
+// While the page is open: the steps that do not hold yet are checked again, and a phone that pairs takes the code away.
 export async function tick() {
-  if (!code) return;
-  if (Date.now() > code.until) { code = null; redraw(); return; }
+  if (app.me.device || !remote.data || asking) return;
+  if (code && Date.now() > code.until) { code = null; redraw(); return; }
+  if (!code && remote.data.step >= 3) return;
   const before = remote.data.devices.length;
-  if ((await remote.load())?.devices.length > before) { code = null; redraw(); }
+  asking = true;
+  try {
+    if ((await remote.load())?.devices.length > before && code) { code = null; redraw(); }
+  } finally { asking = false; }
 }
 
 function qr(dots) {
@@ -54,7 +59,7 @@ function phoneRow(phone) {
 const show = () => act('code', async () => { const made = await api('/api/remote/code', {}); code = { ...made, until: Date.now() + made.minutes * 60000 }; });
 
 function pairing() {
-  if (!code) return [h('p', { class: 'quiet' }, 'Install Tailscale on the phone and sign in with the same account as here. Then show a code and scan it.'), button('Show a code', show), wrongAt('code')];
+  if (!code) return [h('p', {}, 'Install Tailscale on the phone too, and sign in with the same account as here.'), button('Show a code', show), wrongAt('code')];
   const [address] = code.link.split('#');
   return h('div', { class: 'pairing' }, qr(code.qr), h('div', {},
     h('p', {}, 'Scan this with the camera of the phone. Or open the address there and type the code.'),
@@ -62,6 +67,18 @@ function pairing() {
     h('div', { class: 'copyline' }, h('code', {}, address), copyButton(address)),
     h('p', { class: 'quiet small' }, `Works once, until ${clock.format(code.until)}`),
     button('Hide the code', () => { code = null; redraw(); }, { class: 'low' })));
+}
+
+const out = (href, words) => h('a', { class: 'b', href, target: '_blank', rel: 'noopener noreferrer' }, words);
+const ADMIN = 'https://login.tailscale.com/admin/dns';
+
+// One step: done with a tick, the first that does not hold open with the one thing to do, a later one only named.
+function step(title, at, now, ...body) {
+  const is = at < now ? 'done' : at === now ? 'now' : 'later';
+  return h('li', { class: is, 'data-step': is, ...(is === 'now' && { 'aria-current': 'step' }) },
+    is === 'done' ? h('span', { class: 'tick', 'aria-hidden': 'true' }, icon('done', 's')) : '',
+    h('h3', {}, title, h('span', { class: 'sr' }, { done: ': done', now: ': to do now', later: ': not yet' }[is])),
+    is === 'now' ? body : '');
 }
 
 export function draw() {
@@ -76,16 +93,21 @@ export function draw() {
     if (!now.on) code = null;
     if (now.note) throw new Error(now.note);
   });
-  const power = toggle('Open for your phone', data.on, turn);
-  power.disabled = !data.on && !!data.problem;
+  const power = [line('Open for your phone', data.on ? `At ${data.url ?? `https://${data.name}/`}` : 'Nothing outside this computer reaches OpenTeam', toggle('Open for your phone', data.on, turn)), wrongAt('power')];
+  const again = () => h('p', { class: 'quiet small' }, 'This page checks again by itself.');
+  const trouble = () => h('p', {}, `${data.problem} ${(data.next ?? '').replace(/, then try again\.$/, '.')}`);      // the page tries by itself
+  const steps = [
+    ['Tailscale is installed', h('p', {}, 'Tailscale is the free app that makes a private network between your computer and your phone. Install it on this computer.'), out('https://tailscale.com/download', 'Get Tailscale'), again()],
+    ['Signed in to Tailscale', trouble(), again()],
+    ['Name and certificate ready', trouble(), out(ADMIN, 'Open the Tailscale settings'), again()],
+    ['Scan this code', h('div', { class: 'stacked' }, power, data.on ? pairing() : '')],
+  ];
   return [head,
     h('p', { class: 'quiet' }, 'Use this page from your phone, over your own private Tailscale network. A phone can write, answer, stop, attach files and say yes or no. Everything else stays on this computer.'),
-    line('Open for your phone', data.on ? `At ${data.url ?? `https://${data.name}/`}` : 'Nothing outside this computer reaches OpenTeam', power),
-    data.problem ? h('div', { class: 'note' }, h('p', {}, `${data.problem} ${data.next ?? ''}`), button('Check again', () => remote.load(), { class: 'low' })) : '', wrongAt('power'),
+    h('ol', { class: 'howto checked' }, steps.map(([title, ...body], at) => step(title, at, data.step, ...body))),
+    data.on && data.step < 3 ? power : '',      // it can always be switched off
     h('details', { class: 'more', 'data-key': 'how' }, h('summary', {}, 'What the switch does'),
       h('p', { class: 'quiet' }, data.on ? 'Switched off, the entry in Tailscale goes, and no phone comes in any more.' : 'It runs this command, which shows OpenTeam to your own Tailscale devices only.'),
       data.on ? '' : h('div', { class: 'copyline' }, h('code', {}, data.command), copyButton(data.command))),
-    data.on ? part('Pair a phone', null, pairing()) : '',
-    data.devices.length ? part('Paired phones', null, rows(data.devices.map(phoneRow)), h('p', { class: 'quiet small' }, 'A phone that is not used for 30 days is signed out.'))
-      : data.on ? '' : empty('No phone yet', 'Switch it on, then pair a phone with a code.')];
+    data.devices.length ? part('Paired phones', null, rows(data.devices.map(phoneRow)), h('p', { class: 'quiet small' }, 'A phone that is not used for 30 days is signed out.')) : ''];
 }

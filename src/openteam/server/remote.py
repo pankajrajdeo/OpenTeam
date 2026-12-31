@@ -162,13 +162,18 @@ def turn_off() -> dict:
     return {"on": False}
 
 
+# The steps of the setup that can fail: installed, signed in, name and certificate. Any other trouble is that of the second.
+STEP_OF = {"no_tailscale": 0, "no_name": 2, "no_https": 2}
+
+
 def status() -> dict:
     now = saved()
-    out = {"on": bool(now.get("on")), "name": now.get("name"), "port": port(), "command": command(*serve_args()), "problem": None, "next": None}
+    out = {"on": bool(now.get("on")), "name": now.get("name"), "port": port(), "command": command(*serve_args()), "problem": None, "next": None,
+           "step": 3}          # the first step that does not hold; 3: all do
     try:
         out["name"] = this_computer()
     except Refused as error:
-        out.update(problem=error.message, next=error.next)
+        out.update(problem=error.message, next=error.next, step=STEP_OF.get(error.code, 1))
     out["url"] = f"https://{out['name']}/" if out["name"] else None
     return out
 
