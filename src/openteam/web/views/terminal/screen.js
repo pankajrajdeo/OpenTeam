@@ -35,6 +35,8 @@ export const loaded = () =>
     import(at('xterm-addon-search-0.16.0.js')),
     import(at('xterm-addon-web-links-0.12.0.js')),
     styled(),
+    // xterm measures one letter once: the page's mono font must be there first, or the columns drift.
+    document.fonts.load('400 13px "IBM Plex Mono"').catch(() => null),
   ]).then(([x, fit, search, links]) => ({
     Terminal: x.Terminal,
     Fit: fit.FitAddon,
@@ -172,7 +174,7 @@ export async function screenOf(id, on) {
   colouredLetters();
   const term = new x.Terminal({
     documentOverride: fenced,
-    fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace',
+    fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace',
     fontSize: letters(),
     lineHeight: 1.25,
     scrollback: 5000,
@@ -213,6 +215,7 @@ export async function screenOf(id, on) {
   term.onSelectionChange(() => on.selected(term.getSelection()));
   const host = document.createElement('div');
   host.className = 'term-screen';
+  host.setAttribute('translate', 'no'); // a translating browser would change what programs printed
   const screen = {
     term,
     host,

@@ -17,6 +17,11 @@ export const SAVED_KEY = MAC ? '⌃' : 'Alt ';
 const chosenTabs = new Map(); // deck key: the tab in front
 
 const nameOf = (info) => info.running ?? info.shell ?? 'Terminal';
+// A tab of several side by side is named by what runs in it, else by its first, with how many more: "npm +2", as faces are counted.
+const tabName = (list) => {
+  const first = list.find((s) => s.info.running) ?? list[0];
+  return `${nameOf(first.info)}${list.length > 1 ? ` +${list.length - 1}` : ''}`;
+};
 
 export function deck({ key, where, mine, project, folder, file }) {
   let busy = false;
@@ -39,7 +44,7 @@ export function deck({ key, where, mine, project, folder, file }) {
   const findField = h('input', {
     type: 'search',
     'aria-label': 'Find in the output',
-    placeholder: 'Find',
+    placeholder: 'Find…',
     autocomplete: 'off',
     spellcheck: 'false',
   });
@@ -262,9 +267,9 @@ export function deck({ key, where, mine, project, folder, file }) {
   /* ---------- drawing ---------- */
   function tabButton([tab, list], index, many) {
     const on = tab === front()[0];
-    const names = list.map((s) => nameOf(s.info));
     const ended = list.every((s) => !s.info.alive);
-    const words = names.join(' · ') + (many.filter((x) => x === names.join(' · ')).length > 1 ? ` ${index + 1}` : '');
+    const base = tabName(list);
+    const words = base + (many.filter((x) => x === base).length > 1 ? ` ${index + 1}` : '');
     return h(
       'span',
       { class: `term-tab${on ? ' on' : ''}`, role: 'presentation' },
@@ -277,6 +282,7 @@ export function deck({ key, where, mine, project, folder, file }) {
           'aria-controls': `${key}-panes`,
           tabindex: on ? '0' : '-1',
           'data-tab': tab,
+          'aria-keyshortcuts': 'Delete',
           title: list[0].info.folder,
           onclick: () => {
             chosenTabs.set(key, tab);
@@ -288,16 +294,10 @@ export function deck({ key, where, mine, project, folder, file }) {
         h('span', { class: 'cut' }, words),
         ended ? h('span', { class: 'sr' }, ', ended') : '',
       ),
+      // As in the panel's own tabs: the cross is for a pointer, Delete closes the tab that has the focus.
       h(
-        'button',
-        {
-          type: 'button',
-          class: 'b plain only low term-x',
-          'aria-label': `Close ${words}`,
-          title: `Close ${words}`,
-          tabindex: on ? '0' : '-1',
-          onclick: () => closeTab(tab, list),
-        },
+        'span',
+        { class: 'term-x', 'aria-hidden': 'true', title: `Close ${words}`, onclick: () => closeTab(tab, list) },
         icon('close', 's'),
       ),
     );
@@ -314,7 +314,8 @@ export function deck({ key, where, mine, project, folder, file }) {
     }[e.key];
     if (e.key === 'Delete') {
       e.preventDefault();
-      e.target.nextElementSibling.click();
+      const [, list] = tabs().find(([t]) => t === e.target.dataset.tab) ?? [];
+      if (list) closeTab(e.target.dataset.tab, list);
     } else if (next) {
       e.preventDefault();
       chosenTabs.set(key, next.dataset.tab);
@@ -370,7 +371,7 @@ export function deck({ key, where, mine, project, folder, file }) {
   async function paint() {
     const list = tabs();
     const [tab, inFront] = front();
-    const many = list.map(([, l]) => l.map((s) => nameOf(s.info)).join(' · '));
+    const many = list.map(([, l]) => tabName(l));
     const sign = JSON.stringify([
       tab,
       list.map(([t, l]) => [t, l.map((s) => [s.info.id, s.info.alive, s.info.running])]),
@@ -382,7 +383,7 @@ export function deck({ key, where, mine, project, folder, file }) {
         ? [
             h(
               'span',
-              { class: 'mono cut', title: inFront[0].info.folder },
+              { class: 'mono cut', title: inFront[0].info.folder, translate: 'no' },
               h('bdi', { dir: 'ltr' }, inFront[0].info.folder),
             ),
           ]

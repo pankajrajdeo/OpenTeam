@@ -7,7 +7,8 @@ import { hooks } from '../../app/hooks.js';
 import { shells, watch } from '../terminal/link.js';
 import { workRoom } from './changed.js';
 
-export const terminalHere = () => !!app.me && !app.me.device;
+// Until the state is read it is not known to be a phone: the server refuses a phone in any case.
+export const terminalHere = () => !app.me?.device;
 const roomNow = () => workRoom()?.room ?? null;
 export const terminalCount = () => {
   const room = roomNow();

@@ -26,7 +26,8 @@ export const runSaved = (where, saved) => open(where, { saved: saved.id });
 export function savedBar({ project, run, key }) {
   let list = [];
   let problem = '';
-  const el = h('div', { class: 'term-saved', role: 'toolbar', 'aria-label': 'Saved commands' });
+  let gone = null; // { one, before }: the command just deleted, for Undo
+  const el = h('div', { class: 'term-saved', role: 'group', 'aria-label': 'Saved commands' });
   const address = `/api/terminal-commands${project ? `?project=${encodeURIComponent(project)}` : ''}`;
 
   function draw() {
@@ -40,7 +41,9 @@ export function savedBar({ project, run, key }) {
         ]),
       { class: 'low', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
     );
-    el.replaceChildren(
+    // The commands scroll sideways when there are many; what manages them stays in view at the end.
+    const row = h('div', { class: 'term-saved-row' });
+    row.append(
       ...list.map((c, i) =>
         plainButton(
           [icon('command', 's'), h('span', { class: 'cut' }, c.name), i < 9 ? h('kbd', {}, `${key}${i + 1}`) : ''],
@@ -52,8 +55,19 @@ export function savedBar({ project, run, key }) {
           },
         ),
       ),
+    );
+    el.replaceChildren(
+      ...(list.length ? [row] : []),
       list.length ? more : plainButton([icon('plus', 's'), 'Save a command'], () => edit(null), { class: 'low' }),
       problem ? h('span', { class: 'quiet small', role: 'status' }, problem) : '',
+      gone
+        ? h(
+            'span',
+            { class: 'quiet small', role: 'status' },
+            `“${gone.one.name}” deleted. `,
+            plainButton('Undo', () => put(gone.before).catch(() => {}), { class: 'low term-undo' }),
+          )
+        : '',
     );
   }
 
@@ -65,6 +79,22 @@ export function savedBar({ project, run, key }) {
       problem = 'Saved commands could not be loaded.';
     }
     draw();
+  }
+
+  const put = async (next) => {
+    gone = null;
+    list = (await api(address, { commands: next.map((c) => ({ ...c, only_here: !!c.project || c.only_here })) }))
+      .commands;
+    draw();
+  };
+  // Deleting is done at once and can be undone from the bar, until the next change.
+  async function drop(one) {
+    const before = list;
+    await put(list.filter((c) => c.id !== one.id));
+    close();
+    gone = { one, before };
+    draw();
+    el.querySelector('.term-undo')?.focus();
   }
 
   function edit(one) {
@@ -89,9 +119,7 @@ export function savedBar({ project, run, key }) {
     const only = h('input', { type: 'checkbox', name: 'only' });
     only.checked = !!one?.project;
     const kept = async (next) => {
-      list = (await api(address, { commands: next.map((c) => ({ ...c, only_here: !!c.project || c.only_here })) }))
-        .commands;
-      draw();
+      await put(next);
       close();
     };
     dialog(
@@ -130,7 +158,7 @@ export function savedBar({ project, run, key }) {
           'div',
           { class: 'acts' },
           one
-            ? plainButton('Delete', () => kept(list.filter((c) => c.id !== one.id)).catch(() => {}), {
+            ? plainButton('Delete', () => drop(one).catch(() => {}), {
                 class: 'bad first',
               })
             : '',
