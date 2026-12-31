@@ -4,13 +4,14 @@ import { h, icon } from '../../parts/element.js';
 import { count, label } from '../../parts/words.js';
 import { dialogOpen } from '../../parts/dialog.js';
 import { app } from '../../app/state.js';
-import { hrefOf } from '../../app/address.js';
+import { hrefOf, panelId } from '../../app/address.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { STATES } from '../conversation/talk.js';
 import { fits, found } from '../settings/finds.js';
 import { GROUPS } from '../settings/map.js';
 import { address } from '../settings/page.js';
+import { fileIcon, fileKey, projectFiles } from '../project/files.js';
 import { talks, waitsForYou } from '../talks.js';
 import { lettersOn, NEXT, showKeys, toNextWaiting } from './keys.js';
 
@@ -21,7 +22,8 @@ let list;
 let said;
 let items = []; // what is shown, in order: { key, title, about, glyph, act }
 let chosen = ''; // the key of the one that Enter takes
-let hits = { words: '', all: [], problem: false }; // what the server found in the texts of conversations
+const NONE = { words: '', all: [], files: [], problem: false };
+let hits = NONE; // what the server found in the texts of conversations and in the names of files
 let due = 0;
 
 const to = (hash) => () => {
@@ -88,6 +90,32 @@ function starts() {
   ];
 }
 
+// A file opens in the conversation that has it, beside what was said about it.
+const file = (f) => ({
+  key: `file ${fileKey(f)}`,
+  glyph: fileIcon(f),
+  title: f.name,
+  about: [f.project, f.conversation].filter(Boolean).join(' · '),
+  act: () => {
+    const panel = f.id ? panelId('stored', f.id) : panelId('file', f.room, f.path, ''); // '' is no line: as files.js names it
+    location.hash = `${hrefOf(f.room)}&${new URLSearchParams({ panel })}`;
+  },
+});
+
+// The newest of all projects. A project that cannot answer is left out.
+async function filesNamed(words) {
+  if (words.length < 2) return [];
+  const answers = await Promise.allSettled(
+    (app.me?.projects ?? []).map(async (p) =>
+      (await projectFiles(p.name, words)).files.map((f) => ({ ...f, project: p.name })),
+    ),
+  );
+  return answers
+    .flatMap((a) => (a.status === 'fulfilled' ? a.value : []))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 6);
+}
+
 const ranked = (all, typed, most) =>
   all
     .map((i) => [fits(typed, i.title, i.words), i])
@@ -137,6 +165,7 @@ function groups(typed) {
   return [
     ['Start something', ranked(starts(), typed, 4)],
     ['Conversations', [...named, ...inside]],
+    ['Files', hits.files.map(file)],
     [
       'Projects',
       ranked(
@@ -238,13 +267,15 @@ async function look() {
   if (!words) return;
   let all = [];
   let problem = false;
+  const named = filesNamed(words);
   try {
     all = await api(`/api/search?q=${encodeURIComponent(words)}`);
   } catch {
     problem = true;
   }
+  const files = await named;
   if (!box.open || input.value.trim() !== words) return;
-  hits = { words, all, problem };
+  hits = { words, all, files, problem };
   draw();
 }
 
@@ -282,7 +313,7 @@ function build() {
   input.addEventListener('input', () => {
     chosen = '';
     const typed = input.value.trim();
-    if (!typed || !typed.startsWith(hits.words) || !hits.words) hits = { words: '', all: [], problem: false };
+    if (!typed || !typed.startsWith(hits.words) || !hits.words) hits = NONE;
     clearTimeout(due);
     due = setTimeout(look, WAIT);
     draw();
@@ -318,7 +349,7 @@ function openPalette() {
   document.querySelectorAll(':popover-open').forEach((p) => p.hidePopover());
   input.value = '';
   chosen = '';
-  hits = { words: '', all: [], problem: false };
+  hits = NONE;
   box.showModal();
   draw();
 }

@@ -30,7 +30,7 @@ function make(tag, props = {}, ...kids) {
   return el;
 }
 
-/** An <iframe> that draws `text`. kind: mermaid, svg or html. heard({ height, svg, error }) says how it went. */
+/** An <iframe> that draws `text` (a string, or a promise of one). kind: mermaid, svg or html. heard({ height, svg, error }) says how it went. */
 export function frame(kind, text, { title = 'Preview', heard } = {}) {
   const el = make('iframe', { className: `sandbox k-${kind}`, title });
   el.setAttribute('sandbox', 'allow-scripts');
@@ -42,7 +42,10 @@ export function frame(kind, text, { title = 'Preview', heard } = {}) {
       else if (kind !== 'html') heard?.(data);
     };
     hear.frame = el;
-    hear.send = () => el.contentWindow?.postMessage({ kind, text, dark: dark() }, '*');
+    hear.send = async () => {
+      const words = await text;
+      el.contentWindow?.postMessage({ kind, text: words, dark: dark() }, '*');
+    };
     frames.set(el.contentWindow, hear);
     hear.send(); // the frame may have said "ready" before we listened
   });
@@ -51,7 +54,7 @@ export function frame(kind, text, { title = 'Preview', heard } = {}) {
 }
 
 /** A drawing with its source behind it. */
-export function diagram(kind, text, { large = false } = {}) {
+export function diagram(kind, text, { large = false, toggled = true } = {}) {
   const name = kind === 'svg' ? 'SVG picture' : 'Diagram';
   let svg = null;
   const source = make(
@@ -93,7 +96,7 @@ export function diagram(kind, text, { large = false } = {}) {
     make('a', { href: url, download: 'diagram.svg' }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   });
-  const tools = make('span', {}, toggle, save);
+  const tools = make('span', {}, toggled ? toggle : '', save); // a file has its own Preview and Source above
   if (!large)
     tools.append(
       make('button', {

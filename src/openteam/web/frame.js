@@ -20,8 +20,9 @@
   const report = (svg) => say({ height: Math.ceil(document.body.getBoundingClientRect().height), svg });
 
   async function draw({ kind, text, dark }) {
-    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     if (kind === 'html') {
+      // A page is white, as in a browser, unless the page itself asks for dark. What this frame says of itself would stay.
+      document.querySelector('meta[name="color-scheme"]').content = 'light';
       // The page's own scripts may run here: no origin, no network. Writing the document also ends our listening.
       delete window.RTCPeerConnection;
       delete window.webkitRTCPeerConnection;
@@ -30,6 +31,7 @@
       document.close();
       return;
     }
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     document.body.className = 'drawing';
     if (kind === 'svg') {
       // As a picture, so that nothing in it runs.

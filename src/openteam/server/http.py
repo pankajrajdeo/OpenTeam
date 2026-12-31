@@ -42,10 +42,13 @@ POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src '
           "font-src 'self'; manifest-src 'self'; frame-src 'self' blob:; "
           "worker-src 'self'; base-uri 'none'; "
           "form-action 'self'; frame-ancestors 'none'")
-# web/frame.html: what runs there may be written by an agent. It reaches no server, ours included.
-FRAME_POLICY = ("sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
-                "img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; "
-                "base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+# web/frame.html: what runs there may be written by an agent. It reaches no server, ours included. A few public library
+# hosts give it scripts, style sheets and fonts, so that a page shows as it was written (SECURITY.md). Pictures of the web stay out.
+LIBRARIES = "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://cdn.tailwindcss.com"
+FRAME_POLICY = (f"sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline' {LIBRARIES}; "
+                f"style-src 'unsafe-inline' {LIBRARIES} https://fonts.googleapis.com; img-src data: blob:; "
+                "font-src data: https://fonts.gstatic.com https://cdn.jsdelivr.net; media-src data: blob:; connect-src 'none'; "
+                "frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 
 
 _seen = {"at": -9.0, "mark": ""}

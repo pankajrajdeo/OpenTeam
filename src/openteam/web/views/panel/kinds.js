@@ -6,6 +6,7 @@ import { diagram, frame } from '../../parts/diagram.js';
 import { highlight, highlightLines } from '../../parts/highlight.js';
 import { markdown, math } from '../../parts/text.js';
 import { addresses, ending } from './file-names.js';
+import { assemble } from './page-parts.js';
 import { table } from './table.js';
 
 function picture({ body, extra, where, name }) {
@@ -184,13 +185,22 @@ function text(view, data) {
     return;
   }
   if (kind === 'html' || kind === 'htm') {
-    both(view, () => frame('html', data.text, { title: `Preview of ${data.name}` }), data, 'html');
+    // Once: the files beside the page are read, and what was left out is said in one line above it.
+    const page = assemble(data.text, { room: view.target.room, path: data.path }).catch(() => ({ html: data.text }));
+    page.then(({ words }) => words && view.tell(words));
+    const html = page.then((made) => made.html);
+    both(view, () => frame('html', html, { title: `Preview of ${data.name}` }), data, 'html');
     return;
   }
   if (kind === 'svg' || kind === 'mmd') {
     both(
       view,
-      () => h('div', { class: 'pad' }, diagram(kind === 'svg' ? 'svg' : 'mermaid', data.text, { large: true })),
+      () =>
+        h(
+          'div',
+          { class: 'pad' },
+          diagram(kind === 'svg' ? 'svg' : 'mermaid', data.text, { large: true, toggled: false }),
+        ),
       data,
       'html',
     );

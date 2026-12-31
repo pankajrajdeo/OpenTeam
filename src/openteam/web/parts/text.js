@@ -424,7 +424,7 @@ function listItems(lines, env, depth) {
     list.append(
       h(
         'li',
-        { dir: 'auto', class: task ? 'task' : null },
+        { dir: 'auto', class: task ? 'todo' : null },
         task
           ? h('span', { class: 'box', role: 'img', 'aria-label': done ? 'Done' : 'Not done' }, done ? '☑ ' : '☐ ')
           : '',

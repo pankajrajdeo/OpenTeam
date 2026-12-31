@@ -1,0 +1,143 @@
+/* Paper shows the conversation, or, with "print-document" on <html>, the document that is open. Black on white in
+   both themes; no list, no box, no buttons. index.html loads this for print only. */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: light;
+}
+@page {
+  margin: 16mm;
+}
+
+/* Everything runs on for as many pages as it takes. */
+html,
+body,
+.app,
+.app.open,
+.app.open.wider,
+.work,
+.app.open > .work,
+.scroll,
+.panel,
+.fill,
+#panel-body,
+.panel-view,
+.files-view,
+.files-view:not(.alone),
+.files-view.stacked:not(.alone),
+.file-open,
+.viewer,
+.viewer.whole,
+.viewer-body,
+.holder {
+  display: block;
+  position: static;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
+body {
+  background: none;
+}
+.log > li {
+  content-visibility: visible;
+}
+
+#skip,
+.side,
+.top > :not(.name),
+#notices,
+#strip,
+#taskband,
+#dock,
+.app > .panel,
+[hidden],
+.log .after,
+.more-of-it,
+.clamps > button,
+.code figcaption button,
+.table-tools,
+.diagram figcaption,
+.viewer-bar,
+.viewer-note,
+.viewer-body .jump-line,
+.panel-bar,
+.panel-head,
+#panel-grip,
+.file-index,
+dialog,
+[popover] {
+  display: none !important;
+}
+.work > .top {
+  padding: 0 0 var(--s16);
+  box-shadow: none;
+}
+.top :is(.cut, #title, #about) {
+  overflow: visible;
+  white-space: normal;
+}
+
+/* Nothing is folded away, and long lines of code wrap instead of running off the sheet. */
+.clamps > .clamped {
+  max-height: none;
+  overflow: visible;
+}
+.folds,
+.folds.long:not(.open) {
+  max-height: none;
+  mask-image: none;
+}
+pre,
+pre code,
+.lines .src {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.table,
+pre,
+.lines {
+  overflow: visible;
+}
+figure.code,
+.diagram,
+img,
+tr {
+  break-inside: avoid;
+}
+h1,
+h2,
+h3,
+h4 {
+  break-after: avoid;
+}
+
+/* Only the open document. */
+html.print-document .work,
+html.print-document .app.open > .work {
+  display: none;
+}
+html.print-document .app > .panel {
+  display: block !important;
+  border: 0;
+}
+html.print-document .reading {
+  max-width: none;
+  padding: 0;
+}
+
+/* Marks and diagrams that were drawn for the dark theme are turned for paper. */
+:root .by-night {
+  display: none !important;
+}
+:root .by-day {
+  display: inline !important;
+}
+:root[data-theme='dark'] iframe.k-mermaid {
+  filter: invert(1) hue-rotate(180deg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) iframe.k-mermaid {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}

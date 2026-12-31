@@ -1,4 +1,4 @@
-// The page of a project with its three tabs: the work, what is remembered, how it is set up. #project=NAME&tab=setup
+// The page of a project with its tabs: the work, the files, what is remembered, how it is set up. #project=NAME&tab=setup
 import { $, h, icon } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
 import { keyed } from '../../parts/keyed.js';
@@ -12,9 +12,10 @@ import { blockedNote, toolsNote } from './blocked.js';
 import * as work from './work.js';
 import * as remembered from './remembered.js';
 import * as setup from './setup.js';
+import * as files from './files.js';
 
-const TABS = { work, remembered, setup }; // each reads what it shows, and draws it into a box that stays: load(project), draw(box, data, again)
-const NAMES = { work: 'Work', remembered: 'Remembered', setup: 'Set-up' };
+const TABS = { work, files, remembered, setup }; // each reads what it shows, and draws it into a box that stays: load(project), draw(box, data, again)
+const NAMES = { work: 'Work', files: 'Files', remembered: 'Remembered', setup: 'Set-up' };
 
 let page = null; // what is on the page: { key, tab, project, box, data, problem }
 let waiting = 0; // how much is proposed to be remembered: a gold number at that tab, whichever is open
@@ -70,7 +71,7 @@ async function read() {
   try {
     mine.data = await TABS[mine.tab].load(mine.project);
     mine.problem = null;
-    waiting = mine.data.waiting;
+    waiting = mine.data.waiting ?? waiting; // the files do not say
   } catch (error) {
     mine.problem = error;
   }
