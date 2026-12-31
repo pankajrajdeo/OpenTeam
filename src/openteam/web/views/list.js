@@ -21,8 +21,8 @@ import { pullWord } from './panel/pulls.js';
 import { choosing, drawChoosing } from './choosing.js';
 import { drawFound } from './search.js';
 import { nameField, rename, talkMenu } from './talk-actions.js';
-import { fresh, isOpen, newsWords, saw, talkOf, talks, unseen, waitsForYou } from './talks.js';
-import { decisionRow, decisions, requests, waitCount } from './yours.js';
+import { fresh, isOpen, itemsOf, newsWords, saw, talkOf, talks, unseen, waitsForYou } from './talks.js';
+import { decisionRow, decisions, waitCount } from './yours.js';
 import { firstSteps } from './conversation/steps-to-begin.js';
 import { drawUpdated } from './conversation/updated.js';
 
@@ -40,7 +40,8 @@ function says(t) {
     const [kind, how] = newsWords(t.news);
     return state(kind, `${how}, not looked at yet`);
   }
-  if (t.paused) return state('next', waitsFor(t.paused));
+  if (itemsOf(t).some((i) => i.kind === 'tool')) return state('yours', 'Asks for a tool');
+  if (t.paused) return state(itemsOf(t).some((i) => i.kind === 'limit') ? 'yours' : 'next', waitsFor(t.paused));
   return t.state !== 'running' && STATES[t.state] ? state(...STATES[t.state]) : null;
 }
 
@@ -300,7 +301,7 @@ export function drawList() {
     plain && !app.shelf
       ? [
           ...waits.filter((t) => !unseen(t)).map((t) => talkRow(t)),
-          ...[...decisions(), ...requests()].map(decisionRow),
+          ...decisions().map(decisionRow),
           ...waits.filter(unseen).map((t) => talkRow(t)),
         ]
       : [];

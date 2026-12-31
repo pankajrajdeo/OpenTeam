@@ -107,7 +107,8 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `POST /api/messages/SEQ/now`, `/take-back` | W | A waiting message counts now, or is taken back |
 | `POST /api/rooms/ID/instead` `{run, seat}` | O W | Another program takes over a turn that waits for a limit |
 | `POST /api/stop-everything` P | W | End all work |
-| `GET /api/at-work`, `/usage` | O W | What goes on; limits and use |
+| `GET /api/at-work`, `/usage` | O W | What goes on, and `items`, what waits for the person (`waits` is their number: `engine/yours.py` alone says what counts); limits and use |
+| `POST /api/yours/wait` `{turn, until}` | H | Wait for a limit instead of letting another program go on; kept in the setting `limits_waited` |
 | `GET /api/overview?project=` | O W C | Where a project stands |
 | `GET /api/search?q=` | O W | One entry per conversation, best first |
 | `GET /api/steps/ID` | O W | One step in full |

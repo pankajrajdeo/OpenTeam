@@ -1,0 +1,79 @@
+/* "Waits for you" under "At work": the cards of the conversations and the settings (dock.css), one under the other. */
+#at-work-body .cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s24);
+  margin-top: var(--s8);
+  list-style: none;
+}
+.waits-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s8);
+}
+.waits-card[hidden] {
+  display: none;
+}
+.waits-card > .from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s12);
+  min-width: 0;
+  color: var(--quiet);
+  font-size: var(--t13);
+}
+.waits-card > .from > .cut {
+  min-width: 0;
+  max-width: 100%;
+}
+.waits-card > .from > a:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.waits-card > .from a {
+  color: inherit;
+}
+/* A long change scrolls in its card, so that the answers stay in sight and the next card begins below them. */
+.waits-card > .yours-card {
+  max-height: min(70dvh, 640px);
+}
+.waits-card .st {
+  white-space: normal;
+}
+.waits-card .rows .awaits {
+  padding: 0;
+}
+.waits-card .rows .r {
+  padding: 0;
+}
+.own-answer {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: var(--s8);
+  padding: 0 var(--s16) var(--s16);
+}
+.own-answer textarea {
+  flex: 1;
+  min-width: 0;
+  field-sizing: content;
+  max-height: 120px;
+}
+.answers + .own-answer {
+  padding-top: 0;
+}
+@media (max-width: 700px) {
+  .waits-card > .yours-card {
+    max-height: calc(100dvh - 160px);
+  }
+}
+@media (pointer: coarse) {
+  .waits-card > .from a {
+    position: relative;
+  }
+  .waits-card > .from a::after {
+    content: '';
+    position: absolute;
+    inset: -13px -4px;
+  }
+}

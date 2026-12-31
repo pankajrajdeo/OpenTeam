@@ -10,9 +10,10 @@ import { act, only, part, source, wrongAt } from './page.js';
 const proposed = source('/api/proposals');
 export const loadProposed = proposed.load;
 
-function card(p, tell, added) {
+// `by`: how the same card under "Waits for you" answers.
+export function card(p, tell, added, by = null) {
   const key = `proposed ${p.id}`;
-  const answer = (keep) =>
+  const kept = (keep) =>
     act(
       key,
       async () => {
@@ -23,6 +24,7 @@ function card(p, tell, added) {
         await Promise.all([proposed.load(), hooks.reload()]);
       },
     );
+  const answer = by ?? kept;
   const from = [
     `Proposed by ${label(p.by)}`,
     p.read_web && 'after it had read the web',

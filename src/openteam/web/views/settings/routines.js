@@ -192,7 +192,8 @@ const said = (r, text) =>
         ),
       ];
 
-function waiting(r) {
+// `go(path, body)` answers: under "Waits for you" the same block answers in its own way.
+export function waiting(r, go = (path, body) => send(r, path, body)) {
   const { until: goal, paused } = r;
   const who = r.to ? label(r.to) : 'The team';
   const title = {
@@ -207,9 +208,9 @@ function waiting(r) {
     decide(r, 'stop', `Stop ${r.name}?`, 'It does not run any more. Its conversation stays.', 'Stop the routine'),
   );
   const acts = {
-    failures: [act_('Run again as planned', () => send(r, 'resume'))],
+    failures: [act_('Run again as planned', () => go('resume'))],
     reached: [
-      act_('Yes, it is reached', () => send(r, 'goal', { decide: 'yes' })),
+      act_('Yes, it is reached', () => go('goal', { decide: 'yes' })),
       act_('Not yet', () =>
         decide(
           r,
@@ -227,8 +228,8 @@ function waiting(r) {
       ),
       stop,
     ],
-    circles: [act_('Keep going', () => send(r, 'goal', { decide: 'keep' })), stop],
-    most: [act_('Run 10 more', () => send(r, 'goal', { decide: 'more' })), stop],
+    circles: [act_('Keep going', () => go('goal', { decide: 'keep' })), stop],
+    most: [act_('Run 10 more', () => go('goal', { decide: 'more' })), stop],
   }[paused];
   const talk = r.history.find((one) => one.room);
   return h(
@@ -336,7 +337,7 @@ const cancelCheck = (c, after) =>
   );
 
 // All that would be kept of a proposed one, in the words of the form.
-const fields = (p) => [
+export const fields = (p) => [
   h(
     'dl',
     { class: 'facts' },

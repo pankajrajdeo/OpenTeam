@@ -70,3 +70,48 @@ def test_one_number_for_what_waits_and_one_stop_for_what_runs(stage, repo, home)
     core.yours.looked(WEB, bad, on=False)
     assert stands() == (0, 2, {bad: "unread"})
     assert core.yours.stop_everything(WEB) == {"stopped": 2} and stands() == (0, 0, {bad: "unread"})        # who stopped it knows
+
+
+def test_each_thing_that_waits_is_one_entry_until_it_is_answered(stage, repo, home):
+    """The page shows the entries and everything else shows their number (list, Dock, menu bar, phone), so none may be missed or stay."""
+    configure(home, repo)
+    core = stage.core
+    core.save_member(WEB, name="Ada", harness="claude")
+    core.grant("site", "web", hours=1)
+
+    def act(seat, spec, tools):
+        text = stage.prompts(seat)[-1]
+        if "a yes" in text:
+            tools.ask(kind="command", title="make deploy", detail={"command": "make deploy"}, key="c1")
+        elif "a question" in text and "19" not in text:
+            tools.ask_user(question="Which rate?", options=["7", "19"])
+        elif "a tool" in text:
+            tools.ask_for_tool(name="jira", why="to read the tickets")
+        return "done"
+    stage.act = act
+    stage.start()
+
+    def say(n, text, to="ada"):
+        return core.say_in_thread(WEB, origin_ref=f"web:{n}", text=text, to=to and [to], project="site", access="ask", place={})["room"]
+
+    def waits():
+        found = core.recall.at_work(WEB)
+        assert found["waits"] == len(found["items"])
+        return {i["kind"]: i for i in found["items"]}
+    yes, asked, tooled = say(1, "needs a yes"), say(2, "has a question"), say(3, "needs a tool", None)       # the team, which has a list of tasks
+    stage.finish(tooled)
+    core.tasks.add(WEB, room=tooled, title="Choose a picture", **{"for": "person"})
+    core.memory.save(OWNER, project="site", text="Round once", why="said so")
+    until(lambda: {"approval", "question"} <= set(waits()))
+    found = waits()
+    assert set(found) == {"approval", "question", "tool", "task", "memory"}
+    assert found["approval"]["data"]["detail"]["command"] == "make deploy" and found["approval"]["project"] == "site" and found["approval"]["talk"] == yes
+
+    core.approvals.decide(WEB, found["approval"]["data"]["id"], True)
+    core.say(WEB, asked, text="19", to=found["question"]["data"]["to"])
+    core.toolasks.decide(WEB, found["tool"]["data"]["id"], "later")
+    core.tasks.act(WEB, found["task"]["data"]["id"], "done")
+    core.memory.settle(found["memory"]["data"]["id"], False)
+    for room in (yes, asked):
+        stage.finish(room)
+    assert waits() == {}

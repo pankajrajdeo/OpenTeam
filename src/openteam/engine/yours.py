@@ -1,15 +1,19 @@
-"""What waits for the person, counted in one place, so that the list, the Dock, the menu bar and the phone say the same number.
+"""What waits for the person, listed and counted in one place, so that the page, the Dock, the menu bar and the phone say the same number.
 
-It is the number of rows under "Waits for you": each conversation that waits for a yes, an answer or a task, or whose work failed and was
-not looked at yet; and one row for each kind of thing to decide. What only finished waits for nobody: it has a dot in the list, is named
-under "At work", and is not counted. What runs is counted apart from it.
+It is the number of cards under "Waits for you": each action to allow, the oldest open question of a conversation, each task for a person,
+tool asked for, used-up limit that somebody else could take over, failed work not looked at, and each thing to decide that has no
+conversation. What only finished waits for nobody: it has a dot in the list, is named under "At work", and is not counted. What runs is
+counted apart from it.
 """
 from __future__ import annotations
 
 import time
 
+from ..crew import desk, goals
+from ..projects import folders as projects
 from ..system.callers import Refused
 from ..system.routes import route
+from . import waiting
 from .db import ACTIVE
 
 FAILED = ("failed", "timeout", "lost", "partial")
@@ -65,11 +69,102 @@ class Yours:
         return {"proposals": core.memory.count(), "proposed": core.proposals.count(), "check_proposals": [w["project"] for w in core._setting("check_proposals", [])],
                 "routines_stuck": core.routines.stuck(), "questions": self.db.value("SELECT count(*) FROM desk_questions WHERE state='waiting' AND channel!=''")}
 
-    def counts(self) -> dict:
+    def items(self, p) -> tuple[list[dict], int]:
+        """Everything that waits for the person, one entry for each thing that can be answered, the oldest first; and how many
+        conversations go on without the person."""
         waits, works = self.conversations()
-        mine = self.decisions()
-        kinds = [mine["proposals"], *mine["proposed"].values(), mine["check_proposals"], mine["routines_stuck"], mine["questions"], self.core.waiting.open()]
-        return {"waits": len(waits) + sum(map(bool, kinds)), "works": len(works)}
+        out = self._in_conversations(waits, works) + self._to_decide(p)
+        return sorted(out, key=lambda x: (x["at"] or 0, x["key"])), len(works)
+
+    def _item(self, kind: str, ident, at, data: dict, room=None, project=None) -> dict:
+        out = {"kind": kind, "key": f"{kind}:{ident}", "at": at, "data": data}
+        if room:                                  # where it is said, and the conversation that one opens for it
+            top = room["parent_room"] and self.db.one("SELECT * FROM rooms WHERE id=?", room["parent_room"]) or room
+            latest = self.core._latest(top["id"])
+            out.update(room=room["id"], talk=top["id"], name=top["name"] or (latest["ask"][:80] if latest else ""), project=self.core._project(room))
+        else:
+            out["project"] = project
+        return out
+
+    def _in_conversations(self, waits: dict, works: dict) -> list[dict]:
+        core, out, failed = self.core, [], self.unseen(FAILED)
+        later = core._setting("limits_waited", [])
+        for key, rooms in {**works, **waits}.items():
+            family = {r["id"]: r for one in rooms for r in (self.db.one("SELECT * FROM rooms WHERE id=?", i) for i in core.family(one["id"])) if r}
+            before = len(out)
+            for room in family.values():
+                run = core._active(room["id"])
+                for a in core.approvals.pending(room["id"]):
+                    place = {"copy": projects.is_copy(room["cwd"]), "branch": room["branch"], "project": core._project(room)}
+                    out.append(self._item("approval", a["id"], a["at"], {**a, "place": place}, room))
+                if run and run["state"] == "needs_input" and (asked := self._question(run)):
+                    out.append(self._item("question", asked["seq"], asked["at"], asked, room))
+                tasks = core.tasks.of(room["id"])
+                for t in tasks:
+                    shown = core.tasks.shown(t, tasks)
+                    if shown["yours"]:
+                        out.append(self._item("task", t["id"], t["created"], shown, room))
+                for turn in self.db.all("SELECT * FROM turns WHERE room=? AND state='queued'", room["id"]):
+                    paused = core.lasting.paused(turn, offer=True)
+                    if paused and paused.get("instead") and [turn["id"], int(paused["until"])] not in later:
+                        out.append(self._item("limit", turn["id"], turn["started"] or core._run(turn["run"])["started"],
+                                              {**paused, "run": turn["run"], "seat": turn["seat"], "turn": turn["id"]}, room))
+            if key in failed and key not in works and len(out) == before:
+                room = max(rooms, key=lambda r: r["updated"])
+                run = core._latest(room["id"])
+                out.append(self._item("failed", room["id"], run["ended"], {"state": self.news(room), "error": run["error"], "ask": run["ask"][:300]}, room))
+        return out + self._tools_asked()
+
+    def _tools_asked(self) -> list[dict]:
+        """A tool that a member asked for waits also when its work is over."""
+        out = []
+        for one in self.db.all("SELECT DISTINCT room FROM tool_asks WHERE state='open'"):
+            room = self.db.one("SELECT * FROM rooms WHERE id=?", one["room"])
+            if room and self._groups([room]):
+                out += [self._item("tool", a["id"], a["at"], a, room) for a in self.core.toolasks.of_room(room["id"]) if a["state"] == "open" and not a["has"]]
+        return out
+
+    def _question(self, run: dict) -> dict | None:
+        """The oldest open question of a run, with where its answer goes. A copy in the lead's room of a question that is open where
+        it was asked is left to that room."""
+        asked = [q for q in self.core._open_questions(run["id"])
+                 if not (q.get("reply_to") and self.db.one("SELECT 1 FROM messages WHERE seq=? AND kind='question' AND seq NOT IN "
+                                                           "(SELECT reply_to FROM messages WHERE reply_to IS NOT NULL)", q["reply_to"]))]
+        if not asked:
+            return None
+        q, room = asked[0], self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
+        seats = [s["name"] for s in self.core._seats(room["id"])]
+        return {**q, "many": len(asked), "cwd": room["cwd"], "to": [q["sender"]] if q["sender"] in seats else None}
+
+    def _to_decide(self, p) -> list[dict]:
+        """What has no conversation of its own to wait in."""
+        core, out = self.core, []
+        rooms = {r["id"]: r for r in self.db.all("SELECT * FROM rooms")}
+        for m in core.memory.proposals():
+            out.append(self._item("memory", m["id"], m["at"], m, rooms.get(m["room"]), m["project"]))
+        for w in core.proposals.list():
+            out.append(self._item(f"new_{w['kind']}", w["id"], w["at"], w, rooms.get(w["room"]), w["project"]))
+        for w in core._setting("check_proposals", []):
+            out.append(self._item("check", w["id"], w["at"], w, rooms.get(w["room"]), w["project"]))
+        if core.routines.stuck():
+            for r in core.routines.list(p)["routines"]:
+                if r["paused"] == "failures" or r["paused"] in goals.WAITS:
+                    out.append(self._item("routine", r["id"], (r["history"] or [{}])[0].get("at"), r, project=r["project"]))
+        for q in self.db.all("SELECT * FROM desk_questions WHERE state='waiting' AND channel!=''"):
+            out.append(self._item("desk", q["id"], q["updated"], desk.of(core).shown(q)))
+        for w in self.db.all("SELECT * FROM waiting WHERE (state='waiting' OR (state='run' AND kind='github' AND replied IS NULL)) AND at>?",
+                             core.waiting.clock() - waiting.KEEP_S):
+            out.append(self._item("request", w["id"], w["at"], core.waiting.shown(w), project=w["project"]))
+        return out
+
+    def wait_for_limit(self, p, turn, until) -> dict:
+        """The person would rather wait for a limit than let another program go on. Asked again when the time is another one."""
+        self.core._allow(p, "web")
+        with self.db.tx():
+            kept = [x for x in self.core._setting("limits_waited", []) if self.db.one("SELECT 1 FROM turns WHERE id=? AND state='queued'", x[0])]
+            self.core._set("limits_waited", [*kept, [int(turn), int(until)]])
+            self.core._event("room", "", None, {"room": "", "state": "waiting"})
+        return {"turn": int(turn)}
 
     def looked(self, p, room_id: str, on: bool = True) -> dict:
         """The person has seen how the work here ended, or wants to see it as new again."""
@@ -99,6 +194,11 @@ class Yours:
 @route("POST", r"/api/conversations/([^/]+)/looked", "owner", "web")
 def _looked(call, room):
     return call.core.yours.looked(call.p, room, call.args.get("on") is not False)
+
+
+@route("POST", "/api/yours/wait", "web", here=True)
+def _wait(call):
+    return call.core.yours.wait_for_limit(call.p, call.args.get("turn"), call.args.get("until"))
 
 
 @route("POST", "/api/stop-everything", "web")

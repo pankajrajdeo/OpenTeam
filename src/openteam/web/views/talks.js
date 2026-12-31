@@ -2,6 +2,7 @@
 import { straight } from '../parts/words.js';
 import { app } from '../app/state.js';
 import { api } from '../app/server.js';
+import { inTalks } from './yours.js';
 
 const ORDER = ['needs_input', 'running', 'queued'];
 
@@ -73,7 +74,9 @@ const ended = (t) => !!t.news && !looking(t) && !ORDER.includes(t.state);
 
 export const unseen = (t) => ended(t) && NEWS[t.news]?.[0] === 'failed';
 export const fresh = (t) => ended(t) && !unseen(t); // new, but it waits for nobody: a dot is enough
-export const waitsForYou = (t) => t.state === 'needs_input' || t.asks > 0 || t.yours > 0 || unseen(t);
+// What waits for the person in this conversation. The server alone says what that is (engine/yours.py).
+export const itemsOf = (t) => inTalks().filter((i) => t.ids.includes(i.room));
+export const waitsForYou = (t) => itemsOf(t).length > 0;
 
 const mark = async (t, on) => {
   await api(`/api/conversations/${encodeURIComponent(t.id)}/looked`, { on });
