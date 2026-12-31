@@ -115,6 +115,12 @@ def install_(args):
     return install.install(folders, args.dry_run, args.now)
 
 
+def app_(args):
+    from .system import app
+
+    return app.add() if args.action == "install" else app.remove()
+
+
 def doctor(args):
     from .system import install
 
@@ -363,6 +369,7 @@ def parser() -> argparse.ArgumentParser:
         sub.add_argument("--dry-run", action="store_true", help="only say what would be done")
         if name == "install":
             sub.add_argument("--now", action="store_true", help="restart even while agents are working")
+    add("app", app_, "the OpenTeam app for this Mac: a window, a menu bar item and notices").add_argument("action", choices=["install", "remove"])
     add("status", status, "the daemon and recent rooms").add_argument("--limit", type=int, default=15)
     add("doctor", doctor, "check the installation and say how to fix it")
     add("open", open_page, "open the web page, signed in").add_argument("--no-browser", action="store_true")

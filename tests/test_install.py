@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from openteam.__main__ import hours, main, parser
-from openteam.system import config, install
+from openteam.system import app, config, install
 
 
 @pytest.fixture
@@ -168,3 +168,30 @@ def test_status_without_a_daemon(home, capsys):
     with pytest.raises(SystemExit) as stopped:
         main(["status"])
     assert stopped.value.code == 1 and "token" in capsys.readouterr().err
+
+
+def test_the_mac_app_is_built_follows_a_new_version_and_is_removed(home, tmp_path, monkeypatch):
+    swiftc = tmp_path / "swiftc"   # writes the program that the real one would
+    swiftc.write_text(f'#!/bin/sh\necho built >> "{tmp_path}/swiftc.log"\nwhile [ "$1" != -o ]; do shift; done\necho x > "$2"\n')
+    swiftc.chmod(0o755)
+    monkeypatch.setenv("OPENTEAM_SWIFTC", str(swiftc))
+    built = lambda: (tmp_path / "swiftc.log").read_text().count("built")
+    with pytest.raises(install.InstallError, match="openteam install"):
+        app.add()
+    assert install.install() == 0 and not app.path().exists()   # nobody asked for the app
+    assert app.add() == 0
+    found = app.info(app.path())
+    assert found["OpenTeamCommand"] == install.command("open", "--no-browser") and app.current(found)
+    assert found["OpenTeamEnvironment"]["OPENTEAM_HOME"] == str(home / ".openteam")
+    assert found["NSMicrophoneUsageDescription"]
+
+    assert install.install() == 0 and built() == 1              # the same version: left alone
+    monkeypatch.setattr(app, "__version__", "9.9.9")
+    assert [ok for ok, _, _ in app.check()] == [False]
+    assert install.install() == 0 and built() == 2 and app.current(app.info(app.path()))
+
+    swiftc.write_text("#!/bin/sh\nexit 1\n")                    # a failed build keeps the app that works
+    with pytest.raises(install.InstallError, match="compiled"):
+        app.add()
+    assert app.current(app.info(app.path()))
+    assert install.uninstall() == 0 and not app.path().exists()
