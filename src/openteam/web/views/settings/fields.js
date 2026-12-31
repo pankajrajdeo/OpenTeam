@@ -19,9 +19,9 @@ export async function models(harness) {
   return known.get(harness);
 }
 
-export const big = (word) => word[0].toUpperCase() + word.slice(1);
+export const big = (effort) => ({ xhigh: 'Extra high' }[effort] ?? effort[0].toUpperCase() + effort.slice(1));
 export const nameOf = (harness, id) => known.get(harness)?.find((m) => m.id === id)?.name ?? id;
-export const engineWords = ({ harness, model, effort }) => [label(harness), model ? nameOf(harness, model) : 'its usual model', effort && `${effort} effort`].filter(Boolean).join(', ');
+export const engineWords = ({ harness, model, effort }) => [label(harness), model ? nameOf(harness, model) : 'its default model', effort && `${big(effort).toLowerCase()} effort`].filter(Boolean).join(', ');
 // The names of the models, for rows and for the message box; drawn again when they are there.
 let reading;
 export function readModels() {
@@ -37,7 +37,7 @@ export function engine(now = {}, { onAgent = () => {}, words = 'Works with' } = 
   harness.value = now.harness ?? ready()[0] ?? names[0];
   const model = h('select', { name: 'model' });
   const effort = h('select', { name: 'effort' });
-  const effortField = field('Effort: how long it thinks', effort);
+  const effortField = field('Reasoning effort', effort);
   // A company cloud has model ids of its own: those of the account are offered, and any other can be written.
   const typed = h('input', { name: 'model', list: 'pinned-models', autocomplete: 'off', spellcheck: 'false', value: now.model ?? '', disabled: true });
   const pinned = h('datalist', { id: 'pinned-models' });

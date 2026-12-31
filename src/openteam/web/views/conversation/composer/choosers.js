@@ -9,7 +9,6 @@ import { app, named, ready } from '../../../app/state.js';
 import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
 import { addProject, allowChanges, branches, endChanges } from '../../project/projects.js';
-import { engine } from '../../settings/fields.js';
 import { changesPanel } from '../../panel/changes.js';
 import { MOST, addressed, choice, choose, fail, mine, projectNow, setting, stoppable, typed, write } from '../compose.js';
 import { leadRoom, mentioned, people, working } from '../talk.js';
@@ -88,13 +87,7 @@ function pickLead(button) {
     { title: 'The usual lead', about: usual ? `${label(usual)}, as chosen in the settings` : 'OpenTeam chooses one that is ready', checked: !lead, act: () => choose({ lead: null }) },
     ...named().map((m) => one(m.name, label(m.harness))), ...ready().map((n) => one(n)),
     typeof lead === 'object' && lead ? { title: leadWords(lead), about: lead.effort ? `${lead.effort} effort` : '', checked: true } : null,
-    { title: 'Choose a model and effort…', icon: 'settings', act: () => {
-      const fields = engine(typeof lead === 'object' && lead ? lead : { harness: ready()[0] });
-      dialog('Who leads this conversation', form(async (data) => {
-        choose({ lead: Object.fromEntries([...data].filter(([, v]) => v)) });
-        close();
-      }, h('p', {}, 'The lead reads your messages and answers, or forms a team.'), ...fields.all, h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Use this'))));
-    } },
+    { title: 'Models and effort…', icon: 'settings', act: () => $('model').click() },
   ]);
 }
 

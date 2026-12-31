@@ -121,6 +121,15 @@ class Crew:
             return {"name": "lead", "harness": chosen}
         return {"name": "lead", "harness": lead["harness"] or first, **{k: lead[k] for k in ("model", "effort", "account")}}
 
+    def usual_leads(self) -> dict:
+        """Who leads when nobody is chosen: in each project, and under "" without one. For the page, which shows it before anything is sent."""
+        out = {}
+        for project in ("", *config.load()["projects"]):
+            seat = self.lead_seat(None, project or None)
+            name = self.core.tasks.crew(project or None)["lead"] or self.core._setting("lead")
+            out[project] = {**{k: seat.get(k) for k in ("harness", "model", "effort")}, "member": name if self._member(name) else None}
+        return out
+
     def _roster(self, p: Principal, seats, limits: dict, saved: bool = False) -> list[dict]:
         if not isinstance(seats, list) or not seats or not all(isinstance(s, dict) for s in seats):
             raise Refused("invalid", "`seats` must be a list with at least one seat, each with a `harness`.",

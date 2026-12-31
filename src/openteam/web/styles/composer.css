@@ -49,7 +49,7 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .ground button { position: relative; display: flex; min-width: 0; min-height: 28px; align-items: center; padding: 0 var(--s4) 0 var(--s8); border: 0; border-radius: var(--r-in); background: none; color: var(--quiet); font-size: var(--t13); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .ground button::after { content: ""; position: absolute; inset: -2px 0 -6px; } .ground button[aria-expanded="true"] { background: var(--chosen); color: var(--text); }
 .ground button > span { display: flex; min-width: 0; align-items: center; gap: 6px; } .ground .on-web { margin-inline-start: 10px; } .ground button > svg { opacity: .75; } #place { flex: none; max-width: 40%; } #access { flex: none; } #model { margin-left: auto; } #model .effort { opacity: .8; }
-@media (max-width: 480px) { .ground { gap: 0; } .ground .on-web .cut { display: none; } }
+@media (max-width: 480px) { .ground { gap: 0; } .ground .on-web .cut, #place:has(~ #branch:not([hidden])) ~ #access .cut { display: none; } #model { flex: none; max-width: 45%; } #model .effort { display: none; } }
 
 /* Under the first conversations: what one can ask. */
 .ideas { display: grid; justify-items: start; gap: var(--s12); margin-top: var(--s24); padding: 0 var(--s8); }
@@ -83,3 +83,17 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 body.keyboard .compose-text textarea { max-height: calc(var(--seen) * .3); } body.keyboard .ground { display: none; }
 @media (prefers-reduced-motion: reduce) { .tile, .slot, .loud i { transition: none; } .slot:active { transform: none; } }
 @media (forced-colors: active) { .compose-box, .tile { border: 1px solid; } .tile[aria-pressed="true"], .mentions li[aria-selected="true"] { outline: 2px solid Highlight; } .mirror { display: none; } }
+
+/* the panel of the models: the people left, what the chosen one works with right */
+.engine { position: fixed; inset: auto; display: none; grid-template-columns: 224px minmax(0, 1fr); width: min(744px, calc(100vw - 16px)); max-height: min(560px, calc(100dvh - 24px)); margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: var(--r-out); background: var(--raised); color: inherit; box-shadow: var(--float), 0 0 0 1px light-dark(transparent, var(--line)); }
+.engine:popover-open { display: grid; }
+.engine .staff { padding: var(--s8); overflow-y: auto; border-right: 1px solid var(--line); background: var(--side); }
+.engine .pick { position: relative; align-items: center; } .engine .pick > input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.engine .pick:has(:checked) { background: var(--chosen); } .engine .pick:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.engine .staff .pick > .face { grid-row: 1 / 3; } .engine .staff .pick > :is(.name, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .engine .staff .name { font-weight: 500; } .engine .staff small { font-size: var(--t12); } .engine .staff small .official { width: 12px; height: 12px; margin-right: 5px; vertical-align: -2px; }
+.engine .engine-of { display: grid; align-content: start; gap: var(--s16); min-width: 0; padding: var(--s16); overflow-y: auto; } .engine h3 { margin-bottom: 6px; color: var(--quiet); font-size: var(--t13); font-weight: 500; }
+.engine .models { position: relative; max-height: 256px; margin-inline: calc(-1 * var(--s8)); overflow-y: auto; overscroll-behavior: contain; }
+.engine .models .pick { grid-template-columns: minmax(0, 1fr) 16px; min-height: 34px; padding-block: 6px; } .engine .models small { grid-column: 1; } .engine .models .i { grid-area: 1 / 2; visibility: hidden; } .engine .models .pick:has(:checked) .i { visibility: visible; }
+.engine .seg { flex-wrap: wrap; } .engine .levels .seg label { padding: 0 8px; font-size: var(--t13); } .engine .fixed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 500; } .engine .fixed small { color: var(--quiet); font-size: var(--t13); font-weight: 400; }
+@media (max-width: 620px) { .engine:popover-open { display: flex; flex-direction: column; } .engine .staff { flex: none; overflow: auto hidden; border-right: 0; border-bottom: 1px solid var(--line); } .engine .staff fieldset { display: flex; } .engine .staff .pick { flex: none; max-width: 180px; } .engine .models .pick { min-height: 44px; } }
+@media (forced-colors: active) { .engine { border: 1px solid; } .engine :is(.pick, .seg label):has(:checked) { outline: 2px solid Highlight; } }

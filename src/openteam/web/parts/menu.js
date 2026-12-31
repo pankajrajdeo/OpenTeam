@@ -10,6 +10,16 @@ function entry(i, shut) {
   i.icon ? icon(i.icon) : i.face ?? '', h('span', {}, i.title, i.about ? h('small', {}, i.about) : ''), i.keys ? h('kbd', {}, i.keys) : '', i.checked ? icon('done', 's') : '');
 }
 
+// Puts a floating box above or below what it belongs to, where there is room, and inside the window.
+export function beside(box, at) {
+  const { offsetWidth: w, offsetHeight: tall } = box;
+  const above = at.top > tall + 12 || at.top > innerHeight - at.bottom;
+  const right = at.left + w > innerWidth - 8;
+  box.style.left = `${Math.max(8, Math.min(right ? at.right - w : at.left, innerWidth - w - 8))}px`;
+  box.style.top = `${above ? Math.max(8, at.top - tall - 6) : Math.min(at.bottom + 6, Math.max(8, innerHeight - tall - 8))}px`;
+  box.style.setProperty('--from', `${above ? 'bottom' : 'top'} ${right ? 'right' : 'left'}`);
+}
+
 // `spot` is where the pointer is, when a right click opens it: { x, y }.
 // `items` may be a promise: the menu opens at once and says that it loads, so it never appears later under somebody's hands.
 export async function pick(anchor, name, items, spot) {
@@ -20,15 +30,7 @@ export async function pick(anchor, name, items, spot) {
   box.anchor = anchor;
   const shut = () => box.hidePopover();
   const fill = (all) => box.replaceChildren(...all.filter(Boolean).map((i) => entry(i, shut)));
-  const place = () => {
-    const at = spot ? { left: spot.x, right: spot.x, top: spot.y, bottom: spot.y } : anchor.getBoundingClientRect();
-    const { offsetWidth: w, offsetHeight: tall } = box;
-    const above = at.top > tall + 12 || at.top > innerHeight - at.bottom;
-    const right = at.left + w > innerWidth - 8;
-    box.style.left = `${Math.max(8, Math.min(right ? at.right - w : at.left, innerWidth - w - 8))}px`;
-    box.style.top = `${above ? Math.max(8, at.top - tall - 6) : Math.min(at.bottom + 6, Math.max(8, innerHeight - tall - 8))}px`;
-    box.style.setProperty('--from', `${above ? 'bottom' : 'top'} ${right ? 'right' : 'left'}`);
-  };
+  const place = () => beside(box, spot ? { left: spot.x, right: spot.x, top: spot.y, bottom: spot.y } : anchor.getBoundingClientRect());
   const first = () => (box.querySelector('[aria-checked="true"]') ?? box.querySelector('button:enabled'))?.focus();
   box.addEventListener('toggle', (e) => {
     if (e.newState !== 'closed') return;

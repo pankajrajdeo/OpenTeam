@@ -50,7 +50,7 @@ def run_due(stage, clock, when):
     found = one(stage)
     if found["history"] and found["history"][0]["state"] == "running":
         stage.finish(found["history"][0]["room"])
-        stage.core.routines.tick()
+        until(lambda: stage.core.routines.tick() or one(stage)["history"][0]["state"] != "running")       # it is noted a moment after the run has ended
     until(lambda: not stage.core.db.one("SELECT 1 FROM routine_runs WHERE state='looking'"))
     return one(stage)
 
