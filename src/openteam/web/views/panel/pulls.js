@@ -18,7 +18,7 @@ import { checkWords, olderWords, sign } from './checks.js';
 import { openReview, spoken } from '../conversation/links.js';
 
 const kept = new Map();       // what was typed for a branch, also when its dialog was closed
-const WHY = { workflow: 'runs on GitHub with the rights of the repository', guarded: 'is hidden, or tells agents what to do', unread: 'could not be looked through for keys: it is no text, or too long' };
+const WHY = { workflow: 'runs on GitHub with the rights of the repository', guarded: 'is hidden, tells agents what to do, or runs by itself later', unread: 'could not be looked through for keys: it is no text, or too long' };
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const out = (url, words) => h('a', { class: 'b', href: url, target: '_blank', rel: 'noopener noreferrer' }, words);
 

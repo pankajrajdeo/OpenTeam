@@ -14,7 +14,7 @@ The first public version.
 - "Open a pull request…" beside the changes of a separate copy. It shows everything that would be sent, and sends it with `gh` only when you press the button. A member can write the title and the text for you.
 - A conversation shows what became of its pull request: checks, comments, conflicts, and the one next step. You can ask for a repair there, or let the crew go on by itself when a check fails or somebody comments.
 - Paste the address of a GitHub issue or pull request into a new conversation, and what stands there goes along. A pull request opens in a separate copy, where nothing is changed without your yes, and you can send what the crew found as one review.
-- A question about a command says when it sends something out of this computer.
+- A question about a command says when it sends something out of this computer. If the command also names a file that looks like it holds keys or passwords, it can be allowed only once and only on this computer.
 - Saved teams: members, a way of working (build and review, one after another, check each other, each alone), where it asks you, and limits. Started with `@name`, by the lead, or with `openteam team run`.
 - Slack, Teams and Telegram are connected on the page. In them: live progress with the plan and the last steps, choices and (if you switch it on) approvals as buttons, files both ways.
 - Reached from any MCP client, from a local web page, and from Slack or Telegram (Microsoft Teams as a preview).

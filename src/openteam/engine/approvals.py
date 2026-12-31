@@ -15,7 +15,7 @@ from ..system.callers import Refused
 from ..system.config import CHATS
 from ..system.redact import marked, redact
 from ..system.routes import route
-from .acts import sends_out
+from .acts import names_secret, sends_out
 from .steps import _clean
 
 WAIT_S = 4 * 3600        # then the answer is no
@@ -43,6 +43,9 @@ class Approvals:
         hidden = json.dumps(clean) != json.dumps(detail) or (kind != "command" and short != title)
         if detail.get("command") and sends_out(detail["command"]):
             detail["sends"] = clean["sends"] = True
+            if names_secret(detail["command"]):      # then only once, and only where the whole warning is seen
+                detail["secret"], wide = True, False
+                clean["secret"] = True
         with self.db.changed:
             turn = self.db.one("SELECT * FROM turns WHERE id=?", turn_id)
             if not turn or turn["state"] != "running":
@@ -115,6 +118,8 @@ class Approvals:
             scope = scope or "once"
             if allow and detail.get("hidden") and (p.device or p.scope != "web"):
                 raise Refused("only_here", "A part of this was cut or removed as a secret. It can be allowed only on the computer that OpenTeam runs on, where all of it is shown.", 403)
+            if allow and detail.get("secret") and (p.device or p.scope != "web"):
+                raise Refused("only_here", "This would send a file out that looks like it holds keys or passwords. It can be allowed only on the computer that OpenTeam runs on.", 403)
             if p.device and (scope != "once" or (allow and edited not in (None, detail.get("command")))):
                 raise Refused("only_here", "From a phone, an action can only be allowed once, as it is, or refused.", 403)
             if scope not in ("once", "run") or scope not in scopes or (scope == "run" and p.scope in CHATS):
@@ -146,13 +151,19 @@ class Approvals:
         return [self.shown(r) for r in rows]
 
 
+STEERS = {"agents.md", "claude.md", "gemini.md"}
+RUNS_LATER = {"conftest.py", "setup.py", "sitecustomize.py", "usercustomize.py", "pytest.ini", "tox.ini", "noxfile.py", "mise.toml", "jenkinsfile",
+              "azure-pipelines.yml", "bitbucket-pipelines.yml"}
+
+
 def guarded(cwd: str, path: str) -> bool:
-    """A file whose change always needs its own yes: outside the folder, hidden, or one that tells agents what to do."""
+    """A file whose change always needs its own yes: outside the folder, hidden, one that tells agents what to do, or one
+    that other programs run by themselves later."""
     folder = Path(cwd).resolve()
     full = (Path(path) if Path(path).is_absolute() else folder / path).resolve()
     if not full.is_relative_to(folder):
         return True
-    return any(part.startswith(".") for part in full.relative_to(folder).parts) or full.name.lower() in ("agents.md", "claude.md", "gemini.md")
+    return any(part.startswith(".") for part in full.relative_to(folder).parts) or full.name.lower() in STEERS | RUNS_LATER
 
 
 @route("GET", "/api/approvals", "owner", "web")
