@@ -132,7 +132,7 @@ def test_a_lead_turn_that_runs_again_after_a_restart_starts_no_second_team(stage
         return "started"
     stage.act = act
     room = stage.start().core.start_task(WEB, text="go", project="site")["room"]
-    until(lambda: seen)
+    until(lambda: seen and stage.core.room(OWNER, seen[0]["room"])["runs"][-1]["state"] == "done")      # a member caught in the middle would rightly run again
     stage.stop()  # the turn is put back with the same attempt number
     stage.core.closing = False
     stage.start()
