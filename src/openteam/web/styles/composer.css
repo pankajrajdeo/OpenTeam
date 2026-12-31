@@ -65,8 +65,8 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 .menu > button > .way-fig { color: inherit; }
 
 /* A new conversation: the question and the box in the middle, nothing else. */
-.work:has(> .scroll:not([hidden]) .lead-in.new) { justify-content: center; } .work:has(> .scroll:not([hidden]) .lead-in.new) > .top { position: absolute; inset: 0 0 auto; }
-.work:has(> .scroll:not([hidden]) .lead-in.new) > .scroll { flex: 0 1 auto; } .work:has(> .scroll:not([hidden]) .lead-in.new) > .dock { margin-bottom: 12vh; }
+.work.begins { justify-content: center; } .work.begins > .top { position: absolute; inset: 0 0 auto; }
+.work.begins > .scroll { flex: 0 1 auto; } .work.begins > .dock { margin-bottom: 12vh; }
 
 @media (hover: hover) and (pointer: fine) {
   .ideas li button:hover { color: var(--text); }
@@ -77,7 +77,7 @@ button.says { position: relative; color: var(--text); cursor: pointer; } button.
 }
 /* A card that waits for the person needs the room. Plus has what is below the box then. */
 @media (max-width: 700px), (max-height: 640px) { .dock:has(.yours-card) :is(.crew-row, .ground, .link-card, .attached) { display: none; } }
-@media (max-height: 480px) { .compose-text textarea { max-height: 84px; } .ground { display: none; } .work:has(> .scroll:not([hidden]) .lead-in.new) > .dock { margin-bottom: 0; } }
+@media (max-height: 480px) { .compose-text textarea { max-height: 84px; } .ground { display: none; } .work.begins > .dock { margin-bottom: 0; } }
 @media (pointer: coarse) { .ground button { min-height: 36px; } .ground button::after { inset: -2px 0 -6px; } button.says::after { inset: -14px 0 0; } }
 body.keyboard .compose-text textarea { max-height: calc(var(--seen) * .3); } body.keyboard .ground { display: none; }
 @media (prefers-reduced-motion: reduce) { .tile, .slot, .loud i { transition: none; } .slot:active { transform: none; } }

@@ -16,7 +16,7 @@ final class Status: NSObject, UNUserNotificationCenterDelegate {
     init(_ page: PageWindow) {
         self.page = page
         super.init()
-        item.button?.image = NSImage(systemSymbolName: "person.2.fill", accessibilityDescription: Program.name)
+        item.button?.image = Self.mark()
         item.button?.imagePosition = .imageLeading
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -43,6 +43,21 @@ final class Status: NSObject, UNUserNotificationCenterDelegate {
             if error != nil { DispatchQueue.main.async { self.plain = true } }
         }
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in self.look() }
+    }
+
+    /// The mark in one colour, which macOS turns light or dark: three members and one person.
+    static func mark() -> NSImage {
+        let mark = NSImage(size: NSSize(width: 17, height: 17), flipped: true) { _ in
+            NSColor.black.setFill()
+            for (x, y) in [(1.5, 1.5), (9.5, 1.5), (1.5, 9.5)] {
+                NSBezierPath(roundedRect: NSRect(x: x, y: y, width: 6.5, height: 6.5), xRadius: 2, yRadius: 2).fill()
+            }
+            NSBezierPath(ovalIn: NSRect(x: 9.5, y: 9.5, width: 6.5, height: 6.5)).fill()
+            return true
+        }
+        mark.isTemplate = true
+        mark.accessibilityDescription = Program.name
+        return mark
     }
 
     @objc private func open() { page.show() }

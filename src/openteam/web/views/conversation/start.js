@@ -14,9 +14,16 @@ function fresh() {
     app.me && !ready().length ? badNote(`No program that works for you is ready. ${sick.map(([n, s]) => `${label(n)}: ${s.reason ?? 'not found'}`).join('. ')}`) : '');
 }
 
+// The question and the box stand in the middle of a new conversation. A class says so: Safari does not notice when a rule
+// with :has() no longer counts because a view was hidden.
+export function drawStart() {
+  drawWords();
+  $('main').classList.toggle('begins', !$('scroll').hidden && !!$('status').querySelector('.lead-in.new'));
+}
+
 // Drawn again only when something in it changed.
 let sign = '';
-export function drawStart() {
+function drawWords() {
   const box = $('status');
   const lost = app.id && app.talkError && !app.talk;
   const now = JSON.stringify([app.id ?? '', !!app.talk, app.talkError?.message, app.sending.has(''), !app.id && [!!app.me, ready(), app.stateError?.message]]);

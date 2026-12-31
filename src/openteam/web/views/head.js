@@ -55,4 +55,6 @@ document.addEventListener('keydown', (e) => {
 });
 
 // A line under the head as soon as something has gone below it.
-for (const el of document.querySelectorAll('.work > .scroll')) el.addEventListener('scroll', () => el.classList.toggle('scrolled', el.scrollTop > 2), { passive: true });
+const sheets = [...document.querySelectorAll('.work > .scroll')];
+export const underline = () => $('main').classList.toggle('scrolled', sheets.some((el) => !el.hidden && el.scrollTop > 2));
+for (const el of sheets) el.addEventListener('scroll', underline, { passive: true });

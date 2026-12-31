@@ -1,5 +1,5 @@
 // What goes on in all projects at once: what waits for somebody first, then what runs, since when, with "Stop". #work
-import { $, h } from '../parts/element.js';
+import { $, h, icon } from '../parts/element.js';
 import { busy } from '../parts/button.js';
 import { keyed } from '../parts/keyed.js';
 import { bones, empty, failed } from '../parts/notice.js';
@@ -58,7 +58,7 @@ export function drawAtWork() {
   const n = talks().filter((t) => ['running', 'queued'].includes(t.state) || waitsForYou(t)).length;
   const link = $('going');
   link.hidden = !n && app.view !== 'work';
-  if (link.dataset.n !== String(n)) { link.dataset.n = String(n); link.replaceChildren(n ? ring() : '', 'At work', n ? h('span', { class: 'count' }, String(n)) : ''); }
+  if (link.dataset.n !== String(n)) { link.dataset.n = String(n); link.replaceChildren(n ? ring() : icon('clock'), 'At work', n ? h('span', { class: 'count' }, String(n)) : ''); }
   view.hidden ? link.removeAttribute('aria-current') : link.setAttribute('aria-current', 'page');
   if (view.hidden) return;
   draw();

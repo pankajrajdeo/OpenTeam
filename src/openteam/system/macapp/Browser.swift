@@ -13,8 +13,10 @@ extension PageWindow: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
             return decisionHandler(action.shouldPerformDownload ? .download : .allow)
         } else if url.scheme == "about" || (url.scheme == "data" && !main) {
             return decisionHandler(.allow)
-        } else if action.navigationType == .linkActivated {
-            outside(url)
+        } else if action.navigationType == .linkActivated && action.sourceFrame.isMainFrame {
+            // A preview inside the page may have been written by an agent, and its script can click a link of its own.
+            // A file in a window of its own may do that too, so there the person sees the whole address first.
+            if view === web || agreed(url) { outside(url) }
         }
         decisionHandler(.cancel)
     }
@@ -82,7 +84,7 @@ extension PageWindow: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard let url = action.request.url else { return nil }
         if !ours(url) && url.scheme != "blob" {
-            outside(url)
+            if action.sourceFrame.isMainFrame && (view === web || agreed(url)) { outside(url) }
             return nil
         }
         // A file of our own, such as "Open in a new tab": a second window, which the browser could not open.
@@ -102,6 +104,15 @@ extension PageWindow: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
 
     func webViewDidClose(_ view: WKWebView) {
         if view !== web { view.window?.close() }
+    }
+
+    private func agreed(_ url: URL) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "This file wants to open an address in your browser."
+        alert.informativeText = String(url.absoluteString.prefix(600))
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Open")
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     private func tell(_ title: String, _ words: String) {
