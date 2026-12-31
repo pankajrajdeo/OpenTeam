@@ -363,6 +363,7 @@ class Adapter:
     tools = False             # can it use tool servers of the person, and ask before each call when it must?
     subs = False              # can it start sub-agents within the limits of check_sub, and tell what they do?
     subs_fixed = False        # does a session keep the choice it was made with?
+    sub_type = ""             # the type a sub-agent must be started with, for a CLI that wants one
     subs_note = "It does not tell what its sub-agents do, so they stay off."   # for people: why not, or what to know
     confines_reads = False    # can a read-only turn be kept to named folders? Needed by a channel agent (crew/desk)
     unconfined = "It was never tried whether it can be kept to named folders."

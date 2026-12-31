@@ -5,8 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from stage import WEB, FakeAdapters, git, until
-from test_core import home, refused, repo, stage  # noqa: F401  fixtures
+from stage import WEB, FakeAdapters, git, refused, until
 from test_pulls import KEY, PHONE, cwd, hub, ready, send, work  # noqa: F401  fixtures
 
 from openteam.engine.core import Core

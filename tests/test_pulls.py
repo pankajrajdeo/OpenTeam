@@ -6,8 +6,7 @@ import threading
 from datetime import datetime, timezone
 
 import pytest
-from stage import AGENT, SLACK, WEB, git
-from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+from stage import AGENT, SLACK, WEB, configure, git, refused
 from test_server import Client, site  # noqa: F401
 
 from openteam.projects import folders as projects, github

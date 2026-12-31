@@ -13,6 +13,7 @@ from pathlib import Path
 from ..agents import adapters
 from ..projects import folders as projects, github
 from ..system.callers import Refused
+from ..system.processes import kill_group
 from ..system.redact import redact
 
 KINDS = ("files", "git", "command")
@@ -130,7 +131,6 @@ def _look_git(folder: Path, spec: dict, seen: dict | None) -> dict:
 # ---- a command ----------------------------------------------------------------------------------------
 
 def _look_command(folder: Path, spec: dict, seen: dict | None) -> dict:
-    from ..engine.runner import _kill_group
     with tempfile.TemporaryFile() as out:
         try:
             proc = subprocess.Popen([shutil.which("sh") or "/bin/sh", "-c", spec["run"]], cwd=folder, env=adapters.clean_env(),
@@ -142,7 +142,7 @@ def _look_command(folder: Path, spec: dict, seen: dict | None) -> dict:
         except subprocess.TimeoutExpired:
             raise _failed(f"The command did not end within {LIMIT_S} seconds.") from None
         finally:
-            _kill_group(proc.pid, proc)      # also what it left running
+            kill_group(proc.pid, proc)      # also what it left running
         out.seek(0)
         text = redact(out.read(4 * KEPT_CHARS).decode("utf-8", "replace"))[:KEPT_CHARS]
     if code in (126, 127):

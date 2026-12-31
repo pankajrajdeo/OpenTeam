@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 
 from ...system import config
+from ...system.client import Failed, get, printable
 from ...system.redact import redact
 from ...system.routes import route
 from .service import Desk, of
@@ -137,8 +138,6 @@ def _settle(call, ident):
 
 def cli(args) -> int:
     """`openteam desk list|on|off|check NAME`, over the running daemon."""
-    from ...__main__ import Failed, get, printable
-
     def post(path, body):
         token = os.environ.get("OPENTEAM_TOKEN") or (config.home() / "token").read_text().strip()
         ask = urllib.request.Request(config.url() + path, json.dumps(body).encode(),

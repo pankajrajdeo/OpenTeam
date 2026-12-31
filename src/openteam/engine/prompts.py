@@ -99,7 +99,8 @@ def _reach(run: dict, web: bool, tools: dict, withheld) -> str:
 
 
 def _helpers(seat: dict, sub: dict) -> str:
-    own = "" if seat["harness"] != "claude" else " Their type is `helper`."
+    kind = adapters.get(seat["harness"]).sub_type
+    own = f" Their type is `{kind}`." if kind else ""
     model = {"same": "They work with your model.", "any": "Choose the model of each by the difficulty of its part: a small one for looking things "
              "up, a strong one for judgement."}.get(sub["model"], f"They work with {sub['model']}; name no other.")
     return ("## Sub-agents\nYou may start sub-agents for parts of the work that do not depend on each other, such as several places to search or "

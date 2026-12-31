@@ -42,6 +42,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 | `read_only`, `reads` | The same for people, in sentences, and in a few words for the agent that picks the seats |
 | `lists_files` | Whether a read-only seat can list a folder. If not, its prompt names the files |
 | `web` | `always`, `writing` (only a seat that may write) or `never` |
+| `subs`, `subs_fixed`, `subs_note`, `sub_type` | Whether it can start sub-agents within the limits of a seat, whether a session keeps that choice, why not, and the type a sub-agent must be started with |
 | `writes_confined` | Whether the operating system keeps a writing seat in its folder. Only such a seat may write for Slack or the web page. Say `True` only if you tried to get out |
 | `account_var`, `account_option` | The variable for another login folder, and the option of `openteam install` for it |
 | `private_env` | Variables that change how the CLI behaves. No seat inherits them |

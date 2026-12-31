@@ -7,8 +7,7 @@ from pathlib import Path
 from openteam.agents.adapters import TurnResult
 from openteam.engine import awake, lasting
 from openteam.system.callers import OWNER
-from stage import AGENT, WEB, Stage, until
-from test_core import configure, home, repo, stage  # noqa: F401  fixtures
+from stage import AGENT, WEB, Stage, configure, until
 
 
 def killed(home, act):

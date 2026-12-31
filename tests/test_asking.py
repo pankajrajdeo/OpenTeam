@@ -10,6 +10,7 @@ import pytest
 from openteam.agents import adapters
 from openteam.agents.adapters import TurnSpec
 from openteam.engine import runner
+from openteam.system import processes
 from openteam.engine.acts import names_secret, only_looks, sends_out
 
 FAKES = Path(__file__).parent / "fakes"
@@ -19,7 +20,7 @@ asking = pytest.mark.parametrize("harness", [n for n, a in adapters.ADAPTERS.ite
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
-    monkeypatch.setattr(runner, "GRACE_S", 1.0)
+    monkeypatch.setattr(processes, "GRACE_S", 1.0)
     (tmp_path / "work").mkdir()
 
 

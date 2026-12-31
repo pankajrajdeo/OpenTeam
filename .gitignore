@@ -9,3 +9,5 @@ token
 rooms/
 reference/
 .DS_Store
+.ruff_cache/
+*.log

@@ -11,7 +11,7 @@ import pytest
 from openteam.agents import adapters
 from openteam.agents.adapters import Invalid, TurnSpec
 from openteam.engine import runner
-from openteam.system import install
+from openteam.system import install, processes
 
 FAKES = Path(__file__).parent / "fakes"
 SID = "11111111-2222-3333-4444-555555555555"
@@ -26,7 +26,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("FAKE_STATE", str(tmp_path))
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "starts.log"))
-    monkeypatch.setattr(runner, "GRACE_S", 1.0)
+    monkeypatch.setattr(processes, "GRACE_S", 1.0)
 
 
 def turn(tmp_path, harness, prompt="hello", cancel=None, **kw):

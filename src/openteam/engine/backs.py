@@ -14,7 +14,8 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
-from ..crew.tasks import SETTLED, commit
+from ..crew.joining import commit
+from ..crew.tasks import SETTLED
 from ..projects import folders, states
 from ..system.callers import Refused
 from ..system.routes import route

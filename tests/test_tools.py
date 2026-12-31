@@ -10,6 +10,7 @@ from stage import AGENT, SLACK, WEB, Stage
 from openteam.agents import adapters, bring, tools
 from openteam.agents.adapters import TurnSpec
 from openteam.engine import runner
+from openteam.system import processes
 from openteam.system.callers import Refused
 
 SERVER = '''import sys, json
@@ -24,7 +25,7 @@ for line in sys.stdin:
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
-    monkeypatch.setattr(runner, "GRACE_S", 1.0)
+    monkeypatch.setattr(processes, "GRACE_S", 1.0)
     (tmp_path / "work").mkdir()
     (tmp_path / "home").mkdir()
     (tmp_path / "home" / "config.toml").write_text(

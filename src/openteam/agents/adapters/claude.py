@@ -272,6 +272,7 @@ class Claude(Adapter):
     parser = ClaudeParser
     asks = subs = tools = True
     subs_note = ""
+    sub_type = "helper"
     confines_reads = True
 
     kinds = ("bedrock", "api", "vertex")

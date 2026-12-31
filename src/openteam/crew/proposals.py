@@ -9,7 +9,7 @@ import json
 import time
 
 from ..projects import folders as projects
-from ..system.callers import Principal, Refused, _text
+from ..system.callers import Principal, _text, refuse
 from ..system.redact import redact
 from ..system.routes import route
 from . import routines, skill_sources, skills
@@ -17,10 +17,6 @@ from . import routines, skill_sources, skills
 OPEN = 5              # that may wait from one conversation
 ROUTINE_TEXT = 4_000
 SKILL_TEXT = 40_000   # the person has to read it
-
-
-def _refuse(code: str, message: str, status: int = 400, **more):
-    return Refused(code, message, status, **more)
 
 
 class Proposals:
@@ -33,19 +29,19 @@ class Proposals:
         turn, run, room = self._from(p)
         name, said = " ".join(_text(name, "name").split())[:60], _text(text, "text").strip()
         if len(said) > ROUTINE_TEXT:
-            raise _refuse("too_long", f"The task of a routine may have {ROUTINE_TEXT:,} characters.", field="text")
+            raise refuse("too_long", f"The task of a routine may have {ROUTINE_TEXT:,} characters.", field="text")
         targets = self.core.routines.targets()
         to = turn["seat"] if to is None and turn["seat"] != "lead" else None if to in (None, "", "crew") else str(to)
         if to and to.lower() not in {t.lower() for t in targets}:
             if to != turn["seat"]:
-                raise _refuse("invalid", f"There is no member {to!r}.", allowed=targets, field="to")
+                raise refuse("invalid", f"There is no member {to!r}.", allowed=targets, field="to")
             to = None           # a member of this conversation only: the crew does it
         if access not in (None, "read", "ask"):
-            raise _refuse("invalid", "A routine may only read, or ask before each change.", allowed=("read", "ask"))
+            raise refuse("invalid", "A routine may only read, or ask before each change.", allowed=("read", "ask"))
         project = self.core._project(room)
         schedule = routines.check_schedule(when, self.core.routines.clock())
         if self.db.one("SELECT 1 FROM routines WHERE name=? COLLATE NOCASE", name):
-            raise _refuse("bad_name", f"There is a routine named {name!r} already. Choose another name.", field="name")
+            raise refuse("bad_name", f"There is a routine named {name!r} already. Choose another name.", field="name")
         return self._wait("routine", turn, run, project, {"name": name, "text": said, "to": to, "when": schedule, "same": same is True,
                                                           "access": "ask" if access == "ask" and project and run["policy"]["write"] else "read"})
 
@@ -53,13 +49,13 @@ class Proposals:
         turn, run, room = self._from(p)
         said = _text(text, "text")
         if len(said) > SKILL_TEXT:
-            raise _refuse("too_long", f"A proposed skill may have {SKILL_TEXT:,} characters. Leave out what the member finds elsewhere.", field="text")
+            raise refuse("too_long", f"A proposed skill may have {SKILL_TEXT:,} characters. Leave out what the member finds elsewhere.", field="text")
         try:
             shown = self._shown(redact(said), name, about)
         except skill_sources.Trouble as error:
-            raise _refuse("invalid", str(error)) from None
+            raise refuse("invalid", str(error)) from None
         if shown["problem"] or shown["there"] == "OpenTeam":
-            raise _refuse("bad_name", shown["problem"] or f"There is a skill {shown['name']} in OpenTeam already. Choose another name.", field="name")
+            raise refuse("bad_name", shown["problem"] or f"There is a skill {shown['name']} in OpenTeam already. Choose another name.", field="name")
         return self._wait("skill", turn, run, self.core._project(room), {"name": shown["name"], "about": shown["description"], "text": shown["text"]},
                           redact(said) != said)
 
@@ -83,7 +79,7 @@ class Proposals:
             if any(w["kind"] == kind and json.loads(w["data"])["name"].lower() == clean["name"].lower() for w in waiting):
                 return {"proposed": False, "next": "That is proposed already and waits for the person."}
             if len(waiting) >= OPEN:
-                raise _refuse("limit", f"{OPEN} proposals of this conversation wait for the person already.", 429)
+                raise refuse("limit", f"{OPEN} proposals of this conversation wait for the person already.", 429)
             self.db.insert("proposals", kind=kind, data=json.dumps(clean), project=project, by=turn["seat"], room=turn["room"], at=time.time(),
                            cleaned=int(cleaned or any(clean[k] != data[k] for k in data)),
                            seq=self.db.value("SELECT max(seq) FROM messages WHERE room=? AND sender='human'", turn["room"]))
@@ -124,7 +120,7 @@ class Proposals:
         with self.db.tx():
             row = self.db.one("SELECT * FROM proposals WHERE id=?", ident)
             if not row:
-                raise _refuse("not_found", "This proposal is not here any more.", 404)
+                raise refuse("not_found", "This proposal is not here any more.", 404)
             one = self._seen(row)
             if keep and row["kind"] == "routine":
                 self.core.routines.save(Principal("web"), **{k: one[k] for k in ("name", "text", "to", "project", "access", "place", "same", "when")})
@@ -143,5 +139,5 @@ def _list(call):
 @route("POST", r"/api/proposals/(\d+)", "web", here=True)       # not the owner's token: a coding agent works with it, and could say yes to itself
 def _settle(call, ident):
     if not isinstance(call.args.get("keep"), bool):
-        raise _refuse("invalid", "Say true or false.")
+        raise refuse("invalid", "Say true or false.")
     return call.core.proposals.settle(call.p, int(ident), call.args["keep"])

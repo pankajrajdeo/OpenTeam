@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ..engine import prompts
 from ..system import config
-from ..system.callers import Principal, Refused, _text
+from ..system.callers import Principal, _text, refuse
 from ..system.redact import redact
 from ..system.routes import route
 
@@ -39,10 +39,6 @@ TIDY = ("Tidy what the crew remembers about this project. Its lines are above, u
         "- Newer work does not make an older decision wrong. Take a line out as contradicted only when a newer line or the files say the opposite.\n"
         "Then call `remember_rewrite` once with the whole new text and, in `why`, what you changed. The person sees the difference and decides. "
         "If nothing needs a change, do not call it. End with `submit_result`: what you propose, in one or two sentences.")
-
-
-def _refuse(code, message, status=400, **more):
-    return Refused(code, message, status, **more)
 
 
 def bare(line: str) -> str:
@@ -94,7 +90,7 @@ class Memory:
         """What a writer starts from: never a part of the file."""
         text = self.read(project)
         if len(text) >= MAX_FILE:
-            raise _refuse("too_long", "The memory file is too long to change here. Shorten the file on the computer, then try again.")
+            raise refuse("too_long", "The memory file is too long to change here. Shorten the file on the computer, then try again.")
         return text
 
     def _save(self, project, text: str, action: str, by: str = "you", room=None, why=None, seq=None) -> None:
@@ -105,7 +101,7 @@ class Memory:
         if text == before:
             return
         if len(text) > most and len(text) >= len(before):     # a longer file can be shortened line by line
-            raise _refuse("too_long", f"This memory may have {most:,} characters; with that it would have {len(text):,}. Take something out first.")
+            raise refuse("too_long", f"This memory may have {most:,} characters; with that it would have {len(text):,}. Take something out first.")
         self.db.insert("memory_history", project=project, at=time.time(), by_who=by, room=room, action=action, before=before, after=text, why=why, seq=seq)
         self.db.run("DELETE FROM memory_history WHERE project IS ? AND id NOT IN (SELECT id FROM memory_history WHERE project IS ? ORDER BY id DESC LIMIT ?)",
                     project, project, KEPT_VERSIONS)
@@ -119,7 +115,7 @@ class Memory:
         """The person's editor. `seen` is the text that they began with."""
         now = self.read(project)
         if seen is not None and str(seen).strip() != now:
-            raise _refuse("changed", "The memory changed while you were writing. Copy what you wrote, reload, and add it again.", 409)
+            raise refuse("changed", "The memory changed while you were writing. Copy what you wrote, reload, and add it again.", 409)
         old = set(now.splitlines())
         lines = [line.rstrip() for line in str(text or "").splitlines()]
         with self.db.tx():
@@ -130,7 +126,7 @@ class Memory:
         """One line: what the person said themselves, or a proposal that they accepted."""
         line = " ".join(_text(text, "text").split())
         if len(line) > MAX_LINE:
-            raise _refuse("too_long", f"One thing to remember may have {MAX_LINE} characters; this has {len(line)}.")
+            raise refuse("too_long", f"One thing to remember may have {MAX_LINE} characters; this has {len(line)}.")
         with self.db.tx():
             lines = self.read(project).splitlines()
             line = redact(stamped(line, None if by == "you" else by))
@@ -168,12 +164,12 @@ class Memory:
         said = " ".join(_text(text, "text").split())
         why = " ".join(str(why or "").split())[:200]
         if len(said) > MAX_LINE:
-            raise _refuse("too_long", f"One thing to remember may have {MAX_LINE} characters.")
+            raise refuse("too_long", f"One thing to remember may have {MAX_LINE} characters.")
         turn = None if p.scope == "owner" else self.core._turn(p)
         project = self.core._project(self.db.one("SELECT * FROM rooms WHERE id=?", turn["room"])) if turn else self.of(project, folder)
         clean, known = redact(said), self.read(project).splitlines()
         if replaces and bare(replaces) not in map(bare, known):
-            raise _refuse("not_found", "`replaces` is not a line of the memory.", 404, next="Copy the line as it stands, or leave `replaces` out.")
+            raise refuse("not_found", "`replaces` is not a line of the memory.", 404, next="Copy the line as it stands, or leave `replaces` out.")
         with self.db.tx():
             waiting = self.db.all("SELECT text FROM memory_proposals WHERE project IS ? AND rewrite=0", project)
             if bare(clean) in {*map(bare, known), *(bare(w["text"]) for w in waiting)}:
@@ -184,7 +180,7 @@ class Memory:
 
     def _room_for(self, project) -> None:
         if self.db.value("SELECT count(*) FROM memory_proposals WHERE project IS ?", project) >= OPEN:
-            raise _refuse("limit", "Too many proposals wait for the person already.", 429)
+            raise refuse("limit", "Too many proposals wait for the person already.", 429)
 
     def _wait(self, turn: dict | None, project, text: str, why, **more) -> None:
         """Keep a proposal, with what the person should know about where it comes from."""
@@ -201,10 +197,10 @@ class Memory:
         turn = self.core._turn(p)
         project = self.core._run(turn["run"])["policy"].get("tidy")
         if not project:
-            raise _refuse("not_allowed", "Only a tidying run can propose a new text for the whole memory.", 403)
+            raise refuse("not_allowed", "Only a tidying run can propose a new text for the whole memory.", 403)
         said = _text(text, "text").strip()
         if len(said) > MAX_TEXT:
-            raise _refuse("too_long", f"The memory of a project may have {MAX_TEXT} characters; this has {len(said)}.")
+            raise refuse("too_long", f"The memory of a project may have {MAX_TEXT} characters; this has {len(said)}.")
         with self.db.tx():
             self.db.run("DELETE FROM memory_proposals WHERE project IS ? AND rewrite=1", project)
             clean = redact(said)
@@ -230,10 +226,10 @@ class Memory:
         with self.db.tx():
             one = self.db.one("SELECT * FROM memory_proposals WHERE id=?", ident)
             if not one:
-                raise _refuse("not_found", "This proposal is not here any more.", 404)
+                raise refuse("not_found", "This proposal is not here any more.", 404)
             if keep and one["rewrite"]:
                 if self.read(one["project"]) != one["base"]:
-                    raise _refuse("changed", "The memory changed since this was proposed. Drop it and tidy again.", 409)
+                    raise refuse("changed", "The memory changed since this was proposed. Drop it and tidy again.", 409)
                 self._save(one["project"], str(text or one["text"]), "tidied", one["by"], one["room"], one["why"], one["seq"])
             elif keep:
                 self.add(one["project"], text or one["text"], one["by"], one["replaces"], one["room"], "accepted", one["why"], one["seq"])
@@ -254,7 +250,7 @@ class Memory:
         with self.db.tx():
             row = self.db.one("SELECT * FROM memory_history WHERE id=?", ident)
             if not row:
-                raise _refuse("not_found", "This change is not kept any more.", 404)
+                raise refuse("not_found", "This change is not kept any more.", 404)
             now, before, after = (t.splitlines() for t in (self.read(row["project"]), row["before"], row["after"]))
             text = before if now == after else [x for x in now if x in before or x not in after] + [x for x in before if x not in after and x not in now]
             self._save(row["project"], "\n".join(text), "put back")
@@ -294,7 +290,7 @@ class Memory:
     def _put_inside(self, project: str, text: str) -> None:
         path = self._inside_file(project)
         if not path:
-            raise _refuse("not_there", "The memory could not be written into the project's folder. Look whether .openteam there is a link.", 409)
+            raise refuse("not_there", "The memory could not be written into the project's folder. Look whether .openteam there is a link.", 409)
         path.parent.mkdir(exist_ok=True)
         path.write_text("# What the crew remembers\n\n" + text + "\n")
 
@@ -332,9 +328,9 @@ class Memory:
     def tidy(self, project: str) -> dict:
         """A read-only run of the lead that may propose a shorter text."""
         if not self.read(project):
-            raise _refuse("nothing", "Nothing is remembered about this project yet.")
+            raise refuse("nothing", "Nothing is remembered about this project yet.")
         if len(self.read(project)) > MAX_TEXT:
-            raise _refuse("too_long", f"The memory is longer than {MAX_TEXT:,} characters, so a member cannot read all of it. Take lines out first.")
+            raise refuse("too_long", f"The memory is longer than {MAX_TEXT:,} characters, so a member cannot read all of it. Take lines out first.")
         with self.db.tx():
             self.core._set("memory_tidied", {**self.core._setting("memory_tidied", {}), project: time.time()})
         return self.core.start_task(Principal("web"), text=f"Tidy what the crew remembers about {project}.", project=project, access="read", tidy=project)
@@ -361,7 +357,7 @@ class Memory:
         known = config.load()["projects"]
         if project:
             if project not in known:
-                raise _refuse("unknown_project", f"No project {project!r}.", 404, allowed=known)
+                raise refuse("unknown_project", f"No project {project!r}.", 404, allowed=known)
             return project
         here = Path(str(folder)).expanduser().resolve() if folder else None
         fits = [n for n, f in known.items() if here and here.is_relative_to(Path(str(f)).expanduser().resolve())]

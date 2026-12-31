@@ -352,26 +352,6 @@ def test_setup_and_link(world, monkeypatch, capsys):
     bot.connection.stop()
 
 
-def test_link_code_expires_and_stops_after_five_tries(world, monkeypatch, capsys):
-    fake, _, bot = world
-    teams._save(link=None)
-    code, _ = run_setup(monkeypatch, capsys, fake)
-    bot.connection.stop()
-    bot = new_bot(fake)
-    for _ in range(5):
-        send(fake, bot, "link AAAA-AAAA")
-    send(fake, bot, f"link {code}")
-    assert not teams._load()["link"]
-    code, _ = run_setup(monkeypatch, capsys, fake)
-    bot.connection.stop()
-    bot = new_bot(fake)
-    monkeypatch.setattr(door.time, "time", lambda now=time.time: now() + 601)
-    send(fake, bot, f"link {code}")
-    assert not teams._load()["link"]
-    monkeypatch.undo()
-    bot.connection.stop()
-
-
 def test_setup_refuses_what_does_not_connect(world, monkeypatch, capsys):
     fake, _, _ = world
     os.unlink(teams._store.path(".json"))

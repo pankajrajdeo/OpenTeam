@@ -7,7 +7,6 @@ import os
 import queue
 import re
 import shutil
-import signal
 import subprocess
 import threading
 import time
@@ -17,6 +16,7 @@ from dataclasses import replace
 
 from ..agents.adapters import Invalid, NoCopy, TurnResult, TurnSpec, get
 from ..system.config import ConfigError, home
+from ..system.processes import kill_group, start_time
 
 log = logging.getLogger("openteam")
 
@@ -24,51 +24,9 @@ __all__ = ["run_turn", "kill_orphan", "TurnSpec", "TurnResult", "Invalid"]
 
 MAX_LINE = 40_000_000  # a longer output line is dropped
 STDERR_LINES = 60
-GRACE_S = 5.0          # between TERM and KILL
 ENDING_S = 10.0        # between the answer of a CLI that was asked over its input and its own end
 SILENT_S = 600         # a turn without `still_s` ends when nothing at all came for this long; twice as long while a command or tool runs
 LINGER_S = 2.0         # output still open this long after the CLI exited: something it started holds it
-
-
-def _start_time(pid: int) -> float | None:
-    try:
-        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
-                             env={**os.environ, "LC_ALL": "C"}, timeout=10).stdout.strip()
-        return time.mktime(time.strptime(out, "%a %b %d %H:%M:%S %Y")) if out else None
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
-
-
-def _group_alive(pgid: int) -> bool:
-    try:
-        os.killpg(pgid, 0)
-        return True
-    except (ProcessLookupError, PermissionError):  # macOS says EPERM when only zombies are left
-        return False
-
-
-def _kill_group(pgid: int, proc: subprocess.Popen | None = None) -> None:
-    """TERM the whole group, wait, then KILL what is left."""
-    for sig in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(pgid, sig)
-        except (ProcessLookupError, PermissionError):
-            break
-        end = time.monotonic() + GRACE_S
-        while time.monotonic() < end:
-            if proc:
-                proc.poll()  # reap the leader, or it keeps the group alive
-            if not _group_alive(pgid):
-                break
-            time.sleep(0.05)
-        else:
-            continue
-        break
-    if proc:
-        try:
-            proc.wait(timeout=GRACE_S)
-        except subprocess.TimeoutExpired:
-            pass
 
 
 def _left_over(pid: int, pid_started: float) -> bool:
@@ -84,7 +42,7 @@ def _left_over(pid: int, pid_started: float) -> bool:
         return False
     ours = []
     for member in (int(p) for p, group in map(str.split, listed.splitlines()) if int(group) == pid):
-        started = _start_time(member)
+        started = start_time(member)
         try:
             ours.append(started is None or (os.getsid(member) == pid and started >= pid_started - 1))
         except ProcessLookupError:  # it ended just now
@@ -97,11 +55,11 @@ def kill_orphan(pid: int, pid_started: float, marker: str) -> bool:
     else, so the start time and a marker in the command line or environment must both match."""
     if not pid or pid <= 1 or not pid_started or not marker:
         return False
-    started = _start_time(pid)
+    started = start_time(pid)
     if started is None:
         if not _left_over(pid, float(pid_started)):
             return False
-        _kill_group(pid)
+        kill_group(pid)
         return True
     if abs(started - float(pid_started)) > 1:
         return False
@@ -114,7 +72,7 @@ def kill_orphan(pid: int, pid_started: float, marker: str) -> bool:
         return False
     if marker.lower() not in shown.lower():
         return False
-    _kill_group(pid)
+    kill_group(pid)
     return True
 
 
@@ -274,7 +232,7 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
         for thread in threads:
             thread.start()
         if on_start:
-            on_start(proc.pid, _start_time(proc.pid) or float(int(time.time())))
+            on_start(proc.pid, start_time(proc.pid) or float(int(time.time())))
         deadline = time.monotonic() + spec.timeout_s
         exited = ending = None
         silent = False
@@ -325,7 +283,7 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
     finally:
         closed.set()
         outbox.put(None)
-        _kill_group(proc.pid, proc)  # also sweeps up anything the CLI left running
+        kill_group(proc.pid, proc)  # also sweeps up anything the CLI left running
         for thread in threads:
             thread.join(timeout=2)
         for index, pipe in ((1, proc.stdout), (2, proc.stderr)):

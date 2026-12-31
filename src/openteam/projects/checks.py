@@ -15,9 +15,9 @@ import time
 from pathlib import Path
 
 from ..agents import adapters
-from ..engine.runner import _kill_group, _start_time
 from ..system import config
 from ..system.callers import _text
+from ..system.processes import kill_group, start_time
 from ..system.redact import redact
 from ..system.routes import route
 from . import folders as projects
@@ -251,7 +251,7 @@ class ProjectChecks:
         except OSError as error:
             out += str(error).encode()
         else:
-            self.db.update("check_runs", row, pid=proc.pid, pid_started=_start_time(proc.pid))
+            self.db.update("check_runs", row, pid=proc.pid, pid_started=start_time(proc.pid))
 
             def read():
                 try:
@@ -267,7 +267,7 @@ class ProjectChecks:
                 time.sleep(0.05)
             code = proc.poll()
             state = "passed" if code == 0 else "failed" if code is not None else "stopped" if stop.is_set() else "timeout"
-            _kill_group(proc.pid, proc)      # also what it left running
+            kill_group(proc.pid, proc)      # also what it left running
             reader.join(timeout=2)
             if not reader.is_alive():
                 proc.stdout.close()

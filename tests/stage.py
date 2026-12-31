@@ -1,10 +1,13 @@
 """A core with a scheduler and an in-process stand-in for the CLIs, for tests."""
 import contextlib
+import json
 import re
 import subprocess
 import threading
 import time
 import uuid
+
+import pytest
 
 from openteam.agents import adapters
 from openteam.agents.adapters import Invalid, TurnResult
@@ -16,6 +19,7 @@ from openteam.system.callers import OWNER, Principal, Refused
 
 AGENT = Principal("owner", via="mcp")
 WEB, SLACK, TEAMS, TELEGRAM = (Principal(scope) for scope in ("web", "slack", "teams", "telegram"))
+both = pytest.mark.parametrize("chat", [SLACK, TEAMS, TELEGRAM], ids=lambda p: p.scope)      # the same rules for every chat app
 
 
 class FakeAdapters:
@@ -183,3 +187,33 @@ def running(app):
 def git(folder, *args):
     return subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True,
                           capture_output=True, text=True).stdout
+
+
+def configure(home, repo, **tables):
+    lines = [f'[projects]\nsite = "{repo}"']
+    for table, values in tables.items():
+        lines.append(f"[{table}]\n" + "\n".join(f"{k} = {json.dumps(v)}" for k, v in values.items()))
+    home.mkdir(exist_ok=True)
+    (home / "config.toml").write_text("\n".join(lines))
+
+
+def refused(code, call, *args, **kwargs):
+    with pytest.raises(Refused) as caught:
+        call(*args, **kwargs)
+    assert caught.value.code == code, caught.value.message
+    return caught.value
+
+
+def lead_act(stage, seats, seen=None, **more):
+    def act(seat, spec, tools):
+        if seat != "lead":
+            return f"finding of {seat}"
+        if "ended:" in spec.prompt:
+            return "The team found it."
+        try:
+            started = tools.start_team(task="look into it", project="site", seats=seats, **more)
+            return f"started {started['room']}"
+        except Refused as error:
+            tools.core.record_refusal(tools.p, error)
+            return f"refused {error.code}: {error.next}"
+    return act

@@ -20,6 +20,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `crew/members.py` | `core.crew`: named members, which agents may be used, who leads, and the check of seats (`_roster`) |
 | `crew/saved_teams.py` | Saved teams: the list, who may be in them, the ways of working and the questions to the person (see Saved teams). `channels/teams.py` is Microsoft Teams |
 | `crew/tasks.py` | Shared work: the crew of a project, its lead, and the list of tasks (see Shared work) |
+| `crew/handout.py` | The part of `Tasks` that starts tasks, reminds, and wakes the lead |
+| `crew/joining.py` | The part of `Tasks` that joins finished work, and `bring` and `settle` between the crew's copy and the project |
 | `crew/proposals.py` | Routines and skills that a member proposes, until the person says yes or no |
 | `crew/standing.py` | Commands that the person allowed every time for one routine |
 | `crew/terminal.py`, `crew/used.py`, `crew/progress.py` | A task that the person's own terminal session does; what the work used; the one line on how far it is |
@@ -29,7 +31,7 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `agents/adapters/` | One file per harness: argv, stdin, env, output parsing, model list, abilities, sign-in, registration. The only place with the names ([ADAPTERS.md](ADAPTERS.md)) |
 | `agents/tools.py`, `agents/signin.py`, `agents/foreign.py`, `agents/bring.py` | Tool servers of the person (see Tool servers and skills) |
 | `crew/skills.py`, `crew/skill_sources.py`, `crew/giving.py` | Skills, where new ones come from, and who has what |
-| `engine/runner.py` | Process groups, streaming, timeout, cancel, orphan cleanup |
+| `engine/runner.py` | One turn: streaming, timeout, cancel, orphan cleanup |
 | `projects/preview.py` | What the page shows of a file (see Files on the page) |
 | `engine/backs.py` | `core.backs`: going back to a point, undoing that, and what is set aside (see Going back) |
 | `engine/branches.py` | `core.branches`: a branch of a conversation from a point, the two compared, and the branch kept (see Branches) |
@@ -51,6 +53,8 @@ Read [DESIGN.md](DESIGN.md) first. This file fixes the interfaces between module
 | `system/install.py`, `__main__.py` | launchd, client registration, doctor, command line |
 | `system/config.py` | `config.toml`, defaults, paths |
 | `system/callers.py` | `Principal` (who calls), `Refused` (the answer no), and the checks of a text and a number. It uses no other module |
+| `system/client.py` | How the command line asks the running daemon (`get`, `post`, `request`, `Failed`), and `printable` |
+| `system/processes.py` | `start_time(pid)` and `kill_group(pgid, proc)`, for turns, checks and the commands of routines. It uses no other module |
 
 ## Adapters and runner
 
@@ -208,7 +212,7 @@ Teams, members and coding agents share one set of names: `core.crew.name_free`. 
 
 `GET /api/state` has `teams` (for the page: members with what they work with now, and `problem` when it cannot start), and a run in `GET /api/rooms/ID` has `team` `{way, phase, ...}`. `projects.changed`, `states.of_run` and `states.take_back` are the parts of `/changes` and `/undo` that a team uses too.
 
-## Shared work (`crew/tasks.py`)
+## Shared work (`crew/tasks.py`, `handout.py`, `joining.py`)
 
 `plan_tasks` puts tasks into the table `tasks`; from then on `Tasks.tick`, in a thread of the scheduler, starts, joins and wakes. The run of the lead stays open while `holds` says so.
 

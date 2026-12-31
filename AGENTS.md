@@ -6,7 +6,7 @@ Read before you change something:
 
 | For | Read |
 |---|---|
-| What is done, what is being built, what comes next | [docs/TRACKER.md](docs/TRACKER.md) |
+| What works, what is not tested yet, what comes next | [docs/TRACKER.md](docs/TRACKER.md) |
 | What it does and why | [docs/DESIGN.md](docs/DESIGN.md) |
 | The interfaces between modules, all routes and tables | [docs/INTERNALS.md](docs/INTERNALS.md). Update it in the same commit when an interface changes |
 | The page | [docs/FRONTEND.md](docs/FRONTEND.md). It is binding: words, look, movement, access, and the checks before a change is finished |
@@ -24,10 +24,10 @@ The back end is `src/openteam/`, one package for each concern. `engine/core.py` 
 | `server/` | The ways in: `http.py` (page, `/api`, `/mcp`), `mcp.py` (the tools), `bridge.py` (`openteam stdio`), `remote.py` (phones), `voice.py` |
 | `channels/` | `slack.py`, `teams.py` (with `teams_places.py` for its channels), `telegram.py`: a separate process each, clients of the local HTTP API. `project_channel.py` is a channel that belongs to a project, `door.py` is what they share, `settings.py` the page's part |
 | `engine/` | `core.py` (the one door: who may do what, the transaction rule, writing rows), and what it does by subject: `work.py` (start, continue, stop), `runs.py`, `turns.py`, `questions.py`, `seat_tools.py`, `conversations.py`, `reading.py`, `posts.py` (to a chat app), `sessions.py` (tokens). `scheduler.py` (threads for turns), `runner.py` (one CLI process from start to end), `prompts.py` with `instructions/`, `db.py`, `approvals.py`, `steps.py` |
-| `crew/` | How members and people work together: `members.py` (the named members, and the check of seats), `tasks.py` (shared work), `peers.py` (messages between tasks), `terminal.py` (a task in the person's own terminal), `progress.py`, `used.py`, `proposals.py` (routines and skills a member proposes), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `standing.py` (what a routine may run without asking), `memory.py`, `recall.py`, `skills.py`, `skill_sources.py`, `giving.py`, `desk/` (channel agents) |
+| `crew/` | How members and people work together: `members.py` (the named members, and the check of seats), `tasks.py` (shared work, with `handout.py`: who starts when, and `joining.py`: git, and bringing the result in), `peers.py` (messages between tasks), `terminal.py` (a task in the person's own terminal), `progress.py`, `used.py`, `proposals.py` (routines and skills a member proposes), `saved_teams.py`, `findings.py`, `orders.py`, `routines.py`, `standing.py` (what a routine may run without asking), `memory.py`, `recall.py`, `skills.py`, `skill_sources.py`, `giving.py`, `desk/` (channel agents) |
 | `projects/` | `folders.py` (git, separate copies, the state of a folder, changes), `checks.py`, `pulls.py`, `pullwatch.py`, `links.py`, `github.py`, `files.py`, `preview.py`, `search.py` |
 | `agents/` | `adapters/` (one file for each CLI: everything the rest knows about it; `base.py` is the contract, `__init__.py` the list), `accounts.py`, `tools.py`, `signin.py`, `bring.py` and `foreign.py` (tool servers) |
-| `system/` | `callers.py` (who calls, and `Refused`), `config.py`, `routes.py`, `redact.py`, `install.py`, `app.py` (the Mac app, with its Swift in `macapp/`), `watch.py` |
+| `system/` | `callers.py` (who calls, `Refused` and `refuse`), `client.py` (the command line asks the daemon), `processes.py` (process groups), `config.py`, `routes.py`, `redact.py`, `install.py`, `app.py` (the Mac app, with its Swift in `macapp/`), `watch.py` |
 
 The front end is `src/openteam/web/`:
 
@@ -39,7 +39,7 @@ The front end is `src/openteam/web/`:
 | `styles/` | One file for each view or part, and the tokens |
 | `voice/`, `assets/` | Dictation; icons, fonts and vendored libraries |
 
-Tests are in `tests/`: `stage.py` is a core and scheduler with in-process turns, `fakes/` holds stand-ins for the CLIs (their directives are listed in `fake.py`), and `test_conformance.py` is the contract that runs for every adapter.
+Tests are in `tests/`: `conftest.py` has the common fixtures, `stage.py` is a core and scheduler with in-process turns, `fakes/` holds stand-ins for the CLIs (their directives are listed in `fake.py`), and `test_conformance.py` is the contract that runs for every adapter.
 
 **Where new things go.** A new operation: a module in the package of its concern, with a class that gets the core, and its routes in the same file with `@route`; add it to the import line in `server/http.py`. A new view: a file in `views/` and one in `styles/`. No file above 800 lines: split it by concern first. Nothing named `utils`, `helpers` or `common`.
 

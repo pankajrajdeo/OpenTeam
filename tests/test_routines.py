@@ -5,8 +5,7 @@ import time
 from datetime import datetime
 
 import pytest
-from stage import SLACK, WEB, Stage, git, until
-from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+from stage import SLACK, WEB, Stage, configure, git, refused, until
 
 from openteam.agents.adapters import TurnResult
 from openteam.crew import goals, skills

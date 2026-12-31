@@ -14,15 +14,11 @@ from functools import cache
 from pathlib import Path
 
 from ..system import config
-from ..system.callers import OWNER, Refused
+from ..system.callers import OWNER, refuse
 from ..system.routes import route
 
 MAX_DIFF = 400_000
 NAME = re.compile(r"[A-Za-z0-9][\w.\-]{0,47}")
-
-
-def refuse(code: str, message: str, status: int = 400, **more):
-    return Refused(code, message, status, **more)
 
 
 # Settings that name a program. In a repository's own configuration an agent, or whoever made the folder, could have put one.

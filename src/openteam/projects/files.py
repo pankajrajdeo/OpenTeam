@@ -19,7 +19,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from ..system import config
-from ..system.callers import Refused, _text
+from ..system.callers import _text, refuse
 from ..system.routes import Download, route
 
 MAX_FILE = 50_000_000
@@ -30,10 +30,6 @@ PER_TURN = 60               # pictures and files that one turn may show
 UNUSED_S = 86400            # an upload that no message took is deleted after a day
 PICTURES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
 SECRET = re.compile(r"^(\.env.*|\.netrc|\.npmrc|\.pypirc|id_[a-z0-9]+|.*\.(pem|key|p12|pfx|keychain-db))$", re.I)
-
-
-def refuse(code: str, message: str, status: int = 400, **more):
-    return Refused(code, message, status, **more)
 
 
 def picture(head: bytes) -> str | None:

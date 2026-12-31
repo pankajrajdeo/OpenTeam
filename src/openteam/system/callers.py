@@ -25,6 +25,10 @@ class Refused(Exception):
         return out
 
 
+def refuse(code: str, message: str, status: int = 400, **more) -> Refused:
+    return Refused(code, message, status, **more)
+
+
 @dataclass(frozen=True)
 class Principal:
     scope: str                  # owner | lead | seat | web | one of CHATS

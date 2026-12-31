@@ -1,7 +1,6 @@
 """Reading in order: the member only sorts parts of the diff, so nothing can be hidden or made up by an order."""
 import pytest
-from stage import WEB, git
-from test_core import configure, home, refused, repo, stage  # noqa: F401  fixtures
+from stage import WEB, configure, git, refused
 
 from openteam.crew import orders
 from openteam.projects import folders as projects

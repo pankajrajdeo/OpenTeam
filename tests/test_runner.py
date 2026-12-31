@@ -8,13 +8,14 @@ import pytest
 
 from openteam.engine import runner
 from openteam.engine.runner import TurnSpec, kill_orphan, run_turn
+from openteam.system import processes
 
 
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTEAM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("FAKE_STATE", str(tmp_path))
-    monkeypatch.setattr(runner, "GRACE_S", 1.0)
+    monkeypatch.setattr(processes, "GRACE_S", 1.0)
 
 
 def turn(tmp_path, harness, prompt="hello", **kw):
@@ -90,7 +91,7 @@ def test_missing_binary(tmp_path, monkeypatch):
 def test_kill_orphan_finds_what_a_dead_cli_left(tmp_path):
     leader = subprocess.Popen(["/bin/sh", "-c", "sleep 60 & echo $!"], start_new_session=True, stdout=subprocess.PIPE, text=True)
     child = int(leader.stdout.readline())
-    started = runner._start_time(child)  # from ps, as for a real turn: on Linux it can be two seconds behind the clock
+    started = processes.start_time(child)  # from ps, as for a real turn: on Linux it can be two seconds behind the clock
     leader.wait()
     try:
         assert not kill_orphan(leader.pid, started + 100, "openteam")
@@ -129,7 +130,7 @@ def test_kill_orphan_checks_identity(tmp_path):
     proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "openteam-marker"],
                             start_new_session=True)
     try:
-        started = runner._start_time(proc.pid)
+        started = processes.start_time(proc.pid)
         assert not kill_orphan(proc.pid, started - 100, "openteam-marker")
         assert not kill_orphan(proc.pid, started, "something-else")
         assert proc.poll() is None
