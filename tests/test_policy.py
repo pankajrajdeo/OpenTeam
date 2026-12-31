@@ -67,7 +67,7 @@ def test_a_folder_that_the_system_blocks_is_refused_at_once(stage, repo, monkeyp
     monkeypatch.setattr(folders.os, "scandir", hangs)
     monkeypatch.setattr(folders.blocked, "__defaults__", (0.1,))
     problem = refused("folder_blocked", stage.team, repo, "a")
-    assert "openteamd" in problem.message and "Allow" in problem.next
+    assert "OpenTeam" in problem.message and "Allow" in problem.next
     refused("folder_blocked", stage.team, repo, "a")
     answer.set()
     until(lambda: folders.blocked(str(repo)) is None)
@@ -75,7 +75,7 @@ def test_a_folder_that_the_system_blocks_is_refused_at_once(stage, repo, monkeyp
     def denied(folder):
         raise PermissionError(1, "Operation not permitted")
     monkeypatch.setattr(folders.os, "scandir", denied)
-    assert "Operation not permitted" in refused("folder_blocked", stage.team, repo, "a").message
+    assert str(repo) in refused("folder_blocked", stage.team, repo, "a").message
 
 
 def test_same_request_runs_once(stage, repo):

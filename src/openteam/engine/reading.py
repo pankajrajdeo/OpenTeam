@@ -10,7 +10,7 @@ from ..agents import tools as toolbox
 from ..crew.members import SEAT_FIELDS
 from ..crew.memory import TO_PERSON
 from ..projects import folders as projects
-from ..projects.folders import blocked
+from ..projects.folders import blocked, macos_decides
 from ..projects.opening import OPEN
 from ..system import config
 from ..system.callers import Principal, Refused, _int
@@ -246,7 +246,7 @@ class Reading:
         until = {g["project"]: g["expires"] for g in self.core.grants() if g["write"] and g["door"] == p.scope}
         return {"version": __version__, "me": {"scope": p.scope},
                 "projects": [{"name": n, "write": self.core._may_write(p.scope, n), "until": until.get(n), "own": n in own, "checks": [c["name"] for c in config.project(n)["checks"]], "folder": str(f) if p.scope not in CHATS else None,
-                              "blocked": blocked(str(Path(str(f)).expanduser().resolve()), 0.5)}
+                              "blocked": (reason := blocked(str(Path(str(f)).expanduser().resolve()), 0.5)), "allow": macos_decides(reason)}
                              for n, f in loaded["projects"].items()],
                 "harnesses": {name: {**{k: s[k] for k in ("ok", "version", "reason")}, "off": bool(s.get("off")), "subs": self.core.adapters.subs(name), "tools": self.core.adapters.tools(name), **self.core.adapters.kind(name)}
                               for name, s in self.core._agents().items()},

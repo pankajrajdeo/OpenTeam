@@ -16,6 +16,7 @@ from .preview import inside
 OPEN = "/usr/bin/open" if sys.platform == "darwin" else None
 TEXTS = {".txt", ".md", ".csv", ".tsv"}
 MARKS = {".pdf": b"%PDF-", ".docx": b"PK\x03\x04", ".xlsx": b"PK\x03\x04", ".pptx": b"PK\x03\x04"}
+PRIVACY = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"      # Privacy & Security > Files and Folders
 FINDER = "Show it in the Finder instead."
 
 
@@ -33,6 +34,14 @@ def opens(path: Path) -> bool:
 
 def _run(*args: str) -> int:
     return subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15).returncode
+
+
+@route("POST", "/api/open-permissions", "web", here=True)
+def _permissions(call):
+    """The page of System Settings where a folder is switched on for OpenTeam. Nothing of the request goes into the command."""
+    if not OPEN or _run(OPEN, PRIVACY):
+        raise Refused("not_opened", "System Settings did not open. Open it yourself: Privacy & Security, then Files and Folders.", 409)
+    return {"opened": True}
 
 
 @route("POST", "/api/open", "web", here=True)

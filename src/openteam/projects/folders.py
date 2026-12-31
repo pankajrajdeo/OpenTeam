@@ -1,6 +1,7 @@
 """Projects: the folders that agents work in, their branches, separate copies of them, and what changed there."""
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -355,12 +356,21 @@ def blocked(folder: str, seconds: float = 3) -> str | None:
         thread.start()
     thread.join(seconds)
     if not found:
-        return (f"The system does not let OpenTeam read {folder} yet. macOS is probably showing a prompt about "
-                "`openteamd` on the computer's screen.")
+        return (f"macOS has not let OpenTeam read {folder} yet. It is probably asking you now: click Allow in the question that names OpenTeam."
+                if sys.platform == "darwin" else f"The system does not let OpenTeam read {folder} yet.")
+    if isinstance(found[0], FileNotFoundError):
+        return f"The folder {folder} is not there any more."
+    if found[0] and found[0].errno == errno.EPERM and sys.platform == "darwin":      # a file's own rights give EACCES
+        return f"macOS has not allowed OpenTeam to read {folder}."
     return f"OpenTeam may not read {folder}: {found[0].strerror}." if found[0] else None
 
 
-BLOCKED_NEXT = ("The user has to click Allow on that prompt, or switch the folder on for openteamd in System Settings > "
+def macos_decides(reason: str | None) -> bool:
+    """Is that a permission that the person gives in System Settings?"""
+    return bool(reason) and reason.startswith("macOS ")
+
+
+BLOCKED_NEXT = ("The user has to click Allow in that question, or switch the folder on for OpenTeam in System Settings > "
                 "Privacy & Security > Files and Folders. Then try again. Do not work around it.")
 
 
