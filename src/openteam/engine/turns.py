@@ -281,8 +281,9 @@ class Turns:
             if status == "session_lost":
                 if turn["session_id"]:
                     self._lose_session(turn, error)
-                    self.core._turn_state(turn_id, "queued", session_id=None, tree=None)
-                    return
+                    if not result.began:
+                        self.core._turn_state(turn_id, "queued", session_id=None, tree=None)
+                        return
                 status = "failed"
             if status == "done" and not submitted and not result.text.strip():
                 status, error = "failed", "it returned an empty answer"

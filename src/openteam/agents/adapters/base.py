@@ -59,6 +59,7 @@ class TurnResult:
     error: str | None = None
     denied: list[str] = field(default_factory=list)
     mcp_connected: bool | None = None
+    began: bool = False         # with "session_lost": work was done before that, so the turn must not simply be run again
 
 
 class Invalid(Exception):
@@ -113,6 +114,14 @@ def classify(message: str) -> str:
     return "failed"
 
 
+# What the saved history of a session holds and the model refuses each time: a thinking block whose signature does not fit, a
+# picture or file that cannot be read, a call without its result, or more than fits. No later turn of that session can succeed.
+SPOILED = re.compile(r"signature.{0,40}thinking|thinking.{0,40}(signature|cannot be modified)|encrypted.content.{0,60}(could not|invalid)|invalid_encrypted_content"
+                     r"|could not process (image|pdf|document)|(image|pdf|media|audio)( data| file)?\b.{0,60}(not valid|corrupted|malformed|not represent a valid|unsupported)"
+                     r"|image (exceeds|dimensions exceed)|tool_(use|result).{0,80}without|unexpected .?tool_use_id|subscription_sharing_unsupported_capability"
+                     r"|prompt is too long|ran out of room in the model|exceeds? the context window|context.length.exceeded", re.I | re.S)
+
+
 def _add(*values):
     return None if any(v is None for v in values) else sum(values)
 
@@ -158,6 +167,7 @@ class Parser:
         self.usage: dict = {}
         self.finished = False
         self.abort = False
+        self.began = not spec.session_id   # did it do anything yet, in a session that was there before?
 
     def feed(self, line: str) -> None:
         try:
@@ -183,6 +193,7 @@ class Parser:
 
     def step(self, key, kind=None, title=None, state=None, *, picture=None, parent=None, **detail) -> None:
         """Tell about a step, or how one with the same key goes on. `picture` is bytes or a path."""
+        self.began = self.began or kind not in (None, "say", "think", "plan")
         given = {"key": str(key), "kind": kind, "title": title, "state": state, "picture": picture, "parent": parent, "detail": detail}
         self.on_step({k: v for k, v in given.items() if v})
 
@@ -246,9 +257,11 @@ class Parser:
                 error = "the seat tool server did not connect"
             else:
                 status, error = "done", None
+        if status == "failed" and SPOILED.search(error or ""):
+            status, error = "session_lost", f"it holds something that the model does not take any more: {error}"
         return TurnResult(status=status, text=self.text[:MAX_TEXT], session_id=self.session_id,
                           model_used=self.model, usage=self.usage, error=error, denied=self.denied,
-                          mcp_connected=self.mcp)
+                          mcp_connected=self.mcp, began=self.began)
 
 
 class Registration(NamedTuple):

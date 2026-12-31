@@ -123,6 +123,14 @@ def test_a_lost_session_is_reported(tmp_path, harness):
 
 
 @every
+@pytest.mark.parametrize("error", ["400 messages.3.content.0: Invalid `signature` in `thinking` block", "The file or media data is empty, corrupted, or malformed."])
+def test_a_session_that_can_never_go_on_is_lost(tmp_path, harness, error):
+    result, _ = turn(tmp_path, harness, f"[[fake error={error}]]", session_id=SID)
+    assert result.status == "session_lost" and not result.began
+    assert turn(tmp_path, harness, f"[[fake error={error}]]")[0].began, "a new session is not started over without end"
+
+
+@every
 def test_a_missing_tool_server_is_not_hidden(tmp_path, harness):
     result, _ = turn(tmp_path, harness, "[[fake nomcp]]")
     assert result.mcp_connected is not True and (result.status == "failed" or result.mcp_connected is None)

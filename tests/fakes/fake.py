@@ -21,7 +21,7 @@ Directives are written anywhere in the prompt, or in the variable FAKE_CLI (ever
     [[fake edit=PATH]]            the same for writing "new" into a file
     [[fake tool=NAME {json}]]     call a tool on the seat MCP server over HTTP (may repeat)
     [[fake:codex answer=x]]       only for that harness (claude, codex, agy, copilot)
-    [[fake error=text]]           claude: end with this error
+    [[fake error=text]]           end with this error
 
 Logins and limits (accounts.py). A login folder may hold `fake-used` (percent, else FAKE_USED or 41) and `fake-account`
 (an email). `auth login` of claude waits for the code "good"; `codex login` ends after FAKE_LOGIN_S seconds, or waits
@@ -543,7 +543,7 @@ def copilot(argv):
     event("assistant.turn_start", turnId="0")
     work()
     if fail(found):
-        event("session.error", errorType="quota" if "quota" in found else "authentication", message=fail(found))
+        event("session.error", errorType="quota" if "quota" in found else "authentication" if "auth" in found else "query", message=fail(found))
         end(1)
     if "deny" in found:
         event("permission.requested", requestId="p1", permissionRequest={"kind": found["deny"]})
