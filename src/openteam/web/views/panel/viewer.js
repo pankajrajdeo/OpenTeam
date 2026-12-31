@@ -4,7 +4,8 @@
 //   fileContext(room, files)     for markdown(text, ...): file names open the viewer, pictures of the message are shown
 //   thumb(file, { onRemove })    an upload in the message box; upload(file, onProgress) sends it
 import { h, icon } from '../../parts/element.js';
-import { PICTURES, ending, kindName, shownName, size } from './file-names.js';
+import { size } from '../../parts/words.js';
+import { PICTURES, ending, kindName, shownName } from './file-names.js';
 import { openFile } from './files.js';
 
 export { openFile };

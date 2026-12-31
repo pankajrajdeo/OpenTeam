@@ -1,4 +1,4 @@
-// The tab "Crew": who is here, what each one does now, its last steps and sub-agents while they go on, and how full its memory is.
+// The tab "Team": who is here, what each one does now, its last steps and sub-agents while they go on, and how full its memory is.
 import { $, h } from '../../parts/element.js';
 import { bar } from '../../parts/bar.js';
 import { button, copyButton, linkButton } from '../../parts/button.js';
@@ -6,7 +6,7 @@ import { named } from '../../parts/path.js';
 import { face } from '../../parts/face.js';
 import { keyed } from '../../parts/keyed.js';
 import { meter } from '../../parts/meter.js';
-import { count, label, list, ticking, tokens, visible, when } from '../../parts/words.js';
+import { count, label, list, ticking, tokens, visible, when, who, capital } from '../../parts/words.js';
 import { state } from '../../parts/state.js';
 import { panelId } from '../../app/address.js';
 import { app } from '../../app/state.js';
@@ -48,7 +48,7 @@ export function room(one) {
   const { used, of } = one.turns.findLast(({ t }) => t.usage?.room)?.t.usage.room ?? {};
   if (!of) return '';
   const part = Math.min(100, Math.round(100 * used / of));
-  return h('div', { class: 'room-used' }, meter('Room for this conversation', part, `${part}% used`), part >= 80 ? h('p', { class: 'small' }, `Nearly full. ${label(one.name)} will go on with a summary.`) : '');
+  return h('div', { class: 'room-used' }, meter('Room for this conversation', part, `${part}% used`), part >= 80 ? h('p', { class: 'small' }, `Nearly full. ${capital(who(one.name))} will go on with a summary.`) : '');
 }
 
 async function writeTo(name) {
@@ -58,10 +58,10 @@ async function writeTo(name) {
   write(new RegExp(`@${name}\\b`, 'i').test(text) ? text : `@${name} ${text}`);
 }
 
-// A member alone in its room can be stopped by itself; in a team "Stop" would end the work of the others too.
+// A member alone in its room can be stopped by itself; in a group "Stop" would end the work of the others too.
 export function actOf(one) {
   const run = one.now && active(one.now.r);
-  return run && one.now.r.seats.length === 1 ? button(`Stop ${label(one.name)}`, () => stop(one.now.r.room.id, run.id), { class: 'low' })
+  return run && one.now.r.seats.length === 1 ? button(`Stop ${who(one.name)}`, () => stop(one.now.r.room.id, run.id), { class: 'low' })
     : ['lead', 'crew'].includes(one.name) ? '' : button(`Write to ${label(one.name)}`, () => writeTo(one.name), { class: 'low' });
 }
 
@@ -109,7 +109,7 @@ function card(name) {
     steps.hidden = !shown.length;
     const full = room(one);
     keyed(foot, [...(full ? [{ key: 'room', sign: full.textContent, make: () => full }] : []),
-      ...(at ? [{ key: 'all', sign: String(all.length), make: () => h('p', { class: 'small' }, linkButton(`All work of ${label(name)}`, see, { 'data-open': panelId('member', at.r.room.id, name) })) }] : [])]);
+      ...(at ? [{ key: 'all', sign: String(all.length), make: () => h('p', { class: 'small' }, linkButton(`All work of ${who(name)}`, see, { 'data-open': panelId('member', at.r.room.id, name) })) }] : [])]);
   } };
 }
 
@@ -119,16 +119,16 @@ export function crewPanel() {
     lookAtTodo();
     const all = crew();
     const busy = rooms().filter(active);
-    const names = all.filter((one) => one.now).map((one) => label(one.name));
+    const names = all.filter((one) => one.now).map((one) => who(one.name));
     const folder = projectRoom()?.room.cwd;
     const today = app.me?.usage_today;
     keyed(box, [
-      ...(names.length > 1 ? [{ key: 'several', sign: names.join(), make: () => h('div', { class: 'several' }, state('doing', `${list(names)} are at work`), button('Stop all', () => busy.forEach((r) => stop(r.room.id, active(r).id)), { class: 'low' })) }] : []),
+      ...(names.length > 1 ? [{ key: 'several', sign: names.join(), make: () => h('div', { class: 'several' }, state('doing', `${capital(list(names))} are at work`), button('Stop all', () => busy.forEach((r) => stop(r.room.id, active(r).id)), { class: 'low' })) }] : []),
       ...all.map((one) => ({ key: `member ${one.name}`, sign: face(one.name).className, make: () => { const made = card(one.name); cards.set(one.name, made); return made.el; } })),
       ...(folder ? [{ key: 'folder', sign: folder, make: () => h('section', { class: 'about-all' }, h('h3', {}, named('folder', 'Folder')), h('div', { class: 'command' }, h('code', {}, folder), copyButton(folder))) }] : []),
       ...(today?.runs ? [{ key: 'today', sign: JSON.stringify(today), make: () => h('section', { class: 'about-all' }, h('h3', {}, 'All conversations today'), h('p', { class: 'quiet small' }, `${count(today.runs, 'task')}${tokens(today) ? `. Tokens: ${tokens(today)}` : ''}.`)) }] : [])]);
     all.forEach((one) => cards.get(one.name).update(one));
   };
-  hooks.showPanel({ id: 'crew', title: 'Crew', tab: 'crew', draw: (box) => { box.classList.add('crew-view', 'flush'); update(box); }, update });
+  hooks.showPanel({ id: 'crew', title: 'Team', tab: 'crew', draw: (box) => { box.classList.add('crew-view', 'flush'); update(box); }, update });
 }
 hooks.panels.crew = crewPanel;

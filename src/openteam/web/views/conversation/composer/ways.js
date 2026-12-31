@@ -3,7 +3,7 @@ const NS = 'http://www.w3.org/2000/svg';
 
 // words, sentence, squares [x, y, full], lines
 export const WAYS = {
-  share: ['The crew decides', 'One leads, splits it up and asks the others.', [[2, 10, 1], [48, 1, 1], [48, 19, 1]], 'M14 15h12M44 6H34q-8 0-8 9t8 9h10'],
+  share: ['The team decides', 'One leads, splits it up and asks the others.', [[2, 10, 1], [48, 1, 1], [48, 19, 1]], 'M14 15h12M44 6H34q-8 0-8 9t8 9h10'],
   relay: ['One after another', 'Plan, then the work, then the check.', [[1, 10], [25, 10, 1], [49, 10]], 'M14 15h7M19 13l2 2-2 2M38 15h7M43 13l2 2-2 2'],
   review: ['Build and review', 'One builds, and what the others find is repaired.', [[2, 10, 1], [48, 10]], 'M16 11h27M40 8l3 3-3 3M44 20H17M20 17l-3 3 3 3'],
   deliberation: ['Check each other', 'Everyone answers, then checks the others.', [[2, 10], [48, 10]], 'M17 15h26M20 12l-3 3 3 3M40 12l3 3-3 3'],

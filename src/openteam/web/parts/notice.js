@@ -3,7 +3,7 @@ import { h, icon } from './element.js';
 import { button } from './button.js';
 
 export const note = (words, ...actions) => h('div', { class: 'note' }, h('p', {}, words), actions);
-export const goodNote = (words, ...actions) => h('div', { class: 'note good' }, icon('done'), h('p', {}, words), actions);
+const goodNote = (words, ...actions) => h('div', { class: 'note good' }, icon('done'), h('p', {}, words), actions);
 export const badNote = (words, ...actions) => h('div', { class: 'note bad', role: 'alert' }, icon('warn'), h('p', {}, words), actions);
 // What could not be loaded or done, with the way to try it once more.
 export const failed = (error, again) => badNote(error?.message ?? String(error), again ? button('Try again', again) : '');

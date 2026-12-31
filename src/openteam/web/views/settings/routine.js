@@ -105,7 +105,7 @@ export function editRoutine(routine, done) {
   },
   field('Name', h('input', { name: 'name', value: r.name ?? '', required: true, maxlength: 60, autocomplete: 'off', dir: 'auto', placeholder: 'Morning check…' })),
   field('What to do', h('textarea', { name: 'text', required: true, rows: 3, maxlength: 20000, dir: 'auto', placeholder: 'Run the tests and tell me what fails and why…' }, r.text ?? '')),
-  h('div', { class: 'two-up' }, field('Who does it', select('to', r.to, [['', 'The crew'], ...people.map((n) => [n, label(n)])])), field('Project', project)),
+  h('div', { class: 'two-up' }, field('Who does it', select('to', r.to, [['', 'The team'], ...people.map((n) => [n, label(n)])])), field('Project', project)),
   h('div', { class: 'two-up' }, field('How often', every), Object.values(times)),
   inProject, postBox, more,
   h('p', { class: 'quiet small' }, 'It runs while this computer is on. When it needs your yes or an answer, it waits for you.'),

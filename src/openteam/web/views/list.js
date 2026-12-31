@@ -1,7 +1,7 @@
 // The list at the left: what waits for the person, then the projects with their conversations; what is searched for; what is archived.
 import { $, h, icon } from '../parts/element.js';
 import { iconButton, plainButton } from '../parts/button.js';
-import { ago, label, list } from '../parts/words.js';
+import { ago, label, list, everyone, capital } from '../parts/words.js';
 import { keyed } from '../parts/keyed.js';
 import { pick } from '../parts/menu.js';
 import { bones, failed } from '../parts/notice.js';
@@ -26,7 +26,7 @@ function says(t) {
   if (t.asks) return state('yours', t.asks > 1 ? `${t.asks} things to allow` : 'Waits for your yes');
   if (t.state === 'needs_input') return state('yours', 'Waits for your answer');
   if (t.yours) return state('yours', t.yours > 1 ? `${t.yours} tasks wait for you` : 'A task waits for you');
-  if (t.state === 'running') return state('doing', t.busy.length > 2 ? `${t.busy.length} at work` : `${list(t.busy.map(label))} ${t.busy.length === 1 ? 'works' : 'work'}`);
+  if (t.state === 'running') return state('doing', t.busy.length > 2 ? `${t.busy.length} at work` : `${capital(everyone(t.busy))} ${t.busy.length === 1 ? 'works' : 'work'}`);
   if (STATES[t.state]) return state(...STATES[t.state]);
   return fresh(t) ? h('span', { class: 'st' }, 'New answer') : null;
 }
@@ -55,7 +55,7 @@ function talkRow(t) {
   return row({ id: t.id, title: t.name, at: t.at, bold: fresh(t), under: now || more.length ? h('span', { class: 'under' }, now ?? '', more) : null });
 }
 
-// What the crew proposes and nobody has decided yet. It has no conversation, so its row leads to where it is decided.
+// What the team proposes and nobody has decided yet. It has no conversation, so its row leads to where it is decided.
 function proposals() {
   const { me } = app;
   const one = (n, href, single, many, from) => {
@@ -63,11 +63,11 @@ function proposals() {
     return n ? [{ key: single, sign: title, make: () => h('li', { class: 'item' }, h('a', { class: 'talk', href }, h('span', { class: 'cut' }, title), h('span', { class: 'under' }, state('yours', from)))) }] : [];
   };
   return [
-    ...one(me?.proposals, '#settings=memory', 'Something to remember', 'things to remember', 'Proposed by the crew'),
+    ...one(me?.proposals, '#settings=memory', 'Something to remember', 'things to remember', 'Proposed by your team'),
     ...one(me?.questions, '#settings=agents', 'A question to decide', 'questions to decide', 'Asked by a channel agent'),
-    ...one(me?.check_proposals?.length, '#settings=projects', 'A check to keep', 'checks to keep', 'Proposed by the crew'),
-    ...one(me?.proposed?.routine, '#settings=routines', 'A routine to add', 'routines to add', 'Proposed by the crew'),
-    ...one(me?.proposed?.skill, '#settings=skills', 'A skill to add', 'skills to add', 'Proposed by the crew'),
+    ...one(me?.check_proposals?.length, '#settings=projects', 'A check to keep', 'checks to keep', 'Proposed by your team'),
+    ...one(me?.proposed?.routine, '#settings=routines', 'A routine to add', 'routines to add', 'Proposed by your team'),
+    ...one(me?.proposed?.skill, '#settings=skills', 'A skill to add', 'skills to add', 'Proposed by your team'),
     ...one(me?.routines_stuck, '#settings=routines', 'A routine waits for you', 'routines wait for you', 'Paused until you look at it'),
   ];
 }

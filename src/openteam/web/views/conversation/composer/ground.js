@@ -1,4 +1,4 @@
-// What the message box stands on: the project, the branch when it is not the usual one, and what the crew may do.
+// What the message box stands on: the project, the branch when it is not the usual one, and what the team may do.
 import { $, h, icon } from '../../../parts/element.js';
 import { app } from '../../../app/state.js';
 import { branches, branchesNow } from '../../project/projects.js';
@@ -39,13 +39,13 @@ export function drawGround() {
   const { room, project, access, web } = setting();
   const name = app.id ? room?.project : project?.name;
   $('ground').hidden = !app.me || !!app.dictating || (app.id && !app.talk);
-  put('place', 'Where the crew works', [['folder', name || 'No project']], name || 'No project');
+  put('place', 'Where your team works', [['folder', name || 'No project']], name || 'No project');
   const at = branch(room, name);
   const hides = !at && document.activeElement === $('branch');
   $('branch').hidden = !at;
   if (hides) $('place').focus();
   if (at) put('branch', 'Branch', [at.slice(0, 2)], at[2]);
   const [words, sign] = name ? ACCESS[access] : ['Only talks', 'say'];
-  put('access', 'What the crew may do', [[sign, words], ...(web ? [['web', 'Web']] : [])], `${words}${web ? ', reads the web' : ''}`);
+  put('access', 'What your team may do', [[sign, words], ...(web ? [['web', 'Web']] : [])], `${words}${web ? ', reads the web' : ''}`);
   drawModel();
 }

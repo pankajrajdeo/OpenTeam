@@ -27,7 +27,7 @@ export function channelName(kind, id) {
   const found = desk.data.apps[kind].channels.find((c) => c.id === id);
   return found ? shownName(kind, found) : id;
 }
-// Somebody in Teams is a long object ID. Its beginning tells two people with the same name apart.
+// Somebody in Microsoft Teams is a long object ID. Its beginning tells two people with the same name apart.
 export const personName = (kind, id, name) => (kind !== 'teams' ? (name ? `${name} (${id})` : id) : `${name || 'Somebody'} (${id.slice(0, 8)}…${id.includes('@') ? ', from another organization' : ''})`);
 
 export const quotes = (list) => h('ul', { class: 'quotes' }, list.map((s) => h('li', {}, h('code', {}, s.path), s.ok ? '' : h('span', { class: 'error' }, ` ${s.problem}`), s.quote ? h('blockquote', { dir: 'auto' }, s.quote) : '')));

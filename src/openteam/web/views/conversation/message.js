@@ -1,7 +1,7 @@
 // One entry of the conversation: a message with what was done for it, or a line of its history.
 import { $, h, icon } from '../../parts/element.js';
 import { copyButton, linkButton, plainButton } from '../../parts/button.js';
-import { clock, count, date, label, lasted, list, when } from '../../parts/words.js';
+import { clock, count, date, label, lasted, list, when, who, everyone, capital } from '../../parts/words.js';
 import { brand } from '../../parts/brand.js';
 import { face } from '../../parts/face.js';
 import { state } from '../../parts/state.js';
@@ -55,7 +55,7 @@ const folded = (key, words, m) => h('li', { class: 'line' }, fold(key, words, pr
 // Below a message that waits: what happens to it, and what the person can still do.
 function waiting(m, held) {
   const many = held.seats.length > 1;
-  const words = `${list(held.seats.map(label))} ${many ? 'read' : 'reads'} this ${held.busy ? `after ${many ? 'their step' : 'its step'}` : 'next'}.`;
+  const words = `${capital(everyone(held.seats))} ${many ? 'read' : 'reads'} this ${held.busy ? `after ${many ? 'their step' : 'its step'}` : 'next'}.`;
   const act = (name, path, done) => linkButton(name, async (e) => {
     const link = e.currentTarget;
     link.disabled = true;
@@ -95,8 +95,8 @@ export function entry(m, { same, last, open, turn, held, more }) {
   const to = m.recipients.filter((r) => r !== 'human');
   if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, h('span', {}, linked(m.text.replace(/^(The work is split into \d+ tasks?):\n[\s\S]*/, '$1.')))));
   if (m.sender === 'human') return mine(m, held, more);
-  if (m.kind === 'note') return folded(key, `${label(m.sender)} to ${list(to.map(label))}: ${m.text.split('\n')[0].slice(0, 90)}${m.text.length > 90 ? '…' : ''}`, m);
-  if (m.kind === 'ask') return folded(key, `${m.sender === 'coordinator' ? 'The terminal' : label(m.sender)} asked ${list(to.map(label))}`, m);
+  if (m.kind === 'note') return folded(key, `${capital(who(m.sender))} to ${everyone(to)}: ${m.text.split('\n')[0].slice(0, 90)}${m.text.length > 90 ? '…' : ''}`, m);
+  if (m.kind === 'ask') return folded(key, `${m.sender === 'coordinator' ? 'The terminal' : capital(who(m.sender))} asked ${everyone(to)}`, m);
   const seat = seatOf(m.home, m.sender);
   const program = seat && label(m.sender) !== label(seat.harness) ? [brand(seat.harness, 'in'), label(seat.harness)] : '';
   const cards = below(m);

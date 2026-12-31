@@ -7,7 +7,6 @@ const DRAWN = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
 // What an agent showed is stored under a name that begins with a piece of its hash.
 export const shownName = (file) => (file.source === 'agent' ? file.name.replace(/^[0-9a-f]{12}-/, '') : file.name) || 'file';
 export const ending = (name) => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '');
-export const size = (bytes) => (bytes == null ? '' : bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
 const KINDS = { pdf: 'PDF', docx: 'Word document', xlsx: 'Excel workbook', xlsm: 'Excel workbook', pptx: 'PowerPoint slides', csv: 'CSV table', tsv: 'TSV table', md: 'Markdown', ipynb: 'Notebook', png: 'Picture', jpg: 'Picture', jpeg: 'Picture', gif: 'Picture', webp: 'Picture', svg: 'SVG picture', html: 'Web page', htm: 'Web page', mmd: 'Diagram', txt: 'Text' };
 export const kindName = (name) => KINDS[ending(name)] ?? (ending(name) ? `${ending(name).toUpperCase()} file` : 'File');
 

@@ -3,7 +3,7 @@ import { h, icon } from '../../parts/element.js';
 import { busy, button, linkButton, submit, unread } from '../../parts/button.js';
 import { form } from '../../parts/field.js';
 import { keyed } from '../../parts/keyed.js';
-import { label, visible } from '../../parts/words.js';
+import { YEAR, label, visible } from '../../parts/words.js';
 import { api } from '../../app/server.js';
 import { hrefOf } from '../../app/address.js';
 import { hooks } from '../../app/hooks.js';
@@ -11,7 +11,6 @@ import { openMemory } from '../settings/memory.js';
 import { say, sayBad } from '../said.js';
 
 const DAY = /\s*\((\d{4}-\d\d-\d\d)(?:, ([^()]{1,60}))?\)$/;
-const day = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 const plain = (line) => line.replace(DAY, '').replace(/^- /, '');
 const amount = new Intl.NumberFormat();
 
@@ -39,7 +38,7 @@ export function draw(box, found, again, project) {
   });
   const line = (text) => {
     const [, at, by] = text.match(DAY) ?? [];
-    return h('li', {}, h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('span', { dir: 'auto' }, plain(text)), at ? h('small', {}, day.format(new Date(`${at}T12:00`)), by ? `, proposed by ${label(by)}` : '') : ''),
+    return h('li', {}, h('div', { class: 'r bare' }, h('span', { class: 'what' }, h('span', { dir: 'auto' }, plain(text)), at ? h('small', {}, YEAR.format(new Date(`${at}T12:00`)), by ? `, proposed by ${label(by)}` : '') : ''),
       button('Remove', remove(text), { class: 'plain low', 'aria-label': `Remove “${plain(text).slice(0, 60)}”` })));
   };
   const list = () => { const el = h('ul', { class: 'rows' }); el.update = () => keyed(el, lines.map((l, i) => ({ key: `${l}${lines.indexOf(l) === i ? '' : i}`, sign: '', make: () => line(l) }))); return el; };

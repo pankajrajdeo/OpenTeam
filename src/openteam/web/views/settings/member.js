@@ -36,7 +36,7 @@ export function editMember(member) {
     await hooks.reload();
   }, field('Name', h('input', { name: 'name', value: member?.name ?? '', required: true, maxlength: 24, pattern: '[A-Za-z][A-Za-z0-9_\\-]*', title: 'Letters, digits, - and _, beginning with a letter', autocomplete: 'off', spellcheck: 'false', placeholder: 'Ada…' }), 'One word of up to 24 letters. Write @ and the name to ask this member.'),
   picked.all,
-  field('Good at (optional)', h('textarea', { name: 'role', maxlength: 1000, rows: 2, dir: 'auto', placeholder: 'Finds mistakes that tests do not catch…' }, member?.role ?? ''), 'The crew reads this when it chooses who does what.'),
+  field('Good at (optional)', h('textarea', { name: 'role', maxlength: 1000, rows: 2, dir: 'auto', placeholder: 'Finds mistakes that tests do not catch…' }, member?.role ?? ''), 'The lead reads this when it chooses who does what.'),
   h('details', {}, h('summary', {}, 'What it may use'), h('div', { class: 'stacked' }, account, reach.box, may.box)),
   own.box, said,
   h('div', { class: 'acts' }, gone, cancel(), submit(member ? 'Save' : 'Add member'))));

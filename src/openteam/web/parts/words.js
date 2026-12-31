@@ -3,11 +3,17 @@ import { h } from './element.js';
 
 export const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
-const YEAR = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+export const YEAR = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 export const date = { format: (at) => (new Date(at).getFullYear() === new Date().getFullYear() ? DAY : YEAR).format(at) };
+export const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
+export const size = (bytes) => (bytes == null ? '' : bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
 export const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-export const label = (name) => ({ lead: 'Crew', crew: 'Crew', human: 'You', openteam: 'OpenTeam' }[name] ?? (name ? name[0].toUpperCase() + name.slice(1) : ''));
+export const label = (name) => ({ lead: 'Team', crew: 'Team', human: 'You', openteam: 'OpenTeam' }[name] ?? (name ? name[0].toUpperCase() + name.slice(1) : ''));
 export const list = (names) => new Intl.ListFormat('en').format(names);
+// The lead answers as "Team". Inside a sentence that is "the team", or "your team" where the page speaks of it to the person.
+export const who = (name, team = 'the team') => (name === 'lead' || name === 'crew' ? team : label(name));
+export const everyone = (names) => list(names.map((n) => who(n)));
+export const capital = (words) => words.replace(/^./, (c) => c.toUpperCase());
 export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function ago(t) {

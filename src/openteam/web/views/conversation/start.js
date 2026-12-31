@@ -9,7 +9,7 @@ import { hooks } from '../../app/hooks.js';
 function fresh() {
   const sick = Object.entries(app.me?.harnesses ?? {}).filter(([, s]) => !s.ok);
   return h('div', { class: 'lead-in new' },
-    h('h2', {}, 'What should the crew do?'),
+    h('h2', {}, 'What should your team do?'),
     app.stateError && !app.me ? failed(app.stateError, () => hooks.reload()) : '',
     app.me && !ready().length ? badNote(`No program that works for you is ready. ${sick.map(([n, s]) => `${label(n)}: ${s.reason ?? 'not found'}`).join('. ')}`) : '');
 }

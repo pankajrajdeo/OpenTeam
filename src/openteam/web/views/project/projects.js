@@ -1,8 +1,7 @@
-// Projects: the folders the crew works in.
+// Projects: the folders the team works in.
 import { h } from '../../parts/element.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { form } from '../../parts/field.js';
-import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { addProject } from './add.js';

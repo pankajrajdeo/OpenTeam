@@ -1,11 +1,11 @@
 // Team > Members: who works here, with which program and model, and who leads.
-import { h, icon } from '../../parts/element.js';
+import { h } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
 import { brand } from '../../parts/brand.js';
 import { face } from '../../parts/face.js';
 import { row, rows } from '../../parts/row.js';
 import { state } from '../../parts/state.js';
-import { count, label, list } from '../../parts/words.js';
+import { label, list } from '../../parts/words.js';
 import { app, named } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
@@ -46,7 +46,7 @@ export function draw() {
   const here = !app.me.device;
   return [
     part('Members', here ? button('New member', () => editMember(null), { class: 'low' }) : null,
-      here ? '' : only('The crew is changed'),
+      here ? '' : only('The team is changed'),
       crew.length ? rows(crew.map(member)) : h('p', { class: 'quiet' }, `${names(Object.keys(app.me.harnesses).filter((n) => app.me.harnesses[n].ok).map(label), 'No program')} can work as ${Object.values(app.me.harnesses).filter((s) => s.ok).length === 1 ? 'it is' : 'they are'}. A member adds a name, a model and what it is good at. You can have as many as you want.`),
       here ? lead() : ''),
   ];

@@ -47,7 +47,7 @@ function draw() {
   if (asked.length) parts.push({ key: 'asked', sign: '', make: () => waitingPart() });
   if (problem) parts.push({ key: 'problem', sign: problem.message, make: () => failed(problem, read) });
   if (!found && !problem) parts.push({ key: 'bones', sign: '', make: () => bones('Looking at what goes on', 5) });
-  if (found && !found.length && !asked.length) parts.push({ key: 'empty', sign: '', make: () => empty('Nobody is at work', 'What the crew does shows here, from every project at once. It goes on when you close this page.', h('a', { class: 'b', href: '#new' }, 'New conversation')) });
+  if (found && !found.length && !asked.length) parts.push({ key: 'empty', sign: '', make: () => empty('Nobody is at work', 'What your team does shows here, from every project at once. It goes on when you close this page.', h('a', { class: 'b', href: '#new' }, 'New conversation')) });
   for (const [key, title] of [['yours', 'Waits for people'], ['runs', 'Works on its own']]) if (kinds[key]?.length) parts.push({ key, sign: '', make: () => section(title) });
   keyed(box, parts);
   box.kept.get('asked')?.el.update(asked);

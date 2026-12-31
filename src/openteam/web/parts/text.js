@@ -5,7 +5,7 @@
 // A caller may pass a context so that names of files open them:
 //   { open(path, line), picture(target, words) -> element or null, stamp: changes when the pictures do }
 import { h } from './element.js';
-import { copyButton } from './button.js';
+import { copied, copyButton } from './button.js';
 import { straight } from './words.js';
 import { highlight } from './highlight.js';
 import { diagram } from './diagram.js';
@@ -162,7 +162,7 @@ function codeBlock(name, code, pending = false) {
 }
 
 // A cell that begins like a formula would be run by a spreadsheet; an apostrophe makes it text there.
-export function toCsv(table) {
+function toCsv(table) {
   const cell = (value) => {
     const safe = /^[=+@\t\r]|^-(?![\d.])/.test(value) ? `'${value}` : value;
     return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
@@ -170,7 +170,7 @@ export function toCsv(table) {
   return table.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
-export function download(name, text, type) {
+function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   h('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -186,7 +186,7 @@ function tableTools(table) {
   const read = () => toCsv([...table.rows].map((tr) => [...tr.cells].map(words)));
   const copy = h('button', { type: 'button', class: 'b plain low' }, 'Copy as CSV');
   copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(read()); copy.textContent = 'Copied'; } catch { copy.textContent = 'Could not copy. Download it instead.'; }
+    copy.textContent = await copied(read()) ? 'Copied' : 'Could not copy. Download it instead.';
     setTimeout(() => { copy.textContent = 'Copy as CSV'; }, 2000);
   });
   return h('div', { class: 'table-tools' }, copy, h('button', { type: 'button', class: 'b plain low', onclick: () => download('table.csv', `\ufeff${read()}`, 'text/csv') }, 'Download CSV'));

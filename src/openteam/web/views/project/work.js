@@ -27,7 +27,7 @@ function tasksPart() {
   const all = board((id) => openTask(last.tasks.find((t) => t.id === id), last.tasks, { done: last.again, told: true, see: (t) => { location.hash = hrefOf(t.child_room); } }));
   const sum = h('p', { class: 'quiet', role: 'status' });
   const add = button([icon('plus', 's'), 'Add a task'], () => addTask({ project: last.project, done: last.again }), { class: 'low' });
-  const none = h('p', { class: 'quiet' }, 'Nothing is planned. Add a task here, or write to the crew: it splits larger work by itself.');
+  const none = h('p', { class: 'quiet' }, 'Nothing is planned. Add a task here, or write to your team: it splits larger work by itself.');
   const el = h('section', {}, head('Tasks', sum, add), none, all.el);
   el.update = (now) => {
     last = now;

@@ -52,10 +52,10 @@ export async function editChecks(project, done = () => {}) {
     close();
     await hooks.reload();
     done();
-  }, found.proposals.length ? h('div', { class: 'proposals' }, h('h3', {}, 'Proposed by the crew'), found.proposals.map((p) => proposal(p, project, take))) : '',
+  }, found.proposals.length ? h('div', { class: 'proposals' }, h('h3', {}, 'Proposed by your team'), found.proposals.map((p) => proposal(p, project, take))) : '',
   field('Setup', setup, 'What a new separate copy needs first, such as its packages.'),
   h('fieldset', { class: 'check-set' }, h('legend', {}, 'Checks'), h('p', { class: 'quiet small' }, 'Members run these before they hand in changes. You can run them beside the changed files.'), list, more,
-    h('label', { class: 'pick' }, alone, h('span', {}, 'Run these checks by themselves when the crew joins its work'),
+    h('label', { class: 'pick' }, alone, h('span', {}, 'Run these checks by themselves when your team joins its work'),
       h('small', { id: 'checks-alone' }, 'They run code that a member may just have written, with your rights and without asking you. Work that breaks a check goes back to its member. The setup runs once before them.'))),
   h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Save'))));
 }

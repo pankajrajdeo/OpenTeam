@@ -1,12 +1,12 @@
-// The message box: what is written, the files that go with it, where and how the crew works on it, and sending. Its parts are in composer/.
+// The message box: what is written, the files that go with it, where and how the team works on it, and sending. Its parts are in composer/.
 import { $, h, icon } from '../../parts/element.js';
-import { label, list } from '../../parts/words.js';
+import { label, list, who } from '../../parts/words.js';
 import { tone } from '../../parts/face.js';
 import { drafts, store } from '../../app/store.js';
 import { app, named, ready } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
-import { NAMED, approvals, leadRoom, mentioned, people, projectRoom, questions, rooms, seatOf, working } from './talk.js';
+import { NAMED, approvals, leadRoom, meant, mentioned, people, projectRoom, questions, rooms, seatOf, working } from './talk.js';
 import { running, stop } from '../head.js';
 import { remember, toRemember } from '../settings/memory.js';
 import { thumb, upload } from '../panel/viewer.js';
@@ -110,7 +110,7 @@ function drawFiles() {
 export const addressed = () => goes({ names: mentioned($('text').value), question: questions()[0], people: people(), way: mine().way });
 
 // The work that "Stop" ends. While a member waits for the person, there is nothing to stop in a hurry: Plus has it.
-export const stoppable = () => (app.view === 'talk' ? running() : []).map((r) => ({ room: r.room.id, run: r.runs.at(-1).id, waits: r.runs.at(-1).state === 'needs_input', names: [...new Set(r.turns.filter((t) => t.state === 'running').map((t) => label(t.seat)))] }));
+export const stoppable = () => (app.view === 'talk' ? running() : []).map((r) => ({ room: r.room.id, run: r.runs.at(-1).id, waits: r.runs.at(-1).state === 'needs_input', names: [...new Set(r.turns.filter((t) => t.state === 'running').map((t) => who(t.seat)))] }));
 
 // Seats that get a message without a name: the lead, or everyone of the team this conversation is with.
 const usual = () => (!app.id || leadRoom()?.room.lead ? ['lead'] : (rooms()[0]?.seats ?? []).map((s) => s.name));
@@ -173,7 +173,7 @@ function drawText() {
   const out = [];
   let at = 0;
   for (const m of value.matchAll(NAMED)) {
-    const who = known.get(m[1].toLowerCase());
+    const who = known.get(meant(m[1]));
     if (!who) continue;
     out.push(value.slice(at, m.index), h('mark', { class: who.team || who.name === 'crew' ? '' : `m${tone(who.name)}` }, m[0]));
     at = m.index + m[0].length;
@@ -226,7 +226,7 @@ export function drawBox() {
   const whole = !!app.me && !!app.online && full && !uploading && !reading && (!app.id || !!app.talk);
   const members = app.me ? crew(to) : [];
   $('composer').classList.toggle('talks', !!app.dictating);
-  $('text-label').textContent = question ? `Your answer to ${label(question.sender)}` : 'Message';
+  $('text-label').textContent = question ? `Your answer to ${who(question.sender)}` : 'Message';
   $('text').placeholder = app.dictating ? 'Your words appear here' : question ? question.options?.length ? 'Or write your answer' : 'Your answer' : app.id ? 'Write a message' : 'Describe the work';
   $('plus').hidden = $('mic').hidden = !!app.dictating;
   $('plus').disabled = $('mic').disabled = !app.me;

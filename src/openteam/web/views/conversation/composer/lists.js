@@ -1,9 +1,9 @@
-// The lists that open while one writes: members and teams after @, and what else can be done after /.
+// The lists that open while one writes: members and groups after @, and what else can be done after /.
 import { $, h, icon } from '../../../parts/element.js';
 import { label } from '../../../parts/words.js';
 import { face } from '../../../parts/face.js';
 import { app } from '../../../app/state.js';
-import { people } from '../talk.js';
+import { handle, people } from '../talk.js';
 import { typed } from '../compose.js';
 import { commands } from './choosers.js';
 import { lookForSkills, skills } from './skills.js';
@@ -27,7 +27,7 @@ export function suggest() {
   if (m?.[1] === '/' && box.selectionStart - m[2].length - 1 !== from) lookForSkills(suggest);
   const start = m ? box.selectionStart - m[2].length - 1 : -1;
   const words = m?.[2].toLowerCase();
-  const all = !m || start === closed ? [] : m[1] === '@' ? people().filter((p) => p.name.toLowerCase().startsWith(words)).map((p) => ({ title: label(p.name), about: p.team?.problem ?? p.about, face: () => face(p.name), end: p.team && (() => figure(p.team.way)), name: p.name }))
+  const all = !m || start === closed ? [] : m[1] === '@' ? people().filter((p) => [p.name, handle(p.name)].some((n) => n.toLowerCase().startsWith(words))).map((p) => ({ title: label(p.name), about: p.team?.problem ?? p.about, face: () => face(p.name), end: p.team && (() => figure(p.team.way)), name: p.name }))
     : [...commands(), ...skills()].filter((c) => c.title.toLowerCase().includes(words)).map((c) => ({ ...c, face: () => (c.way ? figure(c.way) : icon(c.icon)) }));
   if (start !== from || at >= all.length) at = 0;
   if (start !== closed) closed = undefined;
@@ -45,7 +45,7 @@ export function suggest() {
 function take(i) {
   const one = found[i];
   const box = $('text');
-  box.setRangeText(one.name ? `@${one.name} ` : one.put ?? '', from, box.selectionStart, 'end');
+  box.setRangeText(one.name ? `@${handle(one.name)} ` : one.put ?? '', from, box.selectionStart, 'end');
   typed();
   suggest();
   one.act?.();

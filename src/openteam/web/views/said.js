@@ -6,7 +6,7 @@ import { badNote, note } from '../parts/notice.js';
 const LONG = 9000;
 let last = null;
 
-export function hush() {
+function hush() {
   clearTimeout(last?.timer);
   last?.el.remove();
   last = null;

@@ -4,13 +4,12 @@ import { bar } from '../../parts/bar.js';
 import { linkButton } from '../../parts/button.js';
 import { face } from '../../parts/face.js';
 import { keyed } from '../../parts/keyed.js';
-import { count, label, list, ticking, visible } from '../../parts/words.js';
+import { count, label, list, ticking, visible, capital } from '../../parts/words.js';
 
 const SOME = 3;             // finished tasks of one member that are in sight at once
 
-const capital = (words) => words.replace(/^./, (c) => c.toUpperCase());
-export const doer = (task) => (task.kind === 'person' ? task.who ?? 'human' : task.kind === 'crew' ? 'lead' : task.who);
-export const isPerson = (task) => task.kind === 'person' && !!task.who;
+const doer = (task) => (task.kind === 'person' ? task.who ?? 'human' : task.kind === 'crew' ? 'lead' : task.who);
+const isPerson = (task) => task.kind === 'person' && !!task.who;
 
 export function afterWords(task, all) {
   const before = task.waits_for.map((n) => all.find((x) => x.room === task.room && x.number === n)?.title).filter(Boolean);
@@ -32,7 +31,7 @@ export function standing(task, all, now = () => ({})) {
     case 'failed': return ['now', 'failed', words || 'It did not come through'];
     case 'stopped': return ['now', 'stopped', 'Stopped'];
     case 'planned': return task.after.length ? ['next', 'waits', afterWords({ ...task, waits_for: task.after }, all)] : ['next', 'next', ''];
-    default: return task.waits_for.length ? ['next', 'waits', afterWords(task, all)] : ['next', 'next', task.word.startsWith('waits for the limit') ? capital(task.word) : task.kind === 'crew' ? 'The crew decides who does it' : ''];
+    default: return task.waits_for.length ? ['next', 'waits', afterWords(task, all)] : ['next', 'next', task.word.startsWith('waits for the limit') ? capital(task.word) : task.kind === 'crew' ? 'The team decides who does it' : ''];
   }
 }
 
@@ -42,7 +41,7 @@ export function board(open, heading = 'h3') {
   const whole = new Set();
   const update = (tasks, now) => {
     const who = Map.groupBy(tasks, doer);
-    // First the crew, then its members, then the people, and the person who looks last: next to the message box.
+    // First the team, then its members, then the people, and the person who looks last: next to the message box.
     const rank = (n) => (n === 'lead' ? 0 : n === 'human' ? 3 : isPerson(who.get(n)[0]) ? 2 : 1);
     const order = [...who.keys()].sort((a, b) => rank(a) - rank(b));
     keyed(rows, order.map((name) => ({ key: name, sign: '', make: () => row(name, rank(name) === 2) })));

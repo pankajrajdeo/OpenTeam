@@ -1,7 +1,7 @@
 // Going back: to an answer, or to a message of the person that is sent again, changed or as it was. One form says what will happen before
 // it does, and a row in the conversation says that it did, with the way to undo it.
 import { $, h } from '../../parts/element.js';
-import { iconButton, linkButton, submit } from '../../parts/button.js';
+import { copied, iconButton, linkButton, submit } from '../../parts/button.js';
 import { choices } from '../../parts/choice.js';
 import { cancel, close, dialog } from '../../parts/dialog.js';
 import { face } from '../../parts/face.js';
@@ -10,7 +10,7 @@ import { pick } from '../../parts/menu.js';
 import { bones, failed, note } from '../../parts/notice.js';
 import { row, rows } from '../../parts/row.js';
 import { markdown } from '../../parts/text.js';
-import { clock, count, date, label, list, when } from '../../parts/words.js';
+import { clock, count, date, label, list, when, who } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
@@ -22,12 +22,12 @@ import { branchFrom } from './branches.js';
 
 const whole = (words) => words.replaceAll(' ', '\u00a0');           // a time is never broken over two lines
 const at = (t) => (new Date(t * 1000).toDateString() === new Date().toDateString() ? '' : `${whole(date.format(t * 1000))}, `) + whole(clock.format(t * 1000));
-const whose = (name) => (name === 'lead' ? 'the crew’s' : `${label(name)}’s`);
+const whose = (name) => `${who(name)}’s`;
 const place = ({ sender, at: t }) => (sender === 'human' ? `your message of ${at(t)}` : `${whose(sender)} answer of ${at(t)}`);
 
 /* ---------- the menu of a message ---------- */
 
-const copy = (m) => navigator.clipboard.writeText(said(m)).then(() => announce('Copied.'), () => fail('This browser does not let the page copy. Select the text instead.'));
+const copy = async (m) => (await copied(said(m)) ? announce('Copied.') : fail('This browser does not let the page copy. Select the text instead.'));
 
 // A phone shows what happened. It is done on the computer, where the files are.
 export function moreOf(m, held, last) {
@@ -150,7 +150,7 @@ function goBack(m, kind) {
       found.who.map((n) => h('option', { value: n, selected: n === who }, label(n)))) : null;
     const hold = by && !!document.activeElement?.closest('.by');
     about.replaceChildren(...[
-      found.work.length ? note(`${list(found.work.map((n) => (n === 'The lead' ? 'The crew' : n)))} ${found.work.length > 1 ? 'are' : 'is'} at work here. That is stopped first.`) : '',
+      found.work.length ? note(`${list(found.work.map((n) => (n === 'The lead' ? 'The team' : n)))} ${found.work.length > 1 ? 'are' : 'is'} at work here. That is stopped first.`) : '',
       by ? h('div', { class: 'by' }, field('Changed by', by)) : '', ...what === 'talk' ? [] : files(found), ...members(found.members), ...rest(found)].filter(Boolean));
     if (hold) by.focus();
     send.textContent = found.work.length ? words.stops : words.does;

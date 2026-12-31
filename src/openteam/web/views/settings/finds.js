@@ -8,30 +8,30 @@ import { colours, keySwitch } from './here.js';
 
 // [title, what it is, page, other words, more of the address or a control]
 const SETTINGS = [
-  ['Members', 'Who works here, with which program and model', 'crew', 'agent people name role model effort crew'],
+  ['Members', 'Who works here, with which program and model', 'crew', 'agent people name role model effort team crew'],
   ['New member', 'Give a program a name, a model and something it is good at', 'crew', 'add member agent create', { do: 'new' }, true],
   ['Who leads', 'Who reads your message first', 'crew', 'lead leader crew first', { of: 'lead' }],
-  ['Teams', 'Members who work together the same way each time', 'teams', 'team review relay opinion saved'],
-  ['New team', 'Choose who works together and how', 'teams', 'add team create', { do: 'new' }, true],
-  ['Accounts', 'Which login the crew works with, and what is left of it', 'usage', 'login logout sign in account subscription api key bedrock aws vertex organization company claude codex gemini console plan'],
+  ['Groups', 'Members who work together the same way each time', 'teams', 'group team review relay opinion saved'],
+  ['New group', 'Choose who works together and how', 'teams', 'add group team create', { do: 'new' }, true],
+  ['Accounts', 'Which login your team works with, and what is left of it', 'usage', 'login logout sign in account subscription api key bedrock aws vertex organization company claude codex gemini console plan'],
   ['Usage limits', 'What is used of each account', 'usage', 'limit usage tokens cost quota week hours money spent'],
-  ['Projects', 'The folders the crew may work in', 'projects', 'folder directory repository path add project'],
+  ['Projects', 'The folders your team may work in', 'projects', 'folder directory repository path add project'],
   ['Checks of a project', 'The commands that show whether a change is good', 'projects', 'test lint build setup command check'],
   ['Changes without asking', 'Let members change files of a project for some hours', 'projects', 'allow permission write rights access grant yes'],
-  ['Tools', 'Other services the members can use', 'tools', 'mcp server connector linear jira github notion sentry database tool', {}, true],
+  ['Services', 'Other services the members can use', 'tools', 'mcp server connector linear jira github notion sentry database tool', {}, true],
   ['Skills', 'Instructions for one kind of work', 'skills', 'skill instructions skill.md how', {}, true],
   ['Memory', 'What every member knows when it begins', 'memory', 'remember forget facts knowledge note'],
   ['Routines', 'Tasks that run by themselves', 'routines', 'schedule cron daily weekly goal automatic every day time'],
   ['Your phone', 'Use this page from your phone', 'phone', 'mobile iphone android tailscale pair qr remote', {}, true],
-  ['Slack', 'Write to your crew from Slack', 'chat', 'chat app connect channel bot', { of: 'slack' }, true],
-  ['Microsoft Teams', 'Write to your crew from Microsoft Teams', 'chat', 'chat app connect channel bot office', { of: 'teams' }, true],
-  ['Telegram', 'Write to your crew from Telegram', 'chat', 'chat app connect bot', { of: 'telegram' }, true],
-  ['Say yes from a chat app', 'Allow single steps from Slack, Teams or Telegram', 'chat', 'decide approve allow permission', {}, true],
+  ['Slack', 'Write to your team from Slack', 'chat', 'chat app connect channel bot', { of: 'slack' }, true],
+  ['Microsoft Teams', 'Write to your team from Microsoft Teams', 'chat', 'chat app connect channel bot office', { of: 'teams' }, true],
+  ['Telegram', 'Write to your team from Telegram', 'chat', 'chat app connect bot', { of: 'telegram' }, true],
+  ['Say yes from a chat app', 'Allow single steps from Slack, Microsoft Teams or Telegram', 'chat', 'decide approve allow permission', {}, true],
   ['Channel agents', 'Answer questions of other people in a channel', 'agents', 'support questions helper answer bot faq', {}, true],
   ['Colours', 'Light, dark, or like the system', 'page', 'theme dark light night appearance mode color', () => colours()],
   ['Notices', 'Say when something waits for you', 'notices', 'notification alert push sound night quiet bell'],
   ['Keys of one letter', 'Such as ? for the list of keys', 'page', 'keyboard shortcut key hotkey', () => keySwitch()],
-  ['Coding agents', 'Which programs the crew may use', 'page', 'claude codex antigravity copilot version switch off program install', {}, true],
+  ['Coding agents', 'Which programs your team may use', 'page', 'claude codex antigravity copilot version switch off program install', {}, true],
 ];
 
 function all() {
@@ -41,7 +41,7 @@ function all() {
     ...SETTINGS.filter(([, , , , , here]) => !(here && away)).map(([title, about, page, words, more]) => ({ title, about, page, words, href: address(page, typeof more === 'function' ? {} : more), control: typeof more === 'function' ? more : null })),
     ...(away ? [] : [
       ...named().map((m) => own(label(m.name), 'Member', 'crew', `member ${m.name} ${m.role ?? ''}`, { of: m.name })),
-      ...(app.me?.teams ?? []).map((t) => own(label(t.name), 'Team', 'teams', `team ${t.name} ${t.about ?? ''}`, { of: t.name })),
+      ...(app.me?.teams ?? []).map((t) => own(label(t.name), 'Group', 'teams', `group team ${t.name} ${t.about ?? ''}`, { of: t.name })),
       ...(app.me?.tools ?? []).map((t) => own(t.name, 'Tool server', 'tools', `tool ${t.about ?? ''}`, { of: t.name })),
     ]),
   ];

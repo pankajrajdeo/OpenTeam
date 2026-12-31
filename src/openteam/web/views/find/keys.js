@@ -5,12 +5,12 @@ import { close, dialog, dialogOpen } from '../../parts/dialog.js';
 import { store } from '../../app/store.js';
 
 const MAC = /Mac|iP/.test(navigator.platform);
-export const withCommand = (key) => (MAC ? `⌘\u202f${key}` : `Ctrl ${key}`);
+const withCommand = (key) => (MAC ? `⌘\u202f${key}` : `Ctrl ${key}`);
 
 const KEYS = [
   ['Everywhere', [[[withCommand('K')], 'Go to a conversation, a project or a setting'], [['?'], 'This list', true], [['Esc'], 'Close what is open']]],
   ['In the list', [[['↑', '↓'], 'Go through the conversations'], [['Enter'], 'Open'], [['F2'], 'Rename']]],
-  ['While you write', [[['Enter'], 'Send'], [['Shift Enter'], 'New line'], [['@'], 'Name a member or a team'], [['Esc'], 'Close the suggestions']]],
+  ['While you write', [[['Enter'], 'Send'], [['Shift Enter'], 'New line'], [['@'], 'Name a member or a group'], [['Esc'], 'Close the suggestions']]],
   ['In the changes', [[['J', 'K'], 'Next or previous file', true], [['V'], 'Mark a file as seen', true]]],
 ];
 

@@ -33,7 +33,7 @@ function starts() {
   return [
     { key: 'new', glyph: 'plus', title: 'New conversation', words: 'start write ask task chat', act: to('#new') },
     ...(app.me?.projects ?? []).map((p) => ({ key: `new ${p.name}`, glyph: 'plus', title: `New conversation in ${p.name}`, words: 'start write ask task', act: () => { hooks.choose(p.name); location.hash = 'new'; } })),
-    ...(here ? [setting('New routine', 'routines', 'schedule add every day'), setting('New member', 'crew', 'agent add'), setting('New team', 'teams', 'add'), setting('Add a project', 'projects', 'folder new')] : []),
+    ...(here ? [setting('New routine', 'routines', 'schedule add every day'), setting('New member', 'crew', 'agent add'), setting('New group', 'teams', 'add team'), setting('Add a project', 'projects', 'folder new')] : []),
     { key: 'archived', glyph: 'archive', title: 'Archived conversations', words: 'old hidden', act: to('#archived') },
     { key: 'keys', glyph: 'command', title: 'Keys', words: 'keyboard shortcuts help', act: showKeys },
   ];
@@ -124,7 +124,7 @@ function build() {
   document.body.append(box);
 }
 
-export function openPalette() {
+function openPalette() {
   if (!box) build();
   if (box.open) { box.close(); return; }
   if (dialogOpen()) return;

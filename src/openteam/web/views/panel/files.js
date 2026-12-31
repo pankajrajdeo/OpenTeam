@@ -1,20 +1,20 @@
 // The tab "Files": the documents, tables, pictures and pages that a conversation brought or made, and the one that is open.
 // Any other file of the project, such as one that an answer names, opens in the same place.
 import { $, h, icon } from '../../parts/element.js';
-import { button, iconButton } from '../../parts/button.js';
+import { button, copied, iconButton } from '../../parts/button.js';
 import { diagram, onLarge } from '../../parts/diagram.js';
 import { search } from '../../parts/field.js';
 import { keyed } from '../../parts/keyed.js';
 import { pick } from '../../parts/menu.js';
 import { empty, failed, note } from '../../parts/notice.js';
-import { label, when } from '../../parts/words.js';
+import { label, when, size } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { panelId } from '../../app/address.js';
 import { api } from '../../app/server.js';
 import { homeOf, rooms } from '../conversation/talk.js';
 import { changed, workRoom } from './changed.js';
-import { GROUP_ICONS, addresses, groupOf, kindName, opensHere, shownName, size } from './file-names.js';
+import { GROUP_ICONS, addresses, groupOf, kindName, opensHere, shownName } from './file-names.js';
 import { SHOW } from './kinds.js';
 
 const MANY = 12;             // from here on the list can be searched
@@ -72,7 +72,7 @@ function showFile(target, siblings, back) {
     ...(app.me?.opens ? [...(opensHere(name) ? [{ title: 'Open', icon: 'read', about: 'In its program on this computer', act: () => outside('open') }] : []), { title: 'Show in Finder', icon: 'folder', act: () => outside('finder') }] : []),
     { title: 'Copy link', icon: 'copy', about: 'It opens on this computer, or on a phone that is paired', act: () => copy(link(), 'The link is copied.') },
     ...(target.path ? [{ title: 'Copy path', icon: 'copy', act: () => copy(target.path, 'The path is copied.') }] : [])]), { class: 'low', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
-  const copy = async (text, words) => { try { await navigator.clipboard.writeText(text); say(words); } catch { say(`It could not be copied: ${text}`); } };
+  const copy = async (text, words) => say(await copied(text) ? words : `It could not be copied: ${text}`);
   const outside = async (what) => { try { await api('/api/open', { what, ...(target.id ? { file: target.id } : { room: target.room, path: target.path }) }); } catch (error) { say(error.message); } };
   const say = (words) => { $('announce').textContent = words; meta.textContent = words; };
   box.append(h('header', { class: 'viewer-bar' }, back ?? '', h('div', { class: 'viewer-name' }, h('h2', { class: 'cut', title: target.path ?? name, dir: 'auto' }, name), meta), extra,
@@ -160,7 +160,7 @@ function build(box) {
       const back = from || (narrow() && files.length) ? iconButton('back', from ? 'Back' : 'All files', () => hooks.panelBack(), { class: 'low panel-back' }) : null;
       place.replaceChildren(now ? showFile(now, now.files ? now.files.map((f) => ({ target: { ...f, files: now.files } })) : files, back) : '');
     } else place.firstElementChild?.look?.();
-    if (!files.length && !now) place.replaceChildren(empty('No files yet', 'Documents, tables, pictures and pages show up here when you add them or the crew makes them.'));
+    if (!files.length && !now) place.replaceChildren(empty('No files yet', 'Documents, tables, pictures and pages show up here when you add them or your team makes them.'));
     place.hidden = !now && files.length > 0;
     box.classList.toggle('alone', list.hidden || place.hidden);
   }

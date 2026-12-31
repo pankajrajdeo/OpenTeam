@@ -20,11 +20,14 @@ export async function busy(el, work) {
   try { return await work(); } finally { el.removeAttribute('aria-busy'); }
 }
 
+// False where the browser does not let the page copy.
+export async function copied(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+
 export function copyButton(text, name = 'Copy') {
   const el = plainButton([icon('copy', 's'), name], async () => {
-    let said = 'Copied';
-    try { await navigator.clipboard.writeText(text); } catch { said = 'Select it to copy'; }
-    el.lastChild.textContent = said;
+    el.lastChild.textContent = await copied(text) ? 'Copied' : 'Select it to copy';
     setTimeout(() => { el.lastChild.textContent = name; }, 1600);
   }, { class: 'low' });
   return el;

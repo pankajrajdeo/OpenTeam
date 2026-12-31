@@ -7,10 +7,10 @@ export const WORDS = { needs_input: 'Waits for you', running: 'Working', queued:
 
 // The same in the list: the kind of the sign, and the word.
 export const STATES = { queued: ['next', WORDS.queued], failed: ['failed', WORDS.failed], timeout: ['failed', WORDS.timeout], partial: ['failed', WORDS.partial], cancelled: ['stopped', WORDS.cancelled] };
-export const CHAT = { slack: 'Slack', teams: 'Teams', telegram: 'Telegram' };
+export const CHAT = { slack: 'Slack', teams: 'Microsoft Teams', telegram: 'Telegram' };
 
 export const rooms = () => app.talk?.rooms ?? [];
-export const latest = (room) => room.runs.at(-1);
+const latest = (room) => room.runs.at(-1);
 export const active = (room) => (ACTIVE.includes(latest(room)?.state) ? latest(room) : null);
 export const seatOf = (room, name) => room.seats.find((s) => s.name === name);
 export const homeOf = (id) => rooms().find((r) => r.room.id === id);
@@ -19,7 +19,7 @@ export const projectRoom = () => rooms().find((r) => r.room.project) ?? rooms()[
 export const stepsOf = (room, turn) => (room.steps ?? []).filter((s) => s.turn === turn);
 export const working = () => rooms().flatMap((room) => room.turns.filter((t) => t.state === 'running').map((turn) => ({ room, turn })));
 
-// Questions that wait for an answer, the oldest first. A team's question also stands in the lead's room, as a copy.
+// Questions that wait for an answer, the oldest first. A group's question also stands in the lead's room, as a copy.
 export function questions() {
   const out = [];
   const ids = new Set(rooms().flatMap((r) => r.messages.map((m) => m.seq)));
@@ -37,7 +37,7 @@ export function questions() {
 export const toolAsks = () => rooms().flatMap((room) => room.tool_asks ?? []).filter((a) => a.state === 'open' && !a.has);
 export const approvals = () => rooms().flatMap((room) => (room.approvals ?? []).filter((a) => a.state === 'pending').map((a) => ({ ...a, home: room }))).sort((a, b) => a.id - b.id);
 
-export const TAKEN_BACK = 'Taken back before anyone read it.';
+const TAKEN_BACK = 'Taken back before anyone read it.';
 
 // A message of the person that was sent to wait: who has not read it, whether one of them is at work, and whether nobody has.
 export function waits(m) {
@@ -51,7 +51,7 @@ export function waits(m) {
   return { seats, busy: turns.some((t) => t.state === 'running' && seats.includes(t.seat)), back: unread.length === holding.length };
 }
 
-// The same words are kept in more than one room when a team works for the lead: show them once.
+// The same words are kept in more than one room when a group works for the lead: show them once.
 export function timeline() {
   const all = rooms().flatMap((room) => room.messages.map((m) => ({ ...m, home: room })));
   const seqs = new Set(all.map((m) => m.seq));
@@ -103,15 +103,18 @@ export function phase(run) {
   return team?.phase === 'repair' ? team.rounds && team.repairs ? `repairing, ${team.repairs} of ${team.rounds}` : 'repairing' : PHASES[team?.phase] ?? null;
 }
 
-// Everyone who can be asked by name: the lead, the named members, the saved teams, the coding agents themselves and the seats already here.
+// Everyone who can be asked by name: the lead, the named members, the saved groups, the coding agents themselves and the seats already here.
 export function people() {
   const out = new Map([['crew', { name: 'crew', harness: 'crew', about: 'Decides who does what' }]]);
   for (const m of named()) out.set(m.name, { ...m, about: [label(m.harness), m.role].filter(Boolean).join(' · ') });
-  for (const t of app.me?.teams ?? []) out.set(t.name, { name: t.name, harness: 'team', team: t, about: ['Team', t.about ?? list(t.members.map((m) => label(m.name)))].join(' · ') });
+  for (const t of app.me?.teams ?? []) out.set(t.name, { name: t.name, harness: 'team', team: t, about: ['Group', t.about ?? list(t.members.map((m) => label(m.name)))].join(' · ') });
   for (const name of ready()) if (!out.has(name)) out.set(name, { name, harness: name, about: 'Answers directly' });
   for (const room of rooms()) for (const s of room.seats) if (!room.room.lead && !out.has(s.name)) out.set(s.name, { name: s.name, harness: s.harness, seat: true, about: [label(s.harness), s.role].filter(Boolean).join(' · ') });
   return [...out.values()];
 }
 
 export const NAMED = /(?<![\w@./-])@([A-Za-z][\w-]*)(?![\w/@-]|\.\w)/g;
-export const mentioned = (text) => [...new Set([...text.matchAll(NAMED)].map((m) => m[1].toLowerCase()))].filter((n) => people().some((p) => p.name.toLowerCase() === n));
+// The lead is written to as @team, and @crew means the same. Its name stays 'crew' on this page and for the server.
+export const handle = (name) => (name === 'lead' || name === 'crew' ? 'team' : name);      // as it is written after @
+export const meant = (typed) => (typed.toLowerCase() === 'team' ? 'crew' : typed.toLowerCase());
+export const mentioned = (text) => [...new Set([...text.matchAll(NAMED)].map((m) => meant(m[1])))].filter((n) => people().some((p) => p.name.toLowerCase() === n));

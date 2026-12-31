@@ -1,6 +1,6 @@
 // What can be done with a conversation, or with several: one menu for its row in the list and for its head.
 import { h } from '../parts/element.js';
-import { submitForGood } from '../parts/button.js';
+import { copied, submitForGood } from '../parts/button.js';
 import { cancel, close, dialog } from '../parts/dialog.js';
 import { form } from '../parts/field.js';
 import { pick } from '../parts/menu.js';
@@ -126,7 +126,7 @@ export function remove(all) {
 /* ---------- the rest ---------- */
 
 async function copyLink(t) {
-  try { await navigator.clipboard.writeText(`${location.origin}/#room=${encodeURIComponent(t.id)}`); say('Link copied.'); } catch { sayBad('The link could not be copied. Open the conversation and copy it from the address bar.'); }
+  if (await copied(`${location.origin}/#room=${encodeURIComponent(t.id)}`)) say('Link copied.'); else sayBad('The link could not be copied. Open the conversation and copy it from the address bar.');
 }
 
 // The same conversation goes on in the chat app too: its last result is sent there, to the person's own chat.

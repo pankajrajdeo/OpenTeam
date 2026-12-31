@@ -30,7 +30,7 @@ const ALIASES = { py: 'python', js: 'javascript', jsx: 'javascript', ts: 'javasc
 const made = new Map();
 
 /** [[kind or '', text], ...] that together are the code. */
-export function tokens(code, language) {
+function tokens(code, language) {
   const name = String(language ?? '').toLowerCase();
   const key = Object.hasOwn(ALIASES, name) ? ALIASES[name] : name;
   if (!Object.hasOwn(LANGUAGES, key) || code.length > 300000) return [['', code]];

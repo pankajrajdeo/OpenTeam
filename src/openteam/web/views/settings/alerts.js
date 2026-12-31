@@ -1,5 +1,4 @@
 // Notices when something waits or has ended, and staying connected when a phone sleeps. Settings > Notices turns them on.
-import { h } from '../../parts/element.js';
 import { toggle } from '../../parts/choice.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';

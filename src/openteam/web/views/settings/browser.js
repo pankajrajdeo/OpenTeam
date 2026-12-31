@@ -1,4 +1,4 @@
-// Settings > This browser and computer: what counts only here, and which coding agents the crew may use.
+// Settings > This browser and computer: what counts only here, and which coding agents the team may use.
 import { h } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
 import { toggle } from '../../parts/choice.js';
@@ -33,7 +33,7 @@ export function draw() {
       away ? '' : [line('Keys of one letter', 'Such as ? for the list of keys. Switch them off if you write by voice.', keySwitch()),
         line('All keys', '', button('Show keys', showKeys))]),
     away ? '' : part('Coding agents on this computer', null,
-      h('p', { class: 'quiet' }, 'The crew uses those that are switched on. One is enough.'),
+      h('p', { class: 'quiet' }, 'Your team uses those that are switched on. One is enough.'),
       rows(Object.entries(app.me.harnesses).map(agent)),
       app.me.keep_awake == null ? '' : line('Stay awake while somebody works', 'The Mac does not fall asleep by itself then. Closing the lid still does it, and the work goes on afterwards.',
         toggle('Stay awake while somebody works', app.me.keep_awake, () => act('awake', () => api('/api/keep-awake', { on: !app.me.keep_awake }), hooks.reload))), wrongAt('awake')),
