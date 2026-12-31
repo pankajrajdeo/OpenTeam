@@ -56,9 +56,11 @@ class Backs:
 
     # ---- the point, and what lies after it -------------------------------------------------------------
 
-    def _point(self, p, room_id: str, seq=None, before=None) -> dict:
+    def _point(self, p, room_id: str, seq=None, before=None, step=None) -> dict:
         self.core._allow(p, "web")
         room = self.core._room(p, room_id)
+        if step is not None:
+            return self._step(room, step)
         if (seq is None) == (before is None) or not str(seq or before).isdigit():
             raise refuse("invalid", "Name an answer with `seq`, or a message of yours with `before`.", 400)
         found = self.core._messages("seq=? AND room=?", int(seq or before), room_id)
@@ -68,6 +70,15 @@ class Backs:
         whose = "the lead" if said["sender"] == "lead" else name_of(said["sender"])
         words = f"before the person's message of {clock(said['at'])}" if before is not None else f"after {whose}'s answer of {clock(said['at'])}"
         return {"room": room, "seq": said["seq"] - (before is not None), "at": said["at"], "words": words, "said": said}
+
+    def _step(self, room: dict, ident) -> dict:
+        """After a step inside a turn. Only the files go back to there: no program can forget the same part of an answer, so the member is told instead."""
+        step = self.db.one("SELECT s.* FROM steps s JOIN turns t ON t.id=s.turn WHERE s.id=? AND s.room=? AND s.saved IS NOT NULL", str(ident), room["id"])
+        if not step:
+            raise refuse("not_found", "The files as this step left them are not kept.", 404)
+        edit = self.db.value("SELECT max(id) FROM edits WHERE turn=? AND at<=?", step["turn"], step["started"])
+        return {"room": room, "seq": self.db.value("SELECT max(seq) FROM main.messages WHERE at<=? AND copied IS NULL", step["ended"]), "at": step["ended"], "step": step, "edit": edit,
+                "words": f"after the step “{step['title'][:80]}” of {clock(step['ended'])}", "said": {"sender": step["seat"], "at": step["ended"]}}
 
     def _later(self, point: dict, whole: bool = False) -> dict:
         """What lies after the point: its rooms, those that `stay` and those that began later (`gone`), the turns and the runs.
@@ -151,6 +162,11 @@ class Backs:
                 if (e["turn"] in after if e["turn"] else e["at"] > point["at"])]
         out: dict = {"folders": {}, "who": [], "why": None, "git": bool(kept)}
         for e in rows:
+            if "step" in point and e["turn"] == point["step"]["turn"]:
+                if e["id"] < point["edit"]:     # before it was cut off and went on
+                    continue
+                if e["id"] == point["edit"]:
+                    e = {**e, "before": point["step"]["saved"]}
             if e["folder"] not in kept:         # the copy of a task that began later stays as it is
                 continue
             if e["seat"] and e["seat"] not in out["who"]:
@@ -174,9 +190,9 @@ class Backs:
 
     # ---- what the panel shows --------------------------------------------------------------------------
 
-    def preview(self, p, room_id: str, seq=None, before=None, what=None, who=None) -> dict:
+    def preview(self, p, room_id: str, seq=None, before=None, what=None, who=None, step=None) -> dict:
         """What going back would do. Nothing is changed. `seen` stands for the state that this was drawn from."""
-        return self._plan(self._point(p, room_id, seq, before), what, who)
+        return self._plan(self._point(p, room_id, seq, before, step), "files" if step else what, who)
 
     def _plan(self, point: dict, what=None, who=None) -> dict:
         if what not in (None, *KINDS):
@@ -233,7 +249,7 @@ class Backs:
     def _rest(self, point: dict, later: dict) -> dict:
         """What stays, whatever goes back."""
         ids, after = later["ids"], [t["id"] for t in later["turns"]]
-        commands = [s["title"] for s in self.db.all(f"SELECT title FROM steps WHERE kind='command' AND state IN ('done','failed') AND turn IN ({marks(after)}) ORDER BY id", *after)]
+        commands = [s["title"] for s in self.db.all(f"SELECT title FROM steps WHERE kind='command' AND state IN ('done','failed') AND id>? AND turn IN ({marks(after)}) ORDER BY id", point["step"]["id"] if "step" in point else 0, *after)]
         return {"sent": self.db.value(f"SELECT count(*) FROM deliveries WHERE state='sent' AND at>? AND room IN ({marks(ids)})", point["at"], *ids),
                 "commands": len(commands), "some": list(dict.fromkeys(commands))[:20],
                 "brought": bool(self.db.one(f"SELECT 1 FROM messages WHERE sender='openteam' AND seq>? AND room IN ({marks(ids)}) AND text LIKE 'The person brought the result into%'", point["seq"], *ids)),
@@ -241,13 +257,13 @@ class Backs:
 
     # ---- going back ------------------------------------------------------------------------------------
 
-    def go(self, p, room_id: str, *, seq=None, before=None, what=None, who=None, stop=False, seen=None, say=None, request_id=None) -> dict:
+    def go(self, p, room_id: str, *, seq=None, before=None, step=None, what=None, who=None, stop=False, seen=None, say=None, request_id=None) -> dict:
         """Go back. Nothing begins to work by it, except that the changed message `say` is sent afterwards."""
         core = self.core
         core._allow(p, "web")
         if core._seen(p, request_id):
             return core._once(p, request_id, dict)
-        point = self._point(p, room_id, seq, before)
+        point, what = self._point(p, room_id, seq, before, step), "files" if step else what
         if "copied" in point["said"]:
             raise refuse("before_branch", "This was said before the branch began. Go back in the conversation that it came from, or begin another branch here.", 400)
         if what not in KINDS:
@@ -268,7 +284,7 @@ class Backs:
             raise refuse("changed_meanwhile", "Something changed since this was shown. Nothing was changed by this click.", next="Look again.")
         kept = {"words": plan["words"], "count": plan["count"], "who": who, "folders": [], "stays": [f["name"] for f in plan["stays"]],
                 "files": list(dict.fromkeys(f["name"] for f in plan["files"])),
-                "point": {"sender": point["said"]["sender"], "at": point["at"]}}
+                "point": {"sender": point["said"]["sender"], "at": point["at"], **({"step": point["step"]["title"]} if step else {})}}
         lead = next((r["id"] for r in plan["later"]["stay"] if r["lead"]), room_id)
         with ExitStack() as holds:
             for top in tops:
@@ -553,13 +569,13 @@ PLAIN = ("room", "seq", "words", "what", "changed", "git", "why", "who", "files"
 
 @route("GET", r"/api/rooms/([^/]+)/back", "web", here=True)
 def _preview(call, room):
-    found = call.core.backs.preview(call.p, room, **{k: call.args[k] or None for k in ("seq", "before", "what", "who") if k in call.args})
+    found = call.core.backs.preview(call.p, room, **{k: call.args[k] or None for k in ("seq", "before", "step", "what", "who") if k in call.args})
     return {k: found[k] for k in PLAIN}
 
 
 @route("POST", r"/api/rooms/([^/]+)/back", "web", here=True)
 def _go(call, room):
-    return call.core.backs.go(call.p, room, **{k: call.args[k] for k in ("seq", "before", "what", "who", "stop", "seen", "say", "request_id") if k in call.args})
+    return call.core.backs.go(call.p, room, **{k: call.args[k] for k in ("seq", "before", "step", "what", "who", "stop", "seen", "say", "request_id") if k in call.args})
 
 
 @route("POST", r"/api/backs/(\d+)/undo", "web", here=True)

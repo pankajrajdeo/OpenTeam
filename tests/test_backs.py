@@ -373,3 +373,29 @@ def test_keeping_a_branch_takes_all_of_it_or_nothing(stage, repo):
     assert (repo / "1.txt").exists() and not (repo / "new.txt").exists() and (repo / "a.py").read_text() == lines.replace("line 10\n", "mine\n")
     core.branches.keep(WEB, branch)
     assert (repo / "new.txt").exists()
+
+
+def test_the_files_go_back_to_a_step_inside_an_answer(stage, repo):
+    room, said = talk(stage, repo)
+    core, saved = stage.core, lambda title: core.db.one("SELECT * FROM steps WHERE title=? AND saved IS NOT NULL", title)
+
+    def act(seat, spec, tools):
+        for name in ("one", "two") if spec.write else ():
+            tools.step({"key": name, "kind": "command", "title": f"make {name}", "state": "running"})
+            (repo / f"{name}.txt").write_text(name)
+            tools.step({"key": name, "state": "done"})
+            until(lambda: saved(f"make {name}"))
+        (repo / "end.txt").write_text("end")
+        return "made"
+    stage.act = act
+    core.say(WEB, room, text="the third", to=["b"])
+    stage.finish(room)
+    old, step = {s["name"]: s["session_id"] for s in core._seats(room)}, saved("make one")
+    core.branches.branch(WEB, room, seq=said[-1]["seq"])          # its copies have an old time and a new number
+    done = core.backs.go(WEB, room, step=step["id"])
+    assert (repo / "one.txt").exists() and (repo / "1.txt").exists() and not (repo / "two.txt").exists() and not (repo / "end.txt").exists()
+    assert {s["name"]: s["session_id"] for s in core._seats(room)} == old and done["count"] == 0          # its memory stays, and it is told
+    stage.act = lambda *_: "fourth"
+    core.say(WEB, room, text="the fourth", to=["b"])
+    stage.finish(room)
+    assert "took back the changes since the step “make one”" in stage.prompts("b")[-1]

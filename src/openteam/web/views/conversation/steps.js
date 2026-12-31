@@ -1,14 +1,16 @@
 // What a member does, step by step: while it goes on, and folded into one line afterwards.
 import { h, icon } from '../../parts/element.js';
-import { copyButton } from '../../parts/button.js';
+import { copyButton, linkButton } from '../../parts/button.js';
 import { count, lasted, output, ticking, visible } from '../../parts/words.js';
 import { diffView, plusMinus } from '../../parts/diff.js';
 import { failed } from '../../parts/notice.js';
 import { ring } from '../../parts/state.js';
 import { markdown } from '../../parts/text.js';
+import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { stepsOf } from './talk.js';
+import { backToStep } from './back.js';
 import { fileCards } from '../panel/viewer.js';
 
 const open = new Set();             // steps that are open, also after they were drawn again
@@ -48,7 +50,8 @@ export function stepRow(step, room) {
     plusMinus(step), h('span', { class: 'end' }, ENDED[step.state] ?? (wasAsked(step, room) ? 'allowed by you' : ''))];
   const kids = step.kind === 'plan' && step.items ? planView(step.items) : step.file ? fileCards([step.file], { room: room.room.id }) : '';
   const cls = `step ${step.kind} ${step.state}`;
-  if (!step.more) return h('li', { class: cls }, h('div', { class: 'line-of' }, line), kids);
+  const back = step.back && !app.me?.device && step.state !== 'running';
+  if (!step.more && !back) return h('li', { class: cls }, h('div', { class: 'line-of' }, line), kids);
   const box = h('div', { class: 'inside' });
   const fill = async () => {
     const key = `${step.id}/${step.state}`;
@@ -57,7 +60,7 @@ export function stepRow(step, room) {
       try { details.set(key, (await api(`/api/steps/${step.id}`)).detail); } catch (error) { box.replaceChildren(failed(error, fill)); return; }
     }
     const kids = inside(details.get(key), step);
-    box.replaceChildren(...(kids.length ? kids : [h('p', { class: 'quiet small' }, 'Nothing more was reported.')]));
+    box.replaceChildren(...(kids.length ? kids : [h('p', { class: 'quiet small' }, 'Nothing more was reported.')]), back ? h('p', { class: 'small' }, linkButton('Put the files back to here…', () => backToStep(step, room))) : '');
   };
   const more = h('details', { open: open.has(step.id) }, h('summary', { class: 'line-of' }, line, icon('right', 's')), box);
   more.addEventListener('toggle', () => { if (more.open) { open.add(step.id); fill(); } else open.delete(step.id); });
@@ -94,7 +97,7 @@ export function stepList(list, steps, room) {
   const old = new Map([...list.children].map((el) => [el.dataset.step, el]));
   const all = steps.length ? stepsOf(room, steps[0].turn) : [];
   const rows = steps.map((s) => {
-    const sign = s.kind === 'agent' ? agentSign(s, all) : `${s.id}/${s.state}/${s.title}/${s.more}/${wasAsked(s, room)}/${s.items?.map((i) => i.state).join('')}`;
+    const sign = s.kind === 'agent' ? agentSign(s, all) : `${s.id}/${s.state}/${s.title}/${s.more}${s.back ?? ''}/${wasAsked(s, room)}/${s.items?.map((i) => i.state).join('')}`;
     if (old.has(sign)) return old.get(sign);
     const el = s.kind === 'agent' ? agentRow(s, room, all) : stepRow(s, room);
     el.dataset.step = sign;

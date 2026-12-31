@@ -15,7 +15,7 @@ dialog .back-form fieldset:not(.seg) { gap: 0; margin: var(--s4) calc(-1 * var(-
 .back-form .about > h3 { margin-top: var(--s16); } .back-form .about > h3:first-child { margin-top: 0; }
 .back-form .r { align-items: start; min-height: 0; } .back-form .of { margin-left: var(--s8); color: var(--quiet); font-size: var(--t13); font-weight: 400; }
 .back-form .rows:empty { display: none; }
-.few summary { display: inline-flex; align-items: center; gap: 6px; min-height: var(--small); margin-left: -4px; padding-right: var(--s8); border-radius: var(--r-in); list-style: none; cursor: pointer; } .few summary::-webkit-details-marker { display: none; }
+.few summary { display: inline-flex; align-items: center; gap: 6px; min-height: var(--small); margin-left: -4px; padding-right: var(--s8); border-radius: var(--r-in); line-height: 1.4; list-style: none; cursor: pointer; } .few summary::-webkit-details-marker { display: none; }
 .few > details { display: block; }
 .left-files { display: grid; gap: var(--s4); max-height: 168px; margin: var(--s4) 0 var(--s4) 18px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t13); }
 .left-files li { display: flex; flex-wrap: wrap; gap: 0 var(--s8); } .left-files code { min-width: 0; overflow-wrap: anywhere; }

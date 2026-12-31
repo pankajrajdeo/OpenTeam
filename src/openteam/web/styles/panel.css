@@ -15,8 +15,8 @@
 .loose { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s12); } .loose:empty { display: none; }
 .pad-in { padding: var(--s8) var(--s16); }
 .sheet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); padding: var(--s12) var(--s16) calc(var(--s12) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-.command { display: flex; align-items: center; justify-content: space-between; gap: var(--s8); padding: var(--s4) var(--s4) var(--s4) var(--s12); border-radius: var(--r); background: var(--side); overflow-wrap: anywhere; }
-.command code { white-space: pre-wrap; }
+div.command { display: flex; align-items: center; justify-content: space-between; gap: var(--s8); padding: var(--s4) var(--s4) var(--s4) var(--s12); border-radius: var(--r); background: var(--side); overflow-wrap: anywhere; }
+div.command code { white-space: pre-wrap; }
 .tag { flex: none; line-height: 1.5; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-in); color: var(--quiet); font-size: var(--t12); }
 
 /* the crew */

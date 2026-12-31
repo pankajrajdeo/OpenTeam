@@ -111,8 +111,8 @@ Bearer token, or the `openteam` cookie set by `POST /api/session`. JSON in and o
 | `GET /api/rooms/ID` | `{room, seats, runs, turns, messages, children, last_event, steps, approvals, live}`. An approval has `until`: without an answer by then it is not done |
 | `POST /api/tasks` `{text, project?, request_id}` | Start a lead conversation. Returns `{room, run}` |
 | `POST /api/rooms/ID/say` `{text, to?, request_id}` | Continue, or answer an open question |
-| `GET /api/rooms/ID/back?seq=\|before=&what=&who=` | What going back would do: `{words, what, files, stays, members, count, work, rest, why, seen}`. The page on this computer only, like the next two |
-| `POST /api/rooms/ID/back` `{seq\|before, what, who?, stop?, seen?, say?, request_id}` | Go back to after answer `seq`, or to before the person's message `before`; `say` `{text}` is sent in its place |
+| `GET /api/rooms/ID/back?seq=\|before=\|step=&what=&who=` | What going back would do: `{words, what, files, stays, members, count, work, rest, why, seen}`. The page on this computer only, like the next two |
+| `POST /api/rooms/ID/back` `{seq\|before\|step, what, who?, stop?, seen?, say?, request_id}` | Go back to after answer `seq`, or to before the person's message `before`; `say` `{text}` is sent in its place. With `step` only the files go back, to how that step left them |
 | `POST /api/backs/ID/undo` | Undo that. `GET /api/backs/ID/messages` gives what was set aside (owner and page) |
 | `POST /api/rooms/ID/branch {seq\|before, request_id}` | A new conversation from this point: `{room, name, words}`. The original stays as it is. The page on this computer only |
 | `GET /api/rooms/ID/compare` | For a branch: `{original, branch, files, stuck, why, seen}`, each side with its last answer; with `file=`, `{patch}` from the original to the branch |
@@ -405,6 +405,8 @@ Everything through which OpenTeam changes a folder has a row in `edits` (a turn 
 A point is the number S of the last message that still counts. A member goes back when it had a turn that ended after S, because a turn is the only way in which it hears anything. `moves` says how: `keep`; `copy`, in a copy of its session made at the mark of its last turn before S (`seats.copy_of`, which `prepare` hands to the runner as `TurnSpec.copy_of`); `fresh`, with the reason, when there is no mark or its model, login or sub-agents changed; `new`, when it had not worked yet. The old session is never changed. A copy that fails is started fresh once, with a notice.
 
 What is set aside keeps its rows in `messages`, `turns`, `runs`, `tasks` and `rooms`, with the number of the `backs` row in `aside`. `db.py` puts views of the same names before these tables that leave such rows out, so every query sees only what counts. **A query that must see everything names the table: `main.turns`.** These do: use and limits, the lookup of one turn or run by its number, the end of turns after a crash, deleting, and the search of the page, which labels what it finds.
+
+**A step inside an answer.** `states.after_step` keeps the files as a finished step of a writing turn left them (`steps.saved`, below the refs of its `edits` row), in a thread of its own. There is none when the next step has begun, another one is at work, or the folder takes longer than a second. `/back` with `step` moves only the files, for every program alike, since only one of them can cut its memory there; the member is told. `/api/rooms/ID` marks such a step with `back`.
 
 The order is: state of the files saved, `backs` row `doing` with the state to reach, files, then all marks in one transaction. `recover` puts the files back when it finds a row `doing`. Files are refused while another conversation writes there; a files-only step (`what="files"`, `who`) changes no session and sets nothing aside. Undo works until somebody writes or works in the conversation. `team_status`, `team_result` and `read_transcript` say `went_back: {to, at, messages}`.
 

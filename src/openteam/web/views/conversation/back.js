@@ -49,6 +49,7 @@ export function moreOf(m, held, last) {
 const FORMS = {
   back: { title: (m) => `Go back to ${place(m)}`, does: 'Go back', stops: 'Stop the work and go back' },
   edit: { title: (m) => `Edit ${place(m)}`, does: 'Send again', stops: 'Stop the work and send again' },
+  step: { title: (m) => `Put the files back to after “${m.step.title}”`, does: 'Put the files back', stops: 'Stop the work and put the files back' },
   again: { title: () => 'Try again', does: 'Try again', stops: 'Stop the work and try again' },
 };
 const WAYS = {
@@ -95,12 +96,16 @@ function rest({ rest: left, count: n }) {
     !stays.length ? '' : left.some.length ? few('back-rest', `Not undone: ${list(stays)}`, h('ul', { class: 'left-files' }, left.some.map((c) => h('li', {}, h('code', {}, c))))) : h('p', {}, `Not undone: ${list(stays)}.`)];
 }
 
+// Inside an answer only the files go back. What the member knows cannot be cut there, so it is told.
+export const backToStep = (step, home) => goBack({ step, home, sender: step.seat, at: step.ended }, 'step');
+
 // `m` is the answer to go back to, or the message of the person that is sent again.
 function goBack(m, kind) {
   const url = `/api/rooms/${encodeURIComponent(m.home.room.id)}/back`;
   const words = FORMS[kind];
-  const again = kind !== 'back';
-  const point = again ? { before: m.seq } : { seq: m.seq };
+  const inside = kind === 'step';
+  const again = !inside && kind !== 'back';
+  const point = inside ? { step: m.step.id } : again ? { before: m.seq } : { seq: m.seq };
   const text = kind === 'edit' ? h('textarea', { name: 'text', rows: 4, dir: 'auto' }, said(m)) : null;
   const id = crypto.randomUUID();
   let what = null;
@@ -112,7 +117,7 @@ function goBack(m, kind) {
   const about = h('div', { class: 'about' }, bones('Looking at what would go back…', 4));
 
   function drawWays() {
-    if (!found.changed) return ways.replaceChildren();          // no file changed since: there is nothing to choose
+    if (inside || !found.changed) return ways.replaceChildren();          // no file changed since: there is nothing to choose
     if (ways.childElementCount) return undefined;               // never rebuilt under somebody's hands
     const all = choices('What goes back', Object.entries(WAYS).filter(([key]) => !again || key !== 'files').map(([key, about]) => [key, ...about]), what, (now) => { what = now; read(); });
     ways.replaceChildren(h('h3', { 'aria-hidden': 'true' }, 'What goes back'), all);
@@ -137,6 +142,7 @@ function goBack(m, kind) {
     const first = !found;
     found = now;
     if (what && what !== 'talk' && found.why) ways.replaceChildren();      // it became impossible meanwhile
+    if (inside && (found.why || !found.files.length)) return about.replaceChildren(...(found.why ? [h('p', {}, found.why)] : files(found)));
     what = found.why ? 'talk' : what ?? found.what;
     if (what !== found.what) return read();
     drawWays();
@@ -155,13 +161,13 @@ function goBack(m, kind) {
 
   async function go() {
     const say = text ? text.value.trim() : said(m);
-    if (!say) throw wrong('text', 'Write what you want to say.');
+    if (again && !say) throw wrong('text', 'Write what you want to say.');
     let done;
     try {
       done = await api(url, { ...point, what, ...(what === 'files' && who && { who }), stop: !!found.work.length, seen: found.seen, ...(again && { say: { text: say } }), request_id: `${id}-${found.seen}` });
     } catch (error) { read(); throw error; }
     close();
-    announce(`Went back to ${place(m)}.${done.files ? ` ${count(done.files, 'file')} went back.` : ''}`);
+    announce(`${inside ? 'The files were put back.' : `Went back to ${place(m)}.`}${done.files ? ` ${count(done.files, 'file')} went back.` : ''}`);
     if (done.refused) { write(say); fail(`You went back, but the message was not sent: ${done.refused} It stands in the box below.`); }
     if (again) { app.pinned = true; $('text').focus(); } else fresh = done.seq;
     hooks.refresh();
@@ -200,7 +206,7 @@ function aside(back) {
 export function backRow({ back }) {
   const undone = back.state === 'undone';
   const n = back.files.length;
-  const words = back.kind === 'keep' ? `You kept “${back.with.name}”` : back.kind === 'files' ? `You took back ${back.who ? whose(back.who) : 'the'} changes since ${place(back.point)}` : `You went back to ${place(back.point)}`;
+  const words = back.kind === 'keep' ? `You kept “${back.with.name}”` : back.point.step ? `You put the files back to after “${back.point.step}”, a step of ${label(back.point.sender)}` : back.kind === 'files' ? `You took back ${back.who ? whose(back.who) : 'the'} changes since ${place(back.point)}` : `You went back to ${place(back.point)}`;
   const problem = h('span', { class: 'error', role: 'alert' });
   const undo = linkButton('Undo', async () => {
     if (undo.getAttribute('aria-busy')) return;

@@ -8,7 +8,7 @@ import { form } from '../../parts/field.js';
 import { bones, failed } from '../../parts/notice.js';
 import { path } from '../../parts/path.js';
 import { markdown } from '../../parts/text.js';
-import { count, label, list, when } from '../../parts/words.js';
+import { clock, count, label, list, when } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { drafts } from '../../app/store.js';
 import { hrefOf } from '../../app/address.js';
@@ -50,7 +50,9 @@ export const branchedRow = (b) => h('li', { class: 'line branched' }, h('p', {},
 
 export function beganRow(m) {
   const { branch } = app.talk;
-  return h('li', { class: 'line branched' }, h('p', {}, h('span', { dir: 'auto' }, icon('branch', 's'), m.text.split(' What was handed out')[0].replace('the person’s', 'your').replaceAll('he lead', 'he crew')), h('a', { href: hrefOf(branch.of) }, 'Open the original'), branch.files ? compareLink(m.home.room.id, 'Compare the two') : ''));
+  const words = m.text.split(' What was handed out')[0].replace('the person’s', 'your').replaceAll('he lead', 'he crew')
+    .replace(/(begun [^.]*?)(\d\d):(\d\d)\./, (_, from, hour, minute) => `${from}${clock.format(new Date(2000, 0, 1, hour, minute))}.`);       // the clock of this browser
+  return h('li', { class: 'line branched' }, h('p', {}, h('span', { dir: 'auto' }, icon('branch', 's'), words), h('a', { href: hrefOf(branch.of) }, 'Open the original'), branch.files ? compareLink(m.home.room.id, 'Compare the two') : ''));
 }
 
 // In the menu of the open conversation.

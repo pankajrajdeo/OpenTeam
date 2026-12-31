@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import sqlite3
+import threading
 import time
 from contextlib import contextmanager, suppress
 from itertools import count
@@ -18,6 +20,7 @@ from . import folders
 from .folders import git, refuse
 
 DAYS = 60
+STEP_S = 1               # and one that takes longer than this is not saved after each step
 SAVE_S = 20              # a folder that takes longer to read is not saved each time
 CRASHED = "OpenTeam stopped in the middle, so this work and your own edits cannot be told apart"
 WHO = {f"GIT_{role}_{what}": value for role in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "OpenTeam"), ("EMAIL", "openteam@localhost"))}
@@ -34,8 +37,10 @@ def ref(ident: int, side: str) -> str:
 def save(top: str, name: str, message: str) -> tuple[str | None, str | None]:
     """The state of all files as a commit, or why there is none."""
     tree, why = folders.state(top, SAVE_S)
-    if not tree:
-        return None, why
+    return _commit(top, tree, name, message) if tree else (None, why)
+
+
+def _commit(top: str, tree: str, name: str, message: str) -> tuple[str | None, str | None]:
     head = git(top, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
     commit = git(top, "commit-tree", tree, *(["-p", head] if head else []), "-m", message, env={**os.environ, **WHO}).stdout.strip()
     if not commit or git(top, "update-ref", name, commit).returncode:
@@ -172,6 +177,7 @@ class States:
     def __init__(self, core):
         self.core, self.db = core, core.db
         self.next, self.keys = 0.0, count(-2**40, -1)      # below the numbers of turns and tasks in core.holding
+        self.last: dict[int, tuple] = {}                   # turn at work: the last state saved after a step of it, or () when its folder is too large for that
 
     @contextmanager
     def held(self, top: str):
@@ -220,9 +226,33 @@ class States:
 
     def turn_over(self, turn_id: int, now: dict) -> None:
         """The process of a turn is gone, and its folder is not free yet."""
+        self.last.pop(turn_id, None)
         same = now == json.loads(self.db.value("SELECT tree FROM turns WHERE id=?", turn_id) or "null")
         for row in self.db.all("SELECT * FROM edits WHERE turn=? AND ended IS NULL", turn_id):
             self.drop([row]) if same else self.end(row["id"])
+
+    def after_step(self, step: dict) -> None:
+        """Keep the files as a step of a turn left them. The work does not wait for it: when the next step began meanwhile, or the folder is large, there is none."""
+        edit = self.db.one("SELECT * FROM edits WHERE turn=? AND ended IS NULL AND before IS NOT NULL ORDER BY id DESC LIMIT 1", step["turn"])
+        if edit and self.last.get(step["turn"]) != ():
+            threading.Thread(target=self._after_step, args=(step, edit), daemon=True, name="step-state").start()
+
+    def _after_step(self, step: dict, edit: dict) -> None:
+        turn, began = step["turn"], time.monotonic()
+        with suppress(OSError, sqlite3.Error):             # OpenTeam ends, or the folder is gone
+            tree, _ = folders.state(edit["folder"], STEP_S)
+            if not tree or time.monotonic() - began > STEP_S:
+                self.last[turn] = ()
+                return
+            last = self.last.get(turn)
+            commit = last[1] if last and last[0] == tree else _commit(edit["folder"], tree, ref(edit["id"], f"s{step['id']}"), f"After a step of change {edit['id']} of OpenTeam")[0]
+            with self.db.tx():
+                if not commit or self.db.one("SELECT 1 FROM steps WHERE turn=? AND (id>? OR state='running') AND kind IN ('command','edit','tool','agent')", turn, step["id"]) or not self.db.one(
+                        "SELECT 1 FROM edits WHERE id=? AND ended IS NULL", edit["id"]):
+                    return
+                self.last[turn] = (tree, commit)
+                self.db.update("steps", step["id"], saved=commit)
+                self.core._event("step", step["room"], step["run"], self.core.steps.shown(self.db.one("SELECT * FROM steps WHERE id=?", step["id"])))
 
     def recover(self) -> None:
         """OpenTeam ended in the middle of these changes. In a separate copy only the crew works, and its work goes on there: what is there now is its own."""
@@ -237,8 +267,11 @@ class States:
             by.setdefault(row["repo"], []).append(row["id"])           # a separate copy may be gone; its states are kept in the project
         for repo, idents in by.items():
             if Path(repo).is_dir():
-                git(repo, "update-ref", "--stdin", data="".join(f"delete {ref(i, side)}\n" for i in idents for side in "ab"))
+                known = git(repo, "for-each-ref", "--format=%(refname)", *(ref(i, "") for i in idents)).stdout.split()
+                git(repo, "update-ref", "--stdin", data="".join(f"delete {name}\n" for name in known))
         for row in rows:
+            if row["turn"]:
+                self.db.run("UPDATE steps SET saved=NULL WHERE saved IS NOT NULL AND turn=?", row["turn"])
             self.db.run("DELETE FROM edits WHERE id=?", row["id"])
 
     def forget(self, rooms: list[str], runs: list[tuple[str, int]]) -> None:
