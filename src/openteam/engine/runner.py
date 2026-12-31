@@ -26,6 +26,7 @@ MAX_LINE = 40_000_000  # a longer output line is dropped
 STDERR_LINES = 60
 GRACE_S = 5.0          # between TERM and KILL
 ENDING_S = 10.0        # between the answer of a CLI that was asked over its input and its own end
+SILENT_S = 600         # a turn without `still_s` ends when nothing at all came for this long; twice as long while a command or tool runs
 LINGER_S = 2.0         # output still open this long after the CLI exited: something it started holds it
 
 
@@ -207,6 +208,15 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
         outbox.put(None)
     asking: set[threading.Thread] = set()
     heard = [time.monotonic()]                  # when something new came last
+    working: dict[str, str] = {}                # the commands and tools that run now
+
+    def stepped(step):
+        if step.get("state") == "running" and step.get("kind") not in (None, "plan", "say", "think"):
+            working[step["key"]] = str(step.get("detail", {}).get("command") or step.get("title") or "a tool").strip()
+        elif step.get("state") not in (None, "running"):
+            working.pop(step["key"], None)
+        if on_step:
+            on_step(step)
 
     def quietly(function):
         def told(value):
@@ -232,7 +242,7 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
         asking.add(thread)
         thread.start()
 
-    for name, function in (("on_step", on_step), ("on_text", on_text), ("on_limits", on_limits)):
+    for name, function in (("on_step", stepped), ("on_text", on_text), ("on_limits", on_limits)):
         if function:
             setattr(parser, name, quietly(function))
     parser.send = lambda message: outbox.put((json.dumps(message) + "\n").encode())
@@ -267,6 +277,7 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
             on_start(proc.pid, _start_time(proc.pid) or float(int(time.time())))
         deadline = time.monotonic() + spec.timeout_s
         exited = ending = None
+        silent = False
         reported = False
         before = time.monotonic()
         while True:
@@ -278,7 +289,8 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
             if cancel.is_set():
                 stopped = "cancelled"
                 break
-            if now > deadline or (spec.still_s and now - heard[0] > spec.still_s):
+            silent = now - heard[0] > (spec.still_s or SILENT_S) * (2 if working else 1)
+            if now > deadline or silent:
                 stopped = "timeout"
                 break
             if proc.poll() is not None:
@@ -298,6 +310,8 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
                 if proc.poll() is None:
                     stopped = "cancelled" if cancel.is_set() else "timeout"
                 break
+            if not working:              # while a tool runs, only its own news count: a CLI may go on saying that it waits
+                heard[0] = now
             parser.feed(line)
             if parser.session_id and not reported:
                 reported = True
@@ -322,8 +336,9 @@ def _run(spec, rundir, on_start, on_session, cancel, on_step=None, on_text=None,
     result = parser.finish(code, "".join(errors))
     if stopped:
         result.status = stopped
-        result.error = ("cancelled" if stopped != "timeout" else f"nothing new came from it for {spec.still_s / 60:g} minutes" if spec.still_s
-                        else f"no result within {int(spec.timeout_s)} s")
+        hangs = f" This was still running: `{list(working.values())[-1][:300]}`" if working else ""
+        result.error = "cancelled" if stopped != "timeout" else (
+            f"nothing new came from it for {(spec.still_s or SILENT_S) * (2 if working else 1) / 60:g} minutes." if silent else f"no result within {int(spec.timeout_s)} s.") + hangs
     if result.error and spec.token:
         result.error = result.error.replace(spec.token, "***")
     return result

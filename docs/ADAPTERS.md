@@ -62,6 +62,7 @@ It needs all of these. If one is missing, it is not added, and read-only is not 
 - [ ] An unknown session gives `session_lost`, never a new session in silence.
 - [ ] A copy of a session has a new id, and does not know what came after its mark. A mark that is not there gives `session_lost`.
 - [ ] An empty answer, a quota error and a missing sign-in are not `done`.
+- [ ] Nothing that the CLI starts by itself is left to run behind the turn, and news about it is not taken for the answer.
 - [ ] Usage is of this turn only, or `None` where the CLI does not say.
 - [ ] No other model is ever used in place of the one asked for.
 - [ ] `tested` names the version you tried, and the comment at each surprising option says what happened without it.
