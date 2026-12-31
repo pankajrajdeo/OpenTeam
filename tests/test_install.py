@@ -144,7 +144,7 @@ def test_a_chat_app_has_a_job_and_a_line_in_doctor(home, tmp_path, monkeypatch, 
         assert said() == [(True, f"{title} process is running")]
         if name == "teams":
             app._save(problem="Microsoft refused.")
-            assert said() == [(False, "Teams: Microsoft refused.")]
+            assert said() == [(False, f"{title}: Microsoft refused.")]
     install.chat_off(name)
     assert not job.exists() and not app._load()["on"]
     install.chat_on(name)
