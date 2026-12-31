@@ -33,7 +33,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `memory.py`, `notes.py`, `gate.py`, `recall.py` | What the team remembers and may save; looking up earlier work |
 | `routines.py`, `looks.py`, `goals.py`, `standing.py`, `proposals.py` | Tasks that run by themselves; what they look at first; goals; commands allowed every time; proposals |
 | `skills.py`, `skill_sources.py`, `pictures.py` | Skills and where they come from; profile pictures |
-| `findings.py`, `orders.py` | Notes at lines; reading a large change in order |
+| `findings.py`, `orders.py`, `review.py` | Notes at lines; reading a large change in order; a change checked by an agent of another maker |
 | `desk/` | Channel agents: `service` (the clock), `agents`, `sources`, `channel`, `team`, `answers`, `run`, `counts`, `gaps`, `text`, `page`, `routes` |
 
 ### projects/, folders and files
@@ -68,7 +68,7 @@ Paths are under `src/openteam/`. Only `engine/` and the objects the core makes w
 | `channels/slack.py`, `teams.py`, `telegram.py` | The process of each chat app |
 | `channels/teams_places.py`, `project_channel.py`, `deskdoor.py`, `waiting_cards.py` | Teams channels; a project's channel; channel agents; others' requests |
 | `system/config.py`, `callers.py`, `routes.py` | `config.toml` and paths; `Principal` and `Refused` (uses no other module); the `@route` table |
-| `system/install.py`, `app.py`, `client.py` | launchd, registration, doctor; the Mac app (`macapp/*.swift`); the command line's calls to the daemon |
+| `system/install.py`, `unit.py`, `app.py`, `client.py` | launchd and systemd, registration, doctor; `unit.py` is the Linux part: the user unit, desktop and WSL detection, the browser in WSL; the Mac app (`macapp/*.swift`); the command line's calls to the daemon |
 | `system/checkup.py` | "Check everything" in the settings (the doctor) and the question for a newer version |
 | `system/acts.py` | Steps as people see them; judging commands; files whose change needs its own yes |
 | `system/redact.py`, `trust.py`, `processes.py`, `watch.py` | Secret patterns; certificates; process groups; `openteam watch` |
@@ -107,7 +107,8 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `POST /api/messages/SEQ/now`, `/take-back` | W | A waiting message counts now, or is taken back |
 | `POST /api/rooms/ID/instead` `{run, seat}` | O W | Another program takes over a turn that waits for a limit |
 | `POST /api/stop-everything` P | W | End all work |
-| `GET /api/at-work`, `/usage` | O W | What goes on; limits and use |
+| `GET /api/at-work`, `/usage` | O W | What goes on, and `items`, what waits for the person (`waits` is their number: `engine/yours.py` alone says what counts); limits and use |
+| `POST /api/yours/wait` `{turn, until}` | H | Wait for a limit instead of letting another program go on; kept in the setting `limits_waited`; 400 `invalid` for a missing or wrong `turn` or `until`, or a turn that waits for no limit |
 | `GET /api/overview?project=` | O W C | Where a project stands |
 | `GET /api/search?q=` | O W | One entry per conversation, best first |
 | `GET /api/steps/ID` | O W | One step in full |
@@ -152,6 +153,7 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `POST /api/rooms/ID/undo`, `/copy` | O W | Undo one run; save or remove the separate copy |
 | `POST /api/rooms/ID/bring` `{settle?}` | W | Bring the result into the project's folder |
 | `POST /api/findings/ID/dismiss` `{note}` | O W | Set a finding aside |
+| `POST /api/rooms/ID/check` `{who?}` P | O W | Have the change checked; `changes` carries `review: {last, next, other, no, since, again, ran, tally}`. 409 `nothing`, `busy`, `twice`, `nobody`, `limit`, `not_kept` |
 | `POST /api/files` (body is the file) P | O W C | Upload |
 | `GET /api/files/ID` | O W C | A file of a message |
 | `GET /api/files/ID/preview[?sheet=N&from=ROW]`, `GET /api/rooms/ID/file?path=P[&preview&sheet=&from=&part=&version=&text&download]` | O W | Preview, or the file itself; `text` gives the whole text and `hash` of a file that can be changed by hand |
@@ -177,10 +179,13 @@ Sign in with a bearer token, or the `openteam` cookie set by `POST /api/session`
 | `GET /api/todo?room=` or `?project=` | O W C | Tasks |
 | `POST /api/todo`, `/todo/ID` `{do}` | O W | Add; `start`, `done`, `open`, `again`, `drop`, `stop`, `change` |
 | `POST /api/todo/done` | C | `done 3: …` in a thread |
+| `POST /api/rooms/ID/check-results` `{on}` | H | The switch on the plan: check the result of shared work in this project |
 | `GET /api/routines` | O W | Routines, check-backs and targets |
 | `POST /api/routines` | H | Make or change one (`id`) |
 | `POST /api/routines/ID/goal` `{decide, text}`, `/allowed` `{remove}` | H | The person's word on a goal; drop an allowed command |
 | `POST /api/routines/ID/run\|pause\|resume\|delete`, `/checks/ID/cancel` | O H | Run, pause, delete; cancel a check-back |
+| `GET /api/pause`, `POST /api/pause` `{on}` | O W C | Since when everything is paused; who waits for the fifth; pause or go on |
+| `POST /api/keep-fifth` `{on}` | H | Keep a fifth of the plan for the person |
 | `GET /api/proposals`, `POST /api/proposals/ID` `{keep}` | W, H | Proposed routines and skills |
 | `GET /api/memory?project=` | O W | Lines, notes, waiting, history, settings |
 | `POST /api/memory`, `/erase`, `/tidy`, `/history/ID` | O W | Write, erase, tidy, restore |
@@ -326,6 +331,9 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - **Used-up limit.** The same turn is queued with the same session, login and rights, `not_before` the told time or `AGAIN_S`, at most `WAITS` times. It goes earlier if the program reports room more than five minutes after, or another turn of that login succeeded. An unfinished command that sends something out makes it a question. Lead-called members, terminals and routines are only told. A word of the person retries; stop, archive, delete or writing to someone else ends it.
 - `paused` of a turn may name `instead`: a ready member or program of another maker, on a subscription with room and the same rights; never another login of the same program. Using it keeps the files and loses what the first one read.
 - `usage.share` `{harness, percent}` is the difference of two meter readings and is left out when unsure.
+- **Pause everything** (`engine/pause.py`, setting `paused` = since when). The scheduler takes no turn, desks claim nothing, routines, check-backs and timers rest. Running turns are cancelled and queued again with their session; `go_on` is the only way back, so a turn that may write runs again only by the person's press, and one that may have sent something out is asked first. `go_on` adds the pause to deadlines (`core.slept`) and makes overdue routines due once. Project checks already running are not stopped.
+- **The fifth** (setting `keep_fifth`, default on): `pause.held(core, seats)` holds only work that nobody asked for just now (routines, goals, check-backs, waking a lead) while a window of a subscription login is over 80%. Windows of one model (", " in the name) do not count.
+- **Stall** (`crew/stall.py`): unsettled shared work with no turn, question, approval, check-back, join, open task of a person, `not_before` or full login for `STILL_S` wakes the lead once, then asks "Go on" or "Stop it". State is setting `stall:RUN`, keyed by what was done, so one standstill is asked about once.
 - `core.turns.waits(turn)` is the page's sentence; `lasting.in_vain(room)` is asked before a check-back or redo.
 
 ## Logins and limits
@@ -341,7 +349,7 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 - `config.load()` rereads the whole config each call. `OPENTEAM_PORT` overrides the port.
 - `openteam serve` runs `server.main()` (SIGTERM stops cleanly); `bridge.main()` is `openteam stdio`. Token files in `OPENTEAM_HOME`, mode 0600: `token`, `slack-token`, `teams-token`, `telegram-token`.
 - Local commands use `core.open_core()` (login code, grant, revoke, grants, prune, delete_room, reads) and need no daemon. Everything that starts or stops work goes over HTTP.
-- Without launchd nothing is started; the person is told what to keep running. `install.json` remembers extra login folders.
+- `install.manager()` is `launchd`, `systemd` (a user unit, `unit.text`; `OPENTEAM_SYSTEMCTL` names a stand-in for tests) or nothing, and then the person is told what to keep running. Quoting of the unit: `:` before the program (no `$` substitution), `%` doubled, every word in double quotes; `Restart=on-failure`, `TimeoutStopSec` above `LEAVE_S`. Linux uses `xdg-open` (`projects/opening.py`; no text editor), `systemd-inhibit` with `cat` (`engine/awake.py`), `zenity` or `kdialog` (`projects/folders.py`); in WSL `wslview` or `cmd.exe /c start`. Unix-only imports (`fcntl`, `pwd`) sit inside the functions that use them, so that `openteam --version` runs on Windows, where `main` refuses everything else. `install.json` remembers extra login folders.
 - `install.daemon_python()` is `venv/service/OpenTeam`, a copy of the interpreter; its file name is what macOS shows when asking for a folder. It has its own folder because `venv/bin/OpenTeam` and `venv/bin/openteam` are one file on most Mac disks. Of a framework Python the inner `Python.app` is copied.
 - `plugin/` is what other programs install from the repository (`.claude-plugin/marketplace.json` names it). There is no `.agents/plugins/`, because Antigravity is not started in a project that has one.
 
@@ -379,6 +387,7 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 
 - `routines.py` owns `routines`, `routine_runs`, `checks`; `tick()` runs every second (tests set `core.routines.clock`). The next time is claimed in a transaction before anything starts. A routine runs as `Principal("web")` with `read` or `ask`, never `write`. A check-back (`check_back`) wakes its room with no more rights than then and now.
 - Auto runs (`policy.auto`) are capped at `limits.auto_per_day` in 24 h (`limit_day`, retried in 5 minutes). A conversation may look again 6 times in a row without the person (`limit_chain`).
+- **Failed runs** wait 30 minutes, doubling to 6 hours (`routines.retry`, count in setting `routine_tries:ID`). Only failures that do not pass by themselves (not a used-up limit, an overload or no network) count toward the pause after 3. The first is told (`failed` in the event).
 - **Looks first** (`looks.py`): `{"kind": "files"|"git"|"command"}`; no model until something differs. `seen` moves only when the run started. Only such a routine may run every 5 to 59 minutes. `look` is taken from the page on this computer only, and a command runs outside every sandbox. A fetch is refused if repository settings could start a program.
 - **Goals** (`goals.py`): routine with `until`; only its runs get `goal` in `submit_result`. It pauses as `reached`, `blocked`, `circles` (3 runs with no change) or `most`; only the person goes on or ends it.
 - **Allowed every time** (`standing.py`): exact command and folder for that routine. Never offered for commands that send out or name a secret, contain a variable, `~` or `..`, are guarded, or for edits and tools. Gone if the routine's project or place changes.
@@ -418,6 +427,8 @@ ask_me: {plan, result}      limits: {turns?, minutes?}, never above the config
 ## Findings, reading order, checks
 
 - `submit_result` `points` (at most 20) and `settled` are stored in `findings` over the room family. The server reads the quoted line itself; a wrong path or line keeps the point without a place. A dismissed finding's repeat is dismissed. Two members on one place is not proof.
+- A check (`crew/review.py`) is a run of its own, beside the work in the same conversation, with an unsaved group flow of one member at phase `check` and `flow.review`. Its policy has `write: False, web: False`, whatever the seat may do. Its prompt has the person's requests (without those that only passed on findings, `findings.asked`), the tasks' `done_when`, the diff since the last check, and what OpenTeam recorded as run (`outcome.checked`, the commands with exit codes); never the author's answer. The checker: a member whose program has another maker than the one that changed most files (`edits`), with room in its limit, else a fresh seat `NAME-2` of the same maker. Two checks after one request of the person, then 409 `twice`. Table `reviews(id, room, home, run, project, seat, harness, edit, tree, round, auto, state, found, why, at, ended)`: `auto` 0 pressed, 1 the result of shared work, 2 the check inside a group (counted only). The tally is one query over `project, state='done'`.
+- Shared work: `handout._wake` asks `reviews.of_work` first. With the switch on (default: two makers can check), the joined result is checked before the lead hears of the tasks; a refusal or a failed check is kept as a row with `why` and the lead hears "Not checked by a second agent, because …". A check never waits for a limit (`lasting.limit`).
 - A diff's parts are hunks `file#1`; `views/panel/order.js` cuts the same way. A part not offered or given twice is refused; the page shows the rest as "The rest".
 - `projects.json` holds `{NAME: FOLDER}` or `{NAME: {folder, setup, checks, after_join}}`; `[projects.NAME]` in `config.toml` wins. A project has `setup` and up to six checks. They run with the person's rights, outside every sandbox, so only a click on this computer starts them (by name); `propose_check` only adds a proposal.
 - Exception: `after_join` (off by default) runs checks after each join, in the team's copy only, never on a stranger's code, and removes what they changed. `check_runs.tree` and `after` decide whether a result is `current`.

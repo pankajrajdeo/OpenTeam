@@ -308,6 +308,15 @@ ALTER TABLE edits ADD COLUMN files TEXT;
 CREATE INDEX edits_turn ON edits(turn);
 ALTER TABLE rooms ADD COLUMN looked REAL;
 UPDATE rooms SET looked=updated;
+""",
+# Each time a change was checked by a second agent (crew/review.py); and the messages with which the person sent a finding to be repaired.
+"""
+CREATE TABLE reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT, home TEXT, run INTEGER, project TEXT NOT NULL, seat TEXT, harness TEXT, edit INTEGER NOT NULL,
+  tree TEXT, round INTEGER NOT NULL, auto INTEGER NOT NULL, state TEXT NOT NULL, found INTEGER NOT NULL DEFAULT 0, why TEXT, at REAL NOT NULL, ended REAL);
+CREATE INDEX reviews_project ON reviews(project, state, found);
+CREATE INDEX reviews_home ON reviews(home);
+ALTER TABLE findings ADD COLUMN asked TEXT;
 """]
 
 # What the person set aside by going back is left out wherever these are read: a view of the same name stands before each table, for this

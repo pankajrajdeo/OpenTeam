@@ -3,7 +3,7 @@
 import { h } from '../../parts/element.js';
 import { busy, button, copyButton } from '../../parts/button.js';
 import { state } from '../../parts/state.js';
-import { count } from '../../parts/words.js';
+import { count, SHOW_FOLDER } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { api } from '../../app/server.js';
 import { announce } from '../notices.js';
@@ -122,7 +122,7 @@ function whereRow() {
     'Where everything is kept',
     ['Conversations, settings and logs are in the folder ', h('code', {}, home), '.'],
     app.me.opens
-      ? button('Show in Finder', () => act('home', () => api('/api/open', { what: 'home' })), { class: 'low' })
+      ? button(SHOW_FOLDER, () => act('home', () => api('/api/open', { what: 'home' })), { class: 'low' })
       : copyButton(home, 'Copy the path'),
   );
 }

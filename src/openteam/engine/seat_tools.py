@@ -82,6 +82,8 @@ class SeatTools:
         options = [redact(str(o).strip())[:200] for o in options or () if str(o).strip()][:6]
         with self.db.tx():
             turn = self.core._turn(p)
+            if (self.core._run(turn["run"])["flow"] or {}).get("review"):
+                raise Refused("not_now", "Nobody answers while a change is checked.", 409, next="Go on with what you can find out, and name the question in your answer.")
             asked = [q for q in self.core._open_questions(turn["run"]) if q["turn"] == turn["id"]]
             if asked:
                 return {"asked": False, "already_asked": asked[0]["text"], "next": "One question per turn. End your turn now."}

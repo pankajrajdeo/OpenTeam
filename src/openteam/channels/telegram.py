@@ -34,6 +34,7 @@ PART, PARTS = 3900, 3  # UTF-16 units per message (Telegram takes 4096), message
 HOURS = 4              # a new message goes on with the latest conversation if that is younger than this
 TOKEN = re.compile(r"\d{3,}:[A-Za-z0-9_-]{30,}")
 COMMANDS = {"new": "Start a new conversation", "status": "What is running", "stop": "Stop work",
+            "pause": "Pause everything",
             "conversations": "Recent conversations", "projects": "The projects you can name", "help": "How to use this bot"}
 
 HELP = """Send me a task.
@@ -44,6 +45,7 @@ HELP = """Send me a task.
 • `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@team` to the lead. Several names ask each of them.
 • /status shows what is running, and /stop stops it. Sent as a reply, they mean that conversation.
 • `remember: ` and a sentence keeps it for every member and every later conversation.
+• `pause` pauses everything OpenTeam does, and `go on` lets it go on.
 • `done 3: what came out` ticks off a task that the team left for you.
 • /conversations lists recent conversations, and /projects the projects you can name.
 Send a photo or a document and the team reads it; files they share come back here.

@@ -19,7 +19,7 @@ from ..projects.states import BRIEF
 from ..system import config
 from ..system.config import CHATS
 from ..system.redact import redact
-from . import interrupt, prompts
+from . import interrupt, pause, prompts
 from .db import ACTIVE, TEAM_RUNS
 from .posts import SPOKEN_CHARS, gist
 from .sessions import _hash
@@ -78,6 +78,8 @@ class Turns:
 
     def waits(self, turn: dict) -> str | None:
         """What a queued turn waits for, in words for the person."""
+        if pause.since(self.core):
+            return "Paused with everything else. It goes on when you press Go on."
         return f"Goes on by itself at {shown_time(turn['not_before'])}." if (turn["not_before"] or 0) > time.time() else self.full(turn)
 
     def full(self, turn: dict, there: list[dict] | None = None) -> str | None:
@@ -214,7 +216,7 @@ class Turns:
         given = rules(room["cwd"], self.core.adapters.own_rules(seat["harness"])) if self.core._project(room) or run["policy"]["door"] == "owner" else None
         prompt = prompts.build(
             room=room, seat=seat, seats=seats, run=run, turn={**turn, "note": "\n".join(note)}, entries=entries, inbox=inbox,
-            attached=attached, write=write, asks=asks, edits=edits, boxed=edits and boxed or commands, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.core.memory.told(room, seat, not self._goes_on(turn, session)), checks=self.core.checks.told(self.core._project(room), write), rules=given and rules_told(*given), lately="" if session else self.core.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
+            attached=attached, write=write, asks=asks, edits=edits, boxed=edits and boxed or commands, skills=skills, sub=sub, web=web, tools=tools, withheld=withheld, memory=self.core.memory.told(room, seat, not self._goes_on(turn, session)), checks=self.core.checks.told(self.core._project(room), write), rules=given and rules_told(*given), lately="" if session or stage and stage.get("says") else self.core.recall.lately(run, room), fresh=not session, brief=first["ask"] if first["id"] != run["id"] else None,
             files=files, lead_note=self._lead_note(room, run) if room["lead"] else None, minutes=int(timeout_s / 60), still=int(still_s / 60) if run["until"] else None,
             messaging=not room["lead"] and self.core.seat_tools.may_message(turn), stage=stage, beside=comparing.told(self.core, turn), shared=bool(room["lead"] and self.core.tasks.of(room["id"])),
             order=orders.told(self.core, {**turn, "seqs": json.dumps(seqs)}))
@@ -282,6 +284,7 @@ class Turns:
         people = "; ".join(p["name"] + (f" ({p['about']})" if p["about"] else "") for p in crew["people"])
         now = self.core.tasks.words(room["id"])
         return [*([f"Whom plan_tasks can name in `for`: {who}; \"person\", who is the one you talk to" + (f"; and these people: {people}" if people else "") + "."] if hands else []),
+                *(["When all tasks are joined, a second agent checks the whole by itself, before you hear of them. So plan no task that only checks."] if hands and self.core.reviews.on(room["project"]) else []),
                 *([f"The task list of this conversation now:\n{now}"] if now else [])]
 
     def _lose_session(self, turn: dict, why: str) -> None:

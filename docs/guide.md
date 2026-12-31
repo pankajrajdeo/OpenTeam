@@ -44,7 +44,9 @@ uv tool uninstall openteam     # or: pipx uninstall openteam
 
 The sessions that Claude Code, Codex and Antigravity saved in their own folders stay there.
 
-**Linux** passes the tests, but nobody has used it with the real agents yet. Nothing starts OpenTeam by itself there: keep `openteam serve` running, for example as a user service, and restart it after an update. **Windows** is not supported.
+**On Linux** (beta: not yet tried on a real machine). The install line is the same. OpenTeam becomes a systemd user service (`~/.config/systemd/user/openteam.service`): it starts when you log in and again after a crash, not after you stopped it. `systemctl --user status openteam` shows it. On a machine without a desktop session, such as a server, it stops when you log out; `loginctl enable-linger` would keep it running after that, and OpenTeam never runs that for you. Without systemd, `openteam install` says so and prints the command to keep running, `openteam serve`. Files open with `xdg-open` (not in the text editor), the computer is kept awake with `systemd-inhibit`, and the folder dialog is `zenity` or `kdialog` where one is installed, else you type the path. There is no Linux app, and the sandbox for added agents has not been tried.
+
+**On Windows** (beta: not yet tried on a real machine). OpenTeam runs inside WSL 2: run `wsl --install` in PowerShell, then paste the install line in the Linux window, and install the coding programs there too. `openteam open` shows the page in your Windows browser. Known not to work: WSL stops some time after its last window is closed, and OpenTeam with it, so keep one open; the computer is not kept awake from inside WSL; projects under `/mnt/c` are slow, so keep them in the Linux home folder. For the service, turn on systemd in WSL (`systemd=true` under `[boot]` in `/etc/wsl.conf`, then `wsl.exe --shutdown`); without it you start `openteam serve` yourself. Directly in Windows, `openteam --version` works and `openteam install` points you to WSL 2.
 
 **If something does not work**, press **Check everything** under Settings > General, or run `openteam doctor`. It checks the agents, their sign-in, OpenTeam and the connections, and says how to fix what is wrong.
 
@@ -55,7 +57,8 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 - **The first time.** Where the list of conversations will be, three steps stand: sign in to an agent, choose a folder, say what your team should do. Each is ticked when it is done. They go away with your first conversation. After an update a line at the foot of the list links to what is new.
 - **Ask the team, or one member.** Without a name, or with `@team`, your message goes to the lead, who answers it or calls others. `@ada` or `@codex` goes straight to that member.
 - **Get a second opinion.** Press "Second opinion" under the message box. Two members with different programs answer on their own, then check each other. You see both answers and where they agree and differ. It uses about twice as much of each limit, and both can still be wrong.
-- **Share the work.** For something larger the team makes a plan. A board shows who does what and what waits for you. You can add a task, take one yourself, or stop one member.
+- **Have it checked.** When a member changed files, the Changes panel says who would check them ("Grace, on Codex, checks it") and that it uses about as much of that member's plan as reading the changes. One press: an agent of another maker reads the change and what was really run, changes nothing, and puts what it found at the lines, where you ask the author to repair it, leave it, or ask about it. A repair can be checked once more; after two checks you decide. With only one program signed in, a fresh session of the same one checks it, and the line says so. Under it: how many checks this project had, and how many found something.
+- **Share the work.** For something larger the team makes a plan. A board shows who does what and what waits for you. You can add a task, take one yourself, or stop one member. When two makers' agents are signed in, the whole result is checked by a second agent before the lead reports it; the board has the switch "Check the result with a second agent". If that check cannot run, the result says "Not checked by a second agent, because …" and the work goes on.
 - **Choose where they work.** Pick the project, and whether they look only, ask first, or change files. A separate copy of the project leaves your files alone until you take the changes over.
 - **See everything they do:** each step and each changed file. PDF, Word, Excel, CSV and images open beside the conversation; drag the edge of that panel to change its width. An open file updates when a member saves it.
 - **Look at a web page they made.** It shows as it was written, with libraries from a few known hosts and the files beside it. A line above it names what was not loaded.
@@ -67,6 +70,7 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 - **Search.** The field over the list finds conversations by their names and by what was said in them, and settings that match stand below.
 - **Keys.** Alt Shift N (⌥⇧N on a Mac) goes to the next conversation that waits for you, and / to the message box. A number and Enter answer a question, A and Enter allow something once. ? lists all keys. Enter sends a message and Shift Enter makes a new line. In Settings you can choose ⌘ Enter (Ctrl Enter outside a Mac) to send, and then Enter makes the new line.
 - **Read it your way.** Settings > General has colours, text size, width of text and an easier font, kept for that browser. The system's "Increase contrast" is followed.
+- **Answer what waits in one place.** "Waits for you", in the list and at the top of At work, has one card for each thing that wants you, the oldest first: something to allow, a question, a task for you, a tool a member asks for, a used-up limit that another program could take over, work that failed, and what your team or others propose. You answer it there, and the next one moves up. The project and the conversation stand in one quiet line in the card, with "Open the conversation" at its end; only the oldest card has the filled button. The number beside "Waits for you", at the left, on the Dock and on a phone counts these cards, and a conversation at the left says how many wait in it. A phone opens here when something waits; what only the computer may decide says so.
 - **Notices.** Under Settings > General choose to be told when something waits for you, when long work has ended, or both, with a sound if you like, and send a test.
 - **Go back.** Return to an earlier answer, edit your message and send it again, or try an answer again: the conversation, the files, or both, with Undo. It works in any folder. Files that are not kept, such as very large ones, are named.
 - **Find it again.** Conversations last. Search also finds words with typing errors. A project's page has a tab **Files** with what its conversations made or brought, and Cmd K finds those files by name.
@@ -135,6 +139,13 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 - **Limits.** `runs_per_day` under `[slack]`, `[teams]` or `[telegram]` in the config (40 by default).
 - **Privacy.** Passwords and keys of common kinds are removed from replies, and a post that still seems to hold one is held back. Other secrets are not recognised. Replies can quote your project files, and the chat service stores them.
 
+## Away, or keeping your plan
+
+- **Pause everything.** At the foot of "At work" (or `openteam pause`, "pause" in your own chat with the bot, or the menu bar of the Mac app) nothing runs any more: work under way stops, and routines, goals and channel agents wait, also after a restart. A line on the page says since when. **Go on** (`openteam go-on`, or "go on") takes everything up from where it was; nothing is lost. If something may already have been sent out, you are asked first.
+- **Keep a fifth of my plan for me** (Settings > Accounts, on at first). What OpenTeam starts by itself, such as routines, goals and waking a lead, waits while more than 80% of a limit is used, and says until when. What you start goes on. A program that does not tell how much is used is named there.
+- **A routine that fails** is tried again after 30 minutes, then after twice as long, at most every 6 hours. It pauses after three failures that will not pass by themselves; a used-up limit or no network never pauses it. Its page shows why and when the next try is.
+- **Shared work that stands still** (nobody works, nothing waits for you, nothing is set for later): the lead is woken once. If it still stands, you are asked once: **Go on** or **Stop it**.
+
 ## Safety
 
 [SECURITY.md](../SECURITY.md) says what each agent can read, write and run, and what OpenTeam does not protect against. In short:
@@ -162,6 +173,7 @@ The team can also be reached from a chat app. Your computer connects out to it, 
 | `openteam open` | The web page, signed in |
 | `openteam app install`, `remove` | The [Mac app](mac-app.md) |
 | `openteam watch [ID]`, `tail [ID]` | See a conversation at work, or follow it |
+| `openteam pause`, `go-on` | Pause everything, and let it go on |
 | `openteam export ID` | A conversation as Markdown, or `--json` |
 | `openteam share ID` | Show a conversation in a chat app (`--door slack`, `teams` or `telegram`); `--off` hides it |
 | `openteam grant` | List write grants. `--project NAME --write --door web` makes one (8 hours, or `--expires`); `--revoke` takes it back. Without `--door` it is for Slack |

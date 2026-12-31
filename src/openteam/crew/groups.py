@@ -42,6 +42,21 @@ def _files(names: list[str]) -> str:
     return f"{len(names)} {'file' if len(names) == 1 else 'files'}: {', '.join(names[:6])}{' and more' if len(names) > 6 else ''}"
 
 
+def as_text(found: dict) -> str:
+    """Changed files for a prompt: every file by name, and the lines as far as they fit."""
+    out, used = [], 0
+    for f in found["files"]:
+        size = f" (+{f['added'] or 0} -{f['removed'] or 0}{', new' if f['new'] else ', removed' if f['gone'] else ''})"
+        room = CHANGES_CHARS - used
+        patch = f["patch"][:max(0, room)]
+        used += len(patch)
+        cut = "" if len(patch) == len(f["patch"]) and patch else "\n[The rest is not shown here: open the file.]"
+        out.append(f"### {f['name']}{size}\n{patch}{cut}")
+    missing = [n for n in found.get("names", ()) if n not in {f["name"] for f in found["files"]}]
+    out += [f"### {n}\n[Changed; open the file.]" for n in missing]
+    return "\n\n".join(out) or "No file was changed."
+
+
 class Groups:
     def __init__(self, core):
         self.core, self.db = core, core.db
@@ -428,6 +443,8 @@ class Groups:
             flow["todo"] = [["repair", self._part(flow, "works")], ["check", able]]
         else:
             flow["open"] = found
+        if not flow.get("review") and self._part(flow, "works"):
+            self.core.reviews.judged(run, able, last, found)
 
     @staticmethod
     def _part(flow: dict, part: str) -> list[str]:
@@ -460,6 +477,9 @@ class Groups:
     def _close(self, run: dict, turns: list[dict], now_tree: dict | None) -> None:
         """Nothing is left to do: ask about the changed files, or end the run."""
         flow, left = run["flow"], self._left(run["flow"])
+        if flow.get("review"):                                    # reviews.ended says how it went
+            self._save(run)
+            return self.core.runs.end(run, now_tree)
         room = self.db.one("SELECT * FROM rooms WHERE id=?", run["room"])
         if flow["ask_me"]["result"] and not flow.get("kept") and any(t["tree"] for t in turns):
             now_tree = now_tree or projects.tree(room["cwd"])     # missing only after a restart
@@ -601,6 +621,8 @@ class Groups:
         if not run["flow"]:
             return None
         flow, phase, works = run["flow"], self.phase(run, seat), self._part(run["flow"], "works")
+        if flow.get("review"):
+            return {"phase": phase, "way": flow["way"], "works": [], "findings": findings.told(self.core, run, seat, phase), **self.core.reviews.told(run)}
         proposes = bool(works) and not (run["policy"]["write"] and self.db.value("SELECT write FROM seats WHERE room=? AND name=?", run["room"], works[0]))
         return {"phase": phase, "way": flow["way"], "planned": flow["ask_me"]["plan"], "repairs": flow["repairs"], "alone": len(run["seats"]) < 2,
                 "works": works, "again": bool(flow["wishes"]), "findings": findings.told(self.core, run, seat, phase),
@@ -611,18 +633,7 @@ class Groups:
         now = projects.tree(cwd)
         if self.core.states.did(cwd, run=run["id"]) is None and (not now or not json.loads(run["tree_before"] or "{}")):
             return "Not known, because no state from before the work is kept. Open the files that the answer names."
-        found = self.core.states.of_run(cwd, run, now)
-        out, used = [], 0
-        for f in found["files"]:
-            size = f" (+{f['added'] or 0} -{f['removed'] or 0}{', new' if f['new'] else ', removed' if f['gone'] else ''})"
-            room = CHANGES_CHARS - used
-            patch = f["patch"][:max(0, room)]
-            used += len(patch)
-            cut = "" if len(patch) == len(f["patch"]) and patch else "\n[The rest is not shown here: open the file.]"
-            out.append(f"### {f['name']}{size}\n{patch}{cut}")
-        missing = [n for n in found["names"] if n not in {f["name"] for f in found["files"]}]
-        out += [f"### {n}\n[Changed; open the file.]" for n in missing]
-        return "\n\n".join(out) or "No file was changed."
+        return as_text(self.core.states.of_run(cwd, run, now))
 
     def checking(self, turn: dict) -> bool:
         return self.phase(self.core._run(turn["run"]), turn["seat"]) == "check"

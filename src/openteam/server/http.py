@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import faulthandler
-import fcntl
 import hashlib
 import json
 import logging
@@ -22,7 +21,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from .. import __version__
 from ..agents import accounts, adapters, added, bring, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
-from ..crew import desk, groups, memory, orders, proposals, recall, routines, skills, tasks  # noqa: F401
+from ..crew import desk, groups, memory, orders, proposals, recall, review, routines, skills, tasks  # noqa: F401
 from ..engine import approvals, awake, steps, toolasks, waiting  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
@@ -370,6 +369,8 @@ def _watch(server: Server, every: float = 30, limit: float = 300) -> None:
 
 
 def main() -> int:
+    import fcntl  # Unix only, and the command line refuses Windows before this
+
     home = config.home()
     (home / "logs").mkdir(parents=True, exist_ok=True, mode=0o700)
     handler = logging.handlers.RotatingFileHandler(home / "logs" / "daemon.log", maxBytes=2_000_000, backupCount=3)

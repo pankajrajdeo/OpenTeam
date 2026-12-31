@@ -49,6 +49,23 @@ jobs:
       # the CLIs are stand-ins from tests/fakes: no account, no model call
       - run: python -m pytest -q -n auto
 
+  # Windows is not supported yet; only these two things must hold there: the command exists, and the refusal is friendly
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e .
+      - shell: bash
+        run: |
+          openteam --version
+          if said=$(openteam install 2>&1); then echo "install should refuse on Windows"; exit 1; fi
+          echo "$said"
+          echo "$said" | grep -q "WSL 2"
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -1,12 +1,15 @@
 // Shared work over the messages: one line at rest that says how much is done, what waits for the person and who works. One press opens the board.
 import { $, h, icon } from '../../parts/element.js';
 import { button } from '../../parts/button.js';
+import { toggle } from '../../parts/choice.js';
 import { keyed } from '../../parts/keyed.js';
 import { unfold, unfolded } from '../../parts/move.js';
 import { state } from '../../parts/state.js';
+import { sayBad } from '../said.js';
 import { clock, used, visible, everyone, capital } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
+import { api } from '../../app/server.js';
 import { homeOf, rooms, stepsOf } from '../conversation/talk.js';
 import { WORKS, own } from '../conversation/steps.js';
 import { lookAtTodo, todo } from '../panel/todo.js';
@@ -69,6 +72,26 @@ function line(c, shared) {
   ].filter(Boolean);
 }
 
+// Whether a second agent checks the result before the person gets it. On another device it is only said.
+function second() {
+  const { check, tasks } = todo();
+  const flip = async (e) => {
+    const el = e.currentTarget;
+    el.disabled = true;
+    try {
+      await api(`/api/rooms/${encodeURIComponent(tasks[0].room)}/check-results`, { on: !check });
+    } catch (error) {
+      sayBad(error.message);
+    }
+    el.disabled = false;
+    again();
+  };
+  const name = 'Check the result with a second agent';
+  return app.me?.device
+    ? h('span', { class: 'quiet small' }, check ? 'A second agent checks the result.' : '')
+    : [h('span', { 'aria-hidden': 'true' }, name), toggle(name, check, flip)];
+}
+
 let parts = null;
 function build() {
   const all = board(open, 'h2');
@@ -96,14 +119,15 @@ function build() {
     { class: 'plain low' },
   );
   const spent = h('p', { class: 'small quiet' });
+  const check = h('div', { class: 'second' });
   const box = h(
     'div',
     { id: 'taskboard', role: 'region', 'aria-label': 'Who does what', tabindex: '0' },
     all.el,
-    h('div', { class: 'acts' }, add),
+    h('div', { class: 'acts' }, add, check),
     spent,
   );
-  parts = { all, words, fold, box, spent };
+  parts = { all, words, fold, box, spent, check };
   $('taskband').append(fold, box);
 }
 
@@ -134,6 +158,7 @@ export function drawBand() {
   if (shown) parts.all.update(tasks, now);
   unfold(parts.box, !!shown);
   if (!shown) return;
+  keyed(parts.check, [{ key: 'check', sign: String(todo().check), make: () => h('div', {}, second()) }]);
   const whole = used(todo().used);
   parts.spent.textContent = whole && `Everything together. ${whole}`;
 }

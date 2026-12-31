@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 from openteam.agents.adapters import TurnResult
-from openteam.engine import lasting
+from openteam.engine import lasting, pause
 from openteam.system.callers import OWNER
 from stage import WEB, Stage, configure, refused, until
 
@@ -60,6 +60,29 @@ def test_what_may_have_gone_out_is_never_sent_again_without_the_person(stage, re
     assert result["state"] == "needs_input" and "git push origin x" in result["questions"][0]["text"] and after.core.claim() is None
     after.core.say(WEB, room, text="Stop")
     assert after.core.result(OWNER, room)["state"] == "lost" and after.core.claim() is None
+
+
+def test_pause_everything_stops_the_turn_and_loses_nothing_also_over_a_restart(stage, repo, home):
+    go = threading.Event()
+    stage.act = lambda seat, spec, tools: go.wait(20) and "done"
+    stage.start()
+    room = apart(stage, repo, home)
+    until(lambda: stage.turns)
+    pause.pause(stage.core)
+    until(lambda: not stage.core.signals)
+    assert stage.core.db.one("SELECT state FROM turns") == {"state": "queued"} and stage.core.db.value("SELECT state FROM runs") == "running"
+    stage.stop()
+    after = Stage(home)
+    after.start()
+    try:
+        after.core.say(WEB, room, text="and this")                    # it waits as well
+        until(lambda: after.scheduler.recovered.is_set())
+        assert pause.since(after.core) and not after.turns and "Paused" in after.core.turns.waits(after.core.db.one("SELECT * FROM turns ORDER BY id LIMIT 1"))
+        pause.go_on(after.core)
+        assert after.finish(room)["state"] == "done" and "the person paused all work" in after.prompts("codex")[0]
+    finally:
+        after.stop()
+        go.set()                                                    # the first turn's stand-in is let go
 
 
 def test_work_without_the_person_ends_after_the_hours_that_they_chose(stage, repo, home):

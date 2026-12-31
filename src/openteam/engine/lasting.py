@@ -162,11 +162,12 @@ class Lasting:
 
     def limit(self, turn: dict, error: str, now_tree: dict | None) -> bool:
         """The limit of a member is used up: the same turn goes on when it has room again. False where that is not wanted: a coding agent
-        in a terminal is told at once, a lead hears it of the members it called, a task and a routine have a pause of their own."""
+        in a terminal is told at once, a lead hears it of the members it called, a task and a routine have a pause of their own, and somebody else
+        can check a change."""
         core, run = self.core, self.core._run(turn["run"])
         room = self.db.one("SELECT * FROM main.rooms WHERE id=?", turn["room"])
         shared = bool(core.tasks.of(turn["room"]))
-        if run["parent_run"] or turn["waits"] >= WAITS or self.db.one("SELECT 1 FROM tasks WHERE child_run=?", run["id"]) \
+        if run["parent_run"] or run["flow"] and run["flow"].get("review") or turn["waits"] >= WAITS or self.db.one("SELECT 1 FROM tasks WHERE child_run=?", run["id"]) \
                 or not shared and (run["policy"]["door"] == "owner" or run["policy"].get("routine")):
             return False
         unsure = self._unsure(turn) if turn["tree"] else []

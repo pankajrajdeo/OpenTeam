@@ -53,6 +53,7 @@ HELP = """Send me a task. Its thread is the conversation about it.
 • In a private channel, invite me and send `project NAME` to connect it. There, only messages with `@team` or a member's name are for us.
 • Start with a project name to choose the folder, for example `my-app: why does the login test fail?`
 • `remember: ` and a sentence keeps it for every member and every later conversation.
+• `pause` pauses everything OpenTeam does, and `go on` lets it go on.
 • `done 3: what came out` ticks off a task that the team left for you.
 • `conversations` lists recent conversations, and `status` shows what is running. In a thread it shows that one.
 • `stop` stops the work of this thread.

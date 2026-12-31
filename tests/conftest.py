@@ -65,7 +65,7 @@ def site(tmp_path, monkeypatch):
     server = Server(stage.core, 0)
     stage.start()
     server.scheduler = stage.scheduler
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
     stage.port = server.server_port
     stage.owner = Client(stage.port, (home / "token").read_text().strip())
     stage.slack = Client(stage.port, (home / "slack-token").read_text().strip())

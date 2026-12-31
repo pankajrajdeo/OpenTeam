@@ -11,7 +11,9 @@ The first version.
 - Claude Code, Codex and Antigravity work together as members with names, roles and faces, in saved conversations you can continue days later.
 - Add other agents: OpenCode, Gemini CLI, GitHub Copilot and more, any that speaks ACP, or one behind an A2A address.
 - Second opinion: two members answer on their own and check each other, side by side.
+- Have it checked: an agent of another maker checks a change, read-only and with what was really run, before it counts as done; you decide.
 - Shared work with a plan and a board; groups; routines; memory of each project; skills and tool servers (MCP).
+- "Waits for you": everything that wants an answer as cards in one list, on the computer and on the phone.
 
 **Files and pages**
 
@@ -29,6 +31,7 @@ The first version.
 **Work that lasts**
 
 - Work goes on for hours, survives a restart, pauses at a used-up limit and continues by itself.
+- Nothing stalls in silence: a failing routine waits longer each time, stopped shared work wakes the lead and then asks you, a fifth of your plan can be kept for you, and "Pause everything" stops it all until you go on.
 - Run a project's checks; open a pull request; work from a GitHub issue or pull request.
 - Your own Claude Code or Codex can call the team over MCP, and take tasks from its list. The repository is also a plugin.
 
@@ -50,5 +53,5 @@ The first version.
 - Uses your own subscriptions, with no API key; more than one login per program; AWS Bedrock (not tried against AWS), Google Vertex and the Anthropic Console.
 - One install line, `openteam doctor`, and `openteam uninstall`.
 
-Needs macOS and Python 3.11 or later. On Linux the tests pass, but you start OpenTeam yourself.
+Needs macOS and Python 3.11 or later. Linux (a systemd user service, `xdg-open`, `systemd-inhibit`, `zenity` or `kdialog`) and Windows through WSL 2 are a beta, not yet tried on a real machine.
 Versions of the programs that were tried: claude 2.1.311, codex 0.180.0, antigravity 1.6.7.

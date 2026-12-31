@@ -46,6 +46,7 @@ HELP = """Send me a task. The replies to it are a conversation with your team.
 • `my-app: why does the login test fail?` starts a new conversation in the project my-app.
 • Where Microsoft Teams has no threads in this chat, the whole chat is one conversation. Quote an older message of mine to go on with that one.
 • `remember: ` and a sentence keeps it for every member and every later conversation.
+• `pause` pauses everything OpenTeam does, and `go on` lets it go on.
 • `done 3: what came out` ticks off a task that the team left for you.
 • `conversations` lists recent conversations, and `status` shows what is running. In a conversation it shows that one.
 • `stop` stops the work of this conversation.

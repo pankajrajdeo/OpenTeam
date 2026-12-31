@@ -9,7 +9,6 @@ import hashlib
 import os
 import platform
 import plistlib
-import pwd
 import shutil
 import sys
 import tempfile
@@ -133,6 +132,9 @@ def add(dry: bool = False) -> int:
 
 def show() -> bool:
     """Opens the app, only in the home of the person who asks: a trial has another one."""
+    if sys.platform != "darwin":
+        return False
+    import pwd
     if not info(path()) or Path.home() != Path(pwd.getpwuid(os.getuid()).pw_dir):
         return False
     return install._run(["/usr/bin/open", str(path())]).returncode == 0

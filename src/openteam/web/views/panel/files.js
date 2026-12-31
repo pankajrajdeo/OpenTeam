@@ -9,7 +9,7 @@ import { keyed } from '../../parts/keyed.js';
 import { pick } from '../../parts/menu.js';
 import { failed, note } from '../../parts/notice.js';
 import { selected } from '../../parts/selected.js';
-import { clock, count, label, when, size } from '../../parts/words.js';
+import { clock, count, label, when, size, SHOW_FOLDER } from '../../parts/words.js';
 import { app } from '../../app/state.js';
 import { hooks } from '../../app/hooks.js';
 import { panelId } from '../../app/address.js';
@@ -272,7 +272,7 @@ function showFile(target, siblings, back) {
       ...(opens('editor')
         ? [{ title: 'Open in your text editor', icon: 'compose', act: () => outside('editor') }]
         : []),
-      ...(opens('finder') ? [{ title: 'Show in Finder', icon: 'folder', act: () => outside('finder') }] : []),
+      ...(opens('finder') ? [{ title: SHOW_FOLDER, icon: 'folder', act: () => outside('finder') }] : []),
       ...(copyable ? [{ title: 'Copy the text', icon: 'copy', act: copyText }] : []),
       ...(viewing && data.kind === 'image' ? [{ title: 'Copy the picture', icon: 'copy', act: picture }] : []),
       ...(printable && printable.includes(data.kind) ? [{ title: 'Print…', icon: 'read', act: printFile }] : []),

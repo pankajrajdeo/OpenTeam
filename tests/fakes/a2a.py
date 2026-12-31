@@ -14,7 +14,7 @@ class A2AServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.old, self.key, self.card, self.tasks, self.heard, self.keys = old, key, card or {}, {}, [], []
         self.url = f"http://127.0.0.1:{self.server_port}"
-        threading.Thread(target=self.serve_forever, daemon=True).start()
+        threading.Thread(target=self.serve_forever, args=(0.05,), daemon=True).start()
 
     def close(self):
         self.shutdown()

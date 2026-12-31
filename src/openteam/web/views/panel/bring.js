@@ -9,6 +9,8 @@ import { count } from '../../parts/words.js';
 import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { active, homeOf, rooms } from '../conversation/talk.js';
+import { isOpen } from './findings.js';
+import { unsettled } from './review.js';
 import { todo } from './todo.js';
 
 // What came of it, kept for the panel: { words, conflict, error }.
@@ -17,14 +19,21 @@ export const outcomeOf = (roomId) => outcomes.get(roomId);
 
 const path = (roomId) => `/api/rooms/${encodeURIComponent(roomId)}/bring`;
 
-// `about` says what the person should know before: how many findings are open, how many files are not seen.
-export function bringButton(roomId, { files, open, unseen, base }, redraw) {
+// It says before what the person should know: how it was checked, how many findings are open, how many files are not seen.
+export function bringButton(roomId, { files: all, base, review }, findings, redraw) {
+  const files = all.length;
+  const open = findings.filter(isOpen).length;
+  const unseen = all.filter((f) => !f.seen).length;
+  const check = unsettled(review, findings);
   const { room } = homeOf(roomId) ?? { room: {} };
   const at = rooms().some(active);
-  const { doubt } = todo();
+  const broken = todo().doubt;
+  const doubt = broken || check.must > 0;
   const warn = [
-    doubt && 'A task failed, or a check of the project fails on the joined work.',
+    broken && 'A task failed, or a check of the project fails on the joined work.',
     open && `${count(open, 'finding')} ${open === 1 ? 'is' : 'are'} open.`,
+    check.must && `${check.who} said that ${check.must === 1 ? 'it' : `${check.must} of them`} must be repaired.`,
+    check.words,
     unseen && `${count(unseen, 'file')} ${unseen === 1 ? 'is' : 'are'} not marked as seen.`,
   ].filter(Boolean);
   const go = () =>

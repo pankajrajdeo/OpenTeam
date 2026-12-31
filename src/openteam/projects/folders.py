@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from ..system import config
+from ..system import config, unit
 from ..system.callers import OWNER, refuse
 from ..system.routes import route
 
@@ -295,22 +295,37 @@ def _delete(call, name):
 @route("POST", "/api/choose-folder", "owner", "web", here=True)
 def _choose(call):
     """The system's own dialog, on the screen of this computer."""
-    if sys.platform != "darwin":
-        raise refuse("not_available", "Type the path of the folder. The dialog is available on macOS only.")
     asks = "Which folder holds the skill?" if call.args.get("for") == "skill" else "Which folder may the team work in?"
+    if sys.platform != "darwin":
+        return {"folder": _linux_dialog(asks)}
     done = subprocess.run(["/usr/bin/osascript", "-e", 'tell application "System Events" to activate', "-e",
                            f'POSIX path of (choose folder with prompt "{asks}")'],
                           capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
     return {"folder": done.stdout.strip().rstrip("/") or None}
 
 
+def _linux_dialog(asks: str) -> str | None:
+    """With zenity (GNOME) or kdialog (KDE), whichever is there."""
+    env = unit.desktop_env()
+    found = {"zenity": shutil.which("zenity"), "kdialog": shutil.which("kdialog")}
+    order = ("kdialog", "zenity") if "KDE" in env.get("XDG_CURRENT_DESKTOP", "") else ("zenity", "kdialog")
+    name = next((n for n in order if found[n]), None)
+    if not name or not unit.desktop():
+        raise refuse("not_available", "Type the path of the folder. A dialog needs a desktop with zenity or kdialog.")
+    args = (["--file-selection", "--directory", f"--title={asks}"] if name == "zenity"
+            else ["--title", asks, "--getexistingdirectory", str(Path.home())])
+    done = subprocess.run([found[name], *args], env=env, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
+    return done.stdout.strip().rstrip("/") or None if done.returncode == 0 else None
+
+
 @route("POST", "/api/settings-file/show", "owner", "web", here=True)
 def _show_settings(call):
     """Shows config.toml in Finder, or the folder it belongs in while there is none."""
-    if sys.platform != "darwin":
-        raise refuse("not_available", f"The settings file is {config.path()}.")
+    from . import opening  # it builds on this module
+
     file = config.path()
-    subprocess.run(["/usr/bin/open", *(["-R", str(file)] if file.is_file() else [str(file.parent)])], timeout=30, stdin=subprocess.DEVNULL)
+    if not opening.can_open() or (opening.show(file) if file.is_file() else opening._run(opening.OPEN, str(file.parent))):
+        raise refuse("not_available", f"The settings file is {file}.")
     return {}
 
 
@@ -545,6 +560,7 @@ def _changes(call, ident):
     seen = {(r["path"], r["hash"]) for r in core.db.all("SELECT path, hash FROM seen WHERE room=?", ident)}
     out["findings"] = findings.listed(core, ident, top)
     out["order"] = orders.listed(core, ident, run, out["files"])
+    out["review"] = core.reviews.shown(ident)
     for f in out["files"]:
         f["parts"] = [{"id": p["id"], "hash": p["hash"], "seen": (f["name"], p["hash"]) in seen} for p in f["parts"]]
         f["seen"] = all(p["seen"] for p in f["parts"])

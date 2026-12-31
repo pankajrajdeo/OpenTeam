@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import time
 
+from ..crew import stall
 from ..system.redact import redact
 from .approvals import WAIT_S
 from .db import ACTIVE
@@ -81,6 +82,8 @@ class Questions:
         copy = "ref_run" in question
         seq = self.core._message(run["room"], run["id"], sender, "answer", text, [] if copy else [question["sender"]],
                                  reply_to=question["seq"], files=files)
+        if not copy and stall.asked(self.core, run, question["seq"]):
+            return stall.answered(self.core, run, text, seq)
         cut_off = None if copy else self.core.lasting.asked(question)
         if cut_off:
             self.core.lasting.answered(cut_off, text, seq)

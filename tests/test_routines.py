@@ -1,5 +1,6 @@
 """Routines, check-backs and the message that interrupts."""
 import threading
+import time
 from datetime import datetime
 
 from openteam.agents.adapters import TurnResult
@@ -96,20 +97,38 @@ def test_two_instances_start_one_run(stage, home):
     assert stage.core.db.value("SELECT count(*) FROM runs") == 1 and "still going" in one(stage)["note"]
 
 
-def test_three_failures_pause_a_routine_and_say_so(stage):
+def test_a_routine_that_fails_waits_longer_each_time_and_pauses_only_for_a_lasting_reason(stage):
     clock = Clock(stage, at(2026, 3, 1, 8, 0))
     stage.act = lambda seat, spec, tools: TurnResult("quota", error="used up")
     stage.start()
     ident = add(stage)
     found = run_due(stage, clock, at(2026, 3, 1, 9, 0))
     assert found["history"][0]["state"] == "limit" and not stage.core.db.value("SELECT failures FROM routines")    # that says nothing about the routine
+
+    stage.act = lambda seat, spec, tools: TurnResult("failed", error="getaddrinfo ENOTFOUND api.example.com")      # no network
+    when, waits = at(2026, 3, 2, 9, 0), []
+    for _ in range(6):
+        found = run_due(stage, clock, when)
+        waits.append((found["again"] - when) / 3600)
+        when = found["again"]
+    assert waits == [0.5, 1, 2, 4, 6, 6] and found["paused"] is None and "ENOTFOUND" in found["why"]
+    assert [e for e in stage.core.db.all("SELECT data FROM events WHERE type='room'") if '"failed"' in e["data"]].__len__() == 1      # told once
+
     stage.act = lambda seat, spec, tools: TurnResult("auth", error="sign in again")
-    for day in (2, 3, 4):
-        found = run_due(stage, clock, at(2026, 3, day, 9, 0))
-    assert found["paused"] == "failures" and stage.core.state(WEB)["routines_stuck"] == 1
-    assert len(run_due(stage, clock, at(2026, 3, 5, 9, 0))["history"]) == 4
+    for _ in range(3):
+        found = run_due(stage, clock, when)
+        when = found["again"] or when
+    assert found["paused"] == "failures" and found["again"] is None and stage.core.state(WEB)["routines_stuck"] == 1
     stage.core.routines.pause(WEB, ident, False)
-    assert one(stage)["paused"] is None and one(stage)["next"] == at(2026, 3, 6, 9, 0)
+
+    # More than 80% of the plan is used: what starts by itself waits and says until when, what the person starts does not.
+    stage.act = lambda seat, spec, tools: "done"
+    stage.core._set("limits:claude:", {"windows": [{"name": "5 hours", "used": 81, "resets_at": time.time() + 3600}]})
+    runs, when = len(one(stage)["history"]), one(stage)["next"]
+    found = run_due(stage, clock, when)
+    assert len(found["history"]) == runs and "a fifth of your plan is kept for you" in found["note"]
+    done = stage.core.routines.run_now(WEB, ident)
+    stage.finish(done["room"])
 
 
 def test_a_routine_that_looks_first_wakes_only_for_a_change(stage, repo, home):

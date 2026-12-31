@@ -5,6 +5,7 @@ import logging
 import threading
 import time
 
+from ...engine import pause
 from .agents import Agents
 from .answers import Answers
 from .channel import Channel
@@ -82,6 +83,8 @@ class Desk(Agents, Sources, Answers, Channel, Team, Run, Counts, Gaps, Page):
 
     def claim(self) -> int | None:
         with self.lock, self.db.tx():
+            if pause.since(self.core):
+                return None
             for q in self.db.all("SELECT * FROM desk_questions WHERE state='queued' ORDER BY id"):
                 agent = self.agent(q["agent"])
                 if (agent["on"] or not q["channel"]) and q["id"] not in self.busy:

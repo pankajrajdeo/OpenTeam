@@ -9,6 +9,7 @@ import { fileContext } from '../panel/viewer.js';
 import { announce } from '../notices.js';
 import { approvalCard } from './approval.js';
 import { send } from './compose.js';
+import { sendsWith } from '../../app/send-key.js';
 import { approvals, questions, toolAsks } from './talk.js';
 import { app } from '../../app/state.js';
 import { api } from '../../app/server.js';
@@ -16,13 +17,16 @@ import { hooks } from '../../app/hooks.js';
 import { sayBad } from '../said.js';
 import { lettersOn, writes } from '../find/keys.js';
 
-const connected = new Map(); // question: the name under which its tool server was connected from here
+export const connected = new Map(); // question: the name under which its tool server was connected from here
 let settled = () => false; // a card that has just come up does not take a key yet
 
-async function reply(ask, choice) {
+async function reply(ask, choice, leave) {
+  const gone = leave?.();
   try {
     await api(`/api/toolasks/${ask.id}`, { do: choice, tool: connected.get(ask.id) });
+    if (gone) return await gone.done();
   } catch (error) {
+    if (gone) return gone.back(error.message);
     sayBad(error.message);
   }
   hooks.refresh();
@@ -52,7 +56,7 @@ async function connect(ask) {
     });
 }
 
-function toolCard(ask) {
+export function toolCard(ask, { title = 'asks-title', leave = null } = {}) {
   const who = label(ask.member ?? ask.seat);
   const ready = ask.tool || connected.get(ask.id);
   const acts = app.me?.device
@@ -60,19 +64,19 @@ function toolCard(ask) {
     : h(
         'div',
         { class: 'acts' },
-        button('Not now', () => reply(ask, 'later')),
+        button('Not now', () => reply(ask, 'later', leave)),
         ready
-          ? button('Give it', () => reply(ask, 'give'), { class: 'main' })
+          ? button('Give it', () => reply(ask, 'give', leave), { class: 'main' })
           : button('Connect…', () => connect(ask), { class: 'main' }),
       );
   return h(
     'section',
-    { class: 'yours-card', 'aria-labelledby': 'asks-title' },
+    { class: 'yours-card', 'aria-labelledby': title },
     h(
       'header',
       {},
       hasBrand(brandOf(ask.name)) ? brand(brandOf(ask.name)) : icon('tool'),
-      h('h2', { id: 'asks-title', tabindex: '-1' }, `${who} asks for a tool: ${label(ask.name)}`),
+      h('h2', { id: title, tabindex: '-1' }, `${who} asks for a tool: ${label(ask.name)}`),
     ),
     h(
       'div',
@@ -90,11 +94,12 @@ function toolCard(ask) {
   );
 }
 
-function questionCard(q, many) {
+// `answer` takes the words where there is no message box under the card: then the card has a field of its own.
+export function questionCard(q, many, { title = 'asks-title', answer = null } = {}) {
   const early = unread();
   const inner = h(
     'div',
-    { class: 'inner' },
+    { class: 'inner', tabindex: '0', role: 'region', 'aria-labelledby': title }, // it scrolls when it is long: the keyboard reaches it
     h(
       'div',
       { class: 'prose', dir: 'auto' },
@@ -102,14 +107,43 @@ function questionCard(q, many) {
     ),
   );
   const short = q.options?.every((o) => o.length < 15);
+  let own = '';
+  if (answer) {
+    const words = h('textarea', {
+      rows: 1,
+      dir: 'auto',
+      autocomplete: 'off',
+      'aria-label': 'Your answer',
+      placeholder: 'Your answer',
+    });
+    const go = () => words.value.trim() && answer(words.value.trim());
+    words.addEventListener('keydown', (e) => {
+      const sends = sendsWith() === 'mod' ? e.metaKey || e.ctrlKey : !e.shiftKey;
+      if (e.key !== 'Enter' || !sends || e.isComposing) return;
+      e.preventDefault();
+      go();
+    });
+    own = h(
+      'form',
+      {
+        class: 'own-answer',
+        onsubmit: (e) => {
+          e.preventDefault();
+          go();
+        },
+      },
+      words,
+      h('button', { type: 'submit', class: 'b' }, 'Send'),
+    );
+  }
   return h(
     'section',
-    { class: 'yours-card', 'aria-labelledby': 'asks-title' },
+    { class: 'yours-card', 'aria-labelledby': title },
     h(
       'header',
       {},
       icon('hand'),
-      h('h2', { id: 'asks-title', tabindex: '-1' }, `${label(q.sender)} needs your answer`),
+      h('h2', { id: title, tabindex: '-1' }, `${label(q.sender)} needs your answer`),
       h('span', { class: 'small num' }, many > 1 ? `1 of ${many}` : ''),
     ),
     inner,
@@ -126,7 +160,7 @@ function questionCard(q, many) {
                 class: 'answer',
                 dir: 'auto',
                 onclick: (e) => {
-                  if (!early(e)) send(o);
+                  if (!early(e)) (answer ?? send)(o);
                 },
               },
               i < 9 ? h('kbd', { 'aria-hidden': 'true' }, String(i + 1)) : '',
@@ -136,6 +170,7 @@ function questionCard(q, many) {
         )
       : '',
     q.options?.length ? h('p', { class: 'key-hint quiet' }, 'A number, then ', h('kbd', {}, '↵'), ', answers') : '',
+    own,
   );
 }
 
@@ -181,9 +216,14 @@ export function drawAsks() {
     );
 }
 
-// The card that the keys mean: the one of the conversation in view, when nothing lies over it.
+// The card that the keys mean: the one of the conversation in view; under "Waits for you" the one that has the focus, else the first.
+// Only when nothing lies over it.
 function inView() {
-  const card = app.view === 'talk' ? $('asks').firstElementChild : null;
+  const listed = () => {
+    const at = document.activeElement?.closest('.waits-card') ?? document.querySelector('.waits-card:not([hidden])');
+    return at?.querySelector('.yours-card');
+  };
+  const card = app.view === 'talk' ? $('asks').firstElementChild : app.view === 'work' ? listed() : null;
   if (!card?.checkVisibility()) return null;
   const { left, top, width, height } = card.querySelector('header').getBoundingClientRect();
   return card.contains(document.elementFromPoint(left + width / 2, top + height / 2)) ? card : null;
@@ -215,7 +255,7 @@ document.addEventListener('keydown', (e) => {
   const approval = card.matches('.decides');
   const target = approval
     ? !n && card.querySelector('.acts > .b.main')
-    : n && $('asks').classList.contains('keyed') && card.querySelectorAll('.answer')[n - 1];
+    : n && card.closest('.keyed') && card.querySelectorAll('.answer')[n - 1];
   if (!target || !target.checkVisibility()) return;
   e.preventDefault();
   target.focus({ focusVisible: true });

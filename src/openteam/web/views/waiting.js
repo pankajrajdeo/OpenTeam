@@ -21,16 +21,19 @@ export const forYou = (project) =>
     (w) => (w.state === 'waiting' || (w.kind === 'github' && !w.replied)) && (!project || w.project === project),
   );
 
-async function decide(el, item, choice) {
+async function decide(el, item, choice, leave) {
   await busy(el, async () => {
+    const gone = choice === 'back' ? null : leave?.();
     let done = true;
     try {
       await api(`/api/waiting/${item.id}`, { do: choice });
     } catch (error) {
       done = false;
-      sayBad(error.message);
+      if (gone) gone.back(error.message);
+      else sayBad(error.message);
     }
-    await hooks.reload();
+    if (gone && done) await gone.done();
+    else await hooks.reload();
     if (!done) return;
     if (choice === 'ignore') say(`What ${item.who} asked is ignored.`, () => decide(el, item, 'back'));
     else if (choice === 'run') say(`The team works on what ${item.who} asked.`);
@@ -65,14 +68,15 @@ async function answer(item) {
   );
 }
 
-function line(item) {
+// What is asked, who asks, and the two answers. `title` is said in one line, `about` is the text with its link, `acts` the buttons.
+export function asked(item, leave = null) {
   const github = item.kind === 'github';
   const where = github ? `on GitHub, #${item.number}` : `in ${CHAT[item.door]}`;
-  const run = button('Run', (e) => decide(e.currentTarget, item, 'run'), {
+  const run = button('Run', (e) => decide(e.currentTarget, item, 'run', leave), {
     class: 'low',
     'aria-label': `Run what ${item.who} asked`,
   });
-  const drop = button('Ignore', (e) => decide(e.currentTarget, item, 'ignore'), {
+  const drop = button('Ignore', (e) => decide(e.currentTarget, item, 'ignore', leave), {
     class: 'low',
     'aria-label': `Ignore what ${item.who} asked`,
   });
@@ -84,14 +88,29 @@ function line(item) {
         ? h('span', { class: 'small quiet' }, 'Send the answer from the computer.')
         : button('Send the answer…', () => answer(item), { class: 'low' }),
   ];
-  return row({
-    front: brand(github ? 'github' : item.door),
-    title: `${item.who} asks ${where} · ${item.project}`,
+  return {
+    github,
+    title: `${item.who} asks ${where}`,
     about: [
       clamped(`asked-${item.id}`, item.text),
       item.url ? h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title || item.url) : '',
     ],
-    end: h('span', { class: 'acts' }, item.state === 'waiting' ? [run, drop] : after),
+    acts:
+      item.state !== 'waiting'
+        ? after
+        : app.me?.device
+          ? h('span', { class: 'small quiet' }, 'Decide this on your computer.')
+          : [run, drop],
+  };
+}
+
+export function line(item) {
+  const { github, title, about, acts } = asked(item);
+  return row({
+    front: brand(github ? 'github' : item.door),
+    title: `${title} · ${item.project}`,
+    about,
+    end: h('span', { class: 'acts' }, acts),
   });
 }
 

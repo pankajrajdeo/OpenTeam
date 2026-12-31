@@ -52,11 +52,15 @@ def _start(call):
 @route("POST", "/api/thread", *ANY)
 def _say_in_thread(call):
     p, body = call.p, call.args
-    return call.core.say_in_thread(p, origin_ref=body.get("origin_ref"), room=body.get("room"), text=body.get("text"), to=body.get("to"),
+    before = call.core.db.value("SELECT max(seq) FROM messages") or 0
+    done = call.core.say_in_thread(p, origin_ref=body.get("origin_ref"), room=body.get("room"), text=body.get("text"), to=body.get("to"),
                                    project=body.get("project"), request_id=body.get("request_id"), place=body.get("place"),
                                    lead=body.get("lead"), now=body.get("now") is True, web=body.get("web"),
                                    way=body.get("way"), earlier=body.get("earlier") if p.scope in CHATS else None,
                                    files=body.get("files"), access=body.get("access"))
+    if body.get("repairs"):            # the findings that this message asks to repair
+        call.core.reviews.passed_on(body["repairs"], done["room"], before)
+    return done
 
 
 @route("POST", "/api/members", "owner", "web")
