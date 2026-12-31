@@ -34,6 +34,7 @@ Tried with the real programs: going back (Claude Code, Codex and Antigravity), l
 - One person and one computer. It runs on macOS; on Linux the tests pass, but you start the daemon yourself.
 - Files that a setup command creates, and that git does not ignore, count as the work of the team.
 - A memory over 6,000 characters is not tidied by itself.
+- Undo in a folder that is no git repository: it needs `git`, which a Mac without Apple's command line tools does not have; the page then says how to get them. Empty folders do not come back, and a file that comes back has lost its Finder tags. Not tried yet with a real iCloud, OneDrive or Dropbox folder.
 - Going back: after Claude Code has shortened its own memory, it may not be able to go back to a point before that, and then starts fresh there. This is not checked with the real program.
 - Microsoft Teams loses messages while the computer sleeps. Channel agents read them again only if the app has two permissions (see [TEAMS.md](TEAMS.md#every-message)).
 

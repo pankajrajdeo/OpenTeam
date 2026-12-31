@@ -77,7 +77,7 @@ class Branches:
         here = {**{k: room[k] for k in ("cwd", "branch", "base")}, "start": None}
         if folders.is_copy(room["cwd"]) and not Path(room["cwd"]).is_dir():
             raise refuse("copy_gone", f"The separate copy of this conversation was removed, so no branch can begin from it. Its work is on the branch {room['branch']}.")
-        top = states.top_of(room["cwd"]) if room["cwd"] != self.core.work._own_folder() else ""
+        top = folders.top_of(room["cwd"]) if room["cwd"] != self.core.work._own_folder() else ""
         if not top:
             return here, None
         after = [t["id"] for t in later["turns"]]
@@ -154,7 +154,7 @@ class Branches:
         return " ".join(filter(None, [
             f"This is a branch of “{was}”, begun {point['words']}.".replace("'s ", "’s "),
             "It has a copy of the project of its own, with the files as they were then." if own and not why else f"It has a copy of the project of its own. {why}" if own else
-            "There is no git here, so both conversations change the same files." if any(r["cwd"] != self.core.work._own_folder() for r in rooms) else None,
+            "Both conversations change the same files, because only a git repository can have separate copies." if any(r["cwd"] != self.core.work._own_folder() for r in rooms) else None,
             f"{joined(copy)} {'remember' if len(copy) > 1 else 'remembers'} everything up to here." if copy else None,
             *(f"{name} starts fresh and reads it, because {reason}." for name, reason in fresh.items()),
             "What was handed out or sent there is not done again here."]))
@@ -204,7 +204,7 @@ class Branches:
     def _tops(mine: dict, old: dict) -> tuple[str, str]:
         """The folders of the original and of the branch, when both are there and can be compared."""
         both = mine["start"] and Path(old["cwd"]).is_dir() and Path(mine["cwd"]).is_dir()
-        return (states.top_of(old["cwd"]), states.top_of(mine["cwd"])) if both else ("", "")
+        return (folders.top_of(old["cwd"]), folders.top_of(mine["cwd"])) if both else ("", "")
 
     def _look(self, p, room_id: str) -> dict:
         """The two beside each other: what each did since the point, and what keeping the branch would do."""
@@ -218,7 +218,7 @@ class Branches:
             if top and top not in [f["top"] for f in out["folders"]]:
                 self._weigh(out, mine, old, top, copy)
         if not out["folders"]:
-            out["why"] = "There is no git here, so both conversations change the same files and there is nothing to choose between." if not pairs[0][0]["start"] else "One of the two folders is gone, so their files cannot be compared."
+            out["why"] = "Both conversations change the same files, so there is nothing to choose between." if not pairs[0][0]["start"] else "One of the two folders is gone, so their files cannot be compared."
         return out
 
     def _weigh(self, out: dict, mine: dict, old: dict, top: str, copy: str) -> None:
