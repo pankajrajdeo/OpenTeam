@@ -27,9 +27,22 @@ const group = (words, control) => h('div', { class: 'f' }, h('span', { class: 'l
 // What is out of sight is not sent and not checked.
 const show = (el, on) => { el.hidden = !on; for (const x of el.querySelectorAll('input, textarea, select')) x.disabled = !on; };
 
+// Ready routines for a folder. All of them only read.
+export const READY = [
+  { name: 'Morning summary', about: 'What changed since yesterday, and what to look at first.', when: { every: 'weekdays', at: '08:30' },
+    text: 'Look at what changed in this folder since yesterday. Tell me in a few plain sentences what is new and what I should look at first. If nothing changed, say so.' },
+  { name: 'Weekly folder check', about: 'Files that look unfinished, out of date or saved twice.', when: { every: 'week', day: 0, at: '09:00' },
+    text: 'Look through the files of this folder. List what looks unfinished, out of date or saved twice, and say why. Do not change anything.' },
+  { name: 'Friday report', about: 'What was done this week, ready to send to a colleague.', when: { every: 'week', day: 4, at: '15:00' },
+    text: 'Write a short report of what changed in this folder this week, in plain words that I can send to a colleague.' },
+  { name: 'Open to-dos', about: 'What is still open, the oldest first.', when: { every: 'week', day: 2, at: '09:00' },
+    text: 'Find the to-dos and questions in the files of this folder that are still open. List them with the file they are in, the oldest first.' },
+];
+
+// What is in `routine` fills the form: a saved routine (with its id), a ready one, or a conversation to be done again.
 // `done` gets the routine once it is saved.
 export function editRoutine(routine, done) {
-  const r = routine ?? { when: { every: 'weekdays', at: '09:00' }, access: 'read', place: 'folder', project: app.me.projects[0]?.name };
+  const r = { when: { every: 'weekdays', at: '09:00' }, access: 'read', place: 'folder', project: app.me.projects[0]?.name, ...routine };
   const now = { access: r.access, place: r.place, same: r.same ? '1' : '', look: r.look?.kind ?? '', ends: r.until ? 'goal' : '' };
   const people = [...new Set([...named().map((m) => m.name), ...ready(), ...(r.to ? [r.to] : [])])];
   const project = select('project', r.project, [['', 'No project'], ...app.me.projects.map((p) => [p.name, p.name])]);
@@ -99,12 +112,20 @@ export function editRoutine(routine, done) {
   const lookUp = () => { const name = project.value; if (name && !git.has(name)) branches(name).then((found) => { git.set(name, found.git); draw(); }, () => {}); };
   draw();
   lookUp();
-  dialog(routine ? `Change ${routine.name}` : 'New routine', form(async (values) => {
+  // An empty new one can start from a ready one. What it says stays to be changed.
+  const fill = (ready, el) => {
+    for (const [name, value] of Object.entries({ name: ready.name, text: ready.text, every: ready.when.every, day: ready.when.day ?? 0, at: ready.when.at })) el.elements[name].value = value;
+    draw();
+  };
+  const start = !routine && app.me.projects.length
+    ? field('Start from', h('select', { name: 'start', onchange: (e) => { if (e.target.value) fill(READY[e.target.value], e.target.form); } },
+      h('option', { value: '' }, 'An empty routine'), READY.map((x, i) => h('option', { value: i }, x.name)))) : '';
+  dialog(r.id ? `Change ${r.name}` : 'New routine', form(async (values) => {
     const get = (name) => values.get(name);
     const kind = get('every');
     const look = get('project') ? now.look : '';
     await api('/api/routines', {
-      id: routine?.id, name: get('name'), text: get('text'), to: get('to') || null, project: get('project') || null, access: now.access, place: now.place, same: !!now.same, post: get('post') || null,
+      id: r.id, name: get('name'), text: get('text'), to: get('to') || null, project: get('project') || null, access: now.access, place: now.place, same: !!now.same, post: get('post') || null,
       when: ['hours', 'minutes'].includes(kind) ? { every: kind, [kind]: Number(get(kind)) } : { every: kind, at: get('at'), ...(kind === 'week' && { day: Number(get('day')) }), ...(kind === 'once' && { date: get('date') }) },
       look: look ? { kind: look, ...(look === 'files' ? { paths: get('paths').split('\n') } : look === 'git' ? { ref: get('ref') } : { run: get('run') }) } : null,
       until: now.ends ? { done_when: get('done_when'), most: Number(get('most')) } : null,
@@ -112,11 +133,12 @@ export function editRoutine(routine, done) {
     close();
     await done();
   },
+  start,
   field('Name', h('input', { name: 'name', value: r.name ?? '', required: true, maxlength: 60, autocomplete: 'off', dir: 'auto', placeholder: 'Morning check…' })),
   field('What to do', h('textarea', { name: 'text', required: true, rows: 3, maxlength: 20000, dir: 'auto', placeholder: 'Summarise what is new in this folder…' }, r.text ?? '')),
   h('div', { class: 'two-up' }, field('Who does it', select('to', r.to, [['', 'The team'], ...people.map((n) => [n, label(n)])])), field('Project', project)),
   h('div', { class: 'two-up' }, field('How often', every), Object.values(times)),
   inProject, postBox, more,
   h('p', { class: 'quiet small' }, 'It runs while this computer is on. When it needs your yes or an answer, it waits for you.'),
-  h('div', { class: 'acts' }, cancel(), submit(routine ? 'Save routine' : 'Add routine'))));
+  h('div', { class: 'acts' }, cancel(), submit(r.id ? 'Save routine' : 'Add routine'))));
 }

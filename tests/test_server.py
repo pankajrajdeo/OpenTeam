@@ -313,7 +313,7 @@ def test_seats_use_their_tools_through_the_real_cli_path(daemon):
     (daemon.home / "agents.json").write_text('{"copilot": {"kind": "known"}}')
     (daemon.home.parent / "person").mkdir()
     daemon.start(HOME=str(daemon.home.parent / "person"))
-    task = ('[[fake:claude tool=submit_result {"answer": "by tool", "summary": "s"}]]'
+    task = ('Use your tools.\n[[fake:claude tool=submit_result {"answer": "by tool", "summary": "s"}]]'
             '[[fake:codex tool=start_team {"task": "x"}]][[fake:agy tool=submit_result {"answer": "by agy"}]]'
             '[[fake:copilot tool=submit_result {"answer": "by copilot"}]]')      # it speaks ACP, inside the sandbox
     seats = [{"harness": "claude"}, {"harness": "codex"}, {"harness": "antigravity"}, {"harness": "copilot"}]

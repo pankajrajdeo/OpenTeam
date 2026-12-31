@@ -76,15 +76,20 @@ def around(argv: list[str], *, cwd: str, write: bool, own, temp: str, reads=(), 
     if write and Path.home().resolve().is_relative_to(folder):
         raise OSError("An agent of this kind changes files in a project folder only, not in your whole home folder.")
     own = [os.path.realpath(p) for p in own if _harmless(p)]
-    open_ = [os.path.realpath(p) for p in (*_programs(), *_repository(folder), temp, *own, *reads, sys.prefix, sys.base_prefix)]
-    home = Path.home().resolve()
-    closed = [str(home / name) for name in LOGINS] + [os.path.realpath(config.home())]
-    if not home.is_relative_to(folder):
-        closed += [str(home / name) for name in _entries(str(home)) if not name.startswith(".") and name not in OPENLY]
+    closed, open_ = places(folder, temp, *own, *reads)
     make = _seatbelt if sys.platform == "darwin" else _bwrap
     # the working folder is open, but not the logins in it, when it is the home folder
     around_, inside = [c for c in closed if not c.startswith(folder + "/")], [c for c in closed if c.startswith(folder + "/")]
     return make(argv, folder, write, own, os.path.realpath(temp), around_, inside, open_, {*ports, *LOCAL_MODELS})
+
+
+def places(folder: str, *more: str) -> tuple[list[str], list[str]]:
+    """What nobody fenced in may read, and what stays open inside of that: the programs of the PATH, the repository of a separate copy, and `more`."""
+    home = Path.home().resolve()
+    closed = [str(home / name) for name in LOGINS] + [os.path.realpath(config.home())]
+    if not home.is_relative_to(folder):
+        closed += [str(home / name) for name in _entries(str(home)) if not name.startswith(".") and name not in OPENLY]
+    return closed, [os.path.realpath(p) for p in (*_programs(), *_repository(folder), *more, sys.prefix, sys.base_prefix)]
 
 
 def _programs() -> list[str]:

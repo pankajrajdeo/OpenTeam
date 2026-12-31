@@ -206,6 +206,35 @@ class Routines:
             return []
         return [{"name": c["name"], "state": c["last"] and c["last"]["state"]} for c in found]
 
+    def again(self, p, room_id: str) -> dict:
+        """What the form of a new routine is filled with for "Do this again": what the person asked first, who did it, where, and
+        how far it could go, never further. Nothing is saved or run here."""
+        self.core._allow(p, "web")
+        room = self.core._room(p, room_id)
+        family = self.core.family(room["id"])
+        first = self.db.one("SELECT m.text, r.policy FROM messages m LEFT JOIN runs r ON r.id=m.run WHERE m.kind='ask' AND m.sender<>'openteam' "
+                            f"AND m.room IN ({','.join('?' * len(family))}) ORDER BY m.seq LIMIT 1", *family)
+        if not first:
+            raise refuse("not_found", "There is nothing in this conversation to do again.", 404)
+        # A conversation that a routine began starts with that routine's task and what OpenTeam added to it.
+        made = json.loads(first["policy"] or "{}").get("routine")
+        own = made and self.db.value("SELECT text FROM routines WHERE id=?", made)
+
+        project = room["project"] if room["project"] in config.load()["projects"] else None
+        may = room["access"]
+        if may is None:          # nothing was chosen: what its latest work was allowed
+            may = "ask" if (self.core._latest(room["id"]) or {}).get("policy", {}).get("write") else "read"
+        seats = [s["name"] for s in self.core._seats(room["id"])]
+        who = json.loads(room["team"])["team"] if room["team"] else None if room["lead"] or len(seats) != 1 else seats[0]
+        name = base = (room["name"].split("\n")[0].strip() or "Again")[:56]
+        taken = {r["name"].lower() for r in self.db.all("SELECT name FROM routines")}
+        number = 2
+        while name.lower() in taken:
+            name, number = f"{base} {number}", number + 1
+        return {"name": name, "text": (own or first["text"])[:20000], "to": who if who and who.lower() in {t.lower() for t in self.targets()} else None,
+                "project": project, "access": "ask" if project and may != "read" else "read",
+                "place": "copy" if project and projects.is_copy(room["cwd"]) else "folder"}
+
     def save(self, p, *, id=None, name=None, text=None, to=None, project=None, access=None, place=None, same=False, when=None,
              look=None, until=None, post=None) -> dict:
         """A new routine, or a change of the one `id`. Only the person makes them, on the page."""
@@ -584,6 +613,11 @@ def _time(at: float) -> str:
 @route("GET", r"/api/routines", "owner", "web")
 def _list(call):
     return call.core.routines.list(call.p)
+
+
+@route("GET", r"/api/conversations/([^/]+)/again", "web", here=True)
+def _again(call, room_id: str):
+    return call.core.routines.again(call.p, room_id)
 
 
 @route("POST", r"/api/routines", "web", here=True)

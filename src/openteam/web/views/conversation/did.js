@@ -45,15 +45,15 @@ function checked(checks) {
   return `Checked: ${list(words)}.`;
 }
 
-// The lines below "Done after …". `change` is the button that shows the changes.
-export function didLines(run, change) {
+// The lines below "Done after …". `change` is the button that shows the changes, `repeat` the one that makes a routine of it.
+export function didLines(run, change, repeat) {
   const { did } = run;
   if (!did) return [];
   const words = files(did);
   const open = result(run, did.made);
   const line = did.checks?.length ? checked(did.checks) : did.checks && words && run.state === 'done' ? 'Nothing was checked.' : '';
   return [
-    words ? h('p', {}, h('span', { dir: 'auto' }, words), open ? linkButton(did.made.length > 1 ? `Open ${open.name}` : 'Open', () => openFile({ room: run.home.room.id, path: open.path }), { 'aria-label': `Open ${open.name}` }) : '', change) : '',
-    line ? h('p', {}, did.checks.some((c) => c.state === 'failed' && !c.early) ? state('failed', line) : h('span', {}, line)) : '',
+    words ? h('p', {}, h('span', { dir: 'auto' }, words), open ? linkButton(did.made.length > 1 ? `Open ${open.name}` : 'Open', () => openFile({ room: run.home.room.id, path: open.path }), { 'aria-label': `Open ${open.name}` }) : '', change, repeat) : '',
+    line ? h('p', {}, did.checks.some((c) => c.state === 'failed' && !c.early) ? state('failed', line) : h('span', {}, line), words ? '' : repeat) : '',
   ].filter(Boolean);
 }

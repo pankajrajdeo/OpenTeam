@@ -19,7 +19,7 @@ export const workRoom = () => {
 function signOf(id) {
   const cwd = homeOf(id)?.room.cwd;
   return rooms().filter((r) => r.room.cwd === cwd).map((r) => [(r.steps ?? []).filter((s) => s.kind === 'edit' && s.state === 'done').length, r.runs.map((x) => x.state[0]).join(''), r.runs.length,
-    r.messages.findLast((m) => m.kind === 'notice')?.seq, r.room.tasks?.done, r.runs.reduce((n, x) => n + (x.findings ?? 0), 0)].join('.')).join('|');
+    r.messages.findLast((m) => m.kind === 'notice')?.seq, app.me?.needs_tools, r.room.tasks?.done, r.runs.reduce((n, x) => n + (x.findings ?? 0), 0)].join('.')).join('|');
 }
 
 const addressOf = (room, run) => `/api/rooms/${encodeURIComponent(room)}/changes${run ? `?run=${run}` : ''}`;

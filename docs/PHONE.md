@@ -4,10 +4,15 @@ The same page, on your phone, over your own [Tailscale](https://tailscale.com) n
 
 ## Set it up
 
-1. Install Tailscale on the computer and on the phone, and sign in on both with the same account.
-2. In the Tailscale admin console, under DNS, switch on **MagicDNS** and **HTTPS certificates**.
-3. On the computer, open Settings > Phone and chat apps > Your phone and switch **Open for your phone** on (or run `openteam remote on`). If something is missing, it says what, and what to do.
-4. Choose **Show a code** and scan it with the phone, or open the address there and type the code. A code works once, for ten minutes, and ends after five wrong tries.
+On the computer, open Settings > Phone and chat apps > Your phone. It shows four steps with a tick each, opens the first one that does not hold yet, says what to do there, and checks again by itself while the page is open.
+
+1. **Tailscale is installed** on the computer.
+2. **Signed in to Tailscale.** Install it on the phone too, and sign in on both with the same account.
+3. **Name and certificate ready.** In the Tailscale admin console, under DNS, switch on **MagicDNS** and **HTTPS certificates**.
+4. **Scan this code.** Switch **Open for your phone** on (or run `openteam remote on`), choose **Show a code** and scan it with the phone, or open the address there and type the code. A code works once, for ten minutes, and ends after five wrong tries.
+
+Then, if you like:
+
 5. To have it on the home screen: on an iPhone press Share, then Add to Home Screen; on Android use Install app in the browser menu. An iPhone does not share the sign-in between Safari and the home screen, so add it first and pair from inside.
 
 Switching it on runs `tailscale serve --bg --https=443 http://127.0.0.1:8791`. Switching it off (`openteam remote off`) closes the listener and removes only that entry. Paired phones stay paired for the next time. `openteam remote status` shows the address and the phones. Another port is set in `config.toml`:

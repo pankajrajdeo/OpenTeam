@@ -17,6 +17,8 @@ import { changesPanel } from '../panel/changes.js';
 import { announce } from '../notices.js';
 import { memberPanel } from '../panel/member.js';
 import { fileCards, fileContext } from '../panel/viewer.js';
+import { doAgain } from '../talk-actions.js';
+import { toolsActs } from '../project/blocked.js';
 
 export const said = (m) => (m.sender === 'human' ? m.text.split(/\n\n## (?:Earlier in this conversation|What GitHub says)\n/)[0] : m.text);
 const contextOf = (m) => fileContext(m.home.room.id, m.files ?? [], { root: m.home.room.cwd });
@@ -136,7 +138,8 @@ function theirs(m, more) {
 export function entry(m, { same, last, open, turn, held, more }) {
   const key = `m${m.seq}`;
   const to = m.recipients.filter((r) => r !== 'human');
-  if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, h('span', {}, linked(m.text.replace(/^(The work is split into \d+ tasks?):\n[\s\S]*/, '$1.')))));
+  if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, h('span', {}, linked(m.text.replace(/^(The work is split into \d+ tasks?):\n[\s\S]*/, '$1.')))),
+    m.sender === 'openteam' && /command line tools of Apple/.test(m.text) ? toolsActs() : '');
   if (m.sender === 'human') return m.who ? theirs(m, more) : mine(m, held, more);
   if (m.kind === 'note') return folded(key, `${capital(who(m.sender))} to ${everyone(to)}: ${m.text.split('\n')[0].slice(0, 90)}${m.text.length > 90 ? '…' : ''}`, m);
   if (m.kind === 'ask') return folded(key, `${m.sender === 'coordinator' ? 'The terminal' : capital(who(m.sender))} asked ${everyone(to)}`, m);
@@ -165,19 +168,25 @@ export function endWords(run) {
   return WORDS[run.state] ?? run.state;
 }
 
+// The newest work of a conversation that is done can become a routine. Only on the computer itself.
+export const repeatable = (run) => run.state === 'done' && !run.parent_run && run.home.runs.at(-1).id === run.id && !app.me?.device;
+// One member alone says over its answer how long it worked.
+export const alone = (run) => run.home.turns.filter((t) => t.run === run.id).length === 1;
+
 export function endRow(run) {
   const bad = !full(run) && !['done', 'cancelled'].includes(run.state);
   const again = bad && run.asked && !run.parent_run ? () => { write(run.asked); } : null;
   const change = (run.did ? run.did.own : run.edits || run.changed) ? linkButton(run.did || run.changed ? 'See what changed' : `See ${count(run.edits, 'changed file')}`, () => changesPanel(run.home.room.id, run.id)) : '';       // `changed`: by a command too, so the steps do not say how many
-  const lines = didLines(run, change);
+  const repeat = repeatable(run) ? linkButton('Do this again…', () => doAgain(run.home.room.id)) : '';
+  const lines = didLines(run, change, repeat);
   const used = run.parent_run ? '' : took(run);
-  // One member alone says over its answer how long it worked.
-  const said = run.state === 'done' && lines.length && !used && !run.findings && run.home.turns.filter((t) => t.run === run.id).length === 1;
-  return h('li', { class: `line${bad ? ' failed' : ''}` }, said ? '' : h('p', {}, bad ? state('failed', endWords(run)) : h('span', {}, `${endWords(run)}.`, used ? ` ${used}` : ''),
+  const said = run.state === 'done' && !used && !run.findings && alone(run);
+  return h('li', { class: `line${bad ? ' failed' : ''}` }, said && lines.length ? '' : h('p', {}, bad ? state('failed', endWords(run)) : said ? '' : h('span', {}, `${endWords(run)}.`, used ? ` ${used}` : ''),
     lines.length ? '' : change,
     run.findings ? linkButton(`See ${count(run.findings, 'finding')}`, () => changesPanel(run.home.room.id)) : '',
     bad ? h('span', { class: 'why' }, reasonOf(run) || 'The program gave no reason.') : '',
-    again ? plainButton('Write it again', again, { class: 'low' }) : ''), lines);
+    again ? plainButton('Write it again', again, { class: 'low' }) : '',
+    lines.length ? '' : repeat), lines);
 }
 
 const at = (t) => (new Date(t * 1000).toDateString() === new Date().toDateString() ? clock.format(t * 1000) : `${date.format(t * 1000)}, ${clock.format(t * 1000)}`);

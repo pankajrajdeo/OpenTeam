@@ -386,7 +386,7 @@ class States:
     def _recorded(self, top: str, rows: list[dict]) -> dict:
         """What these changes did, by the record: the files that they changed and that differ now from the state before the first of them.
         `apart` is what they changed without its content being kept, `left` what is never kept here, and `why` says why there is nothing to show."""
-        out = {"names": [], "saved": None, "files": [], "cut": False, "apart": {}, "left": {}, "runs": [], "why": next((r["why"] for r in reversed(rows) if not r["before"]), None) or records.refused(top)}
+        out = {"names": [], "saved": None, "files": [], "cut": False, "apart": {}, "left": {}, "runs": [], "why": records.as_of_now(next((r["why"] for r in reversed(rows) if not r["before"]), None)) or records.refused(top)}
         rows = [r for r in rows if r["before"] and reached(r)]
         if not rows or not records.of(top):
             return out

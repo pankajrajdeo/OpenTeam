@@ -14,7 +14,7 @@ These count above all: a read-only agent that writes, runs a command or reads ou
 
 | | Can read | Can write | Can run | What enforces it |
 |---|---|---|---|---|
-| Claude Code | The working folder | Nothing | Nothing | Its tools are removed |
+| Claude Code | The working folder | Nothing | On macOS, in a project: commands that change nothing, without network. Elsewhere nothing | Its tools are removed; the commands run in its own sandbox, see [The sandbox of Claude Code](#the-sandbox-of-claude-code) |
 | Codex | **Every file that you can read** | Nothing | Commands without write access and network | The operating system's sandbox |
 | Antigravity | The working folder. It cannot list or search | Nothing | Nothing | Its permission rules, and a hook that refuses every tool but reading and the seat tools |
 | An agent that you added, on this computer | The project, and the programs and settings on this computer. Not your other documents, not the logins of other programs | Only its own folders and a temporary one | **Commands, with network** | The operating system's sandbox, see [Agents that you add](#agents-that-you-add) |
@@ -28,6 +28,14 @@ The options that matter:
 
 With `web` an agent can also read web pages: `WebFetch,WebSearch` for Claude Code, `--web-search live` for Codex, and nothing for a read-only Antigravity. An agent that you added has the network in every turn. **The address of a page can carry out what the agent has read.** It is never on for work from a chat app or a request from GitHub, and you can switch it off for each conversation. A lead cannot open it: what it starts or goes on with reads the web only if its own conversation may.
 
+### The sandbox of Claude Code
+
+Claude Code can run its commands in a sandbox of the operating system. OpenTeam switches it on, on macOS from version 2.1.311, for a member that only reads in a project, so that it can run the tests it checks, and for one that works without asking. It is off for a request from a chat app that only reads, for channel agents and for the code of somebody else's pull request; there a reading member has no commands.
+
+- The options: `sandbox` in `--settings` with `enabled`, `failIfUnavailable`, `network.strictAllowlist` without any host, and `filesystem.denyRead` for your logins, OpenTeam's own folder and what lies openly in your home folder. A member that only reads has the working folder in `denyWrite` and may not leave the sandbox (`allowUnsandboxedCommands: false`). One that works without asking may ask you to run a command outside of it.
+- Tried with 2.1.311 on macOS: commands could not write outside the folder, reach a web page, a server on this computer (OpenTeam too) or a socket file, start an app, steer Finder, or change git's hooks and settings, `.claude` or `.mcp.json`. In a folder that is only read they could write nothing.
+- **Not protected:** its makers say themselves that it is no complete border. Commands can read other files on this computer, such as `/etc` and the settings of programs, and can look into the keychain with `security` as far as it opens without a question. A file that steers agents or runs later is closed only at the top of the project, not in folders below. On Linux it was not tried, so it is not used there.
+
 ## An agent that may write
 
 At most one at a time in a folder, only when it was asked for, and always in a folder that was named. Where a team shares a list of tasks, each member that writes has a separate copy of the project.
@@ -39,7 +47,7 @@ At most one at a time in a folder, only when it was asked for, and always in a f
 | Antigravity | **Anything that you can** | `--mode accept-edits`, rule `allow: command(*)`. When it asks first: `agy acp`, see below |
 | An agent that you added, on this computer | In the working folder, but no hidden file and none that steers agents or runs by itself later | The sandbox, see [Agents that you add](#agents-that-you-add) |
 
-For work from a chat app or the page, changes without a question need a grant that was made on the computer: `openteam grant --project NAME --write`, or the switch on the page there. Codex then works in its sandbox. Claude Code and Antigravity have none that keeps them in the folder, so they change files of the project by themselves and ask before each command and anything else; in a chat app they do so only where you can decide from there. An agent that you added works in its sandbox, on macOS; on Linux it stays read-only there, unless it can ask you. With **Ask me first**, every change and command waits for your yes, and a member that cannot ask stays read-only.
+For work from a chat app or the page, changes without a question need a grant that was made on the computer: `openteam grant --project NAME --write`, or the switch on the page there. Codex then works in its sandbox. Claude Code changes files of the project by itself, runs its commands in [its sandbox](#the-sandbox-of-claude-code) and asks before one that has to leave it and before anything else. Antigravity has no sandbox that keeps it in the folder, so it changes files of the project by itself and asks before each command and anything else, and so does Claude Code where its sandbox is not used; in a chat app they do so only where you can decide from there. An agent that you added works in its sandbox, on macOS; on Linux it stays read-only there, unless it can ask you. With **Ask me first**, every change and command waits for your yes, and a member that cannot ask stays read-only.
 
 What runs without your yes there, because it only looks:
 

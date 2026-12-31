@@ -1,4 +1,5 @@
-"""“Show in Finder” and “Open” for a file of a conversation: only from the page on this computer, only for what the page may show anyway.
+"""What the page asks this computer to do: “Show in Finder” and “Open” for a file of a conversation, System Settings, and Apple's
+installer of its command line tools. Only from the page on this computer, only for what the page may show anyway.
 
 A file that an agent wrote is opened only when its ending and its first bytes say that it is a document, a table or a picture. Whatever
 could run when it is opened (programs, scripts, web pages, workbooks with macros) is only shown in the Finder."""
@@ -41,6 +42,15 @@ def _permissions(call):
     """The page of System Settings where a folder is switched on for OpenTeam. Nothing of the request goes into the command."""
     if not OPEN or _run(OPEN, PRIVACY):
         raise Refused("not_opened", "System Settings did not open. Open it yourself: Privacy & Security, then Files and Folders.", 409)
+    return {"opened": True}
+
+
+@route("POST", "/api/apple-tools", "web", here=True)
+def _apple_tools(call):
+    """Apple's own window that installs git and the rest. Nothing of the request goes into the command."""
+    if sys.platform != "darwin" or _run("/usr/bin/xcode-select", "--install"):
+        raise Refused("not_opened", "Apple's installer did not open. If its window is open already, finish there. "
+                                    "Otherwise open Terminal, type xcode-select --install and press Return.", 409)
     return {"opened": True}
 
 

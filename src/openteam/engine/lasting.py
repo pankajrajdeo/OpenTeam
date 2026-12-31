@@ -205,7 +205,7 @@ class Lasting:
         seat = next(s for s in core._seats(room["id"]) if s["name"] == turn["seat"])
         writes, plain = seat["write"] and run["policy"]["write"], room["lead"] or seat["name"] == seat["harness"]
         ready = {n: {"name": n, "harness": n} for n, s in core._agents().items() if s["ok"]}
-        found = [s for s in (ready if room["lead"] else core.tasks.hands(room)).values() if s["harness"] in ready and s["harness"] not in there]
+        found = [s for s in (ready if room["lead"] else {**ready, **core.tasks.hands(room)}).values() if s["harness"] in ready and s["harness"] not in there]
         for one in sorted(found, key=lambda s: (s["name"] == s["harness"]) != plain):
             harness, account = one["harness"], one.get("account")
             adapter = accounts.adapter(harness)

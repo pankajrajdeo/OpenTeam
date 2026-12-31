@@ -106,10 +106,12 @@ class Tasks(Handout, Joining):
         ready = [n for n, s in core._agents().items() if s["ok"]]
         if own:
             seats = own["members"]
-        else:
-            chosen = self.crew(room["project"])["members"]
-            seats = [core._member(n) or ({"name": n, "harness": n} if n in ready else None) for n in chosen] if chosen else \
-                [*core.members(), *({"name": n, "harness": n} for n in ready)]
+        elif chosen := self.crew(room["project"])["members"]:
+            seats = [core._member(n) or ({"name": n, "harness": n} if n in ready else None) for n in chosen]
+        else:           # the programs without a name only while there are not two members, one to work and one to check
+            seats = core.members()
+            if sum(m["harness"] in ready for m in seats) < 2:
+                seats = [*seats, *({"name": n, "harness": n} for n in ready)]
         return {s["name"].lower(): s for s in seats if s and s["harness"] in ready}
 
     # ---- the list --------------------------------------------------------------------------------------------

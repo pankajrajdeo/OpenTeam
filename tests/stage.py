@@ -42,6 +42,10 @@ class FakeAdapters:
         return harness == "codex"
 
     @staticmethod
+    def boxed(harness):
+        return harness == "claude"
+
+    @staticmethod
     def asks(harness):
         return harness in ("claude", "codex")
 

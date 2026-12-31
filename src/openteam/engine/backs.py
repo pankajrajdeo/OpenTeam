@@ -176,7 +176,7 @@ class Backs:
                 e = {**e, "after": states.state(e["folder"], like=e["before"])[0]}
             if not (e["before"] and e["after"] and states.reached(e)):
                 whose = f"{name_of(e['seat'])}'s work" if e["seat"] else "what was done"
-                out["why"] = out["why"] or f"Files cannot go back past {whose} of {clock(e['at'])}: {e['why'] or (states.BEGUN if not states.reached(e) else 'its state could not be read')}."
+                out["why"] = out["why"] or f"Files cannot go back past {whose} of {clock(e['at'])}: {records.as_of_now(e['why']) or (states.BEGUN if not states.reached(e) else 'its state could not be read')}."
             out["folders"].setdefault(e["folder"], {"room": kept[e["folder"]], "rows": []})["rows"].append(e)
         saved = {e["turn"] for e in rows}
         for top in kept if not out["why"] else ():

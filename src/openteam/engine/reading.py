@@ -271,7 +271,8 @@ class Reading:
                               for name, s in self.core._agents().items()},
                 "members": self.core.members(), "pictures": self.core.pictures.all(), "teams": self.core.teams.listed(), "tools": [{"name": n, "free": e["free"], "about": e["about"]} for n, e in toolbox.known().items()] if p.scope not in CHATS else [],
                 "lead": self.core._setting("lead"), "leads": self.core.crew.usual_leads(), "keep_awake": self.core._setting("keep_awake", True) if awake.PROGRAM else None, "decide_from": self.core._setting("decide_from", []), "chats": [c for c in CHATS if config.chat_is_on(c)],
-                "limits": loaded["limits"], "opens": bool(OPEN) and p.scope == "web" and not p.device, "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,
+                "limits": loaded["limits"], "opens": bool(OPEN) and p.scope == "web" and not p.device,
+                "needs_tools": p.scope == "web" and not p.device and projects.needs_apple_tools(), "asks": [n for n in self.core._agents() if self.core._can_ask(n)], "device": p.device,
                 "approvals": len(self.core.approvals.pending()), **self.core.yours.decisions(),
                 "usage_today": {"runs": self.db.value("SELECT count(*) FROM main.runs WHERE started>?", day),
                                 **self._usage(self.db.all("SELECT usage FROM main.turns WHERE started>?", day))}}
