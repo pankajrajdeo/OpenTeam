@@ -8,10 +8,11 @@ import { pick } from '../../../parts/menu.js';
 import { app } from '../../../app/state.js';
 import { address, backTo, only, titled } from '../page.js';
 import { having } from '../giving.js';
-import { SERVICES, attempt, load, tools } from './data.js';
+import { attempt, load, tools } from './data.js';
 import { edit } from './form.js';
 import { foundPage, lookElsewhere } from './found.js';
 import { health } from './health.js';
+import { services } from './services.js';
 import { paintServer } from './server.js';
 import { signIn } from './signin.js';
 
@@ -19,8 +20,7 @@ const add = (e) => pick(e.currentTarget, 'Add a tool server', [
   { title: 'Bring in from other programs', about: 'Claude Code, Codex and others on this computer', act: lookElsewhere },
   { title: 'Paste a configuration', about: 'From the instructions of the tool server', act: () => { location.hash = address('tools', { do: 'paste' }); } },
   { title: 'Enter an address or a command', act: () => edit(null) },
-  { heading: 'Services' },
-  ...SERVICES.map((s) => ({ title: s.title, about: s.about, off: tools.all?.some((t) => t.url === s.url), act: () => edit(null, s) })),
+  { title: 'Connect a service', about: 'Jira, GitHub, Google and others', act: () => services() },
 ]);
 
 function line(t) {

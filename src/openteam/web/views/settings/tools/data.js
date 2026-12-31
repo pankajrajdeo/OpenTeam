@@ -3,18 +3,99 @@ import { hooks } from '../../../app/hooks.js';
 import { api } from '../../../app/server.js';
 import { address, redraw } from '../page.js';
 
-// Each address stood in the maker's own documents on 30 December 2026. All but GitHub let you sign in in the browser.
-export const SERVICES = [
-  { title: 'Atlassian', name: 'atlassian', url: 'https://mcp.atlassian.com/v2/mcp', about: 'Jira and Confluence' },
-  { title: 'Cloudflare', name: 'cloudflare', url: 'https://mcp.cloudflare.com/mcp', about: 'Workers, storage and domains' },
-  { title: 'GitHub', name: 'github', url: 'https://api.githubcopilot.com/mcp/', about: 'Issues and pull requests',
-    key: 'GitHub needs a personal access token. Make one in GitHub under Settings, Developer settings, and write it here after the word Bearer and a space.' },
-  { title: 'Hugging Face', name: 'huggingface', url: 'https://huggingface.co/mcp', about: 'Models, data sets and papers' },
-  { title: 'Linear', name: 'linear', url: 'https://mcp.linear.app/mcp', about: 'Issues and projects' },
-  { title: 'Notion', name: 'notion', url: 'https://mcp.notion.com/mcp', about: 'Pages and databases' },
-  { title: 'Sentry', name: 'sentry', url: 'https://mcp.sentry.dev/mcp', about: 'Errors of your apps' },
-  { title: 'Supabase', name: 'supabase', url: 'https://mcp.supabase.com/mcp', about: 'Databases' },
+// Every address is of a server that the maker runs itself (Playwright: a program that the maker publishes), and stood in the maker's
+// own documents on 30 December 2026; the page it stood on is written beside it. `how` is how one signs in:
+//   browser  in the browser, the service registers OpenTeam by itself
+//   app      one has to register an app at the service first (`steps`)
+//   key      a key made at the service
+//   local    a program on this computer, no sign-in
+// `also` holds further words that find it. Left out, because their documents let only clients they chose sign in: Figma, Canva, Vercel.
+const own = (name, about, url, also, more) => ({ title: name, about, url, also, how: 'browser', ...more });
+const BACK = 'Add the return address shown below under Redirect URLs.';
+const GOOGLE = (api) => [
+  'In the Google Cloud console, make or choose a project and set up the consent screen of Google Auth Platform. Add yourself as a test user if the audience is External.',
+  `Enable ${api} and its MCP service for the project.`,
+  'Under Google Auth Platform, Clients, create a client of the type Web application.',
+  'Add the return address shown below under Authorized redirect URIs, then copy the client ID and the secret here.',
 ];
+
+export const SERVICES = [
+  // https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/
+  own('Atlassian', 'Jira and Confluence', 'https://mcp.atlassian.com/v2/mcp', 'tickets issues wiki pages sprint'),
+  // https://docs.github.com/en/copilot/how-tos/context/model-context-protocol/using-the-github-mcp-server
+  own('GitHub', 'Issues and pull requests', 'https://api.githubcopilot.com/mcp/', 'code repositories reviews tickets', { how: 'key', gh: true,
+    key: 'GitHub needs a personal access token. Make one in GitHub under Settings, Developer settings, and write it here after the word Bearer and a space.' }),
+  // https://docs.gitlab.com/user/model_context_protocol/mcp_server/
+  own('GitLab', 'Issues and merge requests', 'https://gitlab.com/api/v4/mcp', 'code repositories reviews tickets pipelines'),
+  // https://linear.app/docs/mcp
+  own('Linear', 'Issues and projects', 'https://mcp.linear.app/mcp', 'tickets tasks sprint'),
+  // https://developers.notion.com/docs/mcp
+  own('Notion', 'Pages and databases', 'https://mcp.notion.com/mcp', 'wiki documents notes'),
+  // https://developers.asana.com/docs/integrating-with-asanas-mcp-server
+  own('Asana', 'Tasks and projects', 'https://mcp.asana.com/v2/mcp', 'tickets to-do planning', { how: 'app', steps: [
+    'Open app.asana.com/0/my-apps, choose Create new app, and choose MCP app as its type.', `In the app, under OAuth: ${BACK}`,
+    'Under Manage distribution, choose the workspaces that may use it.', 'Copy the client ID and the secret here.'] }),
+  // https://developer.monday.com/api-reference/docs/mondaycom-mcp
+  own('monday.com', 'Boards and items', 'https://mcp.monday.com/mcp', 'tasks planning tickets', { name: 'monday' }),
+  // https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server
+  own('ClickUp', 'Tasks and documents', 'https://mcp.clickup.com/mcp', 'tickets to-do planning'),
+  // https://docs.slack.dev/ai/slack-mcp-server/ and https://docs.slack.dev/authentication/using-pkce
+  own('Slack', 'Messages and channels of a workspace', 'https://mcp.slack.com/mcp', 'chat search', { how: 'app', steps: [
+    'At api.slack.com/apps, create an app for your own workspace. It may stay unlisted only as an internal app.', 'Turn on MCP for the app, and add the user scopes for what members should read or write.',
+    `Under OAuth & Permissions: ${BACK} If Slack refuses that address, it cannot be connected from here.`, 'Copy the client ID and the secret from Basic Information here.'] }),
+  // https://developers.google.com/workspace/guides/configure-mcp-servers
+  own('Gmail', 'Mail of your Google account', 'https://gmailmcp.googleapis.com/mcp/v1', 'google email inbox', { how: 'app', steps: GOOGLE('the Gmail API') }),
+  own('Google Calendar', 'Events and free times', 'https://calendarmcp.googleapis.com/mcp/v1', 'meetings schedule appointments', { name: 'calendar', how: 'app', steps: GOOGLE('the Google Calendar API') }),
+  own('Google Drive', 'Files of your Google account', 'https://drivemcp.googleapis.com/mcp/v1', 'documents sheets slides', { name: 'drive', how: 'app', steps: GOOGLE('the Google Drive API') }),
+  // https://developers.hubspot.com/docs/apps/developer-platform/build-apps/create-a-custom-mcp-connector
+  own('HubSpot', 'Contacts, companies and deals', 'https://mcp.hubspot.com', 'crm sales customers', { how: 'app', steps: [
+    'In HubSpot, go to Development, MCP Connectors, and choose Create MCP connector.', BACK, 'Copy the client ID and the secret from the connector here.'] }),
+  // https://developer.box.com/guides/box-mcp/setup
+  own('Box', 'Files and folders', 'https://mcp.box.com', 'documents storage', { how: 'app', steps: [
+    'In the Box Admin Console (an administrator is needed), open Integrations, search for Box MCP server and choose Configure.',
+    'Under Additional Configuration, add integration credentials.', `There: ${BACK}`, 'Copy the client ID and the secret here.'] }),
+  // https://help.dropbox.com/integrations/connect-dropbox-mcp-server
+  own('Dropbox', 'Files and folders', 'https://mcp.dropbox.com/mcp', 'documents storage', { how: 'app', steps: [
+    'In the Dropbox App Console, create an app with scoped access.', 'Under Permissions, turn on the scopes for reading and writing files and sharing.',
+    BACK, 'Copy the app key and the app secret here.'] }),
+  // https://docs.stripe.com/mcp
+  own('Stripe', 'Payments, customers and invoices', 'https://mcp.stripe.com', 'billing money subscriptions'),
+  // https://developer.paypal.com/ai-tools/mcp-server
+  own('PayPal', 'Payments and invoices', 'https://mcp.paypal.com/http', 'billing money orders'),
+  // https://developers.intercom.com/docs/guides/mcp
+  own('Intercom', 'Conversations with customers', 'https://mcp.intercom.com/mcp', 'support helpdesk tickets'),
+  // https://developer.close.com/mcp
+  own('Close', 'Sales leads and deals', 'https://mcp.close.com/mcp', 'crm customers'),
+  // https://docs.attio.com/mcp/overview
+  own('Attio', 'Records of your CRM', 'https://mcp.attio.com/mcp', 'sales customers deals'),
+  // https://docs.sentry.io/ai/mcp/
+  own('Sentry', 'Errors of your apps', 'https://mcp.sentry.dev/mcp', 'crashes monitoring bugs'),
+  // https://posthog.com/docs/model-context-protocol
+  own('PostHog', 'Product analytics and flags', 'https://mcp.posthog.com/mcp', 'events metrics errors'),
+  // https://docs.mixpanel.com/docs/mcp
+  own('Mixpanel', 'Product analytics', 'https://mcp.mixpanel.com/mcp', 'events metrics funnels'),
+  // https://amplitude.com/docs/amplitude-ai/amplitude-mcp
+  own('Amplitude', 'Product analytics', 'https://mcp.amplitude.com/mcp', 'events metrics charts'),
+  // https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/
+  own('Cloudflare', 'Workers, storage and domains', 'https://mcp.cloudflare.com/mcp', 'hosting dns deploy'),
+  // https://supabase.com/docs/guides/ai-tools/mcp
+  own('Supabase', 'Databases', 'https://mcp.supabase.com/mcp', 'sql postgres'),
+  // https://neon.com/docs/ai/neon-mcp-server
+  own('Neon', 'Postgres databases', 'https://mcp.neon.tech/mcp', 'sql'),
+  // https://huggingface.co/docs/hub/hf-mcp-server
+  own('Hugging Face', 'Models, data sets and papers', 'https://huggingface.co/mcp', 'research machine learning', { name: 'huggingface' }),
+  // https://playwright.dev/docs/getting-started-mcp
+  own('Playwright', 'A browser that members can steer', undefined, 'web test screenshot', { how: 'local', command: 'npx -y @playwright/mcp@latest' }),
+].map((s) => ({ name: s.title.toLowerCase(), ...s }));
+
+export const HOW = { browser: 'Signs in in the browser', app: 'Needs your own app there', key: 'Needs a key', local: 'Runs on this computer' };
+// Every word typed has to be found somewhere: in the name, in what it is, or in the further words.
+export const matching = (words) => {
+  const asked = words.toLowerCase().split(/\s+/).filter(Boolean);
+  return SERVICES.filter((s) => { const all = `${s.title} ${s.about} ${s.also}`.toLowerCase(); return asked.every((w) => all.includes(w)); });
+};
+// The service that a member means when it asks for a tool by name.
+export const serviceFor = (name) => SERVICES.find((s) => [s.name, s.title.toLowerCase()].includes(name.toLowerCase())) ?? matching(name)[0];
 
 export const tools = { all: null, error: null };
 export const known = (name) => tools.all?.find((t) => t.name === name);
