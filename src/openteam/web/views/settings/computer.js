@@ -10,7 +10,7 @@ import { announce } from '../notices.js';
 import { act, line, redraw, wrongAt } from './page.js';
 
 let health = null; // { checks, home }, or { missing }
-let release = null; // { version, newer, how }, or { missing }
+let release = null; // { version, newer, how, known }, or { missing }
 
 // One press asks once; the answer stays until the page is loaded again.
 const asking = new Set(); // the page may be drawn again while the answer is on its way
@@ -100,13 +100,12 @@ function versionRow() {
         : 'A newer one is looked for only when you press the button.'
       : newer
         ? `Version ${newer} is there.`
-        : 'This is the newest version.';
+        : release.how;
   const look = button(
     'Look for a newer one',
     async (e) => {
       await ask(e.currentTarget, 'version', '/api/health/version', (got) => (release = got));
-      if (release && !release.missing)
-        announce(release.newer ? `Version ${release.newer} is there` : 'This is the newest version');
+      if (release && !release.missing) announce(release.newer ? `Version ${release.newer} is there` : release.how);
     },
     { class: 'low', 'data-key': 'version', 'aria-busy': asking.has('version') && 'true' },
   );
@@ -122,7 +121,9 @@ function whereRow() {
   return line(
     'Where everything is kept',
     ['Conversations, settings and logs are in the folder ', h('code', {}, home), '.'],
-    copyButton(home, 'Copy the path'),
+    app.me.opens
+      ? button('Show in Finder', () => act('home', () => api('/api/open', { what: 'home' })), { class: 'low' })
+      : copyButton(home, 'Copy the path'),
   );
 }
 
@@ -130,6 +131,7 @@ export const computerRows = () => [
   checkRow(),
   versionRow(),
   whereRow(),
+  wrongAt('home'),
   line(
     'What leaves this computer',
     'OpenTeam has no server of its own and sends no usage data. What your agents read goes to their makers, under your own accounts. A chat app, GitHub or another service that you connect gets what you send through it.',

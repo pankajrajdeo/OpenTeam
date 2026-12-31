@@ -108,7 +108,7 @@ async function tell() {
   told = notice.id;
   if (!document.hidden && document.hasFocus()) return; // the person is looking already
   // The answer says what it is about in its words only.
-  if (!wants(notice.body?.startsWith('A long task has ended') ? 'ended' : 'waiting')) return;
+  if (!wants(notice.kind === 'ended' ? 'ended' : 'waiting')) return;
   const shown = show(notice.title, notice.body, 'openteam');
   shown.onclick = () => {
     window.focus();
