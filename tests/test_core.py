@@ -3,12 +3,11 @@ import sqlite3
 import time
 from contextlib import closing
 
-from stage import SLACK, TEAMS, WEB, refused
-
 from openteam.agents import adapters
 from openteam.engine import db
 from openteam.engine.core import Core
 from openteam.system.callers import OWNER
+from stage import SLACK, TEAMS, WEB, refused
 
 
 def test_secrets_are_not_stored(stage, repo):

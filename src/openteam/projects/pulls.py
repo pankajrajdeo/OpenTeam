@@ -17,7 +17,8 @@ from ..system.acts import guarded
 from ..system.callers import check_text, shown_name
 from ..system.redact import redact
 from ..system.routes import route
-from . import folders as projects, github
+from . import folders as projects
+from . import github
 
 refuse = projects.refuse
 LONG = 8_000_000         # characters of a change that are looked through for keys

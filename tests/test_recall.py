@@ -2,12 +2,12 @@
 import json
 
 import pytest
-from stage import SLACK, WEB
-from test_approvals import refused
-from test_memory import home  # noqa: F401
 
 from openteam.server import mcp
 from openteam.system.callers import OWNER
+from stage import SLACK, WEB
+from test_approvals import refused
+from test_memory import home  # noqa: F401
 
 
 def look(stage, words, p, project, ref, answer="done"):

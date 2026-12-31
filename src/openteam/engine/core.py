@@ -18,6 +18,8 @@ from pathlib import Path
 from ..agents import adapters as clis
 from ..agents.accounts import Accounts
 from ..agents.programs import Programs
+from ..crew.giving import Giving
+from ..crew.groups import Groups
 from ..crew.members import Crew
 from ..crew.memory import Memory
 from ..crew.peers import Peers
@@ -25,11 +27,9 @@ from ..crew.pictures import Pictures
 from ..crew.proposals import Proposals
 from ..crew.recall import Recall
 from ..crew.routines import Routines
-from ..crew.groups import Groups
-from ..crew.giving import Giving
 from ..crew.skills import Skills
-from ..crew.terminal import Terminal
 from ..crew.tasks import Tasks
+from ..crew.terminal import Terminal
 from ..projects import folders as projects
 from ..projects.checks import ProjectChecks
 from ..projects.files import Files

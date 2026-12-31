@@ -5,11 +5,11 @@ import sys
 import threading
 
 import pytest
-from stage import until
 
 from openteam.engine import runner
 from openteam.engine.runner import TurnSpec, kill_orphan, run_turn
 from openteam.system import processes
+from stage import until
 
 
 @pytest.fixture(autouse=True)

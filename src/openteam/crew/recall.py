@@ -86,7 +86,7 @@ class Recall:
             names = [*([None] if private else []), *([project] if project else [])]
         else:
             names = [project] if project else [None, *config.load()["projects"]]
-        fits = lambda text: any(search.fold(w) in search.fold(text) for w in wanted)      # noqa: E731
+        fits = lambda text: any(search.fold(w) in search.fold(text) for w in wanted)
         hits = []
         for name in names:
             hits += [{"project": name, "line": line} for line in self.core.memory.read(name).splitlines() if fits(line)]

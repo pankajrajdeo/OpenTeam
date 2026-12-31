@@ -13,13 +13,13 @@ import re
 import time
 import urllib.parse
 
-from ..agents import adapters  # noqa: F401
+from ..agents import adapters
 from ..system import config  # noqa: F401  the tests use `config` and `pick_project` from here
 from . import deskdoor, door
 from .calls import Down, Refused, download
 from .formatting import aligned, names_in, pages, pick_project, split_tables  # noqa: F401
-from .saved import Store, link_code, new_code
 from .project_channel import ProjectChannel
+from .saved import Store, link_code, new_code
 
 log = logging.getLogger("openteam.slack")
 

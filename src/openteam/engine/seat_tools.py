@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 import re
 
-from ..crew import comparing, findings as notes
+from ..crew import comparing
+from ..crew import findings as notes
 from ..system.callers import Principal, Refused, check_text
 from ..system.redact import redact
 from .runs import DEPTH

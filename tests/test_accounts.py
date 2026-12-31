@@ -5,7 +5,6 @@ import stat
 import time
 
 import pytest
-from stage import until
 
 from openteam.agents import accounts, adapters
 from openteam.engine.core import Core
@@ -14,6 +13,7 @@ from openteam.engine.scheduler import Scheduler
 from openteam.system import config, routes
 from openteam.system.callers import Principal, Refused
 from openteam.system.redact import redact
+from stage import until
 
 WEB = Principal("web")
 

@@ -11,7 +11,8 @@ import tempfile
 from pathlib import Path
 
 from ..agents import adapters
-from ..projects import folders as projects, github
+from ..projects import folders as projects
+from ..projects import github
 from ..system.callers import Refused
 from ..system.processes import kill_group
 from ..system.redact import redact

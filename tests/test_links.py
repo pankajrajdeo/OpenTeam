@@ -1,11 +1,11 @@
 """A conversation from an issue or a pull request, and the review that goes back."""
-from openteam.system.callers import OWNER, Principal
 from pathlib import Path
 
 import pytest
+
+from openteam.system.callers import OWNER, Principal
 from stage import AGENT, SLACK, WEB, ask, git, refused
 from test_pulls import KEY, PHONE, cwd
-
 
 ISSUE, PULL = "https://github.com/acme/shop/issues/12", "https://github.com/acme/shop/pull/9"
 

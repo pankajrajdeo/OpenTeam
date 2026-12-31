@@ -6,11 +6,11 @@ import threading
 from pathlib import Path
 
 import pytest
-from stage import Client, Hub, Stage, configure, connect, git
 
 from openteam.agents.adapters import ADAPTERS
 from openteam.projects import folders as projects
 from openteam.server.http import Server
+from stage import Client, Hub, Stage, configure, connect, git
 
 for name in list(os.environ):
     if name.startswith(("OPENTEAM_", "FAKE_")):

@@ -1,9 +1,8 @@
 """Conversations on the page, and rooms that are shared with a chat app."""
 import threading
 
-from stage import SLACK, WEB, configure, lead_act, refused, until
-
 from openteam.system.callers import OWNER
+from stage import SLACK, WEB, configure, lead_act, refused, until
 
 
 def test_a_message_from_a_door_without_a_grant_makes_the_active_run_read_only(stage, repo, home):

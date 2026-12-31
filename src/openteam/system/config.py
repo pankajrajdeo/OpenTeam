@@ -4,9 +4,8 @@ from __future__ import annotations
 import copy
 import json
 import os
-from pathlib import Path
-
 import tomllib
+from pathlib import Path
 
 CHATS = ("slack", "teams", "telegram")      # the chat apps; each is also a scope, a door and the name of its files
 

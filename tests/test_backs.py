@@ -6,12 +6,12 @@ import time
 from pathlib import Path
 
 import pytest
-from stage import OWNER, WEB, Stage, git, until
 
 from openteam.engine import backs
 from openteam.projects import states
 from openteam.system.callers import Refused
 from openteam.system.config import home as own_home
+from stage import OWNER, WEB, Stage, git, until
 
 
 @pytest.fixture

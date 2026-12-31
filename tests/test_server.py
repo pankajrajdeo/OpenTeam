@@ -9,13 +9,13 @@ import time
 from pathlib import Path
 
 import pytest
-from stage import Client, git, until
 
 from openteam.agents import fence
 from openteam.server import mcp
 from openteam.server.http import WEB
 from openteam.system.callers import OWNER
 from openteam.system.redact import redact
+from stage import Client, git, until
 
 ROOT = Path(__file__).resolve().parent.parent
 

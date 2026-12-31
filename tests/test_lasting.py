@@ -3,11 +3,10 @@ import threading
 import time
 from pathlib import Path
 
-from stage import WEB, Stage, configure, refused, until
-
 from openteam.agents.adapters import TurnResult
 from openteam.engine import lasting
 from openteam.system.callers import OWNER
+from stage import WEB, Stage, configure, refused, until
 
 
 def killed(home, act):

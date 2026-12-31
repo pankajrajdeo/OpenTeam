@@ -1,9 +1,8 @@
 """Limits and policy: what is refused, who may do what, one writer at a time."""
 import threading
 
-from stage import AGENT, SLACK, WEB, configure, refused, until
-
 from openteam.system.callers import OWNER
+from stage import AGENT, SLACK, WEB, configure, refused, until
 
 
 def test_limits_are_refused_by_name(stage, repo, home):

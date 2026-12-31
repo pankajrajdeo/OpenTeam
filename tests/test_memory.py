@@ -1,11 +1,11 @@
 """What the team remembers about a project: a member saves by itself, and where text of others was involved it waits for the person's yes."""
 
 import pytest
-from stage import SLACK, WEB, Client, configure
-from test_approvals import refused
 
 from openteam.crew import memory
 from openteam.system import config
+from stage import SLACK, WEB, Client, configure
+from test_approvals import refused
 
 
 @pytest.fixture

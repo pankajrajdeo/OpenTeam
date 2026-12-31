@@ -2,12 +2,11 @@
 import threading
 from datetime import datetime
 
-from stage import SLACK, WEB, Stage, configure, refused, until
-
 from openteam.agents.adapters import TurnResult
 from openteam.crew import goals, skills
 from openteam.system import routes
 from openteam.system.callers import OWNER, Principal, Refused
+from stage import SLACK, WEB, Stage, configure, refused, until
 
 
 def at(*when):

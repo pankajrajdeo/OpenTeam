@@ -1,10 +1,10 @@
 """Findings: what a checker found stands at its line, never outside the project, and is settled by its number."""
 import pytest
-from stage import configure, refused
-from test_groups import ended, save, start
 
 from openteam.crew import findings
 from openteam.server import mcp
+from stage import configure, refused
+from test_groups import ended, save, start
 
 POINT = {"title": "The total is rounded twice", "file": "price.py", "line": 2, "end": 3, "why": "Two roundings add up.", "fix": "Round once.", "weight": "must"}
 CODE = "def total(lines):\n    subtotal = [round(p * n, 2) for p, n in lines]\n    return round(sum(subtotal), 2)\n"

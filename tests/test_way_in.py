@@ -6,13 +6,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from stage import until
 
 from openteam.agents import adapters, programs
 from openteam.engine.core import Core
 from openteam.engine.db import DB
 from openteam.system import config, routes
 from openteam.system.callers import Principal, Refused
+from stage import until
 
 SCRIPT = Path(__file__).parent.parent / "install.sh"
 MAKERS = [adapters.ADAPTERS[name] for name in ("claude", "codex", "antigravity")]

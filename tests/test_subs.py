@@ -2,13 +2,13 @@
 import json
 
 import pytest
-from stage import Stage
 
 from openteam.agents import adapters
 from openteam.agents.adapters import Invalid, TurnSpec, check_sub
 from openteam.engine import runner
-from openteam.system import processes
 from openteam.server import mcp
+from openteam.system import processes
+from stage import Stage
 
 can = [n for n, a in adapters.ADAPTERS.items() if a.subs]
 

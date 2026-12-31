@@ -4,10 +4,10 @@ import stat
 import zipfile
 
 import pytest
-from stage import WEB, Stage
 
 from openteam.crew import skill_sources, skills
 from openteam.system.callers import OWNER, Refused
+from stage import WEB, Stage
 
 
 @pytest.fixture(autouse=True)

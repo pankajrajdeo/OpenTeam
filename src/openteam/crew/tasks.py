@@ -19,13 +19,13 @@ import time
 from ..engine import lasting
 from ..projects import folders as projects
 from ..system import config
-from ..system.callers import check_text, called, refuse
+from ..system.callers import called, check_text, refuse
+from ..system.redact import redact
+from ..system.routes import route
 from . import used
 from .handout import SETTLED, Handout
 from .joining import Joining
 from .routines import shown_time as clock
-from ..system.redact import redact
-from ..system.routes import route
 
 log = logging.getLogger("openteam")
 

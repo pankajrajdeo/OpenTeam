@@ -5,12 +5,12 @@ import time
 import urllib.request
 
 import pytest
+
 from fake_api import FakeApi
 from fake_telegram import BOT, TOKEN, USER, FakeTelegram
-from stage import running, until
-
 from openteam.channels import door, telegram
 from openteam.system import redact
+from stage import running, until
 
 SECRET = "sk-ant-" + "a1B2" * 10
 CHAT = str(USER)

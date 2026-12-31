@@ -20,8 +20,8 @@ import urllib.parse
 from . import deskdoor, door
 from .calls import Down, Refused, download
 from .formatting import before_colon, flat_tables, pages
-from .saved import Store, link_code, new_code
 from .project_channel import ProjectChannel
+from .saved import Store, link_code, new_code
 from .teams_places import Places
 
 log = logging.getLogger("openteam.teams")

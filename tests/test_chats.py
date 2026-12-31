@@ -13,16 +13,19 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("slack_sdk")
-from fake_slack import CHANNEL, TEAM, USER, FakeSlack
-from fake_teams import APP, CHAT, SERVICE, TENANT, USER as TEAMS_USER, FakeTeams
-from fake_telegram import BOT, TOKEN, USER as TELEGRAM_USER, FakeTelegram
 from slack_sdk.socket_mode import SocketModeClient
 from slack_sdk.web import WebClient
-from stage import WEB, Stage, refused, until
 
-from openteam.channels import door, settings as channels, slack, teams, telegram
+from fake_slack import CHANNEL, TEAM, USER, FakeSlack
+from fake_teams import APP, CHAT, SERVICE, TENANT, FakeTeams
+from fake_teams import USER as TEAMS_USER
+from fake_telegram import BOT, TOKEN, FakeTelegram
+from fake_telegram import USER as TELEGRAM_USER
+from openteam.channels import door, slack, teams, telegram
+from openteam.channels import settings as channels
 from openteam.server.http import Server
 from openteam.system.callers import OWNER, Principal
+from stage import WEB, Stage, refused, until
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + b"\0\0\0\x02\0\0\0\x02" + b"\x08\x06\0\0\0" + b"0" * 40
 

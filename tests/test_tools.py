@@ -5,13 +5,13 @@ import subprocess
 import sys
 
 import pytest
-from stage import SLACK, WEB, Stage
 
 from openteam.agents import adapters, bring, tools
 from openteam.agents.adapters import TurnSpec
 from openteam.engine import runner
 from openteam.system import processes
 from openteam.system.callers import Refused
+from stage import SLACK, WEB, Stage
 
 SERVER = '''import sys, json
 for line in sys.stdin:

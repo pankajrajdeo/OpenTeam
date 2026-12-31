@@ -268,7 +268,7 @@ class Parser:
 
     def missing(self, server: str, why=None, sign_in: bool = False) -> None:
         """A tool server of the person that did not start. The turn goes on without it, and says so."""
-        from .. import tools as toolbox      # it needs the adapters itself
+        from .. import tools as toolbox  # it needs the adapters itself
         toolbox.noted(server, "sign_in" if sign_in else "silent", str(why or ""))
         self.step(f"without-{server}", "tool", f"{server}: not available in this turn", "failed",
                   **({"output": str(why)[:800]} if why else {}))

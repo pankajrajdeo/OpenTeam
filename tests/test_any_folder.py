@@ -5,9 +5,9 @@ import stat
 import subprocess
 
 import pytest
-from stage import OWNER, WEB, Stage, refused
 
 from openteam.projects import folders, records, states
+from stage import OWNER, WEB, Stage, refused
 
 
 @pytest.fixture

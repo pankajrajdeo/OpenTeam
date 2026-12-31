@@ -7,12 +7,12 @@ import time
 from pathlib import Path
 
 import pytest
-from stage import until
 
 from openteam.agents import adapters, fence
 from openteam.agents.adapters import TurnSpec, acp
 from openteam.engine import runner
 from openteam.system import config, processes
+from stage import until
 
 SID = "11111111-2222-3333-4444-555555555555"
 URL = "http://127.0.0.1:1/mcp"

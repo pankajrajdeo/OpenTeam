@@ -17,7 +17,8 @@ from ..engine import prompts
 from ..system import config
 from ..system.callers import check_text, shown_name
 from ..system.routes import route
-from . import folders as projects, github
+from . import folders as projects
+from . import github
 from .pulls import _secret, _sections, told
 
 refuse = projects.refuse

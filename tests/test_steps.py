@@ -3,10 +3,10 @@ import json
 import threading
 
 import pytest
-from stage import SLACK, WEB, Client, Stage
 
 from openteam.engine import steps
 from openteam.system.callers import OWNER
+from stage import SLACK, WEB, Client, Stage
 
 
 @pytest.fixture

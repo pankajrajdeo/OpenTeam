@@ -3,11 +3,10 @@ import json
 import threading
 import time
 
-from stage import SLACK, WEB, Stage, configure, git, refused, until
-
 from openteam.crew import groups
 from openteam.projects import folders as projects
 from openteam.system.callers import OWNER
+from stage import SLACK, WEB, Stage, configure, git, refused, until
 
 BUILD = [{"harness": "codex", "part": "works"}, {"harness": "claude", "model": "big", "part": "checks"}]
 

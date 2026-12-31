@@ -18,7 +18,7 @@ from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from .. import __version__  # noqa: F401
+from .. import __version__
 from ..agents import accounts, added, bring, signin  # noqa: F401
 from ..channels import settings as channels  # noqa: F401
 from ..crew import desk, groups, memory, orders, proposals, recall, routines, skills, tasks  # noqa: F401
@@ -26,8 +26,8 @@ from ..engine import approvals, awake, steps, toolasks, waiting  # noqa: F401
 from ..engine.core import Core, open_core
 from ..engine.scheduler import Scheduler
 from ..engine.sessions import WEB_SESSION_S
-from ..projects import begin, checks as projectchecks, files, folders as projects, github_in, links, opening, preview, pulls, pullwatch, search  # noqa: F401
-from ..system import config, routes, trust  # noqa: F401  the last ones add routes
+from ..projects import begin, files, github_in, links, opening, preview, pulls, pullwatch, search  # noqa: F401
+from ..system import config, routes, trust
 from ..system.callers import Principal, Refused
 from . import api, mcp, voice  # noqa: F401  api adds routes
 
@@ -398,7 +398,7 @@ def main() -> int:
     return 0
 
 
-from . import remote  # noqa: E402,F401  adds routes; at the end, because it builds on the classes above
+from . import remote  # noqa: E402  adds routes; at the end, because it builds on the classes above
 
 if __name__ == "__main__":
     sys.exit(main())

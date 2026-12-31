@@ -92,7 +92,7 @@ class Programs:
     @staticmethod
     def _connect(adapter) -> None:
         """What `openteam install` does for the programs it finds. A trial run has no copy of its own, and leaves their settings alone."""
-        from ..system import install      # it needs the adapters
+        from ..system import install  # it needs the adapters
         if install.script().exists():
             for problem in install.register([(adapter.name, None)]):
                 log.warning("a new program was not told about OpenTeam: %s", problem)

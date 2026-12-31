@@ -1,10 +1,9 @@
 """How work ends for the person: what was done, told from the record, and one number for what waits."""
 from pathlib import Path
 
-from stage import WEB, configure, until
-
 from openteam.agents.adapters import TurnResult
 from openteam.system.callers import OWNER
+from stage import WEB, configure, until
 
 
 def test_what_was_done_comes_from_the_record_and_not_from_the_member(stage, repo, home):

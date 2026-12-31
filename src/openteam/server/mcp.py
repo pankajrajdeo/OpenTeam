@@ -7,7 +7,8 @@ import logging
 
 from .. import __version__
 from ..agents import adapters
-from ..crew import comparing, desk, findings as notes, orders, progress
+from ..crew import comparing, desk, orders, progress
+from ..crew import findings as notes
 from ..engine import prompts
 from ..engine.core import Core
 from ..engine.reading import WAIT_S

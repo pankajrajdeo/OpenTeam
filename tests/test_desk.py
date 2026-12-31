@@ -6,13 +6,13 @@ import time
 import pytest
 
 pytest.importorskip("slack_sdk")
-from fake_slack import BOT, CHANNEL, TEAM, USER, FakeSlack
 from slack_sdk.web import WebClient
 
+from fake_slack import BOT, CHANNEL, TEAM, USER, FakeSlack
 from openteam.channels import slack
 from openteam.crew import desk as desks
-from openteam.engine.runner import run_turn
 from openteam.engine.core import open_core
+from openteam.engine.runner import run_turn
 from openteam.server import mcp
 from openteam.server.http import Server
 from openteam.system.callers import Principal, Refused

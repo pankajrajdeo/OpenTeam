@@ -5,10 +5,9 @@ import pytest
 
 pytest.importorskip("slack_sdk")           # test_desk needs it
 from fake_teams import APP, CHAT, SERVICE, TENANT, USER, FakeTeams
-from test_desk import World
-
 from openteam.channels import teams
 from openteam.system.callers import Principal, Refused
+from test_desk import World
 
 OPEN, CORE, GROUP = "19:open@thread.tacv2", "19:core@thread.tacv2", "19:group@thread.v2"
 ASKER, OTHER = "55555555-5555-5555-5555-555555555555", "66666666-6666-6666-6666-666666666666"

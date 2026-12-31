@@ -1,10 +1,9 @@
 """Running a team and going on with it: rounds, hand-offs, questions, sessions."""
 import re
 
-from stage import AGENT, SLACK, configure, history, refused, until
-
 from openteam.agents.adapters import TurnResult
 from openteam.system.callers import OWNER
+from stage import AGENT, SLACK, configure, history, refused, until
 
 
 def test_ask_a_team_and_go_on_with_it(stage, repo):

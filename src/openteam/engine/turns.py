@@ -9,7 +9,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from ..agents import tools as toolbox
-from ..crew import comparing, findings as notes, gate, orders, progress
+from ..crew import comparing, gate, orders, progress
+from ..crew import findings as notes
 from ..crew.memory import TIDY, TO_PERSON, rules, rules_told
 from ..crew.routines import shown_time
 from ..projects.folders import _files, _names, tree, tree_changes

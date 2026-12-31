@@ -4,11 +4,11 @@ import stat
 import time
 
 import pytest
+
 from fake_api import FakeApi
 from fake_teams import APP, CHAT, SERVICE, TENANT, USER, FakeTeams, HTTPStatusError, NegotiateError
-from stage import running, until
-
 from openteam.channels import teams
+from stage import running, until
 
 SECRET = "sk-ant-" + "a1B2" * 10
 

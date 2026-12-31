@@ -4,10 +4,10 @@ import os
 import time
 
 import pytest
-from stage import WEB, Client, configure, refused, until
 
 from openteam.system import config
 from openteam.system.callers import Principal
+from stage import WEB, Client, configure, refused, until
 
 PHONE = Principal("web", device=1)
 
@@ -92,7 +92,7 @@ def test_only_saved_commands_run_and_only_for_the_person_at_this_computer(site, 
             assert who.call("POST", path, body)[0] == 403
     page = Client(site.port)
     cookie = page.call("POST", "/api/session", {"code": site.core.login_code()})[2].getheader("Set-Cookie").split(";")[0]
-    send = lambda path, body: page.call("POST", path, body, Cookie=cookie, Origin=f"http://127.0.0.1:{site.port}")[:2]  # noqa: E731
+    send = lambda path, body: page.call("POST", path, body, Cookie=cookie, Origin=f"http://127.0.0.1:{site.port}")[:2]
     assert send(run, {"names": ["touch /tmp/x"]})[1]["error"]["code"] == "not_saved"
     assert send(run, {"command": "touch /tmp/x"}) == (200, {"started": ["Tests"]})
     until(lambda: not site.core.checks.stops)

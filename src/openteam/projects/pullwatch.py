@@ -17,7 +17,8 @@ from ..crew.routines import person_spoke
 from ..engine import prompts
 from ..system.redact import redact
 from ..system.routes import route
-from . import folders as projects, github
+from . import folders as projects
+from . import github
 from .pulls import told
 
 log = logging.getLogger("openteam")

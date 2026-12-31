@@ -471,8 +471,8 @@ class Memory:
                 continue
             for line in set(map(bare, r["after"].splitlines())) - set(map(bare, r["before"].splitlines())):
                 came[line] = r
-        new = lambda r: bool(r) and r["action"] == "learned" and r["id"] > seen      # noqa: E731
-        brought = lambda r: r and {"by": r["by_who"], "at": r["at"], "action": r["action"], "seq": r["seq"],                  # noqa: E731
+        new = lambda r: bool(r) and r["action"] == "learned" and r["id"] > seen
+        brought = lambda r: r and {"by": r["by_who"], "at": r["at"], "action": r["action"], "seq": r["seq"],
                                    "room": r["room"] if r["name"] is not None else None}
         return {"lines": [{"line": line, "from": brought(came.get(bare(line))), "new": new(came.get(bare(line)))}
                           for line in self.read(project).splitlines() if line.strip()],
@@ -510,7 +510,7 @@ class Memory:
     def erase(self, project: str | None, line=None, note=None) -> dict:
         """Forget a line or a note for good: from the memory and from every earlier version."""
         gone = bare(str(line))
-        clean = lambda text: "\n".join(x for x in text.splitlines() if bare(x) != gone)      # noqa: E731
+        clean = lambda text: "\n".join(x for x in text.splitlines() if bare(x) != gone)
         with self.db.tx():
             self.db.run("UPDATE seats SET memory_given=NULL")        # it holds what each member was last given
             if note:

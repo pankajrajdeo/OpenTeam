@@ -344,7 +344,7 @@ def install(folders: dict | None = None, dry: bool = False, now: bool = False) -
     if found:
         _plain(dry, "Connecting " + " and ".join(dict.fromkeys(adapters.ADAPTERS[h].label for h, _ in found)))
     problems = register(found, dry)
-    from . import app          # it builds on this module
+    from . import app  # it builds on this module
     app.refresh(dry)
     if not dry:
         saved = _record()

@@ -2,10 +2,9 @@
 import json
 import threading
 
-from stage import AGENT, WEB, Tools, configure, refused, until
-
 from openteam.agents.adapters import TurnResult
 from openteam.system.callers import OWNER
+from stage import AGENT, WEB, Tools, configure, refused, until
 
 
 def test_a_failed_turn_is_retried_only_where_that_is_safe(stage, repo):

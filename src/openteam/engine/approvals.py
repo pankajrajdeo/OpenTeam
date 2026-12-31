@@ -11,9 +11,9 @@ import json
 import time
 
 from ..crew import standing
+from ..system import config
 from ..system.acts import names_secret, sends_out, touches
 from ..system.callers import Refused
-from ..system import config
 from ..system.config import CHATS
 from ..system.redact import marked, redact
 from ..system.routes import route

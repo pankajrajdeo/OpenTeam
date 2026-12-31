@@ -5,11 +5,11 @@ import time
 from pathlib import Path
 
 import pytest
-from stage import WEB, configure, git, refused, until
 
 from openteam.agents.adapters import TurnResult
 from openteam.crew import joining
 from openteam.system.callers import OWNER, Principal, Refused
+from stage import WEB, configure, git, refused, until
 
 
 def mine(spec):

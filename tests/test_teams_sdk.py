@@ -14,12 +14,12 @@ import pytest
 pytest.importorskip("microsoft_teams.apps")
 import httpx2
 import jwt
-from fake_api import FakeApi
-from fake_teams import APP, CHAT, SERVICE, TENANT, USER
-from test_teams import link_up
 from websockets.sync.server import serve
 
+from fake_api import FakeApi
+from fake_teams import APP, CHAT, SERVICE, TENANT, USER
 from openteam.channels import teams
+from test_teams import link_up
 
 END = "\x1e"
 

@@ -5,12 +5,12 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from stage import Client, Stage
 
 from openteam.projects import opening, preview
 from openteam.server.http import WEB, Server
 from openteam.system import routes
 from openteam.system.callers import Principal, Refused
+from stage import Client, Stage
 
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x02\x00\x00\x00\x03\x08\x02\x00\x00\x00\x00\x00\x00\x00")
 R = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'

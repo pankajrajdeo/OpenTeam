@@ -13,8 +13,7 @@ from ...system import acts, config
 from .. import tools as toolbox
 from ..foreign import servers_in, settings_file
 from .antigravity_asks import GUARD, SETTINGS, AntigravityAsks, plain
-from .base import (SERVER, Adapter, Invalid, NoCopy, Parser, Registration, _add, _ask, _capture, _delta, _status, _window, brought, classify,
-                   clean_env)
+from .base import SERVER, Adapter, Invalid, NoCopy, Parser, Registration, _add, _ask, _capture, _delta, _status, _window, brought, classify, clean_env
 
 
 class AntigravityParser(Parser):

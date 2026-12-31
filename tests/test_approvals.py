@@ -1,12 +1,12 @@
 """Actions that wait for the person's yes, seen from the core: asking, answering, and what happens when nobody does."""
 import pytest
-from stage import SLACK, WEB, FakeAdapters, configure, git, refused, until
 
 from openteam.engine import approvals, questions
-from openteam.system.acts import touches
 from openteam.engine.core import Core
 from openteam.engine.db import DB
+from openteam.system.acts import touches
 from openteam.system.callers import OWNER, Principal
+from stage import SLACK, WEB, FakeAdapters, configure, git, refused, until
 
 
 @pytest.fixture

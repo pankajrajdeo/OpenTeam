@@ -2,9 +2,8 @@
 import base64
 import struct
 
-from stage import AGENT, SLACK, TEAMS, WEB, configure, lead_act, refused
-
 from openteam.system.callers import OWNER
+from stage import AGENT, SLACK, TEAMS, WEB, configure, lead_act, refused
 
 
 def test_only_the_page_names_members_and_takes_only_real_pictures(stage):

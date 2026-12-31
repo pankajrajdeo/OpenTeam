@@ -5,13 +5,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from stage import WEB, FakeAdapters, refused, until
-from test_pulls import KEY, PHONE, cwd, send, work
 
 from openteam.engine.core import Core
 from openteam.engine.db import DB
 from openteam.projects.pullwatch import PullWatch
 from openteam.system.callers import OWNER
+from stage import WEB, FakeAdapters, refused, until
+from test_pulls import KEY, PHONE, cwd, send, work
 
 look_again = PullWatch.tick
 

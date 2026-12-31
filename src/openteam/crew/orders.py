@@ -12,7 +12,7 @@ import time
 
 from ..engine import prompts
 from ..projects import folders as projects
-from ..system.callers import check_text, called
+from ..system.callers import called, check_text
 from ..system.routes import route
 
 STEPS = 10

@@ -2,10 +2,9 @@
 import threading
 import time
 
-from stage import SLACK, TEAMS, TELEGRAM, WEB, configure, history, lead_act, refused, until
-
 from openteam.agents.adapters import TurnResult
 from openteam.system.callers import OWNER, Refused
+from stage import SLACK, TEAMS, TELEGRAM, WEB, configure, history, lead_act, refused, until
 
 
 def test_lead_starts_a_team_and_is_woken(stage, repo, home):

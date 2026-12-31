@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 
 import pytest
-from stage import Stage, until
 
 from openteam.engine import approvals
 from openteam.projects import opening
@@ -17,6 +16,7 @@ from openteam.server import remote
 from openteam.server.http import Server
 from openteam.system import routes
 from openteam.system.callers import Principal, Refused
+from stage import Stage, until
 
 NAME = "mac.tail0000.ts.net"
 ME = "person@example.com"

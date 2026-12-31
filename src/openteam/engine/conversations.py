@@ -11,7 +11,7 @@ import time
 from ..projects import folders as projects
 from ..projects.folders import tree
 from ..system import config
-from ..system.callers import Principal, Refused, check_text, called
+from ..system.callers import Principal, Refused, called, check_text
 from ..system.config import CHATS
 from ..system.redact import redact
 from . import interrupt, prompts, waiting

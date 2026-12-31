@@ -4,9 +4,8 @@ import os
 import struct
 from pathlib import Path
 
-from stage import SLACK, WEB, Client, until
-
 from openteam.system.callers import OWNER, Refused
+from stage import SLACK, WEB, Client, until
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 7, 3) + b"\x08\x02\x00\x00\x00\x00\x00\x00\x00"
 

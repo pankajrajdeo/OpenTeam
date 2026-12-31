@@ -4,10 +4,10 @@ import re
 import threading
 from datetime import datetime, timezone
 
-from stage import AGENT, SLACK, WEB, ask, git, refused
-
-from openteam.projects import folders as projects, github
+from openteam.projects import folders as projects
+from openteam.projects import github
 from openteam.system.callers import OWNER, Principal
+from stage import AGENT, SLACK, WEB, ask, git, refused
 
 PHONE = Principal("web", device=1)
 

@@ -4,12 +4,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from stage import WEB, git
 
 from openteam.crew import joining
-from openteam.projects import begin, folders as projects  # noqa: F401  the first adds routes
+from openteam.projects import begin  # noqa: F401  the first adds routes
+from openteam.projects import folders as projects
 from openteam.system import config, routes
 from openteam.system.callers import OWNER, Refused
+from stage import WEB, git
 
 
 @pytest.fixture(autouse=True)

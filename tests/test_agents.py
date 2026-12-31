@@ -6,9 +6,8 @@ import threading
 from pathlib import Path
 
 import pytest
-from fakes.a2a import A2AServer
-from stage import WEB, Stage, git, until
 
+from fakes.a2a import A2AServer
 from openteam.agents import adapters, added, fence, remote
 from openteam.agents.adapters import TurnSpec, acp
 from openteam.agents.adapters.known import KNOWN
@@ -17,6 +16,7 @@ from openteam.engine.core import Core
 from openteam.engine.db import DB
 from openteam.system import config, routes
 from openteam.system.callers import OWNER, Refused
+from stage import WEB, Stage, git, until
 
 fenced = pytest.mark.skipif(bool(fence.missing()), reason="no sandbox here")
 

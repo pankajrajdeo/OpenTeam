@@ -327,7 +327,7 @@ def _allow(call, name):
 
 @route("GET", "/api/projects/([^/]+)/branches", "owner", "web")
 def _branches(call, name):
-    from . import github       # it imports this module
+    from . import github  # it imports this module
     folder, _ = call.core._folder(call.p, None, name)
     repo = github.parse(git(folder, "config", "--get", "remote.origin.url").stdout.strip())
     return {**branches(folder), "web": f"https://{repo.full}" if repo and repo.host == "github.com" else None}
