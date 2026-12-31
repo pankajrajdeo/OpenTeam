@@ -21,19 +21,17 @@ const WANTS = {
 const SHORT_REASON = 120; // a longer one stands below the heading
 const UNKNOWN = 'OpenTeam cannot tell what this changes';
 let moreOpen = false; // whoever opened "more" once finds it open in the next card
-// What the server knows about taking it back, in a few words.
+// What the server knows about taking it back, in a few words. Without `detail.undo` it knows nothing and says nothing.
+// Of a command or a tool only the changes to files that a copy is kept of can be taken back.
+const NEVER = 'Cannot be undone by OpenTeam.';
 const undone = ({ kind, detail }) =>
   detail.undo === undefined
     ? ''
-    : kind === 'edit'
-      ? detail.undo
-        ? 'You can undo this later, under Changes.'
-        : 'This change cannot be undone here.'
-      : kind === 'web'
-        ? 'This cannot be undone.'
-        : detail.undo
-          ? 'Only changes to files OpenTeam keeps can be undone.'
-          : 'What this does cannot be undone here.';
+    : !detail.undo || kind === 'web'
+      ? NEVER
+      : kind === 'edit'
+        ? 'Can be undone, under Changes.'
+        : 'Only its changes to files OpenTeam keeps can be undone.';
 const careful = (words) => h('p', { class: 'careful' }, icon('warn'), words);
 const code = (text) => h('pre', { tabindex: '0', dir: 'ltr' }, h('code', {}, visible(text)));
 
