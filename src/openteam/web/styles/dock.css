@@ -28,7 +28,7 @@
 @media (hover: hover) and (pointer: fine) { .answer:hover { background: var(--hover); } }
 @media (max-width: 700px) {
   .dock > .col { padding-left: calc(var(--s8) + env(safe-area-inset-left)); padding-right: calc(var(--s8) + env(safe-area-inset-right)); }
-  .yours-card > .acts:has(> :nth-child(3)) > .main { order: 1; flex: 1 0 100%; } .yours-card > .acts > .wide-b { flex: 1; min-width: 0; height: auto; white-space: normal; line-height: 1.3; }
+  .yours-card > .acts:has(> :nth-child(3)) > .main { order: 1; flex: 1 0 100%; } .yours-card > .acts > .first { margin-right: 0; } .yours-card > .acts > .wide-b { flex: 1; min-width: 0; height: auto; white-space: normal; line-height: 1.3; }
 }
 /* While something waits for the person, the card has the room, and the conversation above keeps its share. */
 .dock:has(.yours-card) { max-height: min(72dvh, 100dvh - 144px); }
