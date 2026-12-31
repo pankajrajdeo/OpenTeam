@@ -82,7 +82,7 @@ export const sendingRow = (it) => h('li', { class: 'msg mine sending' }, face('h
 export function entry(m, { same, last, open, turn, held }) {
   const key = `m${m.seq}`;
   const to = m.recipients.filter((r) => r !== 'human');
-  if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, h('span', {}, linked(m.text))));
+  if (m.kind === 'notice' || m.kind === 'refused') return h('li', { class: 'line' }, h('p', {}, h('span', {}, linked(m.text.replace(/^(The work is split into \d+ tasks?):\n[\s\S]*/, '$1.')))));
   if (m.sender === 'human') return mine(m, held);
   if (m.kind === 'note') return folded(key, `${label(m.sender)} to ${list(to.map(label))}: ${m.text.split('\n')[0].slice(0, 90)}${m.text.length > 90 ? '…' : ''}`, m);
   if (m.kind === 'ask') return folded(key, `${m.sender === 'coordinator' ? 'The terminal' : label(m.sender)} asked ${list(to.map(label))}`, m);

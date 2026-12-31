@@ -1,0 +1,70 @@
+// The tab "Set-up": the folder and its branch, who works here, what they may do, how their work is checked.
+import { h, icon } from '../../parts/element.js';
+import { button, copyButton, submit } from '../../parts/button.js';
+import { toggle } from '../../parts/choice.js';
+import { cancel, close, dialog } from '../../parts/dialog.js';
+import { field, form } from '../../parts/field.js';
+import { face } from '../../parts/face.js';
+import { keyed } from '../../parts/keyed.js';
+import { state } from '../../parts/state.js';
+import { clock, count, label, list } from '../../parts/words.js';
+import { app, named, ready } from '../../app/state.js';
+import { api } from '../../app/server.js';
+import { hooks } from '../../app/hooks.js';
+import { editChecks } from '../panel/checks.js';
+import { sayBad } from '../said.js';
+import { allowChanges, branches, endChanges, removeProject } from './projects.js';
+
+export async function load(project) {
+  const at = encodeURIComponent(project);
+  const [{ crew }, git, memory] = await Promise.all([api(`/api/todo?project=${at}`), branches(project, true), api(`/api/memory?project=${at}`)]);
+  return { crew, git, inside: memory.inside, waiting: memory.proposals.length };
+}
+
+const everybody = () => [...new Set([...named().map((m) => m.name), ...ready()])];
+
+function changeCrew(project, crew, again) {
+  const lead = h('select', { name: 'lead' }, h('option', { value: '' }, 'The usual lead'), everybody().map((n) => h('option', { value: n }, label(n))));
+  lead.value = crew.lead ?? '';
+  const people = h('textarea', { name: 'people', rows: 3, dir: 'auto', placeholder: 'Mara, runs the shop…' }, crew.people.map((p) => [p.name, p.about].filter(Boolean).join(', ')).join('\n'));
+  dialog(`Who works on ${project}`, form(async (data) => {
+    await api(`/api/projects/${encodeURIComponent(project)}/crew`, { lead: data.get('lead') || null, members: data.getAll('member'), plan_first: crew.plan_first,
+      people: data.get('people').split('\n').filter((l) => l.trim()).map((l) => { const [name, ...about] = l.split(','); return { name: name.trim(), about: about.join(',').trim() }; }) });
+    close();
+    await again();
+  }, field('Who leads', lead, 'Reads what you write, and splits larger work.'),
+  h('fieldset', { class: 'f' }, h('legend', { class: 'label' }, 'Members who can get a task'), everybody().map((n) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'member', value: n, checked: crew.members.includes(n) }), label(n))), h('small', {}, 'Without a choice, everybody can.')),
+  field('People', people, 'One in each line: the name, then what they do. The lead can give them a task, and you tick it off for them.'),
+  h('div', { class: 'acts' }, cancel(), submit('Save'))));
+}
+
+// One setting: its sign, its name, how it stands, and what changes it.
+const line = (glyph, title, about, ...acts) => h('li', { class: 'r' }, typeof glyph === 'string' ? icon(glyph) : glyph, h('div', { class: 'what' }, h('b', {}, title), h('small', {}, about)), h('div', { class: 'acts' }, acts));
+
+export function draw(box, { crew, git, inside }, again, project) {
+  const p = app.me.projects.find((x) => x.name === project);
+  const here = !app.me.device;                  // a phone looks at these, the computer changes them
+  const after = async () => { await hooks.reload(); await again(); };
+  const asked = (app.me.check_proposals ?? []).filter((n) => n === project).length;
+  const write = p.write && p.until;
+  const group = (key, title, ...rows) => ({ key, sign: '', make: () => { const ul = h('ul', { class: 'rows' }); const el = h('section', {}, h('h2', {}, title), ul); el.rows = ul; return el; }, rows });
+  const item = (key, sign, make) => ({ key, sign: JSON.stringify([sign, here]), make });
+  const flip = (name, on, work) => toggle(name, on, async (e) => { const el = e.currentTarget; el.disabled = true; try { await work(!on); } catch (error) { sayBad(error.message); } el.disabled = false; await after(); });
+  const groups = [
+    group('files', 'Files',
+      item('folder', p.folder, () => line('folder', 'Folder', h('span', { class: 'mono', dir: 'ltr' }, p.folder), copyButton(p.folder))),
+      item('branch', git, () => line('branch', 'Branch', git.git ? [git.current ?? 'On no branch', git.changed ? `, ${count(git.changed, 'file is', 'files are')} changed and not committed` : ', everything is committed'] : 'This folder does not use git. Members work in it one after the other, and there are no separate copies.')),
+      item('checks', [p.checks, asked], () => line('done', 'Setup and checks', [p.checks?.length ? list(p.checks) : 'None yet. Members run them before they hand in changes.', asked ? state('yours', asked === 1 ? 'A member proposes a check' : `Members propose ${asked} checks`) : ''], here ? button('Change', () => editChecks(project, after), { class: 'low', 'aria-label': 'Change setup and checks' }) : ''))),
+    group('crew', 'Who works here',
+      item('lead', crew.lead, () => line(face('lead'), 'Lead', crew.lead ? label(crew.lead) : 'The usual one', here ? button('Change', () => changeCrew(project, crew, again), { class: 'low', 'aria-label': 'Change who works here' }) : '')),
+      item('members', crew.members, () => line('agent', 'Members', crew.members.length ? [h('span', { class: 'faces' }, crew.members.map((n) => face(n, 'tiny'))), h('span', {}, list(crew.members.map(label)))] : 'Everybody in OpenTeam')),
+      ...crew.people.map((one) => item(`person ${one.name}`, one.about, () => line(face(one.name, '', true), one.name, one.about ?? 'Person'))),
+      item('plan', crew, () => line('plan', 'Show me the plan first', crew.plan_first ? 'Nobody begins before you said yes to it.' : 'The crew begins by itself when the lead has split the work.', here ? flip('Show me the plan first', crew.plan_first, (on) => api(`/api/projects/${encodeURIComponent(project)}/crew`, { ...crew, plan_first: on })) : ''))),
+    group('may', 'What members may do',
+      item('write', [write, p.until], () => line(write ? 'edit' : 'asks', write ? 'They may change files without asking' : 'They ask before each change', write ? `Until ${clock.format(p.until * 1000)}, in conversations where you choose it.` : 'You say yes or no in the conversation.',
+        !here ? '' : write ? button('End it now', async () => { await endChanges(project).catch((error) => sayBad(error.message)); await again(); }, { class: 'low' }) : button('Allow changes…', () => allowChanges(project, again), { class: 'low' }))),
+      ...(here ? [item('inside', inside, () => line('read', 'Keep what is remembered in the folder too', 'As .openteam/memory.md, for people who use the same repository. Put nothing private in it.', flip('Keep what is remembered in the folder too', inside, (on) => api('/api/memory/inside', { project, on }))))] : [])),
+  ];
+  keyed(box, [...groups, ...(here ? [{ key: 'end', sign: `${p.own}`, make: () => h('section', { class: 'project-end' }, p.own ? button('Remove from the list…', () => removeProject(p, () => { location.hash = 'new'; }), { class: 'bad' }) : h('p', { class: 'quiet small' }, 'This project stands in config.toml and is taken off the list there.')) }] : [])]);
+  for (const g of groups) keyed(box.kept.get(g.key).el.rows, g.rows);
+}

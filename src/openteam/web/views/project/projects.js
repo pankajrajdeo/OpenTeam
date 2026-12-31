@@ -7,6 +7,9 @@ import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { addSection } from '../settings/settings.js';
 import { editChecks } from '../panel/checks.js';
+import { addProject } from './add.js';
+
+export { addProject };
 
 const known = new Map();     // branches of a project
 
@@ -15,28 +18,6 @@ export async function branches(project, fresh = false) {
   return known.get(project);
 }
 export const branchesNow = (project) => known.get(project);
-
-export function addProject(done = () => {}) {
-  const folder = h('input', { name: 'folder', required: true, autocomplete: 'off', spellcheck: 'false', placeholder: '/Users/you/code/shop' });
-  const name = h('input', { name: 'name', required: true, maxlength: 48, autocomplete: 'off', spellcheck: 'false' });
-  let own = false;
-  name.addEventListener('input', () => { own = true; });
-  const guess = () => { if (!own) name.value = folder.value.replace(/\/+$/, '').split('/').pop().replace(/[^\w.-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 48); };
-  folder.addEventListener('input', guess);
-  const choose = h('button', { type: 'button', class: 'b', onclick: async () => {
-    choose.disabled = true;
-    try { const found = await api('/api/choose-folder', {}); if (found.folder) { folder.value = found.folder; guess(); } } catch { folder.focus(); }
-    choose.disabled = false;
-  } }, 'Choose…');
-  dialog('Add a project', form(async (data) => {
-    const made = await api('/api/projects', { name: data.get('name').trim(), folder: data.get('folder').trim() });
-    close();
-    await hooks.reload();
-    done(made.name);
-  }, h('p', {}, 'A project is a folder on this computer. The crew works only in the project of the conversation.'),
-  h('div', { class: 'pair' }, h('label', { class: 'f' }, 'Folder', folder), choose), h('label', { class: 'f' }, 'Name', name),
-  h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main' }, 'Add project'))));
-}
 
 const until = (t) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(t * 1000);
 
@@ -57,11 +38,12 @@ export function allowChanges(project, done = () => {}) {
 
 export const endChanges = async (project) => { await api(`/api/projects/${encodeURIComponent(project)}/allow`, { hours: 0 }); await hooks.reload(); };
 
-function removeProject(p) {
+export function removeProject(p, done = () => {}) {
   dialog(`Remove ${p.name} from the list?`, form(async () => {
     await api(`/api/projects/${encodeURIComponent(p.name)}/delete`, {});
     close();
     await hooks.reload();
+    done();
   }, h('p', {}, 'The folder and its files stay as they are. Only OpenTeam forgets it.'),
   h('div', { class: 'acts' }, cancel(), h('button', { type: 'submit', class: 'b main bad' }, 'Remove from the list'))));
 }

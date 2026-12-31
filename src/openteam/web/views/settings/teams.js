@@ -15,12 +15,14 @@ import { engine, extras, helpers, models, skills } from './fields.js';
 import { accountField } from './usage.js';
 
 const WAYS = {
+  share: ['One leads and splits it up', 'The lead gives each of them tasks. What does not wait for something else goes on at the same time.'],
   review: ['One builds, the others review', 'The reviewers get the changed files. What they find is repaired and checked again.'],
   relay: ['One after another', 'Plan, then the work, then the check. Each one gets what was written before.'],
   deliberation: ['Check each other', 'Everyone answers alone, then checks the answers of the others.'],
   parallel: ['Each on their own', 'Everyone answers alone. You see where they differ.'],
 };
 const PARTS = {
+  share: { plans: 'Leads', works: 'Does tasks', checks: 'Checks' },
   review: { works: 'Builds', checks: 'Reviews' },
   relay: { plans: 'Plans', works: 'Does the work', checks: 'Checks' },
   deliberation: { checks: 'Answers', works: 'Answers, may change files' },
@@ -33,6 +35,7 @@ const STARTS = [
   ['Research', { name: 'research', about: 'Looks into a question from several sides', way: 'parallel', who: [{ part: 'checks', role: 'Collects the facts, each with its source' }, { part: 'checks', role: 'Looks for what speaks against the obvious answer' }, { part: 'checks', role: 'Looks at cost, risk and what happens later' }] }],
   ['Second opinion', { name: 'opinions', about: 'Two answers that check each other', way: 'deliberation', who: [{ part: 'checks' }, { part: 'checks' }] }],
   ['Plan then build', { name: 'planned', about: 'Shows you a plan before anything is changed', way: 'relay', ask_me: { plan: true, result: true }, who: [{ part: 'plans' }, { part: 'works' }, { part: 'checks' }] }],
+  ['Share the work', { name: 'together', about: 'Splits larger work and does it at the same time', way: 'share', who: [{ part: 'plans' }, { part: 'works' }, { part: 'works' }, { part: 'checks', role: 'Checks what the others hand in' }] }],
   ['Empty', { way: 'review', who: [{ part: 'works' }, { part: 'checks' }] }],
 ];
 
@@ -91,6 +94,12 @@ function editor(box) {
   function fitParts() {
     const offered = PARTS[team.way];
     for (const row of rows) if (!offered[row.part]) row.part = 'checks';
+    // Shared work: one leads, any number do tasks. Everywhere else only one changes files.
+    if (team.way === 'share') {
+      rows.filter((r) => r.part === 'plans').slice(1).forEach((r) => { r.part = 'works'; });
+      if (rows.length && !rows.some((r) => r.part === 'works')) (rows.findLast((r) => r.part !== 'plans') ?? rows[0]).part = 'works';
+      return;
+    }
     let works = false;
     for (const row of rows) { if (row.part === 'works' && works) row.part = 'checks'; works ||= row.part === 'works'; }
     if (!works && rows.length && (team.way === 'review' || (team.way === 'relay' && !rows.some((r) => r.part === 'plans')))) rows[0].part = 'works';
@@ -99,8 +108,10 @@ function editor(box) {
   function rowOf(row, i) {
     const parts = Object.entries(PARTS[team.way]);
     const part = choices('Part', row.part, parts, (value) => {
-      if (value === 'works') for (const other of rows) if (other !== row && other.part === 'works') other.part = row.part === 'works' ? 'checks' : row.part;
+      const single = team.way === 'share' ? 'plans' : 'works';       // the part that only one can have changes places
+      if (value === single) for (const other of rows) if (other !== row && other.part === single) other.part = row.part;
       row.part = value;
+      fitParts();
       drawRows();
       who.children[i]?.querySelector('select')?.focus();
     });
@@ -177,7 +188,7 @@ function editor(box) {
 
   function drawWays() {
     ways.replaceChildren(ways.firstChild, ...Object.entries(WAYS).map(([id, [title, words]]) => {
-      const input = h('input', { type: 'radio', name: 'way', value: id, onchange: () => { team.way = id; fitParts(); drawRows(); drawMore(); } });
+      const input = h('input', { type: 'radio', name: 'way', value: id, onchange: () => { team.way = id; fitParts(); drawRows(); drawAsks(); drawMore(); } });
       input.checked = team.way === id;
       return h('label', { class: 'team-way' }, input, h('span', {}, h('strong', {}, title), h('small', {}, words)));
     }));
@@ -186,10 +197,11 @@ function editor(box) {
   function drawAsks() {
     asks.replaceChildren(
       toggle('Show me the plan first', 'You say go, stop or what to change. Nothing is changed before that.', team.ask_me.plan, (on) => { team.ask_me.plan = on; }),
-      toggle('Ask me about the result', 'When files were changed, you keep them or send them back with your words.', team.ask_me.result, (on) => { team.ask_me.result = on; }));
+      team.way === 'share' ? '' : toggle('Ask me about the result', 'When files were changed, you keep them or send them back with your words.', team.ask_me.result, (on) => { team.ask_me.result = on; }));
   }
 
   function drawMore() {
+    if (team.way === 'share') { more.replaceChildren(h('p', { class: 'quiet small' }, 'Shared work has no limits of its own. Those of every conversation count.')); return; }
     const most = app.me.limits;
     more.replaceChildren(h('div', { class: 'team-pair' },
       team.way === 'review' ? choices('Repairs at most', team.rounds, [[1, '1'], [2, '2'], [3, '3']], (v) => { team.rounds = Number(v); }) : '',
@@ -222,7 +234,7 @@ function editor(box) {
   h('h3', {}, 'How they work'), ways,
   h('h3', {}, 'Where they ask you'), asks,
   h('details', { class: 'team-limits' }, h('summary', {}, 'More: repairs and limits'), more),
-  h('p', { class: 'quiet small' }, 'A team has no rights of its own. Its working member changes files only where the conversation allows it, and the others only read.'),
+  h('p', { class: 'quiet small' }, 'A team has no rights of its own. Its members change files only where the conversation allows it.'),
   h('div', { class: 'team-foot' }, h('button', { type: 'button', class: 'b', onclick: leave }, 'Cancel'), h('button', { type: 'submit', class: 'b main' }, old ? 'Save team' : 'Add team')));
   whole.classList.add('team-form');
   box.append(h('h2', { tabindex: '-1' }, old ? `Change ${label(old)}` : 'New team'), whole);
