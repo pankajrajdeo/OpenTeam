@@ -215,7 +215,7 @@ export const pickAccess = (button) => pick(button, 'How far your team may go', a
 
 // Work in a separate copy and shared work goes on for hours. A run that does so says until when.
 const HOURS = [1, 2, 4, 8, 12, 24];
-const USUAL_HOURS = 8;
+const USUAL_HOURS = 4;          // the default of `hours` in system/config.py
 const spoken = (n) => count(n, 'hour', 'hours');
 
 // Out of the way while it is the usual number.
