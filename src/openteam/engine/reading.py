@@ -42,6 +42,7 @@ class Reading:
             messages = self.core._messages("room=? AND seq>=coalesce((SELECT seq FROM messages WHERE room=? ORDER BY seq "
                                            "DESC LIMIT 1 OFFSET 499), 0)", room_id, room_id)
             children = self.db.all("SELECT * FROM rooms WHERE parent_room=? ORDER BY created", room_id)
+            changed = {r["run"] for r in self.db.all("SELECT DISTINCT t.run FROM edits e JOIN turns t ON t.id=e.turn WHERE t.room=? AND e.after IS NOT NULL", room_id)}
             return {
                 "room": {**self.summary(room), "cwd": room["cwd"] if p.scope not in CHATS else None,
                          "origin_ref": room["origin_ref"], "created": room["created"], "branch": room["branch"], "base": room["base"],
@@ -52,7 +53,7 @@ class Reading:
                               if s["session_id"] and p.scope not in CHATS else {})} for s in self.core._seats(room_id)],
                 "runs": [{**{k: r[k] for k in ("id", "room", "parent_run", "ask", "mode", "rounds", "round", "state",
                                                "started", "ended", "error", "until")}, "team": self.core.teams.shown(json.loads(r["flow"] or "null")),
-                          "quiet": self._quiet(r, turns), "answers": bool(json.loads(r["policy"]).get("answers")),
+                          "quiet": self._quiet(r, turns), "changed": r["id"] in changed, "answers": bool(json.loads(r["policy"]).get("answers")),
                           "findings": self.db.value("SELECT count(*) FROM findings WHERE run=?", r["id"])} for r in runs],
                 "turns": [{**{k: t[k] for k in ("id", "run", "seat", "kind", "round", "state", "attempt", "model",
                                                 "error", "started", "ended")}, **({"behind": self.core.turns.behind(t), "waits": self.core.turns.waits(t)} if t["state"] == "queued" and p.scope not in CHATS else {}),
@@ -89,6 +90,8 @@ class Reading:
                 t["state"] == "done" and json.loads(t["submitted"] or "{}").get("quiet") for t in mine):
             return False
         if any(t["tree"] for t in mine) and run["tree_after"] and json.loads(run["tree_after"]) != json.loads(run["tree_before"] or "{}"):
+            return False
+        if self.db.one("SELECT 1 FROM edits e JOIN turns t ON t.id=e.turn WHERE t.run=? AND e.after IS NOT NULL", run["id"]):
             return False
         return not (self.db.one("SELECT 1 FROM messages WHERE run=? AND (kind IN ('question','refused') OR files IS NOT NULL)", run["id"])
                     or self.db.one("SELECT 1 FROM steps WHERE run=? AND kind='edit' AND state='done'", run["id"])

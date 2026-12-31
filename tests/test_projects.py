@@ -322,17 +322,6 @@ def test_undo_leaves_a_repository_that_the_run_made_inside_the_project(stage, re
     assert (repo / "cloned" / "x").exists()
 
 
-def test_a_folder_without_git_shows_no_changes_and_cannot_be_undone(stage, tmp_path, home):
-    plain = tmp_path / "plain"
-    plain.mkdir()
-    (home / "config.toml").write_text(f'[projects]\nsite = "{plain}"\n')
-    room = run(stage, plain, writes(a_py="x\n"))
-    assert changes(stage, room, last=True) == {"git": False, "branch": None, "base": None, "copy": False, "files": [], "cut": False}
-    with pytest.raises(Refused) as caught:
-        undo(stage, room)
-    assert caught.value.code == "no_snapshot" and (plain / "a.py").read_text() == "x\n"
-
-
 def test_a_project_begins_in_a_new_folder_or_from_github(stage, user, home, monkeypatch):
     """What agents then work in: a repository with a first commit, inside the folder that was chosen, and nothing left over when it fails."""
     def ask(method, path, **args):

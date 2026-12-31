@@ -153,12 +153,11 @@ class Lasting:
                             *(t["id"] for t in turns[:IN_VAIN - 1]))
         return None if did else "it went on twice and did nothing"
 
-    @staticmethod
-    def _changes(cwd: str, turn: dict, now: dict | None) -> str:
+    def _changes(self, cwd: str, turn: dict, now: dict | None) -> str:
         before = json.loads(turn["tree"] or "{}")
-        if not before or not now:
-            return "What changed cannot be shown, because this is not a git repository."
-        changed = projects.tree_changes(cwd, before, now)
+        changed = projects.tree_changes(cwd, before, now) if before and now else self.core.states.did(cwd, turn=turn["id"])
+        if changed is None:
+            return "What changed cannot be shown, because no state of the files from then is kept."
         return f"Changed so far: {projects._names(changed)}." if changed else "No file has changed."
 
     def _unsure(self, turn: dict) -> list[str]:

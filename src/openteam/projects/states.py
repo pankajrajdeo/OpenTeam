@@ -1,7 +1,8 @@
 """The files as they were before and after everything through which OpenTeam changed a folder, and how a change is taken out again.
 
 Never "the folder as it was": only the chosen changes are taken out, and what anybody else did meanwhile stays. The states are commits
-that no branch shows, kept for some weeks.
+that no branch shows, kept for some weeks: in the git repository of the folder, or in the record that OpenTeam keeps of a folder that is
+none (`records.py`). `top` is the top of the repository, or that folder.
 """
 from __future__ import annotations
 
@@ -16,27 +17,34 @@ from itertools import count
 from pathlib import Path
 
 from ..system import config
-from . import folders
-from .folders import git, refuse
+from . import folders, records
+from .folders import refuse
+from .records import LINK, git
 
 DAYS = 60
 STEP_S = 1               # and one that takes longer than this is not saved after each step
 SAVE_S = 20              # a folder that takes longer to read is not saved each time
+BEGUN = "this folder became a git repository since, or was one before"
 CRASHED = "OpenTeam stopped in the middle, so this work and your own edits cannot be told apart"
 WHO = {f"GIT_{role}_{what}": value for role in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "OpenTeam"), ("EMAIL", "openteam@localhost"))}
 
 
 def top_of(folder: str) -> str:
-    return git(folder, "rev-parse", "--show-toplevel").stdout.strip()
+    return os.path.realpath(folder) if records.of(folder) else folders.top_of(folder)
+
+
+def state(top: str, seconds: float = SAVE_S, like: str | None = None) -> tuple[str | None, str | None]:
+    """The state of all files as a git tree, or why there is none."""
+    return records.state(top, seconds, like) if records.of(top) else folders.state(top, seconds)
 
 
 def ref(ident: int, side: str) -> str:
     return f"refs/openteam/e/{ident}/{side}"
 
 
-def save(top: str, name: str, message: str) -> tuple[str | None, str | None]:
+def save(top: str, name: str, message: str, like: str | None = None) -> tuple[str | None, str | None]:
     """The state of all files as a commit, or why there is none."""
-    tree, why = folders.state(top, SAVE_S)
+    tree, why = state(top, SAVE_S, like)
     return _commit(top, tree, name, message) if tree else (None, why)
 
 
@@ -50,7 +58,7 @@ def _commit(top: str, tree: str, name: str, message: str) -> tuple[str | None, s
 
 def start_of(top: str, saved: str | None) -> tuple[str, str | None]:
     """The commit with which a branch of a conversation begins: a saved state, else all files as they are now, else what is committed, and why."""
-    tree, why = (tree_of(top, saved), None) if saved else folders.state(top, SAVE_S)
+    tree, why = (tree_of(top, saved), None) if saved else state(top)
     head = git(top, "rev-parse", "--verify", "-q", f"{saved}^" if saved else "HEAD").stdout.strip()
     if not tree:
         return head, why
@@ -98,12 +106,7 @@ def _joined(top: str, now: tuple, was: tuple, to: tuple) -> tuple | None:
 def fit(top: str, now: str, changes: list[tuple[str, str]], only=None) -> tuple[str, list[str]]:
     """Take changes out of the state `now`: each is (from, to), the latest first. Returns the state to reach and the files that stay as they
     are, because somebody else changed the same place since."""
-    listed = git(top, "ls-tree", "-r", "-z", now, raw=True, timeout=120).stdout.split(b"\0")
-    files = {}
-    for entry in filter(None, listed):
-        head, _, name = entry.partition(b"\t")
-        mode, _, what = head.decode().split(" ")
-        files[os.fsdecode(name)] = (mode, what)
+    files = records.entries(top, now)
     begun, unfit = dict(files), set()
     for a, b in changes:
         for name, (was, to) in _differ(top, a, b).items():
@@ -111,7 +114,7 @@ def fit(top: str, now: str, changes: list[tuple[str, str]], only=None) -> tuple[
             if here == to or name in unfit or (only is not None and name not in only):
                 continue
             if here == was:
-                made, fits = to, "160000" not in {v[0] for v in (was, to) if v}          # another repository in this one is left alone
+                made, fits = to, LINK not in {v[0] for v in (was, to) if v}          # another repository in this one is left alone, and what is not kept
             else:
                 made = _joined(top, here, was, to)
                 fits = made is not None
@@ -152,13 +155,17 @@ def names(top: str, now: str, target: str) -> list[tuple[str, str]]:
     return [(name, "removed" if to is None else "restored" if here else "brought back") for name, (here, to) in sorted(_differ(top, now, target).items())]
 
 
+def not_kept(top: str, changes: list[tuple[str, str]]) -> dict[str, str]:
+    """The files that these changes made or changed, but that no state holds, and why."""
+    return {name: records.reason(next(v[1] for v in (to, was) if v and v[0] == LINK)) for a, b in changes for name, (was, to) in _differ(top, a, b).items()
+            if any(v and v[0] == LINK for v in (was, to))} if records.of(top) else {}
+
+
 def lay(top: str, now: str, target: str) -> dict:
     """Make the files that differ between two states what they are in `target`. The files are now as in `now`; no other one is touched."""
-    back, gone = [], []
-    root = Path(top).resolve()
-    for name, (_, to) in _differ(top, now, target).items():
-        if (root / name).parent.resolve().is_relative_to(root):          # not through a link that leads out of the folder
-            (back if to else gone).append(name)
+    root, differ = Path(top).resolve(), _differ(top, now, target)
+    inside = lambda name: (root / name).parent.resolve().is_relative_to(root)          # not through a link that leads out of the folder
+    gone = [name for name, (_, to) in differ.items() if not to and inside(name)]
     for name in gone:
         (root / name).unlink(missing_ok=True)
         with suppress(OSError):              # a folder with nothing left in it goes too, as git does it
@@ -166,11 +173,35 @@ def lay(top: str, now: str, target: str) -> dict:
                 if folder == root:
                     break
                 folder.rmdir()
+    back = [name for name, (_, to) in differ.items() if to and inside(name)]         # now that a link which took the place of a folder is gone
+    rights = {name: (root / name).lstat().st_mode & 0o777 for name in back if (root / name).is_file() and not (root / name).is_symlink()}
     for some in (back[i:i + 400] for i in range(0, len(back), 400)):
         done = git(top, "restore", f"--source={target}", "--worktree", "--", *(f":(literal){n}" for n in some), timeout=120)
         if done.returncode:
             raise refuse("not_undone", done.stderr.strip()[-300:])
+    for name, (_, to) in differ.items() if records.of(top) else ():           # as the person had set who may read them; git knows only whether a file can be started
+        if name in rights and not (root / name).is_symlink():
+            (root / name).chmod(rights[name] & 0o666 | ((rights[name] & 0o444) >> 2 if to[0] == "100755" else 0))
     return {"restored": back, "removed": gone}
+
+
+def reached(row: dict) -> bool:
+    """Whether the states of this change lie where those of its folder are kept now."""
+    return records.is_record(row["repo"]) == bool(records.of(row["folder"])) or not Path(row["folder"]).is_dir()
+
+
+def told(stays: dict[str, str]) -> str:
+    """What was changed but cannot come back, in a sentence for each reason."""
+    by: dict[str, list[str]] = {}
+    for name, why in stays.items():
+        by.setdefault(why, []).append(name)
+    return " ".join(f"{', '.join(names[:5])}{f' and {len(names) - 5} more' if len(names) > 5 else ''} {'stays as it is' if len(names) == 1 else 'stay as they are'}, because no copy was kept: {why}." for why, names in by.items())
+
+
+def overlap(top, folder) -> bool:
+    """Whether work in one of these folders can change files of the other."""
+    a, b = Path(top).resolve(), Path(folder).resolve()
+    return a.is_relative_to(b) or b.is_relative_to(a)
 
 
 class States:
@@ -183,7 +214,7 @@ class States:
     def held(self, top: str):
         """Nobody begins to change this repository meanwhile, whichever of its folders they work in, and nobody is changing it now."""
         root = Path(top).resolve()
-        within = lambda folder: Path(folder).resolve().is_relative_to(root)
+        within = lambda folder: overlap(root, folder)
         ours = [r["cwd"] for r in self.db.all("SELECT DISTINCT cwd FROM main.rooms") if within(r["cwd"])]
         with self.db.changed:
             if any(within(folder) for folder in list(self.core.holding.values())):
@@ -202,14 +233,17 @@ class States:
     # ---- keeping them
 
     def begin(self, room: dict, *, turn=None, task=None, back=None, seat=None) -> int | None:
-        """Before something changes the files of a room. None: no git here."""
+        """Before something changes the files of a room. None: no state of this folder can ever be kept."""
         top = top_of(room["cwd"])
         if not top:
             return None
-        repo = git(top, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+        repo = str(records.of(top) or git(top, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip())
         ident = self.db.insert("edits", folder=top, repo=repo, room=room["id"], turn=turn, task=task, back=back, seat=seat, at=time.time())
         commit, why = save(top, ref(ident, "a"), f"Before change {ident} of OpenTeam")
         self.db.update("edits", ident, before=commit, why=why)
+        if why and turn and records.is_record(repo) and not self.db.one("SELECT 1 FROM edits WHERE room=? AND folder=? AND id<? AND why=?", room["id"], top, ident, why):
+            with self.db.tx():                   # once, and to the person only
+                self.core._message(room["id"], None, "openteam", "notice", f"What is changed in this folder cannot be undone here: {why}.", ["human"])
         return ident
 
     def end(self, ident: int | None) -> dict | None:
@@ -217,7 +251,9 @@ class States:
         row = self.db.one("SELECT * FROM edits WHERE id=? AND ended IS NULL", ident)
         if not row:
             return None
-        commit, why = save(row["folder"], ref(ident, "b"), f"After change {ident} of OpenTeam") if row["before"] else (None, None)
+        commit, why = None, None if reached(row) else BEGUN
+        if row["before"] and not why:
+            commit, why = save(row["folder"], ref(ident, "b"), f"After change {ident} of OpenTeam", row["before"])
         if commit and git(row["folder"], "diff-tree", "--quiet", row["before"], commit).returncode == 0:
             self.drop([row])
             return None
@@ -229,7 +265,7 @@ class States:
         self.last.pop(turn_id, None)
         same = now == json.loads(self.db.value("SELECT tree FROM turns WHERE id=?", turn_id) or "null")
         for row in self.db.all("SELECT * FROM edits WHERE turn=? AND ended IS NULL", turn_id):
-            self.drop([row]) if same else self.end(row["id"])
+            self.drop([row]) if same and not records.is_record(row["repo"]) else self.end(row["id"])
 
     def after_step(self, step: dict) -> None:
         """Keep the files as a step of a turn left them. The work does not wait for it: when the next step began meanwhile, or the folder is large, there is none."""
@@ -240,7 +276,7 @@ class States:
     def _after_step(self, step: dict, edit: dict) -> None:
         turn, began = step["turn"], time.monotonic()
         with suppress(OSError, sqlite3.Error):             # OpenTeam ends, or the folder is gone
-            tree, _ = folders.state(edit["folder"], STEP_S)
+            tree, _ = state(edit["folder"], STEP_S, edit["before"])
             if not tree or time.monotonic() - began > STEP_S:
                 self.last[turn] = ()
                 return
@@ -266,17 +302,28 @@ class States:
         for row in rows:
             by.setdefault(row["repo"], []).append(row["id"])           # a separate copy may be gone; its states are kept in the project
         for repo, idents in by.items():
-            if Path(repo).is_dir():
-                known = git(repo, "for-each-ref", "--format=%(refname)", *(ref(i, "") for i in idents)).stdout.split()
-                git(repo, "update-ref", "--stdin", data="".join(f"delete {name}\n" for name in known))
+            self._unref(repo, idents)
         for row in rows:
             if row["turn"]:
                 self.db.run("UPDATE steps SET saved=NULL WHERE saved IS NOT NULL AND turn=?", row["turn"])
             self.db.run("DELETE FROM edits WHERE id=?", row["id"])
 
+    @staticmethod
+    def _unref(repo: str, idents: list[int]) -> None:
+        if Path(repo).is_dir():
+            git_ = records.at if records.is_record(repo) else folders.git
+            known = git_(repo, "for-each-ref", "--format=%(refname)", *(ref(i, "") for i in idents)).stdout.split()
+            git_(repo, "update-ref", "--stdin", data="".join(f"delete {name}\n" for name in known))
+            if records.is_record(repo):
+                (Path(repo) / "dropped").touch(mode=0o600)
+
     def forget(self, rooms: list[str], runs: list[tuple[str, int]]) -> None:
         """Conversations were deleted: nothing of their files is kept either."""
-        self.drop(self.db.all(f"SELECT * FROM edits WHERE room IN ({','.join('?' * len(rooms))})", *rooms))
+        rows = self.db.all(f"SELECT * FROM edits WHERE room IN ({','.join('?' * len(rooms))})", *rooms)
+        self.drop(rows)
+        for record in {Path(r["repo"]) for r in rows if records.is_record(r["repo"])}:
+            if not self._used(record, rooms):
+                records.remove(record)
         for cwd in {cwd for cwd, _ in runs}:                   # as earlier versions kept them
             if Path(cwd).is_dir():
                 git(cwd, "update-ref", "--stdin", data="".join(f"delete refs/openteam/{run}\n" for where, run in runs if where == cwd))
@@ -289,28 +336,87 @@ class States:
         old = self.db.all("SELECT * FROM edits WHERE ended IS NOT NULL AND (at<? OR room NOT IN (SELECT id FROM main.rooms)) LIMIT 500", time.time() - DAYS * 86400)
         if old:
             self.drop(old)
+        for record in records.root().iterdir() if records.root().is_dir() else ():
+            self._tidy(record)
+
+    def _used(self, record: Path, without=()) -> bool:
+        """Whether a conversation still works in the folder of this record."""
+        return any(records.of(r["cwd"]) == record for r in self.db.all("SELECT DISTINCT cwd FROM main.rooms WHERE id NOT IN (SELECT value FROM json_each(?))", json.dumps(list(without))))
+
+    def _tidy(self, record: Path) -> None:
+        """Nothing is kept for longer than somebody can go back to it, and no record grows without end: then the oldest states go."""
+        rows = self.db.all("SELECT * FROM edits WHERE repo=? ORDER BY id", str(record))
+        if not rows:
+            records.empty(record) if self._used(record) else records.remove(record)
+            return
+        if not records.untidy(record):
+            return
+        held = [r for r in rows if r["before"] and r["ended"]]
+        while records.tidy(record) > records.RECORD and held:
+            some, held = held[:len(held) // 2 + 1], held[len(held) // 2 + 1:]
+            self._unref(str(record), [r["id"] for r in some])
+            for r in some:
+                self.db.update("edits", r["id"], before=None, after=None, why="the states of this folder took too much room, so the oldest were removed")
+                self.db.run("UPDATE steps SET saved=NULL WHERE turn=?", r["turn"])
 
     # ---- what one run changed
 
     def of_run(self, cwd: str, run: dict, now: dict | None = None) -> dict:
         """The files that a run changed, with their patches; `saved` is the state from before it, if there is one."""
+        if records.of(cwd):
+            return self._recorded(top_of(cwd), self._rows(cwd, run))
         before = json.loads(run["tree_before"] or "{}")
         names = folders.changed(cwd, before, json.loads(run["tree_after"]) if run["tree_after"] and now is None else now or folders.tree(cwd))
         rows = self._rows(cwd, run) if names else []
         saved = rows[0]["before"] if rows else git(cwd, "rev-parse", "--verify", "-q", f"refs/openteam/{run['id']}").stdout.strip()     # as earlier versions kept it
         return {"names": names, "saved": saved, "files": [], "cut": False, **(folders.diff(cwd, saved or before.get("head") or "HEAD", names) if names else {})}
 
+    def of_talk(self, room: dict) -> dict:
+        """The same for everything that a conversation changed in a folder that is no git repository."""
+        family = self.core.family(room["id"])
+        top = top_of(room["cwd"])
+        return self._recorded(top, self.db.all(f"SELECT * FROM edits WHERE folder=? AND room IN ({','.join('?' * len(family))}) ORDER BY id", top, *family))
+
+    def _recorded(self, top: str, rows: list[dict]) -> dict:
+        """What these changes did, by the record: the files that they changed and that differ now from the state before the first of them.
+        `apart` is what they changed without its content being kept, `left` what is never kept here, and `why` says why there is nothing to show."""
+        out = {"names": [], "saved": None, "files": [], "cut": False, "apart": {}, "left": {}, "runs": [], "why": next((r["why"] for r in reversed(rows) if not r["before"]), None) or records.refused(top)}
+        rows = [r for r in rows if r["before"] and reached(r)]
+        if not rows or not records.of(top):
+            return out
+        now, why = state(top, like=rows[-1]["before"])
+        now = now or rows[-1]["after"]
+        if not now:
+            return {**out, "why": why}
+        changes = [(r["before"], r["after"] or now) for r in rows if r["after"] or not r["ended"]]
+        apart = not_kept(top, changes)
+        names = {n for a, b in changes for n in _differ(top, a, b)} - apart.keys()
+        differ = {n: v for n, v in _differ(top, rows[0]["before"], now).items() if n in names}
+        left = {name: why for name, why in records.not_kept(top, now).items() if name not in apart}
+        runs = self.db.all("SELECT DISTINCT t.room, t.run FROM turns t WHERE t.id IN (SELECT value FROM json_each(?)) ORDER BY t.run", json.dumps([r["turn"] for r in rows if r["turn"]]))
+        return {**out, "runs": [[r["room"], r["run"]] for r in runs], **folders.between(top, rows[0]["before"], now, differ, git), "names": sorted(names), "saved": rows[0]["before"], "apart": apart, "left": left}
+
+    def did(self, cwd: str, *, turn: int | None = None, run: int | None = None) -> list[str] | None:
+        """The files that a turn or a run changed, where only the record knows it. None: not known."""
+        if not records.of(cwd):
+            return None
+        rows = self.db.all("SELECT e.* FROM edits e JOIN main.turns t ON t.id=e.turn WHERE (t.id=? OR t.run=?) ORDER BY e.id", turn, run)
+        if not all(r["before"] and r["after"] and records.is_record(r["repo"]) and reached(r) for r in rows):
+            return None
+        return sorted({n for r in rows for n in _differ(r["folder"], r["before"], r["after"])})
+
     def _rows(self, cwd: str, run: dict) -> list[dict]:
         return self.db.all("SELECT e.* FROM edits e JOIN main.turns t ON t.id=e.turn WHERE t.run=? AND e.folder=? ORDER BY e.id", run["id"], top_of(cwd))
 
     def take_back(self, room: dict, run: dict) -> dict:
-        """Undo what a run changed; what anybody changed since stays. All of it, or nothing when the same place was changed again."""
+        """Undo what a run changed; what anybody changed since stays. All of it, or nothing when the same place was changed again. What was
+        never kept cannot come back: it `stays`, with the reason."""
         cwd, top = room["cwd"], top_of(room["cwd"])
         names = folders.changed(cwd, json.loads(run["tree_before"] or "{}"), json.loads(run["tree_after"] or "{}"))
-        rows, old = self._rows(cwd, run), git(cwd, "rev-parse", "--verify", "-q", f"refs/openteam/{run['id']}").stdout.strip()
-        broken = next((r for r in rows if not (r["before"] and r["after"])), None)
+        rows, old = self._rows(cwd, run), "" if records.of(top) else git(cwd, "rev-parse", "--verify", "-q", f"refs/openteam/{run['id']}").stdout.strip()
+        broken = next((r for r in rows if not (r["before"] and r["after"] and reached(r))), None)
         if broken or not (rows or old):
-            raise refuse("no_snapshot", f"This cannot be undone here: {broken['why']}." if broken else
+            raise refuse("no_snapshot", f"This cannot be undone here: {broken['why'] or BEGUN}." if broken else
                          "There is no saved state from before this work, so it cannot be undone here.", 409)
         with self.held(top):
             ident = self.begin(room)
@@ -318,14 +424,19 @@ class States:
                 now = self.db.value("SELECT before FROM edits WHERE id=?", ident)
                 if not now:
                     raise refuse("no_snapshot", f"This cannot be undone here: {self.db.value('SELECT why FROM edits WHERE id=?', ident)}.", 409)
+                changes = [(r["after"], r["before"]) for r in reversed(rows)]
+                stays = not_kept(top, changes)
                 if not rows:
                     later = set(folders.changed(cwd, json.loads(run["tree_after"] or "{}"), folders.tree(cwd))) & set(names)
                     target, unfit = (now, sorted(later)) if later else fit(top, now, [(now, old)], names)
                 else:
-                    target, unfit = fit(top, now, [(r["after"], r["before"]) for r in reversed(rows)])
+                    target, unfit = fit(top, now, changes)
+                unfit = [name for name in unfit if name not in stays]
                 if unfit:
                     raise refuse("changed_since", f"Changed again at the same place since then: {', '.join(unfit[:5])}. Nothing was undone.", 409)
+                if stays and tree_of(top, now) == target:
+                    raise refuse("not_kept", f"Nothing was undone. {told(stays)}", 409)
                 done = lay(top, now, target)
             finally:
                 self.end(ident)
-        return {"names": names, **done}
+        return {"names": names or [*done["restored"], *done["removed"]], **done, **({"stays": stays} if stays else {})}

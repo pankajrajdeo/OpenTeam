@@ -10,7 +10,6 @@ import subprocess
 import sys
 import threading
 import time
-from functools import cache
 from pathlib import Path
 
 from ..system import config
@@ -18,6 +17,7 @@ from ..system.callers import OWNER, refuse
 from ..system.routes import route
 
 MAX_DIFF = 400_000
+LISTED = 200                     # files that are named as not kept
 NAME = re.compile(r"[A-Za-z0-9][\w.\-]{0,47}")
 
 
@@ -29,17 +29,27 @@ QUIET = [x for setting in ("core.hooksPath=/dev/null", "core.fsmonitor=false", "
                            "gpg.program=false", "gc.auto=0", "maintenance.auto=false", "submodule.recurse=false", "diff.ignoreSubmodules=dirty") for x in ("-c", setting)]
 
 
-@cache
+_found: list = ["", 0.0]         # git, and when it was looked for in vain
+
+
 def _program() -> str:
-    """On a Mac /usr/bin/git only looks for the real one, each time, and that takes longer than most of what is asked of it."""
-    if sys.platform == "darwin" and shutil.which("git") == "/usr/bin/git":
+    """On a Mac /usr/bin/git only looks for the real one, each time, and that takes longer than most of what is asked of it. Where there is
+    none it opens a dialog of the system, so it is not started then. Empty: no git, which may change while OpenTeam runs."""
+    if _found[0] or time.monotonic() < _found[1]:
+        return _found[0]
+    real = shutil.which("git") or ""
+    if sys.platform == "darwin" and real == "/usr/bin/git":
+        ask = lambda *args: subprocess.run(args, capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL).stdout.strip()
         try:
-            real = subprocess.run(["xcrun", "--find", "git"], capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL).stdout.strip()
+            real = ask("xcode-select", "-p") and (ask("xcrun", "--find", "git") or real)
         except (OSError, subprocess.SubprocessError):
-            real = ""
-        if os.access(real, os.X_OK):
-            return real
-    return "git"
+            pass
+    _found[:] = real, time.monotonic() + 30
+    return real
+
+
+def has_git() -> bool:
+    return bool(_program())
 
 
 def _without_programs(cwd: str, writes: bool) -> dict | None:
@@ -95,6 +105,10 @@ def git(cwd: str, *args, timeout: float = 30, env=None, data=None, raw: bool = F
         env = {**(env or os.environ), **safe}
     if does in ("commit", "merge", "commit-tree"):      # git records nothing without a name, and not everybody has told it one
         args = (*(part for key, own in NAMED.items() if not git(cwd, "config", key).stdout.strip() for part in ("-c", f"{key}={own}")), *args)
+    return start(cwd, args, timeout, env, data, raw)
+
+
+def start(cwd: str, args, timeout: float, env, data, raw: bool) -> subprocess.CompletedProcess:
     try:
         return subprocess.run([_program(), "--no-optional-locks", "--no-pager", *QUIET, "-C", cwd, *args], capture_output=True, timeout=timeout, env=env,
                               **({} if raw else {"text": True, "errors": "replace"}), **({"stdin": subprocess.DEVNULL} if data is None else {"input": data}))
@@ -172,6 +186,11 @@ def _bring(top: Path, target: Path) -> None:
         if source.is_file() and not source.is_symlink() and source.stat().st_size < 50_000_000:
             goal.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, goal)
+
+
+def top_of(folder: str) -> str:
+    """The top of the git repository that this folder is in; empty when it is in none."""
+    return git(folder, "rev-parse", "--show-toplevel").stdout.strip()
 
 
 # ---- the state of all files ------------------------------------------------------------------------------------
@@ -424,7 +443,18 @@ def diff(folder: str, base: str, names: list[str] | None = None) -> dict:
     return {"files": sorted(files, key=lambda f: f["name"]), "cut": cut}
 
 
-def counts(top: str, a: str, b: str) -> dict[str, dict]:
+def between(top: str, a: str, b: str, differ: dict[str, tuple], git=git) -> dict:
+    """The same between two states, for these files: what each is in `a` and in `b`, or None. One that is no text has no patch."""
+    files, used = [], 0
+    for name, n in counts(top, a, b, git).items():
+        if name in differ:
+            patch = "" if used > MAX_DIFF or n["added"] is None else git(top, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", a, b, "--", f":(literal){name}").stdout
+            used += len(patch)
+            files.append({"name": name, **n, "patch": patch[:MAX_DIFF], "new": not differ[name][0], "gone": not differ[name][1]})
+    return {"files": sorted(files, key=lambda f: f["name"]), "cut": used > MAX_DIFF}
+
+
+def counts(top: str, a: str, b: str, git=git) -> dict[str, dict]:
     """The files that differ between two states, with the lines added and removed; None where these are not counted."""
     rows = [line.split("\t", 2) for line in git(top, "diff", "--no-renames", "--numstat", "-z", a, b, timeout=120).stdout.split("\0") if line]
     return {name: {"added": int(added) if added.isdigit() else None, "removed": int(removed) if removed.isdigit() else None} for added, removed, name in rows}
@@ -441,7 +471,7 @@ def shown(core, room: dict, run_id: int = 0) -> dict:
     here = branches(room["cwd"]) if Path(room["cwd"]).is_dir() else {"git": False, "current": None}
     out = {"git": here["git"], "branch": here["current"], "base": room["base"], "copy": is_copy(room["cwd"]), "files": [], "cut": False}
     if not here["git"]:
-        return out
+        return _shown_plain(core, room, run_id, out)
     out["top"] = top = git(room["cwd"], "rev-parse", "--show-toplevel").stdout.strip()
     if run_id:
         run = core.reading.pick(room["id"], run_id)
@@ -451,6 +481,22 @@ def shown(core, room: dict, run_id: int = 0) -> dict:
         base = room.get("start") or (git(room["cwd"], "merge-base", room["base"], "HEAD").stdout.strip() if out["copy"] and room["base"] else "HEAD")
         found = diff(room["cwd"], base or "HEAD")
     return {**out, "files": [{**f, "parts": orders.parts(top, f)} for f in found["files"]], "cut": found["cut"]}
+
+
+def _shown_plain(core, room: dict, run_id: int, out: dict) -> dict:
+    """The same in a folder that is no git repository, by the record that OpenTeam keeps of it: what this run or this conversation changed.
+    `kept` says whether there is one; `apart` and `left` are lists of [name, why], see `States._recorded`."""
+    from ..crew import orders
+    from . import records
+    if not records.of(room["cwd"]):
+        return {**out, "kept": False, "why": None}
+    top = os.path.realpath(room["cwd"])
+    run = core.reading.pick(room["id"], run_id) if run_id else None
+    found = core.states.of_run(room["cwd"], run) if run else core.states.of_talk(room)
+    lists = {k: [[name, why] for name, why in sorted(found[k].items())[:LISTED]] for k in ("apart", "left")}
+    return {**out, "top": top, "kept": bool(found["saved"]) or not found["why"], "why": found["why"], **lists, "more": max(0, len(found["left"]) - LISTED), "cut": found["cut"],
+            "runs": found["runs"], "undo": bool(run and found["files"] and run["state"] not in ("queued", "running", "needs_input")),
+            "files": [{**f, "parts": orders.parts(top, f)} for f in found["files"]]}
 
 
 @route("GET", "/api/rooms/([^/]+)/changes", "owner", "web")
@@ -495,6 +541,7 @@ def _seen(call, ident):
 @route("POST", "/api/rooms/([^/]+)/undo", "owner", "web")
 def _undo(call, ident):
     """Take back what one run changed. Refused when the same place was changed again after it."""
+    from .states import told
     core, room = call.core, call.core._room(call.p, ident)
     run = core.reading.pick(ident, int(call.args.get("run") or 0))
     if run["state"] in ("queued", "running", "needs_input") or core.writing(room["cwd"]):
@@ -503,7 +550,7 @@ def _undo(call, ident):
     names = done.pop("names")
     with core.db.tx():
         core._message(ident, None, "openteam", "notice", f"The person took back the changes of this work: {', '.join(names[:10])}. "
-                      "What was changed in other places since then stays.")
+                      "What was changed in other places since then stays." + (f" {told(done['stays'])}" if "stays" in done else ""))
     return done
 
 
