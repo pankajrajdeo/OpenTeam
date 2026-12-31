@@ -46,7 +46,7 @@ The sessions that Claude Code, Codex and Antigravity saved in their own folders 
 
 **Linux** passes the tests, but nobody has used it with the real agents yet. Nothing starts OpenTeam by itself there: keep `openteam serve` running, for example as a user service, and restart it after an update. **Windows** is not supported.
 
-**If something does not work**, run `openteam doctor`. It checks the agents, their sign-in, OpenTeam and the connections, and says how to fix what is wrong.
+**If something does not work**, press **Check everything** under Settings > General, or run `openteam doctor`. It checks the agents, their sign-in, OpenTeam and the connections, and says how to fix what is wrong.
 
 ## The page
 
@@ -70,7 +70,7 @@ The list on the left has:
 - **Team**: **Members** (name, agent, model, effort, what they are good at), **Agents**, **Groups** (members who work together the same way each time; `@build` then works like a name) and **Memory** (what the team remembers about each project).
 - **Routines**: work at a fixed time, or a goal that is followed until it is reached.
 - **Tools**: **Services** (tool servers, MCP, such as an issue tracker; for each tool you say whether it asks first, only looks things up, or is off) and **Skills** (instructions for a kind of work, which you read before adding).
-- **Settings**: [Accounts](accounts.md) and limits, **Projects** (the folders the team may use, each with its checks), **Phone and chat apps**, and **General**.
+- **Settings**: [Accounts](accounts.md) and limits, **Projects** (the folders the team may use, each with its checks), **Phone and chat apps**, and **General**, which also checks everything, looks for a newer version and says where everything is kept.
 
 ## From an agent
 

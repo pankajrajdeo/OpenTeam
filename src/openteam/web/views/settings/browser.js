@@ -7,56 +7,68 @@ import { hooks } from '../../app/hooks.js';
 import { api } from '../../app/server.js';
 import { showKeys } from '../find/keys.js';
 import { noticeRows, readPhone } from './alerts.js';
-import { store } from '../../app/store.js';
+import { computerRows } from './computer.js';
 import { colours, font, keySwitch, SEND_KEY, sendWith, textSize, textWidth } from './here.js';
+import { store } from '../../app/store.js';
 import { act, address, line, part, wrongAt } from './page.js';
 
 export const live = true;
-export const enter = () => {
+export const enter = (at) => {
   readPhone();
+  // An address may point at one part of the page.
+  if (at.of) document.getElementById(`set-${at.of}`)?.scrollIntoView({ block: 'start' });
 };
 export const title = (at) => (app.me?.device ? 'This phone' : at.page === 'notices' ? 'Notices' : 'General');
+
+// In the app for the Mac there is no browser to speak of.
+const HERE = navigator.userAgent.includes('OpenTeamApp') ? 'This app' : 'This browser';
+
+const section = (id, title, ...rows) => {
+  const el = part(title, null, ...rows);
+  el.id = `set-${id}`;
+  return el;
+};
 
 export function draw() {
   const away = app.me.device;
   return [
-    part(
-      away ? 'This phone' : 'This browser',
-      null,
+    section(
+      'browser',
+      away ? 'This phone' : HERE,
       line('Colours', '', colours()),
       line('Text size', '', textSize()),
       line('Width of text', 'Wide gives tables, code and changes more room.', textWidth()),
       line('Font', 'The easier one tells letters that look alike apart.', font()),
-      away
-        ? ''
-        : line(
+    ),
+    away
+      ? ''
+      : section(
+          'writing',
+          'Writing and keys',
+          line(
             'Send with',
             store.get('openteam.send') === 'mod'
               ? `${SEND_KEY} sends. Enter makes a new line.`
               : 'Enter sends. Shift Enter makes a new line.',
             sendWith(),
           ),
-      h('div', { id: 'set-notices' }, h('h2', { class: 'sr', tabindex: '-1' }, 'Notices'), noticeRows()),
-      away
-        ? ''
-        : [
-            line(
-              'Keys of one letter',
-              'Such as ? for the list of keys. Switch them off if you write by voice.',
-              keySwitch(),
-            ),
-            line('All keys', '', button('Show keys', showKeys)),
-          ],
-    ),
+          line(
+            'Keys of one letter',
+            'Such as ? for the list of keys. Switch them off if you write by voice.',
+            keySwitch(),
+          ),
+          line('All keys', '', button('Show keys', showKeys, { class: 'low' })),
+        ),
+    section('notices', 'Notices', noticeRows()),
     away
-      ? ''
-      : part(
+      ? h('p', { class: 'quiet small version' }, `OpenTeam ${app.me.version}`)
+      : section(
+          'computer',
           'This computer',
-          null,
           line(
             'Agents',
             'Which programs your team works with stands under Team.',
-            h('a', { class: 'b', href: address('programs') }, 'Open Agents'),
+            h('a', { class: 'b low', href: address('programs') }, 'Open Agents'),
           ),
           app.me.keep_awake == null
             ? ''
@@ -68,7 +80,7 @@ export function draw() {
                 ),
               ),
           wrongAt('awake'),
+          computerRows(),
         ),
-    h('p', { class: 'quiet small version' }, `OpenTeam ${app.me.version}`),
   ];
 }

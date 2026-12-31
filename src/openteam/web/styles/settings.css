@@ -187,6 +187,31 @@
 #settings-body section > .option {
   margin-top: 0;
 }
+#settings-body section > .option p code {
+  overflow-wrap: anywhere;
+}
+/* what "Check everything" and "Look for a newer one" found, under their row */
+#settings-body section > .health {
+  display: grid;
+  gap: var(--s8);
+  margin-top: 0;
+  padding-bottom: var(--s12);
+  overflow-wrap: anywhere;
+}
+#settings-body section > .health + .option {
+  border-top: 1px solid var(--line);
+}
+.health li + li {
+  margin-top: var(--s12);
+}
+.health li p {
+  margin: var(--s4) 0 0;
+  color: var(--quiet);
+  font-size: var(--t13);
+}
+.health .copyline {
+  flex-wrap: wrap;
+}
 .badge {
   display: inline-block;
   margin-left: var(--s8);
