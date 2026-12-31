@@ -9,6 +9,8 @@ extension PageWindow: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         let main = action.targetFrame?.isMainFrame ?? true
         if down && url.absoluteString == "openteam:retry" {
             signIn()
+        } else if down && url.absoluteString == "openteam:start" {
+            start()
         } else if ours(url) || url.scheme == "blob" {
             return decisionHandler(action.shouldPerformDownload ? .download : .allow)
         } else if url.scheme == "about" || (url.scheme == "data" && !main) {
