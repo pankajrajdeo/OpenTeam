@@ -352,8 +352,8 @@ class States:
         if not records.untidy(record):
             return
         held = [r for r in rows if r["before"] and r["ended"]]
-        while records.tidy(record) > records.RECORD and held:
-            some, held = held[:len(held) // 2 + 1], held[len(held) // 2 + 1:]
+        if records.tidy(record) > records.RECORD and held:           # once each time: the room is free only when that is an hour old
+            some = held[:len(held) // 2 + 1]
             self._unref(str(record), [r["id"] for r in some])
             for r in some:
                 self.db.update("edits", r["id"], before=None, after=None, why="the states of this folder took too much room, so the oldest were removed")

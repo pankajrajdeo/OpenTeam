@@ -319,6 +319,8 @@ def tidy(record: Path) -> int:
             at(record, "repack", "-A", "-d", "-q", "--window=0", "--unpack-unreachable=1.hour.ago", timeout=600)
         at(record, "prune", "--expire=1.hour.ago", timeout=300)
         (record / "dropped").unlink(missing_ok=True)
+        if at(record, "prune", "-n", "--expire=now", timeout=300).stdout:         # what was too new for it: next time
+            (record / "dropped").touch(mode=0o600)
         (record / "tidy").touch(mode=0o600)
         return sum(f.stat().st_size for f in (record / "objects").rglob("*") if f.is_file())
 
