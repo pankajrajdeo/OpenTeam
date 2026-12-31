@@ -46,16 +46,16 @@ MANIFEST = {
 
 ICONS = {a.name: a.icon for a in adapters.ADAPTERS.values()}
 HELP = """Send me a task. Its thread is the conversation about it.
-• The lead of the crew reads it and asks others if it helps. Reply in the thread to go on or to answer a question.
-• `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@crew` to the lead. Several names ask each of them.
-• In a private channel, invite me and send `project NAME` to connect it. There, only messages with `@crew` or a member's name are for us.
+• The lead of the team reads it and asks others if it helps. Reply in the thread to go on or to answer a question.
+• `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@team` to the lead. Several names ask each of them.
+• In a private channel, invite me and send `project NAME` to connect it. There, only messages with `@team` or a member's name are for us.
 • Start with a project name to choose the folder, for example `my-app: why does the login test fail?`
 • `remember: ` and a sentence keeps it for every member and every later conversation.
-• `done 3: what came out` ticks off a task that the crew left for you.
+• `done 3: what came out` ticks off a task that the team left for you.
 • `rooms` lists recent rooms, and `status` shows what is running. In a thread it shows that room.
 • `stop` stops the work of this thread.
 • `projects` lists the projects you can name.
-• Send a file with your message and the crew reads it. Pictures and files they share are posted in the thread."""
+• Send a file with your message and the team reads it. Pictures and files they share are posted in the thread."""
 
 
 _store = door.Store("slack")
@@ -323,7 +323,7 @@ class Bot(ProjectChannel, door.Bot):
         if self.for_agent(event):
             return
         raw, me = event.get("text") or "", s.get("bot_user")
-        text = _plain(raw.replace(f"<@{me}>", "@crew") if me else raw)
+        text = _plain(raw.replace(f"<@{me}>", "@team") if me else raw)
         code = door.link_code(text)
         direct = event.get("channel_type", "im") == "im" and who["channel"] not in s.get("channels", {})
         if code and direct:
@@ -385,7 +385,7 @@ class Bot(ProjectChannel, door.Bot):
         return [["OpenTeam" if m.get("bot_id") else names.get(m.get("user"), "somebody"), _plain(m["text"])] for m in before]
 
     def take(self, event, text, ts, thread, only=None):
-        """One message for the crew. `only` is the project of the channel it was written in. Returns True."""
+        """One message for the team. `only` is the project of the channel it was written in. Returns True."""
         channel = event["channel"]
         with contextlib.suppress(Exception):
             self.web.reactions_add(channel=channel, name="eyes", timestamp=ts)

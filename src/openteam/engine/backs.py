@@ -234,7 +234,7 @@ class Backs:
         names = [name_of(t["seat"]) for t in self.db.all(f"SELECT seat FROM turns WHERE state IN {LIVE} AND room IN ({marks(ids)})", *ids)]
         waits = self.db.one(f"SELECT 1 FROM runs WHERE state IN {LIVE} AND room IN ({marks(ids)})", *ids) or self.db.one(
             f"SELECT 1 FROM tasks WHERE state IN ('doing','joining') AND room IN ({marks(ids)})", *ids)
-        return list(dict.fromkeys(names)) or (["The crew"] if waits else [])
+        return list(dict.fromkeys(names)) or (["The team"] if waits else [])
 
     def _elsewhere(self, tops, later: dict) -> str | None:
         """Another conversation that is changing one of these folders now."""
@@ -273,7 +273,7 @@ class Backs:
             core.runs.room_left()               # before anything is changed
         if self._busy(self._later(point)):
             if not stop:
-                raise refuse("busy", "The crew is still at work here. Nothing was changed.", next="Stop the work and go back.")
+                raise refuse("busy", "The team is still at work here. Nothing was changed.", next="Stop the work and go back.")
             self._stop(p, point)
         plan = self._plan(point, what, who)
         tops = plan["folders"] if what != "talk" else {}
@@ -295,7 +295,7 @@ class Backs:
                 trees = {r["id"]: folders.tree(r["cwd"]) for r in plan["later"]["stay"]} if tops else {}
                 with self.db.tx():
                     if self._busy(self._later(point)):
-                        raise refuse("busy", "The crew began to work again. Nothing was changed.", next="Try again.")
+                        raise refuse("busy", "The team began to work again. Nothing was changed.", next="Try again.")
                     self._mark(ident, kept, plan, trees)
                     out = core._once(p, request_id, lambda: {"back": ident, "seq": kept["seqs"][0], "words": plan["words"], "files": len(kept["files"]), "stays": kept["stays"], "count": kept["count"]})
             except BaseException:

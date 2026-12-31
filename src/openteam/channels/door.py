@@ -19,6 +19,7 @@ import urllib.request
 from ..agents import adapters
 from ..projects import files
 from ..system import config, redact
+from ..system.callers import called
 from .waiting_cards import WaitingCards
 
 log = logging.getLogger("openteam.door")
@@ -306,7 +307,7 @@ def action(approval):
 def names_in(text):
     """The @names of a message, lower case. Addresses and paths such as me@site.org or @types/node do not count."""
     found = [n.lower() for n in re.findall(r"(?<![\w@./-])@([A-Za-z][\w-]*)(?![\w/@-]|\.\w)", text)]
-    return list(dict.fromkeys(ALIASES.get(n, n) for n in found))
+    return list(dict.fromkeys(called(ALIASES.get(n, n)) for n in found))
 
 
 def before_colon(text, names):
@@ -325,7 +326,7 @@ def pick_project(text, names):
     return (found[0] if len(found) == 1 else None), text
 
 
-# ---- a conversation with the crew ----------------------------------------------------------------------------
+# ---- a conversation with the team ----------------------------------------------------------------------------
 
 class Bot(WaitingCards):
     """One door. A place is (channel, thread); `ref` and `place` turn it into the origin_ref of a room and back.
@@ -366,14 +367,14 @@ class Bot(WaitingCards):
         return True
 
     def began(self, channel, thread):
-        """The crew has taken a message of this thread."""
+        """The team has taken a message of this thread."""
 
     def act(self, channel, thread, message, text, new, only=None, usual=None, files=None, access=None, earlier=None):
-        """One message for the crew. `new` says that it begins its thread. `only` is the one project of the channel it
+        """One message for the team. `new` says that it begins its thread. `only` is the one project of the channel it
         was written in, `usual` the project when the text names none. Returns True."""
         request_id = f"{self.name}:{channel}:{message}"
         here = {"rooms": []} if new else self.thread_of(channel, thread)
-        command = re.sub(r"^@crew\s+", "", text.lower()).strip(" .!")
+        command = re.sub(r"^@(?:team|crew)\s+", "", text.lower()).strip(" .!")
         if command == "help":
             return self.say(channel, self.help, thread)
         if command == "projects" and not only:
@@ -403,11 +404,11 @@ class Bot(WaitingCards):
                 self.api("POST", f"/api/rooms/{room}/cancel", request_id=f"{request_id}:{room}")
             return True                     # the daemon queues a post about the end of the run
 
-        ticked = re.match(r"(?:@crew\s+)?done\s+#?(\d{1,3})\b[\s:.,-]*(.*)", text, re.I | re.S)
+        ticked = re.match(r"(?:@(?:team|crew)\s+)?done\s+#?(\d{1,3})\b[\s:.,-]*(.*)", text, re.I | re.S)
         if ticked and here["rooms"]:
             task = self.api("POST", "/api/todo/done", origin_ref=self.ref(channel, thread), number=int(ticked[1]), result=ticked[2].strip() or None)
             return self.say(channel, f"Task {task['number']} is done: {task['title']}", thread)
-        fact = re.match(r"(?:@crew\s+)?remember(?:\s*:\s*|\s+that\s+)(\S.*)", text, re.I | re.S)
+        fact = re.match(r"(?:@(?:team|crew)\s+)?remember(?:\s*:\s*|\s+that\s+)(\S.*)", text, re.I | re.S)
         if fact and not files:            # the person's own words: kept without a model in between
             project = only or usual or next((r["project"] for r in here["rooms"] if r.get("project")), None)
             kept = self.api("POST", "/api/memory/add", project=project, text=fact[1])
@@ -415,8 +416,8 @@ class Bot(WaitingCards):
         names = [n for n in names_in(text) if n != "crew"]
         members = self.members(channel, thread) if names else []
         to = [n for n in names if n in members]
-        if names and not to and text.startswith("@") and not text.lower().startswith("@crew"):
-            raise Refused(f"There is no `@{names[0]}` here. You can name: {', '.join('@' + m for m in ['crew', *members])}.")
+        if names and not to and text.startswith("@") and not re.match(r"@(?:team|crew)(?![\w-])", text, re.I):
+            raise Refused(f"There is no `@{names[0]}` here. You can name: {', '.join('@' + m for m in ['team', *members])}.")
         project, task = (only, text) if only else pick_project(text, self.projects()) if not here["rooms"] else (None, text)
         project = project or (usual if not here["rooms"] else None)
         to = to or (["crew"] if "crew" in names_in(text) else [])

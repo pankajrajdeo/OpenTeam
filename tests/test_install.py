@@ -128,7 +128,7 @@ def test_an_old_python_is_told_so():
 @pytest.mark.parametrize("name", config.CHATS)
 def test_a_chat_app_has_a_job_and_a_line_in_doctor(home, tmp_path, monkeypatch, name):
     said = lambda: [(ok, text) for ok, text, _ in install._chat_checks(name)]
-    app, title = importlib.import_module(f"openteam.channels.{name}"), name.capitalize()
+    app, title = importlib.import_module(f"openteam.channels.{name}"), "Microsoft Teams" if name == "teams" else name.capitalize()
     monkeypatch.setattr(install, "ensure_sdk", lambda *a, **k: None)
     assert said() == [(None, f"{title} is not set up")]
     app._save(client_secret="s", bot_token="s", token="s")

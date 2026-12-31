@@ -1,7 +1,7 @@
 """How a project is set up and checked: commands that the person saved, and what came of running them.
 
 A check runs code that an agent may just have written, with the person's own rights and outside every sandbox. So a click of the
-person on this computer starts one. By themselves they run in one case only: after the crew joined its work, in a project for
+person on this computer starts one. By themselves they run in one case only: after the team joined its work, in a project for
 which the person switched that on (`after_join`, off at first). Members run the same commands inside their own sandbox.
 """
 from __future__ import annotations
@@ -158,7 +158,7 @@ class ProjectChecks:
         else:
             jobs = [("check", c["name"], c["command"]) for c in found["checks"] if names is None or c["name"] in names]
         if not jobs:
-            raise refuse("not_saved", "This project has no such command.", 404, next="Save it under Settings, Crew, Projects first.")
+            raise refuse("not_saved", "This project has no such command.", 404, next="Save it under Settings > Projects first.")
         if self.core.writing(room["cwd"]):
             raise refuse("busy", "A member is changing files here now.", 409, next="Wait for it to finish, then run the checks.")
         with self.db.changed:
@@ -175,7 +175,7 @@ class ProjectChecks:
         return found["checks"] if found and found["after_join"] and not strange(room) else []
 
     def run_here(self, room: dict, names=None) -> list[dict]:
-        """Run the checks that may run by themselves in the copy of a crew, in the calling thread, and leave its files as they were.
+        """Run the checks that may run by themselves in the copy of a team, in the calling thread, and leave its files as they were.
         Before the first ones the setup runs. Returns {name, command, state, output} of each; only `failed` says something against the work."""
         cwd, checks = room["cwd"], [c for c in self.by_itself(room) if names is None or c["name"] in names]
         if not checks or not projects.is_copy(cwd):
@@ -195,7 +195,7 @@ class ProjectChecks:
         there = _untracked(cwd)
         rows = {r["name"]: r for r in self._run_all(room, [("check", c["name"], c["command"]) for c in checks], stop)}
         projects.git(cwd, "reset", "-q", "--hard", timeout=120)
-        for left in _untracked(cwd) - there:            # a report or the like: it is no work of the crew
+        for left in _untracked(cwd) - there:            # a report or the like: it is no work of the team
             with contextlib.suppress(OSError):
                 left.unlink()
         return [{**c, "state": (rows.get(c["name"]) or {}).get("state", "stopped"), "output": (rows.get(c["name"]) or {}).get("output") or ""} for c in checks]

@@ -1,7 +1,7 @@
-"""Shared work: the crew of a project, its lead, and one list of tasks for agents and people.
+"""Shared work: the team of a project, its lead, and one list of tasks for agents and people.
 
 The lead splits a goal with `plan_tasks`. From then on code decides, not a model: `tick` starts each task as soon as the ones
-before it are done, in a room of its own for the member that has it. Where the crew may change files of a git repository,
+before it are done, in a room of its own for the member that has it. Where the team may change files of a git repository,
 every member works in its own separate copy, so several work at the same time; finished work is joined into the copy of the
 conversation, one task after the other. Work that touches the same lines goes back to its member. The lead is woken when a
 task failed or when nothing is under way any more. The project's own folder changes only when the person brings the result in.
@@ -18,7 +18,7 @@ import time
 
 from ..projects import folders as projects
 from ..system import config
-from ..system.callers import _text, refuse
+from ..system.callers import _text, called, refuse
 from . import used
 from .handout import SETTLED, Handout
 from .joining import Joining
@@ -68,7 +68,7 @@ class Tasks(Handout, Joining):
             return named.get(name.lower(), name)
         if members is not None and not isinstance(members, list) or people is not None and not isinstance(people, list):
             raise refuse("invalid", "`members` and `people` must be lists.")
-        everyone, taken = [], set(named) | set(agents) | set(PERSON) | {"lead", "crew", "openteam"}
+        everyone, taken = [], set(named) | set(agents) | set(PERSON) | {"lead", "crew", "team", "openteam"}
         for one in people or []:
             one = one if isinstance(one, dict) else {"name": one}
             name, about = " ".join(str(one.get("name") or "").split()), " ".join(str(one.get("about") or "").split())[:120]
@@ -201,7 +201,7 @@ class Tasks(Handout, Joining):
 
     @staticmethod
     def _for(task: dict) -> str:
-        return task["who"] or ("the person" if task["kind"] == "person" else "the crew")
+        return task["who"] or ("the person" if task["kind"] == "person" else "the team")
 
     def _runs(self, ident: int, run: int, **values) -> None:
         """This run is the work on a task from now on. The earlier ones stay its own, for what it used."""
@@ -241,7 +241,7 @@ class Tasks(Handout, Joining):
             listed = "\n".join(f"{r['number']}. {r['title']} ({self._for(r)})" + (f", after {', '.join(map(str, json.loads(r['after'])))}" if r["after"] != "[]" else "") for r in rows)
             if first:
                 silent = "\n\n" + ("The lead did not say whether anything leaves this computer." if goes_out is None else "Nothing leaves this computer, as the lead says.")
-                seq = core._ask(run, "openteam", f"The lead has split the work:\n\n{listed}{leaves or silent}\n\nShall the crew begin? Anything else you write changes the plan.", options=["Begin", "Stop"])
+                seq = core._ask(run, "openteam", f"The lead has split the work:\n\n{listed}{leaves or silent}\n\nShall the team begin? Anything else you write changes the plan.", options=["Begin", "Stop"])
                 self.db.run("UPDATE tasks SET asked=? WHERE room=? AND state='planned'", seq, room["id"])
             else:
                 core._message(room["id"], run["id"], "openteam", "notice", f"The work is split into {len(rows)} {'task' if len(rows) == 1 else 'tasks'}:\n{listed}{leaves}")
@@ -272,9 +272,9 @@ class Tasks(Handout, Joining):
             raise refuse("invalid", f"Task {number} has no `done_when`." if not done_when else f"`done_when` of task {number} needs {DONE_WHEN[0]} to {DONE_WHEN[1]} characters.",
                          next="Say how anybody can see that it is finished: a command and what it must print, or what to open and what must be there.")
         write = raw.get("write")
-        reads = bool(seat and seat.get("reads"))            # a member of a saved team that only checks
+        reads = bool(seat and seat.get("reads"))            # a member of a group that only checks
         if raw.get("write") and reads:
-            raise refuse("read_only_member", f"{who} only checks in this team.", 403, next="Give it `write: false`, or give the task to another member.")
+            raise refuse("read_only_member", f"{who} only checks in this group.", 403, next="Give it `write: false`, or give the task to another member.")
         write = bool(kind == "member" and room["project"] and policy["write"] and write is not False and not reads)
         if raw.get("write") and kind == "member" and not write:
             raise refuse("read_only", "In this conversation nobody may change files.", 403, next="Give tasks that look and report, or tell the person that changes must be allowed first.")
@@ -331,7 +331,7 @@ class Tasks(Handout, Joining):
         if room:
             top = next((self.db.one("SELECT * FROM rooms WHERE id=?", r) for r in core.family(room) if self.db.value("SELECT lead FROM rooms WHERE id=?", r)), None)
             if not top:
-                raise refuse("no_lead", "This conversation goes straight to a member, so it has no task list.", next="Write to the crew, or put the task on the project's list.")
+                raise refuse("no_lead", "This conversation goes straight to a member, so it has no task list.", next="Write to the team, or put the task on the project's list.")
             room = top
             number = max((t["number"] for t in self.of(room["id"])), default=0) + 1
             active = core._active(room["id"])
@@ -350,7 +350,7 @@ class Tasks(Handout, Joining):
                                     active["policy"] if active else policy)
             else:
                 crew = {"id": None, "crew": None, "project": project}
-                kind, who, _ = ("crew", None, None) if not name or str(name).lower() in ("crew", "lead") else self._for_whom(name, crew)
+                kind, who, _ = ("crew", None, None) if not name or called(str(name).lower()) in ("crew", "lead") else self._for_whom(name, crew)
                 row = {"number": number, "title": redact(_text(title, "title")).split("\n")[0][:120], "text": redact(str(text or "").strip())[:20_000] or None, "kind": kind,
                        "who": who, "seat": None, "after": "[]", "write": 0}
             ident = self.db.insert("tasks", **row, project=project, room=room and room["id"], run=active["id"] if room and active else None, state="open", told=1,
@@ -394,7 +394,7 @@ class Tasks(Handout, Joining):
         if do == "give_back" and p.scope != "lead":
             return self.core.terminal.give_back(p, task)
         active = self.core._active(room["id"]) if room and p.scope != "lead" and do != "drop" else None
-        if active:                                   # what this person writes reaches the crew
+        if active:                                   # what this person writes reaches the team
             self.core._restrict(active, p.scope, bool(p.device))
         if do == "done":
             if task["kind"] == "member":
@@ -438,7 +438,7 @@ class Tasks(Handout, Joining):
         return self.shown(self.db.one("SELECT * FROM tasks WHERE id=?", task["id"]), self.of(task["room"]) if room else [])
 
     def _worth(self, room: str, do: str) -> bool:
-        """Is there a reason to wake the crew? Not when the person only tidies a list in which nothing else is open."""
+        """Is there a reason to wake the team? Not when the person only tidies a list in which nothing else is open."""
         return do != "drop" or bool(self._ready(self.of(room)))
 
     def in_chat(self, p, ref: str, number: int, result: str) -> dict:

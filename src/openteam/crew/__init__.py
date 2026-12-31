@@ -1,1 +1,1 @@
-"""How members and people work together: teams, shared tasks, reviews, routines, memory, skills, channel agents."""
+"""How members and people work together: groups, shared tasks, reviews, routines, memory, skills, channel agents."""

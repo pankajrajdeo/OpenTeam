@@ -1,8 +1,8 @@
 """The Microsoft Teams process, a preview: one linked person in the one-to-one chat with the bot, and the channels and
 group chats of teams_places.py; a client of the local /api.
 
-Teams delivers over sockets that Microsoft's SDK opens from here. The SDK runs in a thread of its own and only fills a
-queue; one thread does all the work, so messages are handled in order. Teams keeps nothing for later: what is sent while
+Microsoft Teams delivers over sockets that Microsoft's SDK opens from here. The SDK runs in a thread of its own and only fills a
+queue; one thread does all the work, so messages are handled in order. Microsoft Teams keeps nothing for later: what is sent while
 no socket is open is lost.
 """
 import asyncio
@@ -25,38 +25,38 @@ log = logging.getLogger("openteam.teams")
 
 TICK = 2.0             # seconds between looks at the daemon
 EDIT_EVERY = 3.0       # least seconds between edits of a progress message
-PART, PARTS = 10_000, 3  # characters per message, messages per reply; Teams takes about 80 KB in UTF-16
+PART, PARTS = 10_000, 3  # characters per message, messages per reply; Microsoft Teams takes about 80 KB in UTF-16
 CONNECT_S = 45         # the SDK gives up on a first connection after 30
 INLINE = 1_000_000     # a picture up to this size goes inside a message; other files need more than a bot like this has
-FILE_HOSTS = (".sharepoint.com", ".sharepoint-df.com", ".sharepoint.us")   # where Teams keeps what a person attaches
+FILE_HOSTS = (".sharepoint.com", ".sharepoint-df.com", ".sharepoint.us")   # where Microsoft Teams keeps what a person attaches
 FILE_INFO = "application/vnd.microsoft.teams.file.download.info"
 
 LIMITS = """This is a preview:
 • Microsoft calls this way of connecting ("socket mode") a public preview, and recommends it for development and testing only.
 • A message sent while your computer is asleep, off or offline is not delivered later. Send it again.
 • It needs a Microsoft 365 work or school account that may upload custom apps. An administrator may have to allow that.
-• The crew has one name here, so a member's name stands in bold above what it says."""
-HELP = """Send me a task. The replies to it are a conversation with your crew.
-• The lead of the crew reads it and asks others if it helps. Reply to go on or to answer a question.
-• `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@crew` to the lead. Several names ask each of them.
+• The team has one name here, so a member's name stands in bold above what it says."""
+HELP = """Send me a task. The replies to it are a conversation with your team.
+• The lead of the team reads it and asks others if it helps. Reply to go on or to answer a question.
+• `@codex`, `@claude` or `@antigravity` goes straight to that member, and `@team` to the lead. Several names ask each of them.
 • `project NAME` chooses the folder for new conversations and starts a new one. `project none` works without a folder.
 • `my-app: why does the login test fail?` starts a new conversation in the project my-app.
-• Where Teams has no threads in this chat, the whole chat is one conversation. Quote an older message of mine to go on with that one.
+• Where Microsoft Teams has no threads in this chat, the whole chat is one conversation. Quote an older message of mine to go on with that one.
 • `remember: ` and a sentence keeps it for every member and every later conversation.
-• `done 3: what came out` ticks off a task that the crew left for you.
+• `done 3: what came out` ticks off a task that the team left for you.
 • `rooms` lists recent rooms, and `status` shows what is running. In a conversation it shows that one.
 • `stop` stops the work of this conversation.
 • `projects` lists the projects you can name.
-Attach a file to your message and the crew reads it. A pasted picture has to be attached as a file.
+Attach a file to your message and the team reads it. A pasted picture has to be attached as a file.
 
 """ + LIMITS
-ADMIN = """I would like to use a small private Teams app, a bot that only I talk to. It runs on my own computer and connects out to
+ADMIN = """I would like to use a small private Microsoft Teams app, a bot that only I talk to. It runs on my own computer and connects out to
 Microsoft on port 443. It has no public endpoint, requests no Microsoft Graph permissions and no single sign-on, and is not
-published to the store. Its replies can quote files from my own projects, and they are stored in Teams like any chat message.
+published to the store. Its replies can quote files from my own projects, and they are stored in Microsoft Teams like any chat message.
 I need three things:
 1. To upload one custom app for my own account: "Upload custom apps" in an app setup policy assigned to me, and "Let users
    interact with custom apps in preview" in the org-wide app settings. If you prefer, I send you the app package, you upload it
-   in the Teams admin center and allow it for my account only.
+   in the Microsoft Teams admin center and allow it for my account only.
 2. To register one Microsoft Entra application with a client secret (Microsoft's Teams developer CLI does this), or that you
    create it and give me the application id, the tenant id and the secret.
 3. If outgoing traffic is filtered: HTTPS and WebSocket to login.microsoftonline.com, *.botapi.skype.com,
@@ -69,8 +69,8 @@ _load, _save, _only_one = _store.load, _store.save, _store.only_one
 
 # ---- text ----------------------------------------------------------------------------------------------------
 
-def _plain(activity, bot="@crew"):
-    """What the person typed. A mention of the bot is `@crew`; one of a person must not be taken for a member's name."""
+def _plain(activity, bot="@team"):
+    """What the person typed. A mention of the bot is `@team`; one of a person must not be taken for a member's name."""
     text, me = activity.text or "", getattr(activity.recipient, "id", None)
     for entity in activity.entities or []:
         if entity.type == "mention" and entity.text and entity.mentioned.id == me:
@@ -80,7 +80,7 @@ def _plain(activity, bot="@crew"):
     return text.replace("&nbsp;", " ").replace("\xa0", " ").strip()
 
 
-# A link shows its real target and an image is not loaded, also where Teams and we disagree on what is code.
+# A link shows its real target and an image is not loaded, also where Microsoft Teams and we disagree on what is code.
 _LINK = re.compile(r"\]\((?=\s*<?(?:[a-z][\w+.-]*:|//|www\.))", re.I)
 _TARGET = re.compile(r"^(\s*\[[^\]]+\]):", re.M)
 
@@ -122,14 +122,14 @@ def adaptive(card):
 
 
 def to_teams(text):
-    """Markdown to a list of Teams messages in "extendedmarkdown". Nothing an agent writes can hide where a link goes."""
+    """Markdown to a list of Microsoft Teams messages in "extendedmarkdown". Nothing an agent writes can hide where a link goes."""
     return door.pages(text, _style, PART, PARTS, PART // 2, "\n\n_Shortened. The rest is on the OpenTeam page on your computer._")
 
 
 # ---- the connection ------------------------------------------------------------------------------------------
 
 class Offline(Exception):
-    """There is no connection to Teams now."""
+    """There is no connection to Microsoft Teams now."""
 
 
 def _status(e):
@@ -191,7 +191,7 @@ class Connection:
         self.loop = asyncio.get_running_loop()
         app = App(**self.options, socket_mode=True, client=ClientOptions(timeout=15))
 
-        async def hear(ctx):               # answers Teams at once; the work comes later
+        async def hear(ctx):               # answers Microsoft Teams at once; the work comes later
             self.heard(ctx.activity)
 
         def ready(event):
@@ -222,7 +222,7 @@ class Connection:
 
     def _call(self, make):
         if not self.up.is_set():
-            raise Offline("no connection to Teams")
+            raise Offline("no connection to Microsoft Teams")
         call = asyncio.run_coroutine_threadsafe(make(), self.loop)
         try:
             return call.result(40)
@@ -252,7 +252,7 @@ class Connection:
 class Bot(Places, ProjectChannel, door.Bot):
     """A chat with threads has one conversation per thread, as in Slack. Threads in one-to-one chats are a preview of
     their own that many accounts do not have: there the chat is one conversation, `current`, until a new one starts.
-    `flat` in the saved state says so: "absent" when messages name no thread, "refused" when Teams took no reply in one."""
+    `flat` in the saved state says so: "absent" when messages name no thread, "refused" when Microsoft Teams took no reply in one."""
     name, help, store, called = "teams", HELP, _store, "@OpenTeam"
     most_upload = INLINE
     edit_every = property(lambda self: EDIT_EVERY)
@@ -297,7 +297,7 @@ class Bot(Places, ProjectChannel, door.Bot):
             log.warning("the daemon does not answer: %s", e)
         except Exception as e:
             self.quiet_until = time.time() + (_later(e) or 5)
-            log.warning("Teams: %s", _reason(e))
+            log.warning("Microsoft Teams: %s", _reason(e))
 
     # ---- incoming
 
@@ -327,9 +327,9 @@ class Bot(Places, ProjectChannel, door.Bot):
             return self.link(who, link, seen, code)
         if link.get("user") != user:
             return
-        if link != who:                    # the same person; Teams moved the chat
+        if link != who:                    # the same person; Microsoft Teams moved the chat
             _save(link=who)
-        _save(seen=[*s.get("seen", []), seen][-500:])      # before the work: Teams may send a message twice
+        _save(seen=[*s.get("seen", []), seen][-500:])      # before the work: Microsoft Teams may send a message twice
         root = data and data.reply_chain and data.reply_chain.id
         flat = "absent" if not root else None if root != seen or s.get("flat") == "absent" else s.get("flat")
         if flat != s.get("flat"):          # a message in a thread, or one that names its thread, shows that there are threads
@@ -337,7 +337,7 @@ class Bot(Places, ProjectChannel, door.Bot):
         self.attempt(lambda: self.take(s, chat, root, seen, text, activity, attached), chat, root or seen)
 
     def pressed(self, who, link, seen, data):
-        """A button of a card: Teams hands it over as a message with a value."""
+        """A button of a card: Microsoft Teams hands it over as a message with a value."""
         if link.get("user") != who["user"]:
             note = "Only the person who linked OpenTeam can answer this."
         else:
@@ -373,7 +373,7 @@ class Bot(Places, ProjectChannel, door.Bot):
         if not text and not attached:
             return True
         text = text or "Please look at the attached file."
-        choice = re.fullmatch(r"(?:@crew\s+)?project\s+`?([\w.-]+)`?", text, re.I)
+        choice = re.fullmatch(r"(?:@(?:team|crew)\s+)?project\s+`?([\w.-]+)`?", text, re.I)
         if choice:
             return self.choose(chat, root, choice[1])
         posts = s.get("posts", {})
@@ -405,7 +405,7 @@ class Bot(Places, ProjectChannel, door.Bot):
             raise door.Refused(f"There is no project `{wanted}`. Projects: {', '.join(known.values()) or 'none; add one on your computer'}.")
         _save(project=name, current=None)
         return self.say(chat, (f"New conversations now work in the project `{name}`." if name else
-                               "New conversations now work without a project: the crew can talk, but reads no files.")
+                               "New conversations now work without a project: the team can talk, but reads no files.")
                         + " Your next message starts one.", root)
 
     def began(self, channel, thread):
@@ -489,7 +489,7 @@ class Bot(Places, ProjectChannel, door.Bot):
         text = door.flat_tables(self.wording(d, thread, "Reply to answer."))
         if d["kind"] == "said":
             text = f"**{d['sender']}**\n\n{text}"
-        # Teams cannot be asked what arrived. After an attempt that broke off, what was surely posted is not posted again,
+        # Microsoft Teams cannot be asked what arrived. After an attempt that broke off, what was surely posted is not posted again,
         # and the part whose outcome is unknown is posted with a word about it.
         before = _load().get("posting") or {}
         sent, unsure = (before["sent"], before["unsure"]) if before.get("id") == d["id"] else ([], False)
@@ -516,7 +516,7 @@ def _sdk():
         from microsoft_teams.apps import App
         from microsoft_teams.common import ClientOptions
     except ImportError:
-        raise SystemExit("Teams needs one more package. Install it with: pip install 'openteam[teams]'") from None
+        raise SystemExit("Microsoft Teams needs one more package. Install it with: pip install 'openteam[teams]'") from None
     finally:                               # the SDK loads the .env file of whatever folder this runs in
         for name in set(os.environ) - set(before):
             del os.environ[name]
@@ -533,7 +533,7 @@ def setup():
               '   npm install -g "@microsoft/teams.cli@>=3.1.0"\n   teams login\n\n'
               '   It says whether you may upload custom apps ("Sideloading"). If not, send your administrator the text below.\n\n'
               "2. Create the bot:\n\n   teams app create --name OpenTeam --messaging-mode socket --sign-in-audience myOrg\n\n"
-              "   It prints CLIENT_ID, CLIENT_SECRET and TENANT_ID, and a link that installs the app in Teams.\n\n"
+              "   It prints CLIENT_ID, CLIENT_SECRET and TENANT_ID, and a link that installs the app in Microsoft Teams.\n\n"
               "For your administrator, if you need one:\n\n" + ADMIN + "\n")
     values = {}
     for key, label, ask in (("client_id", "CLIENT_ID", input), ("tenant_id", "TENANT_ID", input), ("client_secret", "CLIENT_SECRET", getpass)):
@@ -545,7 +545,7 @@ def setup():
     except door.Refused as e:
         raise SystemExit(str(e)) from None
     print("\nThe bot can connect. The values are saved for this user only.\nRun `openteam teams on` if it is not running yet. Then "
-          f"open the chat with OpenTeam in Teams and send it this within ten minutes:\n\n   link {done['code']}\n")
+          f"open the chat with OpenTeam in Microsoft Teams and send it this within ten minutes:\n\n   link {done['code']}\n")
 
 
 def connect(client_id, tenant_id, client_secret, sdk=None):
@@ -599,7 +599,7 @@ def run():
     sdk = _sdk()
     with _only_one() as free:
         if not free:
-            raise SystemExit("The Teams process is already running.")
+            raise SystemExit("The Microsoft Teams process is already running.")
         while True:
             s = _load()
             if s.get("on") and s.get("client_secret"):
@@ -608,7 +608,7 @@ def run():
 
 
 def _serve(sdk, client_id, tenant_id, secret, pause=30):
-    """Until Teams is turned off or the values change. The SDK reconnects by itself; when it gives up, it is started anew."""
+    """Until Microsoft Teams is turned off or the values change. The SDK reconnects by itself; when it gives up, it is started anew."""
     def current():
         s = _load()
         return s.get("on") and (s.get("client_id"), s.get("tenant_id"), s.get("client_secret")) == (client_id, tenant_id, secret)

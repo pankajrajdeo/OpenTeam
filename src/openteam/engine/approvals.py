@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ..crew import standing
 from ..system.callers import Refused
+from ..system import config
 from ..system.config import CHATS
 from ..system.redact import marked, redact
 from ..system.routes import route
@@ -113,7 +114,7 @@ class Approvals:
             self.core._room(p, row["room"])
             if p.scope in CHATS and p.scope not in self.core._setting("decide_from", []):
                 raise Refused("not_allowed", "Decisions are made on the OpenTeam page.", 403,
-                              next=f"To decide in {p.scope.capitalize()}, switch that on in the page's settings, on the computer itself.")
+                              next=f"To decide in {config.app_name(p.scope)}, switch that on in the page's settings, on the computer itself.")
             state = "allowed" if allow else "denied"
             if row["state"] != "pending":
                 if row["state"] == state:

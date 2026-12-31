@@ -99,7 +99,7 @@ def routine(args):
     if args.action == "list":
         found = get("/api/routines")["routines"]
         if not found:
-            print("No routines yet. Make one on the page under Settings > Routines.")
+            print("No routines yet. Make one on the page under Routines.")
         for one in found:
             state = "paused" if one["paused"] else f"next {clock(one['next'])}" if one["next"] else "done"
             last = one["history"][0]["state"] if one["history"] else "never ran"
@@ -220,7 +220,7 @@ def share(args):
     from .system.callers import OWNER
 
     done = core.open_core().share_room(OWNER, args.room, not args.off, args.door)
-    print(f"{args.room} is " + ("no longer shared" if args.off else f"shared with {done['door'].capitalize()}"))
+    print(f"{args.room} is " + ("no longer shared" if args.off else f"shared with {config.app_name(done['door'])}"))
 
 
 def team_(args):
@@ -230,10 +230,10 @@ def team_(args):
             print(printable(f"{team['name']}  {team['about'] or ''}\n  {who}" + (f"\n  {team['problem']}" if team["problem"] else "")))
         return
     if not args.name or not args.task:
-        raise Failed('name the team and its task: openteam team run NAME "task"')
+        raise Failed('name the group and its task: openteam group run NAME "task"')
     found = next((t["name"] for t in get("/api/teams") if t["name"].lower() == args.name.lower()), None)
     if not found:
-        raise Failed(f"there is no team {args.name!r}; `openteam team list` shows them")
+        raise Failed(f"there is no group {args.name!r}; `openteam group list` shows them")
     ident = str(uuid.uuid4())
     done = post("/api/thread", {"origin_ref": f"web:{ident}", "text": args.task, "to": [found], "project": args.project, "access": args.access if args.project else None,
                                 "request_id": ident})
@@ -343,7 +343,7 @@ def parser() -> argparse.ArgumentParser:
     sub.add_argument("--door", choices=["web", *config.CHATS], default="slack")
     sub.add_argument("--expires", type=hours, default=8.0, metavar="TIME", help="30m, 8h (default) or 2d")
     sub.add_argument("--revoke", action="store_true")
-    sub = add("share", share, "show a room in Slack, Teams or Telegram")
+    sub = add("share", share, "show a room in Slack, Microsoft Teams or Telegram")
     sub.add_argument("room")
     sub.add_argument("--door", choices=config.CHATS, help="which one; default: the one that is on")
     sub.add_argument("--off", action="store_true")
@@ -355,13 +355,17 @@ def parser() -> argparse.ArgumentParser:
     sub = add("desk", desk_, "channel agents: list them, switch them on or off, check them")
     sub.add_argument("action", choices=["list", "on", "off", "check"])
     sub.add_argument("name", nargs="?")
-    sub = add("team", team_, "list your saved teams, or give one a task")
-    sub.add_argument("action", choices=["list", "run"])
-    sub.add_argument("name", nargs="?")
-    sub.add_argument("task", nargs="?")
-    sub.add_argument("--project", help="the project it works in; without one it reads no files")
-    sub.add_argument("--access", choices=["read", "ask", "write"], default="read",
-                     help="read (default) changes nothing; ask waits on the page for your yes to each change; write lets its working member change files")
+    about = "list your groups, or give one a task"
+    groups = add("group", team_, about)
+    older = commands.add_parser("team", description=about)      # the older name: it works and is not listed
+    older.set_defaults(run=team_)
+    for sub in (groups, older):
+        sub.add_argument("action", choices=["list", "run"])
+        sub.add_argument("name", nargs="?")
+        sub.add_argument("task", nargs="?")
+        sub.add_argument("--project", help="the project it works in; without one it reads no files")
+        sub.add_argument("--access", choices=["read", "ask", "write"], default="read",
+                         help="read (default) changes nothing; ask waits on the page for your yes to each change; write lets its working member change files")
     add("prune", prune, "remove old rooms").add_argument("--days", type=int, default=30)
     add("delete", delete, "delete rooms").add_argument("room", nargs="+")
     for name, text in (("slack", "talk to your rooms from Slack"), ("teams", "talk to your rooms from Microsoft Teams (a preview)"),

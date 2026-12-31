@@ -95,7 +95,7 @@ class Handout:
         with self.db.tx():
             self.db.update("rooms", room["id"], cwd=folder, branch=branch, base=base)
             self.db.update("runs", run["id"], tree_before=json.dumps(tree(folder)))
-            core._message(room["id"], run["id"], "openteam", "notice", f"The crew works in a separate copy, on the branch {branch}. The project's own folder stays as it is until you bring the result in.{left}")
+            core._message(room["id"], run["id"], "openteam", "notice", f"The team works in a separate copy, on the branch {branch}. The project's own folder stays as it is until you bring the result in.{left}")
         return self.db.one("SELECT * FROM rooms WHERE id=?", room["id"])
 
     def _place(self, room: dict, task: dict, apart: bool) -> tuple[dict | None, dict] | None:
@@ -191,7 +191,7 @@ class Handout:
         if before:
             parts.append("## What you build on\n" + "\n\n".join(self._handed_on(t) for t in before))
         parts.append(f"## The whole job, for orientation\n{goal[:3_000]}")
-        parts.append(f"## The tasks of the crew\n{self.words(room['id'])}\n\nDo only yours. The others work at the same time" +
+        parts.append(f"## The tasks of the team\n{self.words(room['id'])}\n\nDo only yours. The others work at the same time" +
                      (", each in a separate copy. Finished work is joined with yours afterwards, so stay with the files that your task needs, and leave the committing to OpenTeam." if task["write"] else ".") +
                      " If something in your task depends on what another one does or did, agree on it with `message_teammate`. If your task has several steps, say after each with `progress` how far you are; it disturbs nobody. Hand in what you did, how you checked it, and what is still open or should become a task of its own.")
         return "\n\n".join(filter(None, parts))

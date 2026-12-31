@@ -49,7 +49,7 @@ class Posts:
         door = door or home or next((d for d in CHATS if config.chat_is_on(d)), CHATS[0])
         if home and home != door:
             if self.core._chat(room):
-                raise Refused("shared_elsewhere", f"This room is in {home.capitalize()}, and a room can be in one chat app only.", 409,
+                raise Refused("shared_elsewhere", f"This room is in {config.app_name(home)}, and a room can be in one chat app only.", 409,
                               next=None if room["origin"] == home else f"First run `openteam share {room['id']} --off`.")
             self.db.update("rooms", room["id"], origin_ref=None)      # its old thread stays behind
             self.db.run("UPDATE deliveries SET state='failed', error='The room moved.' WHERE room=? AND state='pending'", room["id"])
@@ -124,7 +124,7 @@ class Posts:
                            place=place if channel and door == self.core._chat(room) else None)
 
     def _speak(self, room: dict, run: dict, sender: str, text: str, to: str | None = None) -> None:
-        """A member of a team says something in the chat thread its room belongs to, under its own name."""
+        """A member of a room says something in the chat thread its room belongs to, under its own name."""
         door = self.core._chat(room)
         thread = door and (room["shared"] or room["origin_ref"] or self.db.value(
             "SELECT origin_ref FROM rooms WHERE id=?", room["parent_room"]))

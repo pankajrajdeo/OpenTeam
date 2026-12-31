@@ -13,7 +13,7 @@ from ..system.redact import redact
 from .skills import Skills
 
 SEAT_FIELDS = ("name", "harness", "model", "effort", "role", "account", "write", "web", "skills", "tools", "sub")
-RESERVED = {"crew", "project", "channel", "here", "everyone", "gemini", "agy", "openai", "anthropic"}      # no member or team is called so
+RESERVED = {"team", "group", "crew", "project", "channel", "here", "everyone", "gemini", "agy", "openai", "anthropic"}      # no member or group is called so
 NOT_A_SEAT = {"human", "coordinator", "lead", "openteam", "all"}
 
 
@@ -24,7 +24,7 @@ class Crew:
     def _agents(self) -> dict[str, dict]:
         """The coding agents, without those that the person switched off."""
         off = self.core._setting("off", [])
-        return {name: {**state, "ok": False, "off": True, "reason": "switched off on the Crew page"} if name in off else state
+        return {name: {**state, "ok": False, "off": True, "reason": "switched off on the Team page"} if name in off else state
                 for name, state in self.core.adapters.available().items()}
 
     def members(self) -> list[dict]:
@@ -36,7 +36,7 @@ class Crew:
         return next((m for m in self.members() if m["name"].lower() == str(name or "").lower()), None)
 
     def name_free(self, name: str, member=None, team=None) -> None:
-        """Members, saved teams and coding agents are all called with @, so no two share a name. `member` or `team` is the one that has it now."""
+        """Members, groups and coding agents are all called with @, so no two share a name. `member` or `team` is the one that has it now."""
         taken = {m["name"].lower() for m in self.members() if m["name"] != member} | {t.lower() for t in self.core.teams.names() if t != team}
         if name.lower() in taken | set(self.core.adapters.available()) | RESERVED | NOT_A_SEAT:
             raise Refused("bad_name", f"The name {name!r} is taken or reserved. Choose another one.", field="name")
@@ -178,7 +178,7 @@ class Crew:
                 seat["web"] = False
             if seat["web"] and door in CHATS:
                 raise Refused("web_not_allowed", f"A seat for work from {door} cannot read the web: a page address can carry "
-                              "text from your files out.", 403, next="Leave out `web`, or start the team on the computer.")
+                              "text from your files out.", 403, next="Leave out `web`, or start it on the computer.")
             if raw.get("web") and not saved and not self.core.adapters.reads_web(harness, seat["write"]):
                 raise Refused("web_not_available", f"{harness} cannot read the web{'' if seat['write'] else ' in a read-only seat'}.",
                               next="Leave out `web`, or use another harness.")

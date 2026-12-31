@@ -14,7 +14,7 @@ class WaitingCards:
     """Part of a door.Bot."""
 
     def colleague(self, channel, thread, msg, who, text, earlier=()):
-        """A message in a project channel from somebody else. True when it is for the crew, so that it was kept."""
+        """A message in a project channel from somebody else. True when it is for the team, so that it was kept."""
         from .door import names_in
         names = names_in(text)
         if not names:

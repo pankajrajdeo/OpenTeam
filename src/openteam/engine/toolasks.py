@@ -35,7 +35,7 @@ class ToolAsks:
         self.core._event("room", room, None, {"room": room, "state": "tool"})
 
     def member_of(self, room: str, seat: str) -> dict | None:
-        """The named member behind a seat. The seat `lead` is the member who leads the crew of the project."""
+        """The named member behind a seat. The seat `lead` is the member who leads the team of the project."""
         if seat == "lead":
             project = self.db.value("SELECT project FROM rooms WHERE id=?", room)
             seat = self.core.tasks.crew(project)["lead"] or self.core._setting("lead")
@@ -65,7 +65,7 @@ class ToolAsks:
                 if not tool:
                     raise Refused("not_connected", f"There is no tool server {row['name']!r} yet. Connect it first.", 409)
                 if not member:
-                    raise Refused("no_member", f"{row['seat']} is not a named member, so it cannot be given tools. Add it as a member under Crew.", 409)
+                    raise Refused("no_member", f"{row['seat']} is not a named member, so it cannot be given tools. Add it as a member under Team > Members.", 409)
                 self.core.giving.set("tools", tool, [m["name"] for m in members if tool in m["tools"] or m["name"] == member])
                 # It works with what it had when its conversation began, so the seat gets it as well.
                 self.db.run("UPDATE seats SET tools=(SELECT tools FROM members WHERE name=?) WHERE room=? AND name=?", member, row["room"], row["seat"])

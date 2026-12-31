@@ -66,7 +66,7 @@ def ran(core, row: dict, run_id: int) -> str | None:
 def tell(core, row: dict, run_id: int, stop: str) -> None:
     """Say in its conversation that the goal waits for the person, with the facts that code has."""
     until, run = json.loads(row["until"]), core._run(run_id)
-    who = row["target"] or "The crew"
+    who = row["target"] or "The team"
     words = {"reached": f"{who} says the goal is reached.", "blocked": f"{who} needs something from you to go on with the goal.",
              "circles": f"The goal is paused: {CIRCLES} runs in a row changed nothing.",
              "most": f"The goal is paused: it ran {until['runs']} times."}[stop]
@@ -83,7 +83,7 @@ def tell(core, row: dict, run_id: int, stop: str) -> None:
                 log.info("the checks of a goal did not start: %s", error.message)
         words += " The checks of the project are running." if ran_them else " The checks of the project were not run."
     with core.db.tx():
-        text = f"{words} Decide on the OpenTeam page, under Settings, Routines."
+        text = f"{words} Decide on the OpenTeam page, under Routines."
         core._message(run["room"], run_id, "openteam", "notice", text, ["human"])
         core._deliver(run["room"], run_id, "result", text)
 

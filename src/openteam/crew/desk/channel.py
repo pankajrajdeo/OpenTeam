@@ -20,7 +20,7 @@ class Channel:
                 "core": sorted({a["core"] for a in agents if a["on"] and a["core"]}),
                 # to learn which groups there are, while a channel agent exists or its page was just open
                 "learn": bool(agents) or self.now() < self.learn_until,
-                # off: what people write there is still never for the crew
+                # off: what people write there is still never for the team
                 "off": [a["channel"] for a in agents if not a["on"] and a["channel"]]}
 
     def saw(self, app, channel, title, user, who):

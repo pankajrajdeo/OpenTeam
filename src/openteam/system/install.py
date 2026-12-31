@@ -318,7 +318,7 @@ def install(folders: dict | None = None, dry: bool = False, now: bool = False) -
             _record_key(a): [f for h, f in found if h == a.name and f] or saved.get(_record_key(a), [])
             for a in adapters.ADAPTERS.values() if a.account_option}))
         for reason in blocked_projects(wait=10) if plist_path(DAEMON).exists() and _launchctl("version") is not None else ():
-            print(f"\n{reason}\n  To let your teams work there: {ALLOW}")
+            print(f"\n{reason}\n  To let your team work there: {ALLOW}")
         print(f"\nInstalled. The command is {script()}\nCheck it with: {script()} doctor")
     if not found:
         print(f"No coding CLI was found ({', '.join(a.program for a in adapters.ADAPTERS.values())}). Install one and run "
@@ -453,7 +453,7 @@ def checks():
                 if not shutil.which(program, path=search_path()):
                     yield False, f"{program} was not found, and {name} needs it", f"install {program}"
         else:
-            yield None, f"{name}: {found['reason']}", "install it, or leave this member out of your teams"
+            yield None, f"{name}: {found['reason']}", "install it, or leave this member out of your groups"
     if not any(f["ok"] for f in available.values()):
         yield False, "no coding CLI works", f"install one of these: {adapters.labels()}"
     bad = [v for v in adapters.CERT_VARS if os.environ.get(v)]
@@ -489,7 +489,7 @@ def checks():
 
 
 def _chat_checks(name: str):
-    title, setup = name.capitalize(), f"`openteam {name} setup`"
+    title, setup = config.app_name(name), f"`openteam {name} setup`"
     try:
         status = _chat(name).link_status()
     except (ImportError, OSError, ValueError):

@@ -12,7 +12,7 @@ import time
 
 from ..engine import prompts
 from ..projects import folders as projects
-from ..system.callers import _text
+from ..system.callers import _text, called
 from ..system.routes import route
 
 STEPS = 10
@@ -61,7 +61,7 @@ def _working(core, row: dict) -> bool:
 def ask(core, p, ident: str, to: str, run: int) -> dict:
     """Ask a member to put the changes in order. It is an ordinary message of the person, so it shows in the chat."""
     room = core._room(p, ident)
-    to = _text(to, "to")
+    to = called(_text(to, "to"))
     found = projects.shown(core, room, run)
     offered = {part["id"]: [f["name"], part["hash"]] for f in found["files"] for part in f["parts"]}
     if not offered:

@@ -29,7 +29,7 @@ class Shelf:
             self.core._room(p, room_id)
             ours = self.core.family(room_id)
             if archived and any(self.core._active(r) for r in ours):
-                raise Refused("busy", "The crew is still at work here, or waits for you.", 409, next="Stop the work first, or archive this when it is done.")
+                raise Refused("busy", "The team is still at work here, or waits for you.", 409, next="Stop the work first, or archive this when it is done.")
             now = time.time()
             for name, value in (("archived", archived), ("pinned", pinned)):
                 if value is not None:

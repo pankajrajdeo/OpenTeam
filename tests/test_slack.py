@@ -193,7 +193,7 @@ def test_a_private_channel_is_a_project_with_people_in_it(world):
     group(fake, bot, "@crew do it", user="U2")             # nobody else gives work
     assert len(posts()) == before and not api.bodies("/thread")
     thread = group(fake, bot, "<@UBOT> why does the login fail in docs?")
-    assert api.bodies("/thread")[0] == {"text": "@crew why does the login fail in docs?", "project": "my-app", "access": "read", "to": ["crew"],
+    assert api.bodies("/thread")[0] == {"text": "@team why does the login fail in docs?", "project": "my-app", "access": "read", "to": ["crew"],
                                         "origin_ref": f"G1:{thread}", "request_id": f"slack:G1:{thread}"}
     group(fake, bot, "I think it is the cache", thread)    # people talking
     assert len(api.bodies("/thread")) == 1
@@ -204,7 +204,7 @@ def test_a_private_channel_is_a_project_with_people_in_it(world):
     assert api.bodies("/thread")[1]["text"] == "the admin one"
     group(fake, bot, "stop", thread)
     assert api.rooms["r1"]["runs"][-1]["state"] == "cancelled"
-    assert "There is no `@codx` here. You can name: @crew, @claude" in (group(fake, bot, "@codx why?"), posts()[-1])[1]
+    assert "There is no `@codx` here. You can name: @team, @claude" in (group(fake, bot, "@codx why?"), posts()[-1])[1]
 
 
 def test_members_are_named_and_speak_for_themselves(world):

@@ -27,7 +27,7 @@ class Giving:
                     continue
                 now = [*member[what], name] if gets else [n for n in member[what] if n != name]
                 if len(now) > most:
-                    raise Refused("too_many", f"{member['name']} has {most} already, which is the most. Take one away under Crew first.")
+                    raise Refused("too_many", f"{member['name']} has {most} already, which is the most. Take one away under Team > Members first.")
                 self.core.db.run(f"UPDATE members SET {what}=? WHERE name=?", json.dumps(now), member["name"])
         return {"name": name, "members": members}
 

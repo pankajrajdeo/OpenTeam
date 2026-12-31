@@ -255,7 +255,7 @@ class States:
                 self.core._event("step", step["room"], step["run"], self.core.steps.shown(self.db.one("SELECT * FROM steps WHERE id=?", step["id"])))
 
     def recover(self) -> None:
-        """OpenTeam ended in the middle of these changes. In a separate copy only the crew works, and its work goes on there: what is there now is its own."""
+        """OpenTeam ended in the middle of these changes. In a separate copy only the team works, and its work goes on there: what is there now is its own."""
         for row in self.db.all("SELECT * FROM edits WHERE ended IS NULL"):
             if folders.is_copy(row["folder"]) and Path(row["folder"]).is_dir():
                 self.end(row["id"])

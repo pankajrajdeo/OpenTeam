@@ -2,7 +2,7 @@
 comment or label on GitHub.
 
 Nothing here starts work by itself, changes a right or allows something. The person's press is the request, and it runs with
-the person's rights in the place where it was asked. What others wrote goes to the crew in a frame, as their words.
+the person's rights in the place where it was asked. What others wrote goes to the team in a frame, as their words.
 """
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ class Waiting:
     # ---- from a chat app
 
     def keep(self, p: Principal, *, channel=None, thread=None, msg=None, who=None, text=None, names=None, earlier=None) -> dict:
-        """A colleague wrote to the crew in a channel that belongs to a project."""
+        """A colleague wrote to the team in a channel that belongs to a project."""
         self.core._allow(p, *CHATS)
         channel, thread, msg = _text(channel, "channel"), _text(thread, "thread"), _text(msg, "msg")
         project = (saved(p.scope).get("channels") or {}).get(channel)
@@ -188,7 +188,7 @@ class Waiting:
             raise Refused("no_reply", "There is nothing to answer here yet.", 409)
         run = self.core._latest(row["room"])
         if not run or run["state"] in ("queued", "running", "needs_input"):
-            raise Refused("at_work", "The crew is still at work on it.", 409)
+            raise Refused("at_work", "The team is still at work on it.", 409)
         final = {name: message for name, (_, message) in self.core.reading._final(run).items() if message}
         if not final:
             raise Refused("no_answer", "The work ended without an answer.", 409)

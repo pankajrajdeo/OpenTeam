@@ -1,6 +1,6 @@
 """Team channels and group chats of Microsoft Teams: where the bot is, what is said there, and reading again what was missed.
 
-Everybody there may write to a channel agent, which decides itself whose word counts. The crew works only for the linked
+Everybody there may write to a channel agent, which decides itself whose word counts. The team works only for the linked
 person, in a channel that they connected. A person is their Microsoft Entra object id, never the name they show.
 """
 import html
@@ -38,10 +38,10 @@ def _seconds(moment):
 
 
 class Places:
-    """The part of the Teams bot that works in channels and group chats. In the saved state:
+    """The part of the Microsoft Teams bot that works in channels and group chats. In the saved state:
 
     `places`: id -> name, kind (standard, shared, private or chat), service_url, team, threads (whether replies have a
-    place of their own) and `all`: whether messages arrive that do not mention the bot. Teams hands those over only with
+    place of their own) and `all`: whether messages arrive that do not mention the bot. Microsoft Teams hands those over only with
     the consent of the team or chat, and never says so, so it is learned from the first one.
     `in_teams`: the teams the bot was added to. `people`: how to mention somebody. `desk_at`: how far a channel was read."""
     def __init__(self):
@@ -112,7 +112,7 @@ class Places:
                 if user == link.get("user"):
                     return self.for_crew(channel, activity, root)
                 return channel in (s.get("channels") or {}) and self.colleague(
-                    channel, root, activity.id, sender.name or "", self.typed(activity, "@crew"), self.lines(channel, root, activity.id))
+                    channel, root, activity.id, sender.name or "", self.typed(activity, "@team"), self.lines(channel, root, activity.id))
             if self.attempt(work, channel, root):
                 self.store.save(seen=[*self.store.load().get("seen", []), key][-500:])
 
@@ -177,18 +177,18 @@ class Places:
                 log.warning("could not reply: %s", self.reason(e))
 
     def for_crew(self, channel, activity, root):
-        """A message of the linked person. Returns whether it was for the crew."""
-        text, msg = self.typed(activity, "@crew"), activity.id
+        """A message of the linked person. Returns whether it was for the team."""
+        text, msg = self.typed(activity, "@team"), activity.id
         found = self.in_channel(channel, text, root, root != msg)
         if not isinstance(found, str):
             return found
         if any((a.content_type or "") != "text/html" for a in activity.attachments or []):
-            raise door.Refused("Teams does not give a bot the files of a channel, so nothing was run. Send the file in our own chat.")
+            raise door.Refused("Microsoft Teams does not give a bot the files of a channel, so nothing was run. Send the file in our own chat.")
         earlier = self.lines(channel, root, msg) if root != msg and not self.thread_of(channel, root)["rooms"] else None
         return self.act(channel, root, msg, text, root == msg, found, access="read", earlier=earlier)
 
     def lines(self, channel, root, msg):
-        """The last few messages of a post before this reply, as [who, text]. Only where Teams lets the bot read all."""
+        """The last few messages of a post before this reply, as [who, text]. Only where Microsoft Teams lets the bot read all."""
         place = self.saved("places").get(channel) or {}
         group = (self.saved("in_teams").get(place.get("team")) or {}).get("group")
         if root == msg or not place.get("all") or not group:
@@ -272,7 +272,7 @@ class Places:
     # ---- what was written while no socket was open
 
     def catch_up(self):
-        """Teams does not deliver it later. Where the bot may read all messages, Microsoft Graph has them."""
+        """Microsoft Teams does not deliver it later. Where the bot may read all messages, Microsoft Graph has them."""
         if not self.connection.missed or not self.connection.up.is_set() or time.time() < self.read_after:
             return
         self.desk.refresh()

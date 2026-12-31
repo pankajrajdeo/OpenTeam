@@ -226,14 +226,14 @@ def update(folder: str, branch: str) -> None:
 # ---- bringing the result into the project -----------------------------------------------------------------------------------
 
 def bring(core, p, room_id: str) -> dict:
-    """Join what the crew made in a separate copy into the project's own folder. Only the person does this."""
+    """Join what the team made in a separate copy into the project's own folder. Only the person does this."""
     core._allow(p, "web")
     room = core._room(p, room_id)
     project = config.load()["projects"].get(room["project"] or "")
     if not projects.is_copy(room["cwd"]) or not project:
         raise refuse("invalid", "This conversation works in the project's own folder already.")
     if any(core._active(one) for one in core.family(room_id)):
-        raise refuse("busy", "The crew is still at work here.", 409, next="Wait for it to finish, or stop it.")
+        raise refuse("busy", "The team is still at work here.", 409, next="Wait for it to finish, or stop it.")
     folder = str(Path(str(project)).expanduser().resolve())
     if core.writing(folder):
         raise refuse("busy", "Another conversation changes files in the project's folder now.", 409, next="Try again when it is done.")
@@ -253,7 +253,7 @@ def bring(core, p, room_id: str) -> dict:
             if both or not projects.git(folder, "rev-parse", "--verify", "-q", "MERGE_HEAD").returncode:
                 projects.git(folder, "merge", "--abort")
                 raise refuse("conflict", f"The project has moved on meanwhile, and both sides changed: {', '.join(both[:8])}. Nothing was brought in.", 409,
-                             next="Let the crew settle it in its copy, then bring it in.")
+                             next="Let the team settle it in its copy, then bring it in.")
             raise refuse("not_joined", f"git did not join it, and nothing was changed: {(done.stderr or done.stdout).strip()[-400:]}", 409,
                          next="Commit or put aside your own changes to these files first.")
         names = [n for n in projects.git(folder, "diff", "--name-only", "-z", before, "HEAD").stdout.split("\0") if n]
@@ -266,7 +266,7 @@ def bring(core, p, room_id: str) -> dict:
 
 
 def settle(core, p, room_id: str) -> dict:
-    """The project moved on: its present state comes into the copy, and the crew settles what does not fit."""
+    """The project moved on: its present state comes into the copy, and the team settles what does not fit."""
     core._allow(p, "web")
     room = core._room(p, room_id)
     if not projects.is_copy(room["cwd"]) or any(core._active(one) for one in core.family(room_id)):

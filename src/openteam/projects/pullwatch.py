@@ -139,7 +139,7 @@ class PullWatch:
             own = [a for a in done if not a.get("person")]
             why = None
             if self._in_a_row(row) >= REPAIRS:
-                why, checks, comments = f"the crew went on {REPAIRS} times without a word from you", [], []
+                why, checks, comments = f"the team went on {REPAIRS} times without a word from you", [], []
             if checks and sum(a["head"] == data["head"] and bool(a["checks"]) for a in own) >= WAKES:
                 why, checks = f"it was tried {WAKES} times for this commit", []
             if comments and sum(bool(a["comments"]) for a in own) >= COMMENTS:
@@ -282,7 +282,7 @@ class PullWatch:
             raise
         if not run:
             self.db.run("DELETE FROM checks WHERE id=? AND state='open'", check)
-            raise refuse("busy", "The crew is still at work here.", 409, next="Wait for it to finish, or stop it.")
+            raise refuse("busy", "The team is still at work here.", 409, next="Wait for it to finish, or stop it.")
         return {"run": run, "seat": turn["seat"]}
 
     def ready(self, p, ident, head) -> dict:

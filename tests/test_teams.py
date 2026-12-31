@@ -153,7 +153,7 @@ def test_commands_and_names(world):
 def test_what_a_message_says(world):
     fake, _, _ = world
     mention = teams_mention("28:b", "<at>OpenTeam</at>")
-    assert teams._plain(fake.write("<at>OpenTeam</at>&nbsp;hello\xa0you", entities=[mention])) == "@crew hello you"
+    assert teams._plain(fake.write("<at>OpenTeam</at>&nbsp;hello\xa0you", entities=[mention])) == "@team hello you"
     assert teams._plain(fake.write("ask <at>Codex Smith</at>", entities=[teams_mention("29:x", "<at>Codex Smith</at>")])) == "ask (a person)"
     assert teams._plain(fake.write('<quoted messageId="17"/> go on')) == "go on"
 
