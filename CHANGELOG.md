@@ -2,6 +2,12 @@
 
 Versions before 1.0 may change anything, and say so here.
 
+## 0.1.2
+
+- "Keep a fifth of my plan for me" works for Antigravity too. Its limits hold for groups of models, and before, none of them counted.
+- A used-up limit of Antigravity is seen before a member is given a task or a change to check.
+- The guide, the security page and the page about the phone say how a new conversation begins and what a phone may do.
+
 ## 0.1.1
 
 - What another agent finds in a check now stands at its line as soon as the check ends. Before, it did so only when the changes were opened again.

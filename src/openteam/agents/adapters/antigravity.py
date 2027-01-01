@@ -162,6 +162,12 @@ class Antigravity(Adapter):
             return None
         return {"plan": None, "windows": [w for w in windows if w]}
 
+    def draws(self, window, model):
+        """Every window is that of a group of models ("Week, Gemini"). One whose group is not known counts for all."""
+        group, model = window.partition(", ")[2].lower(), (model or "gemini").lower()
+        families = [f for f in ("gemini", "claude", "gpt") if f in group]
+        return not families or any(f in model for f in families)
+
     def identity(self, entry):
         code, _ = _status([self.binary() or self.program, "login", "--status"], self.login_env(entry))
         return {"signed_in": None if code is None else code == 0, "how": "Google account" if code == 0 else None}

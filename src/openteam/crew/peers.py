@@ -74,7 +74,7 @@ class Peers:
         room, seat = self.db.one("SELECT * FROM rooms WHERE id=?", target), core._seats(target)[0]
         if not Path(room["cwd"]).is_dir():
             return None, "their separate copy is gone"
-        if core.accounts.full_until(seat["harness"], seat["account"], whole=True):
+        if core.accounts.no_room_until(seat):
             return None, "the limit of their subscription is used up"
         run = core._run(turn["run"])
         policy = {"door": run["policy"]["door"], "write": False, "answers": {"seat": p.seat, "note": note, "task": task["id"]}}

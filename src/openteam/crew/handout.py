@@ -127,7 +127,7 @@ class Handout:
         busy = self.db.all("SELECT seat FROM tasks WHERE state='doing' AND room IS NOT NULL AND seat IS NOT NULL")
         if sum(self._login(json.loads(t["seat"])) == login for t in busy) >= config.load()["limits"]["tasks_at_once"]:
             return                           # the limit that counts is that of the subscription, whichever conversations use it
-        if core.accounts.full_until(seat["harness"], seat.get("account"), whole=True):
+        if core.accounts.no_room_until(seat):
             with self.db.tx():
                 if self.db.value("SELECT state FROM tasks WHERE id=?", task["id"]) == "open":
                     self._pause(task, {"harness": seat["harness"], "account": seat.get("account")})

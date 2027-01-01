@@ -199,11 +199,19 @@ class Accounts:
                     self.core.lasting.has_room(harness, login)
         self.want([(harness, login)], force=result.status == "quota")
 
-    def full_until(self, harness: str, account: str | None, whole: bool = False) -> float | None:
-        """When a limit that is known to be used up has room again. With `whole`, only a limit that holds for every model:
-        the name of a narrower one has a comma ("Week, Opus")."""
+    def full_until(self, harness: str, account: str | None) -> float | None:
+        """When a limit that is known to be used up has room again."""
         hit = self.record(harness, self.resolve(harness, account)).get("hit") or {}
-        return hit["until"] if (hit.get("until") or 0) > time.time() and not (whole and ", " in (hit.get("window") or "")) else None
+        return hit["until"] if (hit.get("until") or 0) > time.time() else None
+
+    def no_room_until(self, seat: dict) -> float | None:
+        """The same for new work of this member: only a limit that its model uses up."""
+        hit = self.record(seat["harness"], self.resolve(seat["harness"], seat.get("account"))).get("hit") or {}
+        return self.full_until(seat["harness"], seat.get("account")) if self.draws(seat["harness"], hit.get("window") or "", seat.get("model")) else None
+
+    def draws(self, harness: str, window: str, model: str | None) -> bool:
+        adapter = self.adapter(harness)
+        return adapter.draws(window, model) if adapter else ", " not in window
 
     def stopped_by_limit(self, run_id: int) -> dict | None:
         """The seat whose used-up limit ended this run, if that is why it failed."""

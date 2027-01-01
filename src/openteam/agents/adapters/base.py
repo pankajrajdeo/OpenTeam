@@ -468,6 +468,10 @@ class Adapter:
         """{"plan", "windows": [{"name", "used", "resets_at"}]} from the CLI's own command, without a model call."""
         return None
 
+    def draws(self, window: str, model: str | None) -> bool:
+        """Does work with this model use up this window? One that holds only for some models has a comma in its name ("Week, Opus")."""
+        return ", " not in window
+
     def limits_in(self, event: dict) -> dict | None:
         """The same, with "hit" when a limit was reached, from an event of a turn."""
         return None

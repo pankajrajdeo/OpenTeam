@@ -76,8 +76,8 @@ def keeps(core) -> bool:
     return core._setting("keep_fifth", True)
 
 
-def full_until(core, harness: str, account: str | None) -> float | None:
-    """Until when work that starts by itself waits for this login: its plan is more than 80% used."""
+def full_until(core, harness: str, account: str | None, model: str | None = None) -> float | None:
+    """Until when work that starts by itself waits for this login: its plan is more than 80% used, in a window that this model uses up."""
     accounts = core.accounts
     login = accounts.resolve(harness, account)
     if accounts.kind(harness, login) != "subscription":
@@ -85,7 +85,7 @@ def full_until(core, harness: str, account: str | None) -> float | None:
     accounts.want([(harness, login)])           # read anew when the numbers are old
     now, record = time.time(), accounts.record(harness, login)
     tight = [w["resets_at"] or now + ASK_AGAIN_S for w in record.get("windows") or []
-             if ", " not in w["name"] and (w["used"] or 0) > KEPT_ABOVE and (w["resets_at"] or now + 1) > now]     # ", ": of one model only
+             if accounts.draws(harness, w["name"], model) and (w["used"] or 0) > KEPT_ABOVE and (w["resets_at"] or now + 1) > now]
     return max(tight, default=None)
 
 
@@ -94,7 +94,7 @@ def held(core, seats) -> tuple[float, str] | None:
     if not keeps(core):
         return None
     for seat in seats:
-        if until := full_until(core, seat["harness"], seat.get("account")):
+        if until := full_until(core, seat["harness"], seat.get("account"), seat.get("model")):
             name = core.accounts.called(seat["harness"], seat.get("account"))
             return min(until, time.time() + ASK_AGAIN_S), (f"Waits until {shown_time(until)}: more than {KEPT_ABOVE}% of the limit of "
                                                            f"{name} is used, and a fifth of your plan is kept for you.")

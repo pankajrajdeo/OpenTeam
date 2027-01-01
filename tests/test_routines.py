@@ -5,6 +5,7 @@ from datetime import datetime
 
 from openteam.agents.adapters import TurnResult
 from openteam.crew import goals, skills
+from openteam.engine import pause
 from openteam.system import routes
 from openteam.system.callers import OWNER, Principal, Refused
 from stage import SLACK, WEB, Stage, configure, refused, until
@@ -129,6 +130,17 @@ def test_a_routine_that_fails_waits_longer_each_time_and_pauses_only_for_a_lasti
     assert len(found["history"]) == runs and "a fifth of your plan is kept for you" in found["note"]
     done = stage.core.routines.run_now(WEB, ident)
     stage.finish(done["room"])
+
+
+def test_a_limit_of_antigravity_counts_for_the_models_of_its_group(stage):
+    core, later = stage.core, time.time() + 3600
+    core._set("limits:antigravity:", {"windows": [{"name": "Week, Gemini", "used": 95, "resets_at": later}, {"name": "Week, Claude and GPT", "used": 10, "resets_at": later}],
+                                      "hit": {"at": time.time(), "until": later, "window": "Week, Gemini"}})
+    for model, full in ((None, True), ("gemini-4-neon", True), ("claude-opus-5-5", False)):
+        seat = {"harness": "antigravity", "model": model}
+        assert bool(pause.held(core, [seat])) == bool(core.accounts.no_room_until(seat)) == full
+    core._set("limits:claude:", {"windows": [{"name": "Week, Opus", "used": 95, "resets_at": later}]})
+    assert not pause.held(core, [{"harness": "claude", "model": "opus"}])
 
 
 def test_a_routine_that_looks_first_wakes_only_for_a_change(stage, repo, home):

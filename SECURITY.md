@@ -76,7 +76,7 @@ When members ask before changes, only commands that look run without asking:
 
 ### Asking less
 
-"Ask before changes" is what every new conversation begins with, whatever was chosen last. Two ways ask less. You choose them only on the page of the computer that OpenTeam runs on, after a note that says what they let through. A phone, a chat app, an agent, a script and the owner's token of a coding agent that is connected as a client are refused (`POST /api/conversations/ID/access`). Nobody else can change them: an agent has no tool that changes rights.
+A new conversation in a project begins with "Ask before changes" until you choose otherwise. "Read only" and "Work without asking" stay chosen for the next one, and the second works only while its grant lasts. The two ways here ask less, and are chosen again for each conversation. You choose them only on the page of the computer that OpenTeam runs on, after a note that says what they let through. A phone, a chat app, an agent, a script and the owner's token of a coding agent that is connected as a client are refused (`POST /api/conversations/ID/access`). Nobody else can change them: an agent has no tool that changes rights.
 
 They count only while the whole work is yours, typed on the page. After a message from a phone or a chat app, a colleague's text, or in the code of somebody else's pull request, the rest of that run asks about everything again and says so. A routine and work that a lead hands to a team never get more than the conversation had.
 
